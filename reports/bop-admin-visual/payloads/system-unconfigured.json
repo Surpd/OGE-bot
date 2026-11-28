@@ -12,26 +12,20 @@
     "end": "2026-11-28T00:00:00+03:00"
   },
   "updated_at": "2026-11-28T12:34:00+03:00",
-  "text": "<b>bop Admin · Состояние системы</b>\n21.11 00:00 — 28.11 00:00 МСК\n\n<b>Подключения</b>\nБаза данных  <b>подключение отсутствует</b>\nТестовый бот  <b>недоступен</b>\nОшибки проверок за период  <b>—</b>",
+  "text": "<b>bop Admin · Состояние системы</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено 12:34 МСК\n\nБаза данных  <b>Подключение к аналитике отсутствует.</b>\n\nТестовый бот  <b>недоступен</b>\n\nОшибки проверок за период  <b>—</b>",
   "caption": null,
-  "image": null,
+  "image": "images/system-unconfigured.png",
   "reply_markup": {
     "inline_keyboard": [
       [
         {
-          "text": "Подробнее",
-          "callback_data": "adm:preview:expand"
+          "text": "Технические сведения",
+          "callback_data": "adm:preview:system_details"
         }
       ],
       [
         {
-          "text": "Расходы ИИ",
-          "callback_data": "adm:preview:cost"
-        }
-      ],
-      [
-        {
-          "text": "← Назад",
+          "text": "‹ Назад",
           "callback_data": "adm:preview:back"
         },
         {
@@ -39,7 +33,7 @@
           "callback_data": "adm:preview:home"
         },
         {
-          "text": "Обновить",
+          "text": "↻ Обновить",
           "callback_data": "adm:preview:refresh"
         }
       ],

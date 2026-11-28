@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import asyncpg
 
 from app.admin.identities import LearnerProfiles
-from app.admin.queries import DAYS, MODES, PAGE_SIZE, RETENTION, TYPE_ORDERS, ReportQueries
+from app.admin.queries import DAYS, MODES, RETENTION, TYPE_ORDERS, ReportQueries, report_page_size
 from app.admin.repository import AdminRepository, AdminUnavailable
 from app.config import Settings
 
@@ -113,7 +113,7 @@ class AdminService:
                 args = (window.start, window.end, self._excluded_keys)
                 query = ReportQueries(conn, args)
                 data = await query.load(
-                    view, number, key, sort, page * PAGE_SIZE,
+                    view, number, key, sort, page * report_page_size(view, number),
                     primary_id=self.primary_id, budget=self.budget,
                 )
                 if view == "usage":
@@ -133,9 +133,18 @@ class AdminService:
         except (TimeoutError, asyncpg.QueryCanceledError) as exc:
             LOGGER.warning("admin_report_timeout type=%s", type(exc).__name__)
             return AdminReport(window, now, {}, "timeout")
-        except (AdminUnavailable, asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as exc:
+        except (
+            AdminUnavailable,
+            asyncpg.PostgresConnectionError,
+            asyncpg.CannotConnectNowError,
+            asyncpg.InterfaceError,
+            OSError,
+        ) as exc:
             LOGGER.warning("admin_report_unavailable type=%s", type(exc).__name__)
             return AdminReport(window, now, {}, "unavailable")
+        except asyncpg.PostgresError as exc:
+            LOGGER.warning("admin_report_calculation_failed type=%s", type(exc).__name__)
+            return AdminReport(window, now, {}, "error")
 
         if self._learner_profiles is not None:
             data = await self._learner_profiles.enrich(

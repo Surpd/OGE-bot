@@ -12,14 +12,14 @@
     "end": "2026-11-28T00:00:00+03:00"
   },
   "updated_at": "2026-11-28T12:34:00+03:00",
-  "text": "<b>bop Admin · Ученики</b>\n21.11 00:00 — 28.11 00:00 МСК\n\nЗа этот период никто не занимался.",
+  "text": "<b>bop Admin · Ученики</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено 12:34 МСК\n\nЗа этот период никто не занимался.\n\nСтраница 1",
   "caption": null,
-  "image": null,
+  "image": "images/learners-empty.png",
   "reply_markup": {
     "inline_keyboard": [
       [
         {
-          "text": "← Назад",
+          "text": "‹ Назад",
           "callback_data": "adm:preview:back"
         },
         {
@@ -27,7 +27,7 @@
           "callback_data": "adm:preview:home"
         },
         {
-          "text": "Обновить",
+          "text": "↻ Обновить",
           "callback_data": "adm:preview:refresh"
         }
       ],

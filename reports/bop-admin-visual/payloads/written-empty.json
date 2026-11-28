@@ -12,20 +12,48 @@
     "end": "2026-11-28T00:00:00+03:00"
   },
   "updated_at": "2026-11-28T12:34:00+03:00",
-  "text": "<b>bop Admin · Письменные работы</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено в 12:34 МСК\n\n<b>Выдачи и отправки</b>\nЗаданий выдано  <b>0</b>\nЗаданий с отправкой  <b>0</b>\nВсего отправок  <b>0</b>\nПовторные отправки  <b>0</b>\n\n<b>Статусы проверок</b>\nС оценкой  <b>0</b>\nНечитаемые  <b>0</b>\nНе удалось оценить  <b>0</b>\nТехнические ошибки  <b>0</b>\nОжидают завершения  <b>0</b>\n\nЗа этот период работы на проверку не отправляли.",
+  "text": "<b>bop Admin · Письменные работы</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено 12:34 МСК\n\nЗа этот период работы на проверку не отправляли.",
   "caption": null,
   "image": "images/written-empty.png",
   "reply_markup": {
     "inline_keyboard": [
       [
         {
-          "text": "Подробнее",
-          "callback_data": "adm:preview:expand"
+          "text": "Распределение баллов",
+          "callback_data": "adm:preview:written_scores:0:0"
         }
       ],
       [
         {
-          "text": "← Назад",
+          "text": "№20",
+          "callback_data": "adm:preview:written:20"
+        },
+        {
+          "text": "№21",
+          "callback_data": "adm:preview:written:21"
+        },
+        {
+          "text": "№22",
+          "callback_data": "adm:preview:written:22"
+        }
+      ],
+      [
+        {
+          "text": "№23",
+          "callback_data": "adm:preview:written:23"
+        },
+        {
+          "text": "№24",
+          "callback_data": "adm:preview:written:24"
+        },
+        {
+          "text": "№25",
+          "callback_data": "adm:preview:written:25"
+        }
+      ],
+      [
+        {
+          "text": "‹ Назад",
           "callback_data": "adm:preview:back"
         },
         {
@@ -33,7 +61,7 @@
           "callback_data": "adm:preview:home"
         },
         {
-          "text": "Обновить",
+          "text": "↻ Обновить",
           "callback_data": "adm:preview:refresh"
         }
       ],

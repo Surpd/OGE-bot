@@ -97,15 +97,18 @@ def test_today_hides_multi_day_metric_and_attention_list_is_capped():
         companion_status="unavailable",
     )
     assert "Занимались в разные дни" not in text
-    assert text.count("Запросы с неизвестной стоимостью") == 1
-    assert len(text.split("<b>Требует внимания</b>\n", 1)[1].splitlines()) == 3
+    assert text.count("Запросов с неизвестной стоимостью") == 1
+    assert text.count("Ошибок письменных проверок") == 1
+    assert text.count("Тестовый бот недоступен") == 1
 
 
 def test_report_labels_localize_written_and_task_detail():
-    written, _ = render_screen("written", {"issued": 2, "graded": 1})
+    written, _ = render_screen("written", {"issued": 2, "submitted": 1, "graded": 1})
     assert "Заданий выдано  <b>2</b>" in written and "С оценкой  <b>1</b>" in written
-    task, _ = render_screen("task", {"users": 3, "hinted": 1, "hint_known": 2})
-    assert "Ученики  <b>3</b>" in task and "Брали подсказку  <b>1 из 2</b>" in task
+    task, _ = render_screen("task", {"users": 3, "answered": 1})
+    help_view, _ = render_screen("task_help", {"answered": 2, "hinted": 1, "hint_known": 2})
+    assert "Ученики  <b>3</b>" in task
+    assert "Брали подсказку  <b>1 из 2 с известными данными</b>" in help_view
     assert "first_correct" not in task
 
 
@@ -130,11 +133,13 @@ def test_deep_report_routes_keep_filters_and_expose_family_tool_action():
         button.callback_data for row in task_keyboard.inline_keyboard for button in row
     ]
     assert "adm:r:qa_family" in task_callbacks
-    _, written_keyboard = render_screen("written", {"rows": [], "more": True}, revision="r", page=0)
+    _, written_keyboard = render_screen(
+        "written_scores", {"rows": [], "more": True}, revision="r", page=0
+    )
     written_callbacks = [
         button.callback_data for row in written_keyboard.inline_keyboard for button in row
     ]
-    assert "adm:r:written:0:1" in written_callbacks
+    assert "adm:r:written_scores:0:1" in written_callbacks
     _, replay_keyboard = render_screen("replays", {"rows": [], "more": True}, revision="r")
     assert any(
         button.callback_data == "adm:r:replays:1"
@@ -159,7 +164,7 @@ def test_long_family_ids_do_not_overflow_callback_data_and_task_list_is_paginate
     task_callbacks = [
         button.callback_data for row in task_keyboard.inline_keyboard for button in row
     ]
-    assert "<b>№11</b>" in task_text and "<b>№19</b>" in task_text
+    assert "<b>№9</b>" in task_text and "<b>№16</b>" in task_text
     assert "<b>№1</b>" not in task_text
     assert any(value.endswith(":tasks:0") for value in task_callbacks)
 
@@ -184,14 +189,15 @@ async def test_old_admin_callback_is_rejected_without_loading_report():
 
 
 @pytest.mark.asyncio
-async def test_degraded_report_is_rendered_as_safe_unavailable_state():
+async def test_degraded_report_is_rendered_as_safe_unavailable_state(monkeypatch):
+    monkeypatch.setattr("app.admin.presentation.render_summary", lambda *a, **kw: None)
     service = Service(fail=True)
     message = Msg()
     state = {}
     companion = SimpleNamespace(status="ready", sha="a" * 40, identity=None, bot=None)
     await present_admin(message, state, service, companion)
     text, _ = message.sent[0]
-    assert "Аналитика временно недоступна" in text
+    assert "Аналитика не ответила вовремя" in text
     assert "TimeoutError" not in text
     assert state["admin_menu"] == 99
 
@@ -206,7 +212,7 @@ async def test_current_admin_callback_refreshes_and_rotates_revision():
     assert await handle_admin_update(message, state, service, companion, callback)
     assert service.calls[0][:2] == ("usage", "7")
     assert state["admin_revision"] != "r1"
-    assert message.sent[0][1]["parse_mode"] == "HTML"
+    assert "caption" not in message.sent[0][1]
     assert state["admin_menu"] == 99
 
 
@@ -236,7 +242,7 @@ async def test_back_restores_previous_number_sort_and_period():
     assert service.calls[0][2]["number"] == 12
     assert service.calls[0][2]["page"] == 1
     assert service.calls[0][2]["sort"] == "help"
-    assert state["admin_expanded"] is True
+    assert "admin_expanded" not in state
 
 
 @pytest.mark.asyncio

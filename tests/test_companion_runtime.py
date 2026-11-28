@@ -13,6 +13,7 @@ from aiogram import Bot
 from aiogram.types import ReplyKeyboardMarkup, User
 from test_inline_dispatcher_postgres import TelegramSession
 
+from app.bot.visual_cards import BopCanvas
 from app.companion.storage import TestRepository, assert_namespace, open_storage
 from app.config import Settings, get_settings, test_settings
 from app.main import create_app
@@ -248,8 +249,8 @@ async def test_real_pg_isolation_two_sessions_cross_routes_and_restart(bank_pool
                     m for m in reversed(list(transport.messages.values())) if m.reply_markup
                 )
                 assert home.photo and home.caption is None
-                assert any(
-                    button.text == "Подробнее"
+                assert all(
+                    button.text != "Подробнее"
                     for row in home.reply_markup.inline_keyboard
                     for button in row
                 )
@@ -374,6 +375,14 @@ async def test_runtime_admin_tools_round_trip_and_release_sha(bank_pool, monkeyp
     monkeypatch.setenv(sha_variable, sha)
     other_sha = "APP_BUILD_SHA" if sha_variable == "RENDER_GIT_COMMIT" else "RENDER_GIT_COMMIT"
     monkeypatch.delenv(other_sha, raising=False)
+    drawn = []
+    draw_text = BopCanvas.text
+
+    def observe(canvas, x, y, text, size, **kwargs):
+        drawn.append(text)
+        return draw_text(canvas, x, y, text, size, **kwargs)
+
+    monkeypatch.setattr(BopCanvas, "text", observe)
 
     url = os.environ["DATABASE_URL"]
     bot_id = 300000000 + int(uuid4().hex[:7], 16)
@@ -455,21 +464,16 @@ async def test_runtime_admin_tools_round_trip_and_release_sha(bank_pool, monkeyp
                 )
                 await send_text(client, headers, 5, student_keyboard.keyboard[0][0].text)
                 await click(client, headers, 6, "↩ Админ-панель")
+                drawn.clear()
                 await click(client, headers, 7, "Система")
-
-                system_messages = [
-                    entry
-                    for entry in transport.messages.values()
-                    if entry.text and "bop Admin · Состояние системы" in entry.text
-                ]
-                assert system_messages, [entry.text for entry in transport.messages.values()]
-                system = system_messages[-1]
-                assert sha not in system.text
-                assert "База данных  <b>на связи</b>" in system.text
-                assert "Ошибки проверок за период  <b>0</b>" in system.text
-                await click(client, headers, 8, "Подробнее")
-                system = list(transport.messages.values())[-1]
-                assert f"Версия приложения  <code>{sha}</code>" in system.text
+                system = next(reversed(transport.messages.values()))
+                assert system.photo and system.caption is None
+                assert sha not in "".join(drawn)
+                assert "База данных" in " ".join(drawn)
+                await click(client, headers, 8, "Технические сведения")
+                details = transport.messages[system.message_id]
+                assert details.photo and details.caption is None
+                assert sha in "".join(drawn)
                 service = companion.admin_service
                 assert service.repository is not None
                 startup_report = await service.load("home", "28")

@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -39,6 +39,9 @@ LEARNER_IDS = [
     UUID("17a8f719-f34a-4aa3-8e94-bd7f4d77eb02"),
     UUID("17a8f719-f34a-4aa3-8e94-bd7f4d77eb03"),
     UUID("17a8f719-f34a-4aa3-8e94-bd7f4d77eb04"),
+    UUID("17a8f719-f34a-4aa3-8e94-bd7f4d77eb05"),
+    UUID("17a8f719-f34a-4aa3-8e94-bd7f4d77eb06"),
+    UUID("17a8f719-f34a-4aa3-8e94-bd7f4d77eb07"),
 ]
 
 FIXTURES: dict[str, dict[str, Any]] = {
@@ -97,9 +100,17 @@ FIXTURES: dict[str, dict[str, Any]] = {
             }
             for identity, days, name, username in zip(
                 LEARNER_IDS,
-                [0, 1, 4, 5],
-                ["Анна · демо", "Михаил · демо", None, "Очень длинное имя профиля для проверки"],
-                ["preview_anna", None, None, "preview_long_profile"],
+                [0, 1, 2, 3, 4, 5, 6],
+                [
+                    "Анна · демо",
+                    "Михаил · демо",
+                    "Одинаковое имя",
+                    "Оченьдлинноеимяпрофилябезпробелов",
+                    "Одинаковое имя",
+                    "🌿 Ира & Маша / математика",
+                    None,
+                ],
+                ["preview_anna", None, None, "preview_long_profile", None, "math_ira", None],
                 strict=True,
             )
         ]
@@ -250,6 +261,67 @@ def build() -> None:
     assets_dir.mkdir(exist_ok=True)
     usage_month = ReportWindow.at("28", PREVIEW_NOW)
     first, last = usage_month.mature_cohorts()
+    activity_values = [
+        7,
+        11,
+        10,
+        13,
+        16,
+        19,
+        20,
+        15,
+        14,
+        17,
+        21,
+        23,
+        24,
+        20,
+        15,
+        19,
+        22,
+        18,
+        23,
+        30,
+        27,
+        19,
+        22,
+        21,
+        29,
+        32,
+        28,
+        37,
+    ]
+    activity_days_data = {
+        **FIXTURES["usage"],
+        "days": [
+            {"day": usage_month.start.date() + timedelta(days=offset), "active": active}
+            for offset, active in enumerate(activity_values)
+        ],
+    }
+    selected_score_data = {
+        **FIXTURES["written"],
+        "rows": [
+            {
+                "number": 23,
+                "subtype_id": f"SYNTHETIC-23-{i:02}",
+                "title": title,
+                "zero": i % 3,
+                "one": (i + 1) % 3,
+                "two": (i + 2) % 4,
+            }
+            for i, title in enumerate(
+                [
+                    "Практический расчёт величины по длинному текстовому условию",
+                    "Построение математической модели и составление выражения",
+                    "Чтение графика с несколькими пересекающимися зависимостями",
+                    "Применение геометрических отношений в реальном сюжете",
+                    "Проверка результата сложного вычисления",
+                ],
+                start=1,
+            )
+        ],
+        "more": True,
+    }
     cases = [(screen, screen, fixture, "Заполнено") for screen, fixture in FIXTURES.items()] + [
         ("usage-details", "usage", FIXTURES["usage"], "Подробнее"),
         ("cost-details", "cost", FIXTURES["cost"], "Подробнее"),
@@ -261,6 +333,25 @@ def build() -> None:
             "learner",
             {**FIXTURES["learner"], "display_name": "ДлинноеИмя" * 12, "username": None},
             "Длинное имя",
+        ),
+        (
+            "learner-special-name",
+            "learner",
+            {
+                **FIXTURES["learner"],
+                "display_name": "🌿 Ира & Маша / геометрия",
+                "username": None,
+                "submitted": 0,
+                "graded": 0,
+                "points": None,
+            },
+            "Эмодзи и знаки",
+        ),
+        (
+            "learner-unavailable-profile",
+            "learner",
+            {**FIXTURES["learner"], "display_name": None, "username": None},
+            "Имя недоступно",
         ),
         (
             "usage-today-empty",
@@ -423,33 +514,130 @@ def build() -> None:
         ("system-unconfigured", "system", {"unavailable": "unconfigured"}, "Источник недоступен"),
         ("tools-current", "tools", {}, "Инструменты"),
     ]
+    thematic_screens = {
+        "retention",
+        "modes",
+        "activity_days",
+        "task_help",
+        "task_errors",
+        "written_scores",
+        "cost_diagnostics",
+        "cost_checks",
+        "system_details",
+    }
+    cases.extend(
+        [
+            ("activity-days-page-1", "activity_days", activity_days_data, "Страница 1 / 4"),
+            ("activity-days-page-2", "activity_days", activity_days_data, "Страница 2 / 4"),
+            ("retention", "retention", FIXTURES["usage"], "Достаточная выборка"),
+            (
+                "retention-small-sample",
+                "retention",
+                {
+                    **FIXTURES["usage"],
+                    "retention": {
+                        "returned": 1,
+                        "eligible": 4,
+                        "first_day": COHORT_END - timedelta(days=7),
+                        "last_day": COHORT_END - timedelta(days=1),
+                    },
+                },
+                "Малая выборка",
+            ),
+            (
+                "retention-no-cohort",
+                "retention",
+                {**FIXTURES["usage"], "retention": {}},
+                "Недостаточно данных",
+            ),
+            ("modes", "modes", FIXTURES["usage"], "Режимы занятий"),
+            ("modes-page-2", "modes", FIXTURES["usage"], "Страница 2 / 2"),
+            ("task-help", "task_help", FIXTURES["task"], "Помощь · №7"),
+            ("task-errors", "task_errors", FIXTURES["task"], "Повторные ошибки · №7"),
+            ("written-scores", "written_scores", FIXTURES["written"], "Распределение баллов"),
+            (
+                "written-scores-page-2",
+                "written_scores",
+                selected_score_data,
+                "Баллы по №23 · страница 2",
+            ),
+            ("cost-diagnostics", "cost_diagnostics", FIXTURES["cost"], "Диагностические запросы"),
+            ("cost-checks", "cost_checks", FIXTURES["cost"], "Письменные проверки"),
+            ("system-details", "system_details", FIXTURES["system"], "Технические сведения"),
+            (
+                "cost-large-small",
+                "cost",
+                {
+                    **FIXTURES["cost"],
+                    "known_cost": Decimal("125.3821"),
+                    "budget": Decimal("1.0000"),
+                    "spent": Decimal("0.0000008"),
+                    "held": Decimal("0.0000002"),
+                    "available": Decimal("0.9999990"),
+                    "unknown_cost": 7,
+                },
+                "Большие и малые суммы",
+            ),
+            ("cost-unavailable", "cost", {"unavailable": "timeout"}, "Расчёт недоступен"),
+            (
+                "written-error",
+                "written",
+                {**FIXTURES["written"], "error": 8, "pending": 4, "unavailable": "partial"},
+                "Ошибки и ожидание",
+            ),
+            (
+                "system-timeout",
+                "system_details",
+                {"unavailable": "timeout", "errors": 3, "operations": []},
+                "Тайм-аут",
+            ),
+        ]
+    )
     report_screens = set(FIXTURES) - {"tools"}
     payloads = []
     for case, screen, fixture, fixture_kind in cases:
         data = fixture.copy()
-        period = {"home-today": "today", "usage-today-empty": "today", "usage-28": "28"}.get(
-            case, "7"
-        )
+        period = {
+            "home-today": "today",
+            "usage-today-empty": "today",
+            "usage-28": "28",
+            "activity-days-page-1": "28",
+            "activity-days-page-2": "28",
+        }.get(case, "7")
         window = ReportWindow.at(period, PREVIEW_NOW)
         context: dict[str, Any] = {
             "revision": "preview",
             "period": period,
             "release": "synthetic-preview",
             "companion_status": "unavailable" if case == "system-unconfigured" else "ready",
-            "expanded": case.endswith("-details"),
         }
-        if screen in report_screens:
+        if screen in report_screens or screen in thematic_screens:
             context.update(window=window, updated_at=PREVIEW_NOW)
         if screen == "learner":
             context["learner_id"] = str(LEARNER_IDS[0])
-        if screen in {"types", "task"}:
+        if screen in {"types", "task", "task_help", "task_errors"}:
             context["number"] = 7
-        if screen == "task":
+        if screen in {"task", "task_help", "task_errors"}:
             context["family_id"] = "OGE07-C01"
         if case in {"written-23", "written-25"}:
             context["number"] = int(case.split("-")[1])
-        if screen in {"learners", "tasks", "types", "written", "replays"}:
-            context["page"] = 0
+        if screen in {
+            "learners",
+            "tasks",
+            "types",
+            "written",
+            "replays",
+            "activity_days",
+            "modes",
+            "written_scores",
+        }:
+            context["page"] = (
+                1
+                if case in {"activity-days-page-2", "modes-page-2", "written-scores-page-2"}
+                else 0
+            )
+        if case == "written-scores-page-2":
+            context["number"] = 23
         if case in {"types", "types-empty"}:
             context["sort"] = "help" if case == "types" else "sample"
         if case == "learner-not-found":
@@ -471,9 +659,11 @@ def build() -> None:
                 "start": window.start.isoformat(),
                 "end": window.end.isoformat(),
             }
-            if screen in report_screens
+            if screen in report_screens or screen in thematic_screens
             else None,
-            "updated_at": PREVIEW_NOW.isoformat() if screen in report_screens else None,
+            "updated_at": PREVIEW_NOW.isoformat()
+            if screen in report_screens or screen in thematic_screens
+            else None,
             "text": text,
             "caption": view.caption,
             "image": image_path,
@@ -516,7 +706,7 @@ def capture_gallery(chrome: Path) -> None:
                 "--no-first-run",
                 "--remote-debugging-port=0",
                 f"--user-data-dir={profile}",
-                (OUT / "index.html").resolve().as_uri(),
+                "about:blank",
             ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -532,10 +722,25 @@ def capture_gallery(chrome: Path) -> None:
             if not port_file.exists():
                 raise TimeoutError("Local Chromium did not expose its headless preview")
             port = int(port_file.read_text(encoding="utf-8").splitlines()[0])
-            targets = json.load(urlopen(f"http://127.0.0.1:{port}/json/list", timeout=5))
+            # Chromium starts its HTTP debugging endpoint a moment after it
+            # writes DevToolsActivePort. Keep localhost off any configured proxy
+            # and retry this startup race instead of treating it as a failure.
+            local_http = build_opener(ProxyHandler({}))
+            endpoint = f"http://127.0.0.1:{port}/json/list"
+            target_deadline = time.monotonic() + 10
+            while True:
+                try:
+                    targets = json.loads(local_http.open(endpoint, timeout=2).read())
+                    break
+                except OSError:
+                    if chrome_process.poll() is not None or time.monotonic() >= target_deadline:
+                        raise
+                    time.sleep(0.1)
             target = next(item for item in targets if item.get("type") == "page")
+            websocket_url = target["webSocketDebuggerUrl"]
+            websocket_url = websocket_url.replace("localhost:", "127.0.0.1:")
             with connect(
-                target["webSocketDebuggerUrl"],
+                websocket_url,
                 max_size=None,
                 open_timeout=5,
             ) as browser:
@@ -552,7 +757,10 @@ def capture_gallery(chrome: Path) -> None:
                         response = json.loads(browser.recv(timeout=10))
                         if response.get("id") == command_id:
                             if "error" in response:
-                                raise RuntimeError(f"Chromium preview command failed: {method}")
+                                raise RuntimeError(
+                                    f"Chromium preview command failed: {method}: "
+                                    f"{response['error']}"
+                                )
                             return response.get("result", {})
 
                 command("Page.enable")
@@ -651,10 +859,6 @@ PAGE = r"""<!doctype html>
       letter-spacing: .09em; text-transform: uppercase; }
     h1 { margin: 0; font-size: clamp(24px, 6vw, 32px); line-height: 1.15; text-wrap: balance; }
     .intro { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
-    .shot-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .shot-links a { display: inline-flex; min-height: 36px; align-items: center; padding: 0 11px;
-      border: 1px solid #d6e3d7; border-radius: 999px; color: var(--green); background: #fffefa;
-      font-size: 12px; font-weight: 650; text-decoration: none; }
     .gallery { display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; }
     .screen { min-width: 0; overflow: clip; border: 1px solid var(--line); border-radius: 18px;
@@ -700,11 +904,6 @@ PAGE = r"""<!doctype html>
       <p class="eyebrow">bop Math · аналитика</p>
       <h1>Панель в Telegram</h1>
       <p class="intro">Синтетические данные · реальные PNG, сообщения и клавиатуры</p>
-      <nav class="shot-links" aria-label="Скриншоты мобильной галереи">
-        <a href="screenshots/mobile-360.png">360 px</a>
-        <a href="screenshots/mobile-390.png">390 px</a>
-        <a href="screenshots/mobile-430.png">430 px</a>
-      </nav>
     </header>
     <section class="gallery" id="gallery" aria-label="Галерея экранов"></section>
   </main>
@@ -715,7 +914,11 @@ PAGE = r"""<!doctype html>
       tasks:'Задания по номерам', types:'Типы заданий', task:'Результаты по номеру',
       replays:'Повторы ошибок',
       written:'Письменные работы', system:'Состояние системы',
-      cost:'ИИ и расходы', tools:'Инструменты'
+      cost:'ИИ и расходы', tools:'Инструменты', retention:'Возвращаемость', modes:'Режимы',
+      activity_days:'Активность по дням', task_help:'Подсказки по типу',
+      task_errors:'Повторные ошибки по типу', written_scores:'Оценки по заданиям',
+      cost_diagnostics:'Расходы диагностики', cost_checks:'Расходы проверок',
+      system_details:'Технические сведения'
     };
     function caseTitle(item) {
       if (/^written-\d+$/.test(item.case))

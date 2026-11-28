@@ -18,15 +18,33 @@
       },
       {
         "user_id": "17a8f719-f34a-4aa3-8e94-bd7f4d77eb03",
-        "display_name": null,
+        "display_name": "Одинаковое имя",
+        "username": null,
+        "last_activity": "2026-11-26 09:17:00+00:00"
+      },
+      {
+        "user_id": "17a8f719-f34a-4aa3-8e94-bd7f4d77eb04",
+        "display_name": "Оченьдлинноеимяпрофилябезпробелов",
+        "username": "preview_long_profile",
+        "last_activity": "2026-11-25 09:17:00+00:00"
+      },
+      {
+        "user_id": "17a8f719-f34a-4aa3-8e94-bd7f4d77eb05",
+        "display_name": "Одинаковое имя",
         "username": null,
         "last_activity": "2026-11-24 09:17:00+00:00"
       },
       {
-        "user_id": "17a8f719-f34a-4aa3-8e94-bd7f4d77eb04",
-        "display_name": "Очень длинное имя профиля для проверки",
-        "username": "preview_long_profile",
+        "user_id": "17a8f719-f34a-4aa3-8e94-bd7f4d77eb06",
+        "display_name": "🌿 Ира & Маша / математика",
+        "username": "math_ira",
         "last_activity": "2026-11-23 09:17:00+00:00"
+      },
+      {
+        "user_id": "17a8f719-f34a-4aa3-8e94-bd7f4d77eb07",
+        "display_name": null,
+        "username": null,
+        "last_activity": "2026-11-22 09:17:00+00:00"
       }
     ]
   },
@@ -37,38 +55,50 @@
     "end": "2026-11-28T00:00:00+03:00"
   },
   "updated_at": "2026-11-28T12:34:00+03:00",
-  "text": "<b>bop Admin · Ученики</b>\n21.11 00:00 — 28.11 00:00 МСК\n\nВыберите ученика. Сначала — недавние занятия.",
+  "text": "<b>bop Admin · Ученики</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено 12:34 МСК\n\nУчеников на странице  <b>6</b>\n\nСтраница 1",
   "caption": null,
-  "image": null,
+  "image": "images/learners.png",
   "reply_markup": {
     "inline_keyboard": [
       [
         {
-          "text": "@preview_anna",
-          "callback_data": "adm:preview:learner:17a8f719-f34a-4aa3-8e94-bd7f4d77eb01"
+          "text": "1. @preview_anna",
+          "callback_data": "adm:preview:learner:0"
         }
       ],
       [
         {
-          "text": "Михаил · демо",
-          "callback_data": "adm:preview:learner:17a8f719-f34a-4aa3-8e94-bd7f4d77eb02"
+          "text": "2. Михаил · демо",
+          "callback_data": "adm:preview:learner:1"
         }
       ],
       [
         {
-          "text": "Ученик без имени · 3",
-          "callback_data": "adm:preview:learner:17a8f719-f34a-4aa3-8e94-bd7f4d77eb03"
+          "text": "3. Одинаковое имя",
+          "callback_data": "adm:preview:learner:2"
         }
       ],
       [
         {
-          "text": "@preview_long_profile",
-          "callback_data": "adm:preview:learner:17a8f719-f34a-4aa3-8e94-bd7f4d77eb04"
+          "text": "4. @preview_long_profile",
+          "callback_data": "adm:preview:learner:3"
         }
       ],
       [
         {
-          "text": "← Назад",
+          "text": "5. Одинаковое имя",
+          "callback_data": "adm:preview:learner:4"
+        }
+      ],
+      [
+        {
+          "text": "6. @math_ira",
+          "callback_data": "adm:preview:learner:5"
+        }
+      ],
+      [
+        {
+          "text": "‹ Назад",
           "callback_data": "adm:preview:back"
         },
         {
@@ -76,7 +106,7 @@
           "callback_data": "adm:preview:home"
         },
         {
-          "text": "Обновить",
+          "text": "↻ Обновить",
           "callback_data": "adm:preview:refresh"
         }
       ],

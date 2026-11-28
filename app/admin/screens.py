@@ -9,31 +9,40 @@ from decimal import Decimal, DecimalException
 from html import escape
 from itertools import batched
 from typing import Any
+from unicodedata import category, east_asian_width, normalize
 from zoneinfo import ZoneInfo
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from app.admin.queries import MIN_RANK_SAMPLE, PAGE_SIZE
+from app.admin.queries import MIN_RANK_SAMPLE, report_page_size
 from app.persistence.training_insights import family_name
 
 MOSCOW = ZoneInfo("Europe/Moscow")
-NUMBER_PAGE_SIZE = 10
-DETAIL_SCREENS = frozenset(
-    {"home", "usage", "learner", "task", "written", "cost", "system", "types"}
-)
+NUMBER_PAGE_SIZE = 8
+MODE_PAGE_SIZE = 4
+DAY_PAGE_SIZE = 7
 
 LABELS = {
     "home": "Обзор",
     "usage": "Активность",
+    "activity_days": "Активность по дням",
+    "retention": "Возвращаемость",
+    "modes": "Режимы занятий",
     "learners": "Ученики",
     "learner": "Карточка ученика",
     "tasks": "Задания по номерам",
     "types": "Типы заданий",
-    "task": "Результаты по номеру",
+    "task": "Результаты",
+    "task_help": "Подсказки и помощь",
+    "task_errors": "Ошибки и повторы",
     "replays": "Повторы ошибок",
     "written": "Письменные работы",
+    "written_scores": "Распределение баллов",
     "system": "Состояние системы",
+    "system_details": "Технические сведения",
     "cost": "ИИ и расходы",
+    "cost_diagnostics": "Расходы на диагностику",
+    "cost_checks": "Расходы на проверку",
     "tools": "Инструменты",
 }
 WRITTEN_STATUSES = (
@@ -43,7 +52,9 @@ WRITTEN_STATUSES = (
     ("error", "Технические ошибки"),
     ("pending", "Ожидают завершения"),
 )
-SORT_LABELS = {"sample": "Объём выборки", "success": "Результат", "help": "Подсказки"}
+SORT_LABELS = {"sample": "Ответы", "success": "Решаемость", "help": "Подсказки"}
+PERIOD_LABELS = {"today": "Сегодня", "7": "7 дней", "28": "28 дней"}
+NUMBER_SCREENS = {"types", "task", "task_help", "task_errors", "written", "written_scores"}
 
 ButtonRows = list[list[tuple[str, str]]]
 Data = Mapping[str, Any]
@@ -60,6 +71,8 @@ def money(value: object) -> str:
         return "—"
     if not amount.is_finite():
         return "—"
+    if 0 < amount < Decimal("0.0000001"):
+        return "<$0,0000001"
     scale = 7 if 0 < amount.copy_abs() < Decimal("0.0001") else 4
     return "$" + f"{amount:.{scale}f}".replace(".", ",")
 
@@ -118,19 +131,22 @@ def _companion(value: str) -> str:
 
 
 def page_rows(screen: str, data: Data, page: int) -> Sequence[Data]:
-    rows: Sequence[Data] = data.get("rows", [])
+    rows: Sequence[Data]
+    if screen == "modes":
+        rows = data.get("modes", [])
+        return rows[page * MODE_PAGE_SIZE : (page + 1) * MODE_PAGE_SIZE]
+    if screen == "activity_days":
+        rows = data.get("days", [])
+        return rows[page * DAY_PAGE_SIZE : (page + 1) * DAY_PAGE_SIZE]
+    rows = data.get("rows", [])
     if screen == "tasks":
         start = page * NUMBER_PAGE_SIZE
         return rows[start : start + NUMBER_PAGE_SIZE]
-    return rows[:PAGE_SIZE]
+    return rows[:report_page_size(screen)]
 
 
 def _bold(value: object) -> str:
     return f"<b>{escape(str(value), quote=False)}</b>"
-
-
-def _code(value: object) -> str:
-    return f"<code>{escape(str(value), quote=False)}</code>"
 
 
 def _metric(label: str, value: object) -> str:
@@ -141,419 +157,335 @@ def _metrics(data: Data, pairs: Sequence[tuple[str, str]]) -> str:
     return "\n".join(_metric(label, count(data, key)) for key, label in pairs)
 
 
-def _block(title: str, lines: Sequence[str]) -> str:
-    return "\n".join([_bold(title), *lines])
-
-
 def _join(*blocks: str) -> str:
     return "\n\n".join(block for block in blocks if block)
 
 
 def learner_name(data: Data, *, fallback: str = "Ученик без имени") -> str:
-    """A profile label is presentation only; navigation still uses the stored UUID."""
     name = " ".join(str(data.get("display_name") or "").split())
     username = str(data.get("username") or "").strip().lstrip("@")
     return name or (f"@{username}" if username else fallback)
 
 
-def learner_button(data: Data, index: int) -> str:
+def learner_button(data: Data, limit: int = 28) -> str:
     username = str(data.get("username") or "").strip().lstrip("@")
-    # Usernames are unique when available, unlike profile names. Keep the whole
-    # target in callback_data; shortening a label must never select another user.
-    label = (
-        f"@{username}" if username else learner_name(data, fallback=f"Ученик без имени · {index}")
-    )
-    return label if len(label) <= 30 else label[:29].rstrip() + "…"
+    label = f"@{username}" if username else learner_name(data)
+    width = 0
+    for index, char in enumerate(label):
+        if category(char) not in {"Cf", "Mn", "Me"}:
+            width += 2 if east_asian_width(char) in {"W", "F"} else 1
+        if index >= limit or width > limit:
+            return label[:index].rstrip(" \u200c\u200d").rstrip("…") + "…"
+    return label
 
 
-@dataclass(frozen=True)
-class _Body:
-    summary: str = ""
-    details: str = ""
+def unavailable_reason(data: Data) -> str:
+    reason = data.get("unavailable")
+    if not reason:
+        return ""
+    return {
+        "unconfigured": "Подключение к аналитике отсутствует.",
+        "timeout": "Аналитика не ответила вовремя.",
+        "error": "Не удалось рассчитать отчёт.",
+    }.get(str(reason), "Аналитика временно недоступна.")
 
 
-def _attention(data: Data, status: str) -> str:
-    lines = []
+def overview_warnings(data: Data, status: str) -> list[str]:
+    notes = []
     if data.get("errors"):
-        lines.append(_metric("Ошибки письменных проверок", count(data, "errors")))
+        notes.append(f"Ошибок письменных проверок: {count(data, 'errors')}")
     if data.get("unknown_cost"):
-        lines.append(_metric("Запросы с неизвестной стоимостью", count(data, "unknown_cost")))
+        notes.append(f"Запросов с неизвестной стоимостью: {count(data, 'unknown_cost')}")
     if status not in {"ready", "disabled"}:
-        lines.append(f"Тестовый бот {escape(_companion(status))}")
-    return _block("Требует внимания", lines[:3]) if lines else ""
-
-
-def _activity(data: Data, period: str, *, home: bool, status: str) -> _Body:
-    metrics = [("active", "Занимались"), ("first", "Начали впервые")]
-    if period != "today":
-        metrics.append(("repeat_days", "Занимались в разные дни"))
-    if home:
-        metrics.extend((("answered", "Задания с ответом"), ("graded", "Проверки с оценкой")))
-    summary = _metrics(data, metrics)
-    if home:
-        summary += f"\n{_metric('Известные расходы на ИИ', money(data.get('known_cost')))}"
-    if not data.get("active"):
-        summary = _join(summary, "За этот период занятий пока нет.")
-    additional = [("registered", "Аккаунтов всего"), ("attempts", "Попытки ответа")]
-    if home:
-        return _Body(summary, _join(_metrics(data, additional), _attention(data, status)))
-    additional.extend(
-        (
-            ("answered", "Задания с ответом"),
-            ("graded", "Проверки с оценкой"),
-            ("errors", "Ошибки письменных проверок"),
-        )
-    )
-    extra = [
-        _metrics(data, additional),
-        _metric("Известные расходы на ИИ", money(data.get("known_cost"))),
-        _metric("Запросы с неизвестной стоимостью", count(data, "unknown_cost")),
-    ]
-    return _Body(summary, _join("\n".join(extra), _retention(data), _modes(data), _daily(data)))
-
-
-def _retention(data: Data) -> str:
-    retention = data.get("retention") or {}
-    eligible = retention.get("eligible", 0)
-    returned = retention.get("returned", 0)
-    result = (
-        _bold(f"{returned} из {eligible} · {returned / eligible:.0%}")
-        if eligible
-        else "Пока нет учеников с полной второй неделей."
-    )
-    first, last = retention.get("first_day"), retention.get("last_day")
-    days = [f"Начали с {first:%d.%m} по {last:%d.%m}."] if first and last else []
-    return _block("Вернулись на второй неделе", [result, *days])
-
-
-def _modes(data: Data) -> str:
-    modes = []
-    written = []
-    for row in data.get("modes", []):
-        label = _bold(_mode(row.get("mode", "—")))
-        users = count(row, "users")
-        if row.get("answered") or not row.get("submitted"):
-            modes.append(f"{label}  {users} · {count(row, 'answered')}")
-        if row.get("submitted"):
-            written.append(f"{label}  {users} уч. · отправок {count(row, 'submitted')}")
-    legend = ["Ученики · задания с ответом"] if modes else []
-    return _block("Режимы занятий", [*legend, *modes, *written]) if modes or written else ""
+        notes.append(f"Тестовый бот {_companion(status)}")
+    return notes
 
 
 def day_label(day: object) -> str:
     return day.strftime("%d.%m") if hasattr(day, "strftime") else "—"
 
 
-def _daily(data: Data) -> str:
-    day_lines = []
-    for week in batched(data.get("days", [])[:28], 7):
-        labels = [day_label(row.get("day")) for row in week]
-        values = " / ".join(count(row, "active") for row in week)
-        date_range = labels[0] if len(labels) == 1 else f"{labels[0]}–{labels[-1]}"
-        day_lines.append(f"{date_range}  {values}")
-    return _block("По дням · число учеников", day_lines) if day_lines else ""
-
-
-def _learners(data: Data, page: int) -> _Body:
-    rows = page_rows("learners", data, page)
-    if not rows:
-        return _Body("За этот период никто не занимался.")
-    entries = []
-    for i, row in enumerate(rows):
-        fallback = f"Ученик без имени · {page * PAGE_SIZE + i + 1}"
-        name = _bold(learner_name(row, fallback=fallback))
-        entries.append(f"{name} · {moscow_time(row.get('last_activity'))}")
-    return _Body(_block("Последнее занятие", entries))
-
-
-def _learner(data: Data) -> _Body:
-    if not data.get("found"):
-        return _Body("Карточка недоступна. Выберите ученика из списка ещё раз.")
-    last = (
-        f"Последнее занятие  {_bold(moscow_time(data.get('last_activity')))}"
-        if data.get("last_activity")
-        else "За выбранный период занятий не было."
-    )
-    short = _metrics(
-        data, (("days", "Дни занятий"), ("solved", "Решено"), ("answered", "Задания с ответом"))
-    )
-    written = _metrics(data, (("submitted", "Отправлено"), ("graded", "С оценкой")))
-    points = "—" if data.get("points") is None else count(data, "points")
-    numbers = ", ".join(str(number) for number in data.get("numbers", [])[:25])
-    return _Body(
-        _join(
-            _bold(learner_name(data)),
-            _bold(f"@{data['username']}") if data.get("username") else "",
-            last,
-            short,
-            _block("Письменные работы", [written, _metric("Всего баллов", points)]),
-            f"Номера заданий  {_bold(numbers or '—')}",
-        ),
-    )
-
-
-def _tasks(data: Data, page: int) -> _Body:
-    rows = page_rows("tasks", data, page)
-    if not rows or not any(row.get("answered") for row in rows):
-        summary = "На этой странице за период нет заданий с ответом."
-    else:
-        summary = "\n".join(
-            f"{_bold(f'№{row.get("number", "—")}')} · {count(row, 'solved')} из "
-            f"{count(row, 'answered')} решено · {count(row, 'users')} уч."
-            for row in rows
+def _overview(data: Data, status: str) -> str:
+    primary = (
+        _metrics(
+            data,
+            (
+                ("active", "Занимались"),
+                ("first", "Начали впервые"),
+                ("answered", "Задания с ответом"),
+                ("graded", "Проверки с оценкой"),
+            ),
         )
-    return _Body(summary, "Выберите номер, чтобы открыть результаты по типам." if rows else "")
-
-
-def _types(data: Data, page: int, sort: str) -> _Body:
-    rows = page_rows("types", data, page)
-    if not rows:
-        return _Body("За этот период по типам нет данных.")
-    entries = []
-    for row in rows:
-        hints = (
-            f"Подсказки  {count(row, 'hinted')} из {count(row, 'hint_known')} с известными данными"
-            if row.get("hint_known")
-            else "Подсказки  нет сведений"
-        )
-        entries.append(
-            _block(
-                family_label(row.get("family_id")),
-                [
-                    f"Решено  {_bold(count(row, 'solved'))} из {count(row, 'answered')} · "
-                    f"учеников {count(row, 'users')}",
-                    hints,
-                ],
+        if data.get("active") or data.get("answered") or data.get("graded")
+        else ("За этот период занятий пока нет.")
+    )
+    return _join(
+        primary,
+        "\n".join(
+            (
+                _metric("Известные расходы на ИИ", money(data.get("known_cost"))),
+                _metric("Аккаунтов всего", count(data, "registered")),
             )
-        )
-    current = f"Порядок · {_bold(SORT_LABELS.get(sort, SORT_LABELS['sample']))}"
-    return _Body(
-        _join(current, *entries),
-        "При малом числе ответов порядок легко меняется. "
-        "О подсказках в старых записях известно не всегда.",
+        ),
+        "\n".join(map(escape, overview_warnings(data, status))),
     )
 
 
-def _task(data: Data, family_id: str) -> _Body:
+def _usage(data: Data, period: str) -> str:
+    if not data.get("active"):
+        return "За этот период занятий пока нет."
+    metrics = [("active", "Занимались"), ("first", "Начали впервые")]
+    if period != "today":
+        metrics.append(("repeat_days", "Занимались в разные дни"))
+    return _metrics(data, metrics)
+
+
+def _retention(data: Data) -> str:
+    cohort = data.get("retention") or {}
+    eligible = cohort.get("eligible", 0)
+    returned = cohort.get("returned", 0)
+    result = (
+        _metric(
+            "Вернулись на второй неделе", f"{returned} из {eligible} · {returned / eligible:.0%}"
+        )
+        if eligible
+        else "Пока нет учеников с полной второй неделей."
+    )
+    first, last = cohort.get("first_day"), cohort.get("last_day")
+    return _join(result, f"Начали с {first:%d.%m} по {last:%d.%m}." if first and last else "")
+
+
+def _modes(data: Data, page: int) -> str:
+    rows = page_rows("modes", data, page)
+    if not rows:
+        return "За этот период по режимам нет занятий."
+    entries = [
+        f"{_bold(_mode(row.get('mode', '—')))}  {count(row, 'users')} уч. · "
+        + (
+            f"{count(row, 'submitted')} отправок"
+            if row.get("mode") == "written"
+            else f"{count(row, 'answered')} заданий с ответом"
+        )
+        for row in rows
+    ]
+    return _join("\n".join(entries), _metric("Попытки ответа за период", count(data, "attempts")))
+
+
+def _learner(data: Data) -> str:
+    if not data.get("found"):
+        return "Карточка недоступна. Выберите ученика из списка ещё раз."
+    name = learner_name(data)
+    username = str(data.get("username") or "").lstrip("@")
+    title = "\n".join(
+        filter(
+            None,
+            (_bold(name), _bold(f"@{username}") if username and name != f"@{username}" else ""),
+        )
+    )
+    if not data.get("last_activity"):
+        return _join(title, "За выбранный период занятий не было.")
+    short = "\n".join(
+        (
+            _metric("Последнее занятие", moscow_time(data.get("last_activity"))),
+            _metric("Дни занятий", count(data, "days")),
+            _metric("Решено / с ответом", f"{count(data, 'solved')} / {count(data, 'answered')}"),
+        )
+    )
+    numbers = ", ".join(map(str, data.get("numbers", [])))
+    written = ""
+    if data.get("submitted"):
+        points = count(data, "points") if data.get("points") is not None else "—"
+        written = (
+            f"{_bold('Письменные работы')}\n"
+            f"Отправлено {count(data, 'submitted')} · с оценкой {count(data, 'graded')}"
+            f" · баллы {points}"
+        )
+    return _join(title, short, f"Номера  {_bold(numbers)}" if numbers else "", written)
+
+
+def _number_list(screen: str, data: Data, page: int, sort: str) -> str:
+    rows = page_rows(screen, data, page)
+    if not rows or (screen == "tasks" and not any(row.get("answered") for row in rows)):
+        return "На этой странице за период нет заданий с ответом."
+    items = []
+    for index, row in enumerate(rows, 1):
+        if screen == "types":
+            label = f"{index}. {family_label(row.get('family_id'))}"
+        elif screen == "replays":
+            label = f"№{row.get('number', '—')} · {family_label(row.get('family_id'))}"
+        else:
+            label = f"№{row.get('number', '—')}"
+        sample = f"Решено  {_bold(count(row, 'solved'))} из {count(row, 'answered')}"
+        if screen == "replays":
+            other = f"Повторных ошибок  {count(row, 'repeat_errors')}"
+        else:
+            other = f"Учеников  {count(row, 'users')}"
+        if screen == "types" and sort == "help":
+            hints = (
+                f"{count(row, 'hinted')} из {count(row, 'hint_known')}"
+                if row.get("hint_known")
+                else "нет сведений"
+            )
+            other += f" · подсказки {hints}"
+        items.append(f"{_bold(label)}\n{sample} · {other}")
+    return _join(*items)
+
+
+def _task(screen: str, data: Data, family_id: str) -> str:
     title = _bold(family_label(family_id)) if family_id else ""
-    answered = count(data, "answered")
-    result = _metric("Верно решено", f"{count(data, 'solved')} из {answered}")
-    summary = _join(title, result, _metrics(data, (("users", "Ученики"), ("issued", "Выдано"))))
+    if screen == "task_help":
+        if not any(data.get(key) for key in ("answered", "skipped", "solution_views")):
+            return _join(title, "Сведений о помощи за период нет.")
+        supported = _metrics(
+            data,
+            (
+                ("unassisted", "Верно без помощи"),
+                ("first_unassisted", "С первой попытки без помощи"),
+                ("novel_first_unassisted", "Из них новых вариантов"),
+                ("solution_views", "Просмотры разбора"),
+            ),
+        )
+        hint_count = (
+            f"{count(data, 'hinted')} из {count(data, 'hint_known')} с известными данными"
+            if data.get("hint_known")
+            else "Нет сведений"
+        )
+        caveats = [
+            _metric(label, count(data, key))
+            for key, label in (
+                ("assistance_unknown", "Помощь неизвестна"),
+                ("novelty_unknown", "Новизна неизвестна"),
+            )
+            if data.get(key)
+        ]
+        return _join(title, supported, _metric("Брали подсказку", hint_count), "\n".join(caveats))
+    if screen == "task_errors":
+        if not any(data.get(key) for key in ("skipped", "repeat_errors", "replay_answered")):
+            return _join(title, "За период нет пропусков и повторных ошибок.")
+        stats = _metrics(data, (("skipped", "Пропуски"), ("repeat_errors", "Повторные ошибки")))
+        replay = (
+            _metric(
+                "Решено при повторе",
+                f"{count(data, 'replay_solved')} из {count(data, 'replay_answered')}",
+            )
+            if data.get("replay_answered")
+            else ""
+        )
+        return _join(title, stats, replay)
     if not data.get("answered"):
-        summary = _join(summary, "За этот период ответов пока нет.")
-    attempts = _metrics(
+        issued = _metric("Заданий выдано", count(data, "issued")) if data.get("issued") else ""
+        return _join(title, "За этот период ответов пока нет.", issued)
+    result = _metric("Верно решено", f"{count(data, 'solved')} из {count(data, 'answered')}")
+    stats = _metrics(
         data,
         (
+            ("users", "Ученики"),
+            ("issued", "Заданий выдано"),
             ("first_correct", "Верно с первой попытки"),
-            ("unassisted", "Верно без помощи"),
-            ("first_unassisted", "Верно с первой попытки без помощи"),
-            ("novel_first_unassisted", "Из них новых вариантов"),
         ),
     )
-    hints = (
-        _metric("Брали подсказку", f"{count(data, 'hinted')} из {count(data, 'hint_known')}")
-        + " с известными данными"
-    )
-    details = [
-        _block(
-            "Попытки и помощь",
-            [
-                attempts,
-                hints,
-                _metric("Помощь неизвестна", count(data, "assistance_unknown")),
-            ],
-        ),
-        _block(
-            "Пропуски и разборы",
-            [
-                _metrics(data, (("skipped", "Пропуски"), ("solution_views", "Просмотры разбора"))),
-            ],
-        ),
-        _block(
-            "Ошибки и повторы",
-            [
-                _metric("Повторные ошибки", count(data, "repeat_errors")),
-                _metric(
-                    "Решено при повторе ошибки",
-                    f"{count(data, 'replay_solved')} из {count(data, 'replay_answered')}",
-                ),
-            ],
-        ),
-    ]
-    notes = []
-    if 0 < int(data.get("answered") or 0) < MIN_RANK_SAMPLE:
-        notes.append("Ответов пока мало для устойчивого сравнения.")
-    if data.get("novelty_unknown"):
-        notes.append(f"Неизвестно, новые ли варианты  {_bold(count(data, 'novelty_unknown'))}")
-    return _Body(summary, _join(*details, "\n".join(notes)))
+    caution = "Мало ответов для сравнения." if int(data["answered"]) < MIN_RANK_SAMPLE else ""
+    return _join(title, result, stats, caution)
 
 
-def _written(data: Data, number: int, page: int) -> tuple[_Body, str]:
-    summary = _join(
-        _block(
-            "Выдачи и отправки",
-            [
-                _metrics(
-                    data,
-                    (
-                        ("issued", "Заданий выдано"),
-                        ("issues_submitted", "Заданий с отправкой"),
-                        ("submitted", "Всего отправок"),
-                        ("revisions", "Повторные отправки"),
-                    ),
-                ),
-            ],
-        ),
-        _block("Статусы проверок", [_metrics(data, WRITTEN_STATUSES)]),
-    )
-    distribution = []
-    for row in page_rows("written", data, page):
-        title = row.get("subtype_id") or f"№{row.get('number', '—')}"
-        distribution.append(
-            f"{_bold(title)} · 0 б. — {count(row, 'zero')} · 1 б. — {count(row, 'one')} "
-            f"· 2 б. — {count(row, 'two')}"
-        )
-    scores = _block("Как распределились баллы", distribution) if distribution else ""
-    cohort = "Проверки начаты в выбранном периоде. Показаны их текущие статусы."
+def _written(screen: str, data: Data, page: int) -> str:
+    if screen == "written_scores":
+        rows = page_rows(screen, data, page)
+        if not rows or not any(row.get(key) for row in rows for key in ("zero", "one", "two")):
+            return "За этот период пока нет выставленных баллов."
+        scores = []
+        for row in rows:
+            label = row.get("title") or row.get("subtype_id") or f"№{row.get('number', '—')}"
+            scores.append(
+                f"{_bold(label)}\n0 баллов  {count(row, 'zero')} · 1 балл  {count(row, 'one')} "
+                f"· 2 балла  {count(row, 'two')}"
+            )
+        return _join(*scores)
     if not data.get("submitted"):
-        cohort = "За этот период работы на проверку не отправляли."
-    # The overview graphic already shows the score counts for each number.
-    photo_details = _join(cohort, scores if number else "")
-    return _Body(summary, _join(cohort, scores)), photo_details
-
-
-def _cost(data: Data) -> _Body:
-    summary = _join(
-        _metric("Известные расходы за период", money(data.get("known_cost"))),
-        _block(
-            "Месячный бюджет · UTC",
-            [
-                budget_dates(data),
-                _metric("Лимит", money(data.get("budget"))),
-                _metric("Потрачено", money(data.get("spent"))),
-                _metric("Зарезервировано", money(data.get("held"))),
-                _metric("Доступно", money(data.get("available"))),
-            ],
+        issued = _metric("Заданий выдано", count(data, "issued")) if data.get("issued") else ""
+        return _join(issued, "За этот период работы на проверку не отправляли.")
+    volume = _metrics(
+        data,
+        (
+            ("issued", "Заданий выдано"),
+            ("issues_submitted", "Заданий с отправкой"),
+            ("submitted", "Всего отправок"),
+            ("revisions", "Повторные отправки"),
         ),
     )
-    incomplete = ["Сумма за период частичная."] if data.get("unknown_cost") else []
-    details = _join(
-        _block(
-            "Расходы за выбранный период",
-            [
-                _metric("Запросы с неизвестной стоимостью", count(data, "unknown_cost")),
-                *incomplete,
-            ],
-        ),
-        _block(
-            "Диагностика",
-            [
+    return _join(
+        volume,
+        _metrics(data, WRITTEN_STATUSES),
+        "Текущие статусы проверок, начатых за выбранный период.",
+    )
+
+
+def _cost(screen: str, data: Data) -> str:
+    if screen == "cost_diagnostics":
+        if not data.get("diagnostics") and not data.get("diagnostic_unknown"):
+            return "За этот период диагностических вызовов не было."
+        return "\n".join(
+            (
                 _metric("Вызовы", count(data, "diagnostics")),
                 _metric("Известные расходы", money(data.get("diagnostic_cost"))),
-                _metric("Запросы с неизвестной стоимостью", count(data, "diagnostic_unknown")),
-            ],
-        ),
-        _block(
-            "Письменные проверки",
-            [
+                _metric("Стоимость неизвестна", count(data, "diagnostic_unknown")),
+            )
+        )
+    if screen == "cost_checks":
+        if not any(data.get(key) for key in ("graded", "written_cost", "unknown_written")):
+            return "За этот период нет оценок и сведений о расходах проверок."
+        return "\n".join(
+            (
                 _metric("Проверки с оценкой", count(data, "graded")),
+                _metric("Известные расходы", money(data.get("written_cost"))),
                 _metric("На одну проверку с оценкой", money(data.get("known_cost_per_result"))),
-                _metric("Проверки с неизвестной стоимостью", count(data, "unknown_written")),
-            ],
-        ),
+                _metric("Стоимость неизвестна", count(data, "unknown_written")),
+            )
+        )
+    unknown = _metric("Запросов с неизвестной стоимостью", count(data, "unknown_cost"))
+    monthly = [
+        _metric("Лимит", money(data.get("budget"))),
+        _metric("Потрачено", money(data.get("spent"))),
+        _metric("Доступно", money(data.get("available"))),
+    ]
+    if data.get("held"):
+        monthly.append(_metric("В резерве", money(data.get("held"))))
+    return _join(
+        _metric("Известные расходы за период", money(data.get("known_cost"))),
+        unknown if data.get("unknown_cost") else "",
+        "\n".join((_bold("Месячный бюджет · UTC"), budget_dates(data), *monthly)),
     )
-    return _Body(summary, details)
 
 
-def _system(data: Data, status: str, release: str) -> _Body:
-    unavailable = data.get("unavailable")
-    db = {
-        "unconfigured": "подключение отсутствует",
-        "unavailable": "недоступна",
-        "timeout": "не отвечает",
-    }.get(str(unavailable), "на связи")
-    errors = "—" if unavailable else count(data, "errors")
-    failed_operations = sum(
+def _system(screen: str, data: Data, status: str, release: str) -> str:
+    reason = unavailable_reason(data)
+    if screen == "system_details":
+        labels = {
+            "ok": "Успешно",
+            "retry": "Повтор",
+            "processed": "Обработано",
+            "processing": "Обрабатывается",
+            "error": "Ошибка",
+            "failed": "Сбой",
+        }
+        items = [
+            _metric(labels.get(str(row.get("status")), "Другой статус"), count(row, "count"))
+            for row in data.get("operations", [])
+        ]
+        return _join(
+            _metric("Версия приложения", release or "—"),
+            "\n".join(items) or reason or "Сохранённых операций за период нет.",
+        )
+    failures = sum(
         int(row.get("count") or 0)
         for row in data.get("operations", [])
-        if row.get("status") in {"error", "failed"}
+        if row.get("status") in {"failed", "error"}
     )
-    connections = _block(
-        "Подключения",
-        [
-            _metric("База данных", db),
-            _metric("Тестовый бот", _companion(status)),
-            _metric("Ошибки проверок за период", errors),
-            *([_metric("Ошибки операций", str(failed_operations))] if failed_operations else []),
-        ],
-    )
-    labels = {
-        "ok": "Успешно",
-        "retry": "Повтор",
-        "processed": "Обработано",
-        "processing": "Обрабатывается",
-        "error": "Ошибка",
-        "failed": "Ошибка",
-    }
-    operations = [
-        _metric(
-            escape(labels.get(str(row.get("status")), str(row.get("status", "—")))),
-            count(row, "count"),
-        )
-        for row in data.get("operations", [])[:5]
-    ]
-    return _Body(
-        connections,
-        _join(
-            f"Версия приложения  {_code(release)}" if release else "Версия приложения  —",
-            _block(
-                "Операции основного бота",
-                operations
-                or [
-                    "Данные недоступны." if unavailable else "Сохранённых операций за период нет.",
-                ],
-            ),
-            "Состояние основано на доступных подключениях и сохранённых операциях.",
-        ),
-    )
-
-
-def _replays(data: Data, page: int) -> _Body:
-    rows = page_rows("replays", data, page)
-    if not rows:
-        return _Body("За этот период не было ответов при повторе ошибок.")
-    return _Body(
-        _join(
-            *[
-                _block(
-                    f"№{row.get('number', '—')} · {family_label(row.get('family_id'))}",
-                    [
-                        f"Решено  {_bold(count(row, 'solved'))} из {count(row, 'answered')} · "
-                        f"повторных ошибок {count(row, 'repeat_errors')}",
-                    ],
-                )
-                for row in rows
-            ]
-        )
-    )
-
-
-def _tools(tools_url: str | None) -> _Body:
-    return _Body(
-        _block(
-            "Точные проверки",
-            [
-                "Выбор номера и типа, поиск по ID или seed, повтор сохранённого варианта.",
-                "Диагностика, Rich/PNG и синтетическая проверка фотографии.",
-            ],
-        ),
-        _block(
-            "Как ученик",
-            [
-                "Тренировки используют отдельную тестовую историю.",
-                *([] if tools_url else ["Вход в точные проверки также доступен по /qa."]),
-            ],
-        ),
+    return _join(
+        _metric("База данных", reason or "на связи"),
+        _metric("Тестовый бот", _companion(status)),
+        _metric("Ошибки проверок за период", "—" if reason else count(data, "errors")),
+        _metric("Ошибки операций", failures) if failures else "",
     )
 
 
@@ -569,6 +501,7 @@ def _keyboard(rows: ButtonRows, revision: str) -> InlineKeyboardMarkup:
                 for label, action in row
             ]
             for row in rows
+            if row
         ]
     )
 
@@ -582,20 +515,14 @@ def _nav(screen: str, period: str) -> ButtonRows:
             [("↻ Обновить", "refresh")],
         ]
     else:
-        rows = []
-        if screen == "usage":
-            rows.append([("Ученики", "learners:0")])
-        if screen == "tasks":
-            rows.append([("Повторы ошибок", "replays")])
-        if screen == "system":
-            rows.append([("Расходы ИИ", "cost")])
-        rows.append([("← Назад", "back"), ("Главная", "home"), ("Обновить", "refresh")])
-    rows.append(
-        [
-            (f"{'✓ ' if key == period else ''}{label}", f"period:{key}")
-            for key, label in (("today", "Сегодня"), ("7", "7 дней"), ("28", "28 дней"))
-        ]
-    )
+        rows = [[("‹ Назад", "back"), ("Главная", "home"), ("↻ Обновить", "refresh")]]
+    if screen != "tools":
+        rows.append(
+            [
+                (f"{'✓ ' if key == period else ''}{label}", f"period:{key}")
+                for key, label in PERIOD_LABELS.items()
+            ]
+        )
     return rows
 
 
@@ -608,6 +535,18 @@ def _paging(page: int, more: bool, prefix: str, suffix: str = "") -> ButtonRows:
     return [buttons] if buttons else []
 
 
+def _page_has_more(screen: str, data: Data, page: int) -> bool:
+    match screen:
+        case "tasks":
+            return (page + 1) * NUMBER_PAGE_SIZE < len(data.get("rows", []))
+        case "modes":
+            return (page + 1) * MODE_PAGE_SIZE < len(data.get("modes", []))
+        case "activity_days":
+            return (page + 1) * DAY_PAGE_SIZE < len(data.get("days", []))
+        case _:
+            return bool(data.get("more"))
+
+
 def _detail_nav(
     screen: str,
     data: Data,
@@ -616,82 +555,80 @@ def _detail_nav(
     number: int,
     sort: str,
     family_id: str,
-    expanded: bool = False,
 ) -> ButtonRows:
     rows = page_rows(screen, data, page)
-    more = bool(data.get("more"))
-    if screen == "learners":
-        labels = [learner_button(row, page * PAGE_SIZE + i + 1) for i, row in enumerate(rows)]
+    more = _page_has_more(screen, data, page)
+    if screen == "usage":
         return [
-            [
-                (
-                    label
-                    if labels.count(label) == 1
-                    else f"{label[:24]} · {page * PAGE_SIZE + i + 1}",
-                    f"learner:{row['user_id']}",
-                )
-            ]
-            for i, (row, label) in enumerate(zip(rows, labels, strict=True))
+            [("Ученики", "learners:0"), ("Возвращаемость", "retention")],
+            [("Режимы", "modes:0"), ("По дням", "activity_days:0")],
+        ]
+    if screen in {"modes", "activity_days", "replays"}:
+        return _paging(page, more, screen)
+    if screen == "learners":
+        names = [learner_button(row) for row in rows]
+        duplicates = len(set(normalize("NFKC", name).casefold() for name in names)) != len(names)
+        return [
+            [((f"{i + 1}. {learner_button(row, 23)}" if duplicates else names[i]), f"learner:{i}")]
+            for i, row in enumerate(rows)
             if row.get("user_id")
         ] + _paging(page, more, "learners")
     if screen == "tasks":
-        task_links = [
+        links = [
             (f"№{r['number']}", f"types:{r['number']}:0:sample") for r in rows if r.get("number")
         ]
-        more = (page + 1) * NUMBER_PAGE_SIZE < len(data.get("rows", []))
-        return [list(group) for group in batched(task_links, 5)] + _paging(page, more, "tasks")
+        return (
+            [list(g) for g in batched(links, 4)]
+            + _paging(page, more, "tasks")
+            + [[("Повторы ошибок", "replays:0")]]
+        )
     if screen == "types":
-        type_rows: ButtonRows = [
-            [(family_label(row["family_id"]), f"detail:{number}:{i}")]
+        links = [
+            (str(i + 1), f"detail:{number}:{i}")
             for i, row in enumerate(rows)
             if row.get("family_id")
         ]
+        typed = [links] if links else []
         if number:
-            type_rows.insert(0, [(f"Сводка №{number}", f"task:{number}")])
-        type_rows += _paging(page, more, f"types:{number}", f":{sort}")
-        type_rows.append(
+            typed.append([(f"Сводка №{number}", f"task:{number}")])
+        typed += _paging(page, more, f"types:{number}", f":{sort}")
+        typed.append(
             [
                 (f"{'✓ ' if key == sort else ''}{label}", f"types:{number}:0:{key}")
                 for key, label in SORT_LABELS.items()
             ]
         )
-        return type_rows
-    if screen == "task" and family_id:
-        return [[("Проверить этот тип", "qa_family")]]
+        return typed
+    if screen == "task":
+        task_links = [[("Подсказки", "task_help"), ("Ошибки и повторы", "task_errors")]]
+        return task_links + ([[("Проверить тип", "qa_family")]] if family_id else [])
     if screen == "written":
-        written_links = [
-            (f"№{r['number']}", f"written:{r['number']}")
+        links = [(f"№{n}", f"written:{n}") for n in range(20, 26)] if not number else []
+        return [[("Распределение баллов", f"written_scores:{number}:0")]] + [
+            list(g) for g in batched(links, 3)
+        ]
+    if screen == "written_scores":
+        links = [
+            (f"№{r['number']}", f"written_scores:{r['number']}:0")
             for r in rows
             if not number and r.get("number")
         ]
-        pages = _paging(page, more, f"written:{number}") if expanded or not number else []
-        return [list(group) for group in batched(written_links, 3)] + pages
-    if screen == "replays":
-        return _paging(page, more, "replays")
+        return [list(g) for g in batched(links, 3)] + _paging(
+            page, more, f"written_scores:{number}"
+        )
+    if screen == "cost":
+        return [[("Диагностика", "cost_diagnostics"), ("Письменные проверки", "cost_checks")]]
+    if screen == "system":
+        return [[("Технические сведения", "system_details")]]
+    if screen == "tools":
+        return [[("Открыть точные проверки", "tools_open")]]
     return []
 
 
 @dataclass(frozen=True)
 class ScreenCopy:
     text: str
-    caption: str
     markup: InlineKeyboardMarkup
-    compact_text: str | None = None
-
-
-def _photo_notice(screen: str, data: Data, status: str) -> str:
-    """Only actionable caveats belong below the image, never a second report."""
-    notices = []
-    if screen in {"home", "usage"}:
-        if data.get("errors"):
-            notices.append(f"Ошибки проверок: {_bold(count(data, 'errors'))}")
-        if status not in {"ready", "disabled"}:
-            notices.append(f"Тестовый бот {escape(_companion(status))}")
-    if screen in {"home", "usage", "cost"} and data.get("unknown_cost"):
-        notices.append(f"Стоимость неизвестна: {_bold(count(data, 'unknown_cost'))} запросов")
-    if screen == "written" and data.get("submitted"):
-        notices.append("Текущие статусы проверок, начатых за период.")
-    return "\n".join(notices)
 
 
 def screen_copy(
@@ -702,109 +639,78 @@ def screen_copy(
     period: str = "7",
     companion_status: str = "unavailable",
     release: str = "",
-    tools_url: str | None = None,
     number: int = 0,
     page: int = 0,
     sort: str = "sample",
     family_id: str = "",
-    learner_id: str = "",
     window: object = None,
     updated_at: datetime | None = None,
-    expanded: bool = False,
+    **_: Any,
 ) -> ScreenCopy:
+    """Compose the same screen in Telegram HTML for rejected or failed images."""
     screen = screen if screen in LABELS else "home"
-    title = f"bop Admin · {LABELS[screen]}"
-    if number and screen in {"types", "task", "written"}:
+    title = LABELS[screen]
+    if number and screen in NUMBER_SCREENS:
         title += f" · №{number}"
-    subtitle = period_range(window)
-    updated = (
-        f"Обновлено в {updated_at.astimezone(MOSCOW):%H:%M} МСК" if updated_at is not None else ""
-    )
-    header = "\n".join(filter(None, (_bold(title), subtitle, updated)))
-    unavailable = data.get("unavailable")
-    if unavailable and screen not in {"system", "tools"}:
-        reason = {
-            "unconfigured": "Подключение к аналитике отсутствует.",
-            "timeout": "Аналитика не ответила вовремя.",
-        }.get(str(unavailable), "Аналитика временно недоступна.")
-        notice = _block(
-            "Данные недоступны", [reason, "Нажмите «Обновить», чтобы повторить запрос."]
+    date = (period_range(window) or PERIOD_LABELS.get(period, "")) if screen != "tools" else ""
+    updated = f"Обновлено {updated_at.astimezone(MOSCOW):%H:%M} МСК" if updated_at else ""
+    header = "\n".join(filter(None, (_bold(f"bop Admin · {title}"), date, updated)))
+    note = unavailable_reason(data)
+    if note and screen not in {"system", "system_details", "tools"}:
+        return ScreenCopy(
+            _join(header, _bold("Данные недоступны"), note),
+            _keyboard(_nav(screen, period), revision),
         )
-        return ScreenCopy(_join(header, notice), "", _keyboard(_nav(screen, period), revision))
     match screen:
-        case "home" | "usage":
-            body = _activity(data, period, home=screen == "home", status=companion_status)
+        case "home":
+            body = _overview(data, companion_status)
+        case "usage":
+            body = _usage(data, period)
+        case "activity_days":
+            rows = page_rows(screen, data, page)
+            body = (
+                "\n".join(_metric(day_label(row.get("day")), count(row, "active")) for row in rows)
+                or "За этот период нет данных по дням."
+            )
+        case "retention":
+            body = _retention(data)
+        case "modes":
+            body = _modes(data, page)
         case "learners":
-            body = _learners(data, page)
+            rows = page_rows(screen, data, page)
+            body = (
+                f"Учеников на странице  {_bold(len(rows))}"
+                if rows
+                else "За этот период никто не занимался."
+            )
         case "learner":
             body = _learner(data)
-        case "tasks":
-            body = _tasks(data, page)
-        case "types":
-            body = _types(data, page, sort)
-        case "task":
-            body = _task(data, family_id)
-        case "written":
-            body, _ = _written(data, number, page)
-        case "cost":
-            body = _cost(data)
-        case "system":
-            body = _system(data, companion_status, release)
-        case "replays":
-            body = _replays(data, page)
+        case "tasks" | "types" | "replays":
+            body = _number_list(screen, data, page, sort)
+        case "task" | "task_help" | "task_errors":
+            body = _task(screen, data, family_id)
+        case "written" | "written_scores":
+            body = _written(screen, data, page)
+        case "cost" | "cost_diagnostics" | "cost_checks":
+            body = _cost(screen, data)
+        case "system" | "system_details":
+            body = _system(screen, data, companion_status, release)
         case _:
-            body = _tools(tools_url)
-    if screen == "tools":
-        keyboard = _keyboard(
-            [
-                [("Открыть точные проверки", "tools_open")],
-                [("← Назад", "back"), ("Главная", "home"), ("Обновить", "refresh")],
-            ],
-            revision,
-        )
-        if tools_url:
-            keyboard.inline_keyboard.insert(
-                1, [InlineKeyboardButton(text="Открыть через /qa", url=tools_url)]
+            body = _join(
+                "Номера, типы, варианты по ID и seed, диагностика Rich/PNG.",
+                "Режим «Как ученик» с отдельной тестовой историей.",
             )
-    else:
-        dynamic = _detail_nav(
-            screen,
-            data,
-            page=page,
-            number=number,
-            sort=sort,
-            family_id=family_id,
-            expanded=expanded,
-        )
-        if screen in DETAIL_SCREENS:
-            dynamic.append([("Кратко", "collapse")] if expanded else [("Подробнее", "expand")])
-        keyboard = _keyboard(dynamic + _nav(screen, period), revision)
-    page_label = (
-        f"Страница {page + 1}"
-        if screen in {"learners", "tasks", "types", "written", "replays"}
-        and (
-            page
-            or data.get("more")
-            or screen == "tasks"
-            and len(data.get("rows", [])) > NUMBER_PAGE_SIZE
-        )
-        else ""
+    detail = _detail_nav(screen, data, page=page, number=number, sort=sort, family_id=family_id)
+    return ScreenCopy(
+        _join(
+            header,
+            body,
+            f"Страница {page + 1}"
+            if page or _page_has_more(screen, data, page) or screen == "learners"
+            else "",
+        ),
+        _keyboard(detail + _nav(screen, period), revision),
     )
-    text = _join(header, body.summary, body.details, page_label)
-    caption = _photo_notice(screen, data, companion_status)
-    compact_text = None
-    if not expanded:
-        short_header = "\n".join(filter(None, (_bold(title), subtitle)))
-        if screen == "learners":
-            hint = (
-                "Выберите ученика. Сначала — недавние занятия."
-                if data.get("rows")
-                else body.summary
-            )
-            compact_text = _join(short_header, hint, page_label)
-        elif screen in {"system", "types"}:
-            compact_text = _join(short_header, body.summary, page_label)
-    return ScreenCopy(text, caption, keyboard, compact_text)
 
 
 def render_screen(
@@ -812,6 +718,5 @@ def render_screen(
     data: Data | None = None,
     **context: Any,
 ) -> tuple[str, InlineKeyboardMarkup]:
-    """Return the full HTML report and its actual Telegram keyboard."""
     copy = screen_copy(screen, data or {}, **context)
     return copy.text, copy.markup
