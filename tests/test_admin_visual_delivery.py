@@ -21,15 +21,36 @@ class ReportService:
 
     async def load(self, screen, period, **kwargs):
         self.calls.append((screen, period, kwargs))
-        return SimpleNamespace(data={"registered": 8, "active": 3}, unavailable=None)
+        data = {"registered": 8, "active": 3, "rows": []}
+        if screen == "learners":
+            data["rows"] = [
+                {
+                    "user_id": "17a8f719-f34a-4aa3-8e94-bd7f4d77eb01",
+                    "display_name": "Дима",
+                },
+                {
+                    "user_id": "17a8f719-f34a-4aa3-8e94-bd7f4d77eb02",
+                    "display_name": "Дима",
+                },
+            ]
+        elif screen == "tasks":
+            data["rows"] = [{"number": 1}]
+        elif screen == "types":
+            data["rows"] = [{"family_id": "oge1_demo"}]
+        elif screen == "usage":
+            data.update(
+                modes=[{"mode": f"task{number}", "users": 1} for number in range(12)],
+                days=[{"day": datetime.now(UTC).date(), "active": 1} for _ in range(30)],
+            )
+        elif screen == "written":
+            data.update({"rows": [{"number": 23}], "more": True, "submitted": 2})
+        return SimpleNamespace(data=data, unavailable=None)
 
 
 def _image_view(screen, data, **context):
-    _, markup = render_screen(screen, data, revision=context["revision"])
-    if screen == "usage":
-        return SimpleNamespace(text="<b>Использование</b>", markup=markup, photo=None, caption=None)
+    _, markup = render_screen(screen, data, **context)
     return SimpleNamespace(
-        text=f"<b>{screen}</b>", markup=markup, photo=b"synthetic-png", caption=f"<b>{screen}</b>"
+        text=f"<b>{screen}</b>", markup=markup, photo=b"synthetic-png", caption=None
     )
 
 
@@ -64,12 +85,13 @@ def _click(bot, message, action):
 
 
 @pytest.mark.asyncio
-async def test_photo_menu_switches_to_formatted_text_and_back(monkeypatch):
+async def test_actual_dispatcher_preserves_themed_navigation_and_private_identity(monkeypatch):
     monkeypatch.setattr(admin_telegram, "render_admin_view", _image_view)
     session = TelegramSession()
     bot = Bot("123456:TEST", session=session)
     repository = MemoryRepository()
     dispatcher = __import__("aiogram").Dispatcher()
+    service = ReportService()
 
     # Run each complete update through aiogram's normal dispatcher, middleware,
     # and production companion router with only Telegram HTTP replaced.
@@ -83,7 +105,7 @@ async def test_photo_menu_switches_to_formatted_text_and_back(monkeypatch):
             Settings(_env_file=None, telegram_test_owner_ids="42"),
             frozenset({42}),
             "a" * 40,
-            admin_service=ReportService(),
+            admin_service=service,
         )
     )
     start = _message(bot, 1, text="/start")
@@ -93,41 +115,181 @@ async def test_photo_menu_switches_to_formatted_text_and_back(monkeypatch):
         update,
         repository=repository,
         oge15_repository=SimpleNamespace(),
-        admin_service=ReportService(),
+        admin_service=service,
     )
     admin_photo = next(message for message in session.messages.values() if message.photo)
     assert admin_photo.reply_markup is not None
     assert "adm:" in admin_photo.reply_markup.inline_keyboard[0][0].callback_data
 
-    usage_click = _click(bot, admin_photo, "usage")
-    await dispatcher.feed_update(
-        bot,
-        Update(update_id=2, callback_query=usage_click).as_(bot),
-        repository=repository,
-        oge15_repository=SimpleNamespace(),
-        admin_service=ReportService(),
-    )
-    usage_text = next(
-        message for message in session.messages.values() if message.text == "<b>Использование</b>"
-    )
-    assert usage_text.reply_markup is not None
-    assert admin_photo.message_id not in session.messages
+    update_id = 2
 
-    back_click = _click(bot, usage_text, "back")
+    async def click(action):
+        nonlocal update_id
+        current = session.messages[state_for_test["admin_menu"]]
+        callback = _click(bot, current, action)
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=update_id, callback_query=callback).as_(bot),
+            repository=repository,
+            oge15_repository=SimpleNamespace(),
+            admin_service=service,
+        )
+        update_id += 1
+        return session.messages[state_for_test["admin_menu"]]
+
+    # state_for_test is held in the memory repository used by companion state.
+    state_for_test = repository._staging_states[42]  # type: ignore[attr-defined]
+    usage = await click("usage")
+    assert usage.photo and usage.caption is None
+    assert usage.message_id == admin_photo.message_id
+    await click("period:28")
+    modes = await click("modes:0")
+    assert modes.photo and modes.caption is None
+    assert state_for_test["admin_screen"] == "modes"
+    assert state_for_test["admin_period"] == "28"
+    assert state_for_test["admin_args"] == {"page": 0}
+    assert service.calls[-1] == ("usage", "28", {"refresh": False})
+    usage = await click("back")
+    assert usage.photo and state_for_test["admin_screen"] == "usage"
+    assert state_for_test["admin_period"] == "28"
+
+    await click("learners:0")
+    learners = session.messages[state_for_test["admin_menu"]]
+    learner_callbacks = {
+        button.text: button.callback_data
+        for row in learners.reply_markup.inline_keyboard
+        for button in row
+    }
+    assert learner_callbacks["1. Дима"].endswith(":learner:0")
+    second_learner_callback = learner_callbacks["2. Дима"]
+    assert second_learner_callback.endswith(":learner:1")
+    assert "17a8f719" not in second_learner_callback
+    profile = await click("learner:1")
+    assert profile.photo and profile.caption is None
+    assert state_for_test["admin_screen"] == "learner"
+    assert state_for_test["admin_args"]["key"] == "17a8f719-f34a-4aa3-8e94-bd7f4d77eb02"
+    assert profile.caption is None
+    assert len(session.messages) == 1
+    await bot.session.close()
+
+
+@pytest.mark.asyncio
+async def test_actual_dispatcher_routes_thematic_views_to_existing_reports_with_context(
+    monkeypatch,
+):
+    monkeypatch.setattr(admin_telegram, "render_admin_view", _image_view)
+    session = TelegramSession()
+    bot = Bot("123456:TEST", session=session)
+    repository = MemoryRepository()
+    service = ReportService()
+    dispatcher = __import__("aiogram").Dispatcher()
+    from app.bot.router import build_router
+    from app.companion.middleware import CompanionMiddleware
+    from app.config import Settings
+
+    dispatcher.include_router(build_router())
+    dispatcher.update.outer_middleware(
+        CompanionMiddleware(
+            Settings(_env_file=None, telegram_test_owner_ids="42"),
+            frozenset({42}),
+            "a" * 40,
+            admin_service=service,
+        )
+    )
     await dispatcher.feed_update(
         bot,
-        Update(update_id=3, callback_query=back_click).as_(bot),
+        Update(update_id=1, message=_message(bot, 1, text="/start")).as_(bot),
         repository=repository,
         oge15_repository=SimpleNamespace(),
-        admin_service=ReportService(),
+        admin_service=service,
     )
-    home_photo = next(
-        message
-        for message in session.messages.values()
-        if message.photo and message.message_id != admin_photo.message_id
+    saved = repository._staging_states[42]  # type: ignore[attr-defined]
+    update_id = 2
+
+    async def click(action):
+        nonlocal update_id
+        current = session.messages[saved["admin_menu"]]
+        callback = _click(bot, current, action)
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=update_id, callback_query=callback).as_(bot),
+            repository=repository,
+            oge15_repository=SimpleNamespace(),
+            admin_service=service,
+        )
+        update_id += 1
+        rendered = session.messages[saved["admin_menu"]]
+        assert rendered.photo and rendered.caption is None
+        return rendered
+
+    await click("usage")
+    await click("period:28")
+    await click("retention")
+    assert saved["admin_period"] == "28"
+    assert service.calls[-1] == ("usage", "28", {"refresh": False})
+    await click("back")
+    await click("modes:0")
+    await click("modes:1")
+    await click("modes:2")
+    assert saved["admin_args"] == {"page": 2}
+    assert service.calls[-1] == ("usage", "28", {"refresh": False})
+    await click("back")
+    await click("back")
+    await click("back")
+    await click("activity_days:0")
+    await click("activity_days:1")
+    await click("activity_days:2")
+    await click("activity_days:3")
+    assert saved["admin_args"] == {"page": 3}
+    assert service.calls[-1] == ("usage", "28", {"refresh": False})
+    await click("back")
+
+    await click("home")
+    await click("tasks")
+    await click("types:1:0:sample")
+    await click("detail:1:0")
+    assert saved["admin_screen"] == "task"
+    assert saved["admin_args"] == {"number": 1, "key": "oge1_demo"}
+    await click("task_help")
+    assert saved["admin_screen"] == "task_help"
+    assert service.calls[-1] == (
+        "task",
+        "28",
+        {"refresh": False, "number": 1, "key": "oge1_demo"},
     )
-    assert home_photo.reply_markup is not None
-    assert usage_text.message_id not in session.messages
+    await click("back")
+    await click("task_errors")
+    assert saved["admin_screen"] == "task_errors"
+    assert service.calls[-1][0:2] == ("task", "28")
+    assert service.calls[-1][2]["number"] == 1
+    assert service.calls[-1][2]["key"] == "oge1_demo"
+
+    await click("home")
+    await click("written")
+    await click("written:23")
+    await click("written_scores:23:0")
+    await click("written_scores:23:1")
+    assert saved["admin_screen"] == "written_scores"
+    assert saved["admin_args"] == {"number": 23, "page": 1}
+    assert service.calls[-1] == (
+        "written",
+        "28",
+        {"refresh": False, "number": 23, "page": 1},
+    )
+
+    await click("home")
+    await click("cost")
+    await click("cost_diagnostics")
+    assert service.calls[-1][0:2] == ("cost", "28")
+    await click("back")
+    await click("cost_checks")
+    assert service.calls[-1][0:2] == ("cost", "28")
+
+    await click("home")
+    await click("system")
+    await click("system_details")
+    assert service.calls[-1] == ("system", "28", {"refresh": False})
+    assert len(session.messages) == 1
     await bot.session.close()
 
 
@@ -211,4 +373,117 @@ async def test_definite_photo_rejection_falls_back_once_to_the_full_html_menu(mo
     assert sent.text == "<b>home</b>"
     assert sent.reply_markup is not None
     assert state["admin_revision"] in sent.reply_markup.inline_keyboard[0][0].callback_data
+    await bot.session.close()
+
+
+@pytest.mark.asyncio
+async def test_legacy_toggle_callbacks_keep_compact_card_and_back_context(monkeypatch):
+    monkeypatch.setattr(admin_telegram, "render_admin_view", _image_view)
+    class LearnerService(ReportService):
+        async def load(self, screen, period, **kwargs):
+            self.calls.append((screen, period, kwargs))
+            return SimpleNamespace(
+                data={
+                    "found": True,
+                    "display_name": "Демо ученик",
+                    "username": "demo_user",
+                    "rows": [{"user_id": identity, "username": "demo_user"}],
+                },
+                unavailable=None,
+            )
+
+    session = TelegramSession()
+    bot = Bot("123456:TEST", session=session)
+    service = LearnerService()
+    companion = SimpleNamespace(status="ready", sha="test")
+    identity = "17a8f719-f34a-4aa3-8e94-bd7f4d77eb01"
+    state = {"admin_period": "7", "admin_history": []}
+    await admin_telegram.present_admin(
+        _message(bot, 1, text="/start"), state, service, companion, action="learners:1"
+    )
+
+    async def click(action):
+        message = session.messages[state["admin_menu"]]
+        await handle_admin_update(message, state, service, companion, _click(bot, message, action))
+        return session.messages[state["admin_menu"]]
+
+    card = await click("learner:0")
+    assert card.photo and card.caption is None
+    state["admin_history"][-1]["expanded"] = True
+    assert identity not in " ".join(
+        button.callback_data
+        for row in card.reply_markup.inline_keyboard
+        for button in row
+        if button.callback_data
+    )
+
+    async def old_toggle(action):
+        message = session.messages[state["admin_menu"]]
+        state["admin_actions"].append(action)
+        callback = CallbackQuery(
+            id=f"old-{action}",
+            from_user=User(id=42, is_bot=False, first_name="Synthetic owner"),
+            chat_instance="synthetic",
+            message=message,
+            data=f"adm:{state['admin_revision']}:{action}",
+        ).as_(bot)
+        await handle_admin_update(message, state, service, companion, callback)
+        return session.messages[state["admin_menu"]]
+
+    assert (await old_toggle("expand")).photo
+    assert "admin_expanded" not in state
+    await click("period:28")
+    await click("refresh")
+    compact = await old_toggle("collapse")
+    assert compact.photo and compact.caption is None
+    assert "admin_expanded" not in state
+    assert state["admin_period"] == "28"
+    assert state["admin_args"] == {"key": identity}
+    assert len(state["admin_history"]) == 1
+    assert all(
+        call[2].get("key") == identity for call in service.calls if call[0] == "learner"
+    )
+    restored = await click("back")
+    assert restored.photo and restored.caption is None
+    assert "admin_expanded" not in state
+    assert state["admin_args"] == {"page": 1}
+    assert state["admin_period"] == "28"
+    await bot.session.close()
+
+
+@pytest.mark.asyncio
+async def test_written_score_pagination_keeps_number_and_uses_cohort_view(monkeypatch):
+    monkeypatch.setattr(admin_telegram, "render_admin_view", _image_view)
+    class WrittenService(ReportService):
+        async def load(self, screen, period, **kwargs):
+            self.calls.append((screen, period, kwargs))
+            return SimpleNamespace(
+                data={"submitted": 3, "rows": [], "more": True}, unavailable=None
+            )
+
+    session = TelegramSession()
+    bot = Bot("123456:TEST", session=session)
+    service = WrittenService()
+    state = {}
+    companion = SimpleNamespace(status="ready")
+    await admin_telegram.present_admin(_message(bot, 1, text="/start"), state, service, companion)
+    compact = session.messages[state["admin_menu"]]
+    callbacks = [b.callback_data for row in compact.reply_markup.inline_keyboard for b in row]
+    assert any(value.endswith(":written") for value in callbacks)
+
+    async def click(action):
+        message = session.messages[state["admin_menu"]]
+        await handle_admin_update(message, state, service, companion, _click(bot, message, action))
+        return session.messages[state["admin_menu"]]
+
+    await click("written")
+    await click("written:23")
+    await click("written_scores:23:0")
+    second = await click("written_scores:23:1")
+    assert second.photo and second.caption is None
+    assert "admin_expanded" not in state
+    assert state["admin_args"] == {"number": 23, "page": 1}
+    assert service.calls[-1][0] == "written"
+    assert service.calls[-1][2]["number"] == 23
+    assert service.calls[-1][2]["page"] == 1
     await bot.session.close()

@@ -1,0 +1,68 @@
+{
+  "case": "task-help",
+  "screen": "task_help",
+  "fixture_kind": "Помощь · №7",
+  "report_data": {
+    "users": 24,
+    "issued": 92,
+    "answered": 71,
+    "solved": 49,
+    "first_correct": 31,
+    "unassisted": 39,
+    "first_unassisted": 24,
+    "novel_first_unassisted": 17,
+    "novelty_unknown": 2,
+    "assistance_unknown": 3,
+    "assistance_known": 68,
+    "hinted": 11,
+    "hint_known": 18,
+    "skipped": 6,
+    "solution_views": 14,
+    "repeat_errors": 8,
+    "replay_answered": 18,
+    "replay_solved": 13
+  },
+  "report_window": {
+    "period": "7",
+    "timezone": "Europe/Moscow",
+    "start": "2026-11-21T00:00:00+03:00",
+    "end": "2026-11-28T00:00:00+03:00"
+  },
+  "updated_at": "2026-11-28T12:34:00+03:00",
+  "text": "<b>bop Admin · Подсказки и помощь · №7</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено 12:34 МСК\n\n<b>Отрезок, содержащий дробь</b>\n\nВерно без помощи  <b>39</b>\nС первой попытки без помощи  <b>24</b>\nИз них новых вариантов  <b>17</b>\nПросмотры разбора  <b>14</b>\n\nБрали подсказку  <b>11 из 18 с известными данными</b>\n\nПомощь неизвестна  <b>3</b>\nНовизна неизвестна  <b>2</b>",
+  "caption": null,
+  "image": "images/task-help.png",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "‹ Назад",
+          "callback_data": "adm:preview:back"
+        },
+        {
+          "text": "Главная",
+          "callback_data": "adm:preview:home"
+        },
+        {
+          "text": "↻ Обновить",
+          "callback_data": "adm:preview:refresh"
+        }
+      ],
+      [
+        {
+          "text": "Сегодня",
+          "callback_data": "adm:preview:period:today"
+        },
+        {
+          "text": "✓ 7 дней",
+          "style": "success",
+          "callback_data": "adm:preview:period:7"
+        },
+        {
+          "text": "28 дней",
+          "callback_data": "adm:preview:period:28"
+        }
+      ]
+    ]
+  }
+}

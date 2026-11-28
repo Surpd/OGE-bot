@@ -14,7 +14,8 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
-from app.admin.queries import DAYS, MODES, PAGE_SIZE, RETENTION, TYPE_ORDERS, ReportQueries
+from app.admin.identities import LearnerProfiles
+from app.admin.queries import DAYS, MODES, RETENTION, TYPE_ORDERS, ReportQueries, report_page_size
 from app.admin.repository import AdminRepository, AdminUnavailable
 from app.config import Settings
 
@@ -64,8 +65,10 @@ class AdminService:
         environment: str,
         budget: Decimal,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        learner_profiles: LearnerProfiles | None = None,
     ) -> None:
         self.repository = repository
+        self._learner_profiles = learner_profiles
         self.primary_id = primary_id
         self.environment = environment
         self.budget = budget
@@ -110,7 +113,7 @@ class AdminService:
                 args = (window.start, window.end, self._excluded_keys)
                 query = ReportQueries(conn, args)
                 data = await query.load(
-                    view, number, key, sort, page * PAGE_SIZE,
+                    view, number, key, sort, page * report_page_size(view, number),
                     primary_id=self.primary_id, budget=self.budget,
                 )
                 if view == "usage":
@@ -130,10 +133,23 @@ class AdminService:
         except (TimeoutError, asyncpg.QueryCanceledError) as exc:
             LOGGER.warning("admin_report_timeout type=%s", type(exc).__name__)
             return AdminReport(window, now, {}, "timeout")
-        except (AdminUnavailable, asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as exc:
+        except (
+            AdminUnavailable,
+            asyncpg.PostgresConnectionError,
+            asyncpg.CannotConnectNowError,
+            asyncpg.InterfaceError,
+            OSError,
+        ) as exc:
             LOGGER.warning("admin_report_unavailable type=%s", type(exc).__name__)
             return AdminReport(window, now, {}, "unavailable")
+        except asyncpg.PostgresError as exc:
+            LOGGER.warning("admin_report_calculation_failed type=%s", type(exc).__name__)
+            return AdminReport(window, now, {}, "error")
 
+        if self._learner_profiles is not None:
+            data = await self._learner_profiles.enrich(
+                view, data, key, self._excluded_keys, refresh=refresh
+            )
         report = AdminReport(window, now, data)
         self._cache[cache_key] = monotonic(), report
         if len(self._cache) > CACHE_LIMIT:
@@ -142,6 +158,8 @@ class AdminService:
 
     async def close(self) -> None:
         self._cache.clear()
+        if self._learner_profiles is not None:
+            self._learner_profiles.clear()
 
 
 def make_service(
@@ -149,6 +167,7 @@ def make_service(
     owner_ids: frozenset[int],
     primary_id: int,
     repository: AdminRepository | None = None,
+    learner_profiles: LearnerProfiles | None = None,
 ) -> AdminService:
     return AdminService(
         repository,
@@ -156,4 +175,5 @@ def make_service(
         primary_id=primary_id,
         environment=settings.app_env,
         budget=settings.oge_grading_monthly_budget_usd,
+        learner_profiles=learner_profiles,
     )

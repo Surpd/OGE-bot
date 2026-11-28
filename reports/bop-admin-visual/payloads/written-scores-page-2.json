@@ -1,0 +1,112 @@
+{
+  "case": "written-scores-page-2",
+  "screen": "written_scores",
+  "fixture_kind": "Баллы по №23 · страница 2",
+  "report_data": {
+    "issued": 22,
+    "issues_submitted": 16,
+    "submitted": 18,
+    "revisions": 4,
+    "graded": 11,
+    "unreadable": 2,
+    "uncertain": 1,
+    "error": 1,
+    "pending": 3,
+    "rows": [
+      {
+        "number": 23,
+        "subtype_id": "SYNTHETIC-23-01",
+        "title": "Практический расчёт величины по длинному текстовому условию",
+        "zero": 1,
+        "one": 2,
+        "two": 3
+      },
+      {
+        "number": 23,
+        "subtype_id": "SYNTHETIC-23-02",
+        "title": "Построение математической модели и составление выражения",
+        "zero": 2,
+        "one": 0,
+        "two": 0
+      },
+      {
+        "number": 23,
+        "subtype_id": "SYNTHETIC-23-03",
+        "title": "Чтение графика с несколькими пересекающимися зависимостями",
+        "zero": 0,
+        "one": 1,
+        "two": 1
+      },
+      {
+        "number": 23,
+        "subtype_id": "SYNTHETIC-23-04",
+        "title": "Применение геометрических отношений в реальном сюжете",
+        "zero": 1,
+        "one": 2,
+        "two": 2
+      },
+      {
+        "number": 23,
+        "subtype_id": "SYNTHETIC-23-05",
+        "title": "Проверка результата сложного вычисления",
+        "zero": 2,
+        "one": 0,
+        "two": 3
+      }
+    ],
+    "more": true
+  },
+  "report_window": {
+    "period": "7",
+    "timezone": "Europe/Moscow",
+    "start": "2026-11-21T00:00:00+03:00",
+    "end": "2026-11-28T00:00:00+03:00"
+  },
+  "updated_at": "2026-11-28T12:34:00+03:00",
+  "text": "<b>bop Admin · Распределение баллов · №23</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено 12:34 МСК\n\n<b>Практический расчёт величины по длинному текстовому условию</b>\n0 баллов  1 · 1 балл  2 · 2 балла  3\n\n<b>Построение математической модели и составление выражения</b>\n0 баллов  2 · 1 балл  0 · 2 балла  0\n\n<b>Чтение графика с несколькими пересекающимися зависимостями</b>\n0 баллов  0 · 1 балл  1 · 2 балла  1\n\n<b>Применение геометрических отношений в реальном сюжете</b>\n0 баллов  1 · 1 балл  2 · 2 балла  2\n\n<b>Проверка результата сложного вычисления</b>\n0 баллов  2 · 1 балл  0 · 2 балла  3\n\nСтраница 2",
+  "caption": null,
+  "image": "images/written-scores-page-2.png",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "‹ Предыдущая",
+          "callback_data": "adm:preview:written_scores:23:0"
+        },
+        {
+          "text": "Следующая ›",
+          "callback_data": "adm:preview:written_scores:23:2"
+        }
+      ],
+      [
+        {
+          "text": "‹ Назад",
+          "callback_data": "adm:preview:back"
+        },
+        {
+          "text": "Главная",
+          "callback_data": "adm:preview:home"
+        },
+        {
+          "text": "↻ Обновить",
+          "callback_data": "adm:preview:refresh"
+        }
+      ],
+      [
+        {
+          "text": "Сегодня",
+          "callback_data": "adm:preview:period:today"
+        },
+        {
+          "text": "✓ 7 дней",
+          "style": "success",
+          "callback_data": "adm:preview:period:7"
+        },
+        {
+          "text": "28 дней",
+          "callback_data": "adm:preview:period:28"
+        }
+      ]
+    ]
+  }
+}

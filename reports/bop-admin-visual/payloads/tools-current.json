@@ -5,9 +5,9 @@
   "report_data": {},
   "report_window": null,
   "updated_at": null,
-  "text": "<b>bop Admin · Инструменты</b>\n\n<b>Точные проверки</b>\nВыбор номера и типа, поиск по ID или seed, повтор сохранённого варианта.\nДиагностика, Rich/PNG и синтетическая проверка фотографии.\n\n<b>Как ученик</b>\nТренировки используют отдельную тестовую историю.\nВход в точные проверки также доступен по /qa.",
+  "text": "<b>bop Admin · Инструменты</b>\n\nНомера, типы, варианты по ID и seed, диагностика Rich/PNG.\n\nРежим «Как ученик» с отдельной тестовой историей.",
   "caption": null,
-  "image": null,
+  "image": "images/tools-current.png",
   "reply_markup": {
     "inline_keyboard": [
       [
@@ -18,11 +18,11 @@
       ],
       [
         {
-          "text": "← Назад",
+          "text": "‹ Назад",
           "callback_data": "adm:preview:back"
         },
         {
-          "text": "⌂ Главная",
+          "text": "Главная",
           "callback_data": "adm:preview:home"
         },
         {

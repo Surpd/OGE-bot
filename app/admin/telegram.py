@@ -18,6 +18,7 @@ from aiogram.types import (
 )
 
 from app.admin.presentation import AdminView, render_admin_view
+from app.admin.screens import LABELS
 
 PERIODS = {"today", "7", "28"}
 logger = logging.getLogger("oge_trainer")
@@ -34,6 +35,11 @@ def _parse_action(action: str, state: dict[str, Any]) -> tuple[str, dict[str, An
     if period not in PERIODS:
         period = "7"
     is_period_filter = action.startswith("period:")
+    is_detail_toggle = action in {"expand", "collapse"}
+    if is_detail_toggle:
+        # Older production keyboards exposed expanded text reports. Keep their
+        # callbacks harmless and route them back to the current compact screen.
+        action = state.get("admin_screen", "home")
     if is_period_filter:
         candidate = action.partition(":")[2]
         if candidate in PERIODS:
@@ -41,20 +47,7 @@ def _parse_action(action: str, state: dict[str, Any]) -> tuple[str, dict[str, An
         action = state.get("admin_screen", "home")
     if action == "refresh":
         action = state.get("admin_screen", "home")
-        if action not in {
-            "home",
-            "usage",
-            "learners",
-            "learner",
-            "tasks",
-            "types",
-            "task",
-            "replays",
-            "written",
-            "system",
-            "cost",
-            "tools",
-        }:
+        if action not in LABELS:
             action = "home"
         state["admin_refresh"] = True
     args: dict[str, Any] = {}
@@ -65,7 +58,16 @@ def _parse_action(action: str, state: dict[str, Any]) -> tuple[str, dict[str, An
             args["page"] = max(0, int(action.split(":", 1)[1]))
         elif action.startswith("learner:"):
             screen = "learner"
-            args["key"] = action.split(":", 1)[1]
+            selector = action.split(":", 1)[1]
+            if selector.isdecimal():
+                learner_keys = state.get("admin_learner_keys", [])
+                index = int(selector)
+                if index >= len(learner_keys) or not learner_keys[index]:
+                    raise ValueError("Invalid learner selection")
+                args["key"] = str(learner_keys[index])
+            else:
+                # Old revision-bound callbacks used the UUID directly.
+                args["key"] = selector
         elif action.startswith("types:"):
             _, number, page, sort = (action.split(":", 3) + ["sample"] * 4)[:4]
             screen = "types"
@@ -77,40 +79,48 @@ def _parse_action(action: str, state: dict[str, Any]) -> tuple[str, dict[str, An
             screen = "task"
             args["number"] = int(action.split(":", 1)[1])
         elif action.startswith("detail:"):
-            _, number, index = action.split(":", 2)
+            _, number_raw, index_raw = action.split(":", 2)
             screen = "task"
             family_keys = state.get("admin_type_keys", [])
-            selected = int(index)
+            selected = int(index_raw)
             if selected < 0 or selected >= len(family_keys):
                 raise ValueError("Invalid family selection")
-            args.update(number=int(number), key=family_keys[selected])
+            args.update(number=int(number_raw), key=family_keys[selected])
         elif action.startswith("written:"):
             screen = "written"
             parts = action.split(":")
             args["number"] = int(parts[1])
             if len(parts) == 3:
                 args["page"] = max(0, int(parts[2]))
+        elif action.startswith("written_scores:"):
+            screen = "written_scores"
+            parts = action.split(":")
+            if len(parts) not in (2, 3):
+                raise ValueError("Invalid written score selection")
+            args["number"] = int(parts[1])
+            if len(parts) == 3:
+                args["page"] = max(0, int(parts[2]))
+        elif action.startswith("modes:"):
+            screen = "modes"
+            args["page"] = max(0, int(action.split(":", 1)[1]))
+        elif action.startswith("activity_days:"):
+            screen = "activity_days"
+            args["page"] = max(0, int(action.split(":", 1)[1]))
         elif action.startswith("replays:"):
             screen = "replays"
             args["page"] = max(0, int(action.split(":", 1)[1]))
     except (ValueError, TypeError, IndexError):
         screen, args = "home", {}
-    if is_period_filter and isinstance(state.get("admin_args"), dict):
+    context_screens = {"task_help", "task_errors"}
+    if screen in context_screens and isinstance(state.get("admin_args"), dict):
+        args = {
+            name: state["admin_args"][name]
+            for name in ("number", "key")
+            if name in state["admin_args"]
+        }
+    if (is_period_filter or is_detail_toggle) and isinstance(state.get("admin_args"), dict):
         args = dict(state["admin_args"])
-    if screen not in {
-        "home",
-        "usage",
-        "learners",
-        "learner",
-        "tasks",
-        "types",
-        "task",
-        "replays",
-        "written",
-        "system",
-        "cost",
-        "tools",
-    }:
+    if screen not in LABELS:
         screen, args = "home", {}
     return screen, args, period
 
@@ -147,19 +157,42 @@ async def present_admin(
         args = dict(last_args)
     if is_refresh and not args and isinstance(last_args, dict):
         args = dict(last_args)
+    next_state.pop("admin_expanded", None)
     refresh = bool(next_state.pop("admin_refresh", False))
     revision = secrets.token_hex(5)
     if callback is not None:
         await callback.answer()
     report = None
+    load_unavailable: str | None = None
     try:
         if screen != "tools":
-            report = await service.load(screen, period, refresh=refresh, **args)
+            service_screen = screen
+            service_args = dict(args)
+            if screen in {"retention", "modes", "activity_days"}:
+                service_screen = "usage"
+                service_args.clear()
+            elif screen in {"task_help", "task_errors"}:
+                service_screen = "task"
+            elif screen == "written_scores":
+                service_screen = "written"
+            elif screen in {"cost_diagnostics", "cost_checks"}:
+                service_screen = "cost"
+            elif screen == "system_details":
+                service_screen = "system"
+            report = await service.load(service_screen, period, refresh=refresh, **service_args)
+    except TimeoutError as exc:
+        load_unavailable = "timeout"
+        logger.warning("admin_report_timeout view=%s type=%s", screen, type(exc).__name__)
     except Exception as exc:
         # Operational detail stays in server logs; this private view gets no exception text.
         logger.warning("admin_report_failed view=%s type=%s", screen, type(exc).__name__)
+        load_unavailable = "error"
     data: Mapping[str, Any] = getattr(report, "data", {}) if report is not None else {}
-    unavailable = getattr(report, "unavailable", None if screen == "tools" else "unavailable")
+    unavailable = getattr(
+        report,
+        "unavailable",
+        None if screen == "tools" else load_unavailable or "unavailable",
+    )
     data = dict(data)
     if unavailable:
         data["unavailable"] = unavailable
@@ -167,10 +200,10 @@ async def present_admin(
         next_state["admin_type_keys"] = [
             str(row.get("family_id", "")) for row in data.get("rows", [])
         ]
-    username = getattr(getattr(companion, "identity", None), "username", None)
-    if not username and getattr(companion, "bot", None):
-        username = getattr(companion.bot, "username", None)
-    tools_url = f"https://t.me/{username}?start=qa" if username else None
+    if screen == "learners":
+        next_state["admin_learner_keys"] = [
+            str(row.get("user_id", "")) for row in data.get("rows", [])
+        ]
     view = await asyncio.to_thread(
         render_admin_view,
         screen,
@@ -179,13 +212,11 @@ async def present_admin(
         period=period,
         companion_status=getattr(companion, "status", "unavailable"),
         release=getattr(companion, "sha", ""),
-        tools_url=tools_url,
         window=getattr(report, "window", None),
-        learner_id=args.get("key", ""),
         number=args.get("number", 0),
         page=args.get("page", 0),
         sort=args.get("sort", "sample"),
-        family_id=args.get("key", "") if screen == "task" else "",
+        family_id=args.get("key", "") if screen in {"task", "task_help", "task_errors"} else "",
         updated_at=getattr(report, "updated_at", None),
     )
     markup = view.markup
@@ -206,11 +237,12 @@ async def present_admin(
     if callback is not None and bool(message.photo) == (view.photo is not None):
         try:
             if view.photo is not None:
-                media = InputMediaPhoto(
-                    media=BufferedInputFile(view.photo, filename="bop-admin.png"),
-                    caption=view.caption,
-                    parse_mode="HTML",
-                )
+                media_args: dict[str, Any] = {
+                    "media": BufferedInputFile(view.photo, filename="bop-admin.png"),
+                }
+                if view.caption is not None:
+                    media_args.update(caption=view.caption, parse_mode="HTML")
+                media = InputMediaPhoto(**media_args)
                 edited = await message.edit_media(media=media, reply_markup=markup)
             else:
                 edited = await message.edit_text(
@@ -243,11 +275,11 @@ def _replace_state(state: dict[str, Any], next_state: dict[str, Any]) -> None:
 async def _send_view(message: Message, view: AdminView) -> Message:
     if view.photo is not None:
         try:
+            photo_args: dict[str, Any] = {"reply_markup": view.markup}
+            if view.caption is not None:
+                photo_args.update(caption=view.caption, parse_mode="HTML")
             return await message.answer_photo(
-                BufferedInputFile(view.photo, filename="bop-admin.png"),
-                caption=view.caption,
-                parse_mode="HTML",
-                reply_markup=view.markup,
+                BufferedInputFile(view.photo, filename="bop-admin.png"), **photo_args
             )
         except TelegramBadRequest as exc:
             logger.warning("admin_photo_rejected type=%s", type(exc).__name__)
@@ -293,7 +325,9 @@ async def handle_admin_update(
             return True
         action = parts[2]
         next_state = deepcopy(state)
-        if action not in {"back", "refresh"} and not action.startswith("period:"):
+        if action not in {"back", "refresh", "expand", "collapse"} and not action.startswith(
+            "period:"
+        ):
             history = next_state.setdefault("admin_history", [])
             history.append(
                 {

@@ -315,8 +315,13 @@ SELECT status,count(*) FROM operations WHERE claimed_at >= $1 AND claimed_at < $
 """
 
 
-def page(rows: list[asyncpg.Record]) -> dict[str, Any]:
-    return {"rows": [dict(row) for row in rows[:PAGE_SIZE]], "more": len(rows) > PAGE_SIZE}
+def report_page_size(view: str, number: int = 0) -> int:
+    # Family and subtype names take several lines at phone widths.
+    return 3 if view in {"types", "replays"} or view == "written" and number else PAGE_SIZE
+
+
+def page(rows: list[asyncpg.Record], limit: int) -> dict[str, Any]:
+    return {"rows": [dict(row) for row in rows[:limit]], "more": len(rows) > limit}
 
 
 def cost_report(values: Mapping[str, Any], budget: Decimal) -> dict[str, Any]:
@@ -347,25 +352,28 @@ class ReportQueries:
         self, view: str, number: int, key: str, sort: str, offset: int,
         *, primary_id: int, budget: Decimal,
     ) -> dict[str, Any]:
-        bounds = (PAGE_SIZE + 1, offset)
+        limit = report_page_size(view, number)
+        bounds = (limit + 1, offset)
         match view:
             case "home" | "usage":
                 return await self.one(HOME)
             case "learners":
-                return page(await self.many(LEARNERS, *bounds))
+                return page(await self.many(LEARNERS, *bounds), limit)
             case "learner":
                 return await self.one(LEARNER_CARD, UUID(key))
             case "tasks":
                 return {"rows": [dict(row) for row in await self.many(TASKS)]}
             case "types":
-                return page(await self.many(TYPES.format(order=TYPE_ORDERS[sort]), number, *bounds))
+                rows = await self.many(TYPES.format(order=TYPE_ORDERS[sort]), number, *bounds)
+                return page(rows, limit)
             case "task":
                 return await self.one(TASK, number, key)
             case "replays":
-                return page(await self.many(REPLAYS, *bounds))
+                return page(await self.many(REPLAYS, *bounds), limit)
             case "written":
                 summary = await self.one(WRITTEN, number)
-                return {**summary, **page(await self.many(WRITTEN_DISTRIBUTION, number, *bounds))}
+                rows = await self.many(WRITTEN_DISTRIBUTION, number, *bounds)
+                return {**summary, **page(rows, limit)}
             case "cost":
                 return cost_report(await self.one(COST), budget)
             case "system":
