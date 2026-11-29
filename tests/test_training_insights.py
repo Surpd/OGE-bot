@@ -239,6 +239,8 @@ async def test_postgres_insights_survive_restart_and_isolate_user(insights_pool)
     errors = await training_insights(repository, 123, "errors")
     assert errors["page_total"] == 2
     assert len(errors["errors"]) == 2
+    retry = next(row for row in errors["errors"] if row["number"] == 6)
+    assert retry["correct_attempt_no"] == 2 and retry["correct_used_hint"] is True
     assert all("snapshot" not in row and "answer" not in row for row in errors["errors"])
     families = await training_insights(repository, 123, "families")
     assert families["page_total"] == 5
@@ -285,7 +287,8 @@ async def test_postgres_widget_unifies_practical_and_ordinary_outcomes(insights_
            snapshot_schema_version,snapshot,snapshot_sha256)
            VALUES($1,'PAPER',1,'fixture',1,$2::jsonb,repeat('a',64)) RETURNING id""",
         user_id, json.dumps({"questions": [
-            {"condition": f"Практическое условие {position}"} for position in range(1, 6)
+            {"condition": f"Практическое условие {position}", "family_id": f"PAPER-F{position:02}"}
+            for position in range(1, 6)
         ]}),
     )
     session_id = await pool.fetchval(
@@ -323,6 +326,10 @@ async def test_postgres_widget_unifies_practical_and_ordinary_outcomes(insights_
     assert await training_record_detail(
         repository, telegram_user_id + 1, f"s:{session_id}:3"
     ) is None
+    journal = await training_insights(repository, telegram_user_id, "history", number_filter=3)
+    (story_row,) = journal["history"]
+    assert story_row["story_code"] == "PAPER" and story_row["question_family"] == "PAPER-F03"
+    assert story_row["correct_attempt_no"] == 2 and story_row["correct_used_hint"] is True
     total = (await training_insights(repository, telegram_user_id))["total"]
     assert total["issued"] == 9  # five individual questions share one scenario snapshot
     assert total["completed"] == 7
@@ -642,6 +649,13 @@ async def test_all_ordinary_numbers_match_memory_and_postgres(insights_pool):
         )
         assert number_errors["page_total"] == 3
         assert all(row["number"] == 9 for row in number_errors["errors"])
+        from app.bot.progress import load_progress_text_page
+
+        all_nine = await load_progress_text_page(repo, telegram_user_id, "numhist:9:0")
+        mistakes = await load_progress_text_page(repo, telegram_user_id, "numerr:9:0")
+        assert [all_nine["page_total"], mistakes["page_total"]] == [4, 3]
+        assert all(r["number"] == 9 for r in all_nine["history"])
+        assert any(r["outcome"] == "solved" and r["has_error"] for r in mistakes["errors"])
         detail = await training_record_detail(repo, telegram_user_id, f"o:{target}")
         assert detail["condition"] == long_condition
         assert await training_record_detail(repo, telegram_user_id + 1, f"o:{target}") is None
@@ -731,8 +745,7 @@ def test_progress_text_uses_answered_denominator_and_keeps_skips_separate():
         *[record(6, outcome="skipped") for _ in range(15)],
     ])
     text = render_progress(four_answered, "number:6")
-    assert "Задач с ответом: 4" in text
-    assert "Решено правильно: 4" in text
+    assert "Решено правильно: 4 из 4" in text
     assert "Успешность: 100%" in text
     assert "Пропущено: 15" in text
     assert "Данных недостаточно для оценки: нужно 5 задач с ответом." in text
@@ -742,6 +755,7 @@ def test_progress_text_uses_answered_denominator_and_keeps_skips_separate():
         record(6, outcome="failed", attempts=[{"attempt_no": 1, "is_correct": False}]),
     ])
     enough_text = render_progress(five_answered, "number:6")
+    assert "Решено правильно: 4 из 5" in enough_text
     assert "Успешность: 80%" in enough_text
     assert "Данных недостаточно для оценки" not in enough_text
 
@@ -779,3 +793,17 @@ def test_progress_number_keyboard_includes_every_first_part_number():
         if button.callback_data and button.callback_data.startswith("progress:number:")
     ]
     assert buttons == [f"№{number}" for number in range(1, 20)]
+
+
+@pytest.mark.parametrize("page", ["history:12", "errors:6", "numhist:19:36", "numerr:1:6"])
+def test_filtered_journal_record_roundtrip(page):
+    from app.bot.progress import decode_return_page
+
+    record_id = "s:32fa798a-f576-42e2-b63d-6074edf1d65e:4"
+    keyboard = progress_keyboard(page, 50, records=[{"record_id": record_id}])
+    actions = [b.callback_data for row in keyboard.inline_keyboard for b in row]
+    item = next(a for a in actions if a.startswith("progress:item:"))
+    origin = item.rsplit(":", 1)[1]
+    assert decode_return_page(origin) == page
+    assert f"progress:filter:{origin}" in actions
+    assert len(item.encode()) + 8 <= 64

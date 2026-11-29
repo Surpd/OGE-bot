@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import json
-import secrets
 from hashlib import sha256
-from typing import Any, cast
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
 from app.persistence.rotation_history import candidate_state, recent_story_families
@@ -94,6 +93,7 @@ class MixedTrainingRepository:
 
     def __init__(self, repository: Any) -> None:
         self._repository = repository
+        self.bot_id: int = getattr(repository, "bot_id", 0)
         self._pool = getattr(repository, "_pool", None)
         if self._pool is None:
             if not hasattr(repository, "_mixed_training_sessions"):
@@ -155,7 +155,13 @@ class MixedTrainingRepository:
             self._repository, user_id, number, _object(local), for_mix=True,
         )
 
-    async def start(self, user_id: int, available_numbers: list[int]) -> dict[str, object]:
+    async def start(
+        self,
+        user_id: int,
+        available_numbers: list[int],
+        *,
+        training_mode: Literal["full_part"] | None = None,
+    ) -> dict[str, object]:
         if self._pool is None:
             sessions = self._repository._mixed_training_sessions
             current = sessions.get(user_id)
@@ -163,17 +169,13 @@ class MixedTrainingRepository:
                 current["status"] = "active"
                 await self._repository.save_user_state(user_id, "mixed")
                 return cast(dict[str, object], current)
-            numbers = list(available_numbers)
-            secrets.SystemRandom().shuffle(numbers)
-            if len(numbers) > 1 and current and numbers[0] == current.get("last_number"):
-                numbers[0], numbers[1] = numbers[1], numbers[0]
             session = {
                 "id": str(uuid4()),
                 "status": "active",
                 "revision": 0,
                 "state": {
                     "available_numbers": available_numbers,
-                    "queue": numbers,
+                    "queue": list(available_numbers),
                     "current_number": None,
                     "active_problem_id": None,
                     "scenario_snapshot": None,
@@ -198,11 +200,9 @@ class MixedTrainingRepository:
                 user["id"],
             )
             if row is None:
-                queue = list(available_numbers)
-                secrets.SystemRandom().shuffle(queue)
                 state = {
                     "available_numbers": available_numbers,
-                    "queue": queue,
+                    "queue": list(available_numbers),
                     "current_number": None,
                     "active_problem_id": None,
                     "scenario_snapshot": None,
@@ -210,10 +210,11 @@ class MixedTrainingRepository:
                     "last_number": None,
                 }
                 row = await connection.fetchrow(
-                    """INSERT INTO mixed_training_sessions (user_id,state)
-                       VALUES ($1,$2::jsonb) RETURNING id,status,revision,state""",
+                    """INSERT INTO mixed_training_sessions (user_id,state,training_mode)
+                       VALUES ($1,$2::jsonb,$3) RETURNING id,status,revision,state""",
                     user["id"],
                     json.dumps(state, ensure_ascii=False),
+                    training_mode,
                 )
             else:
                 await connection.execute(
@@ -467,9 +468,10 @@ class MixedTrainingRepository:
                 return None
             if reply_to is not None and problem.get("prompt_message_id") != reply_to:
                 return {"status": "stale"}
-            if message_id in session.setdefault("message_ids", set()):
+            message_key = (self.bot_id, message_id)
+            if message_key in session.setdefault("message_ids", set()):
                 return {"status": "duplicate"}
-            session["message_ids"].add(message_id)
+            session["message_ids"].add(message_key)
             if problem.get("outcome") != "issued":
                 return {"status": str(problem.get("outcome")), "problem": problem}
             attempt = int(problem.get("attempts", 0)) + 1
@@ -518,24 +520,23 @@ class MixedTrainingRepository:
                 return {"status": "stale"}
             if problem["outcome"] != "issued":
                 return {"status": str(problem["outcome"]), "problem": _object(problem["snapshot"])}
-            try:
-                attempt_no = int(problem["attempts"]) + 1
-                status = "solved" if correct else ("failed" if attempt_no >= 2 else "issued")
-                await connection.execute(
-                    """INSERT INTO mixed_training_attempts
-                       (problem_id,attempt_no,telegram_message_id,raw_answer,is_correct,used_hint)
-                       VALUES ($1,$2,$3,$4,$5,$6)""",
-                    problem_id,
-                    attempt_no,
-                    message_id,
-                    raw[:200],
-                    correct,
-                    int(problem["hints_used"]) > 0,
-                )
-            except Exception as exc:
-                if "unique" in str(exc).lower():
-                    return {"status": "duplicate"}
-                raise
+            attempt_no = int(problem["attempts"]) + 1
+            status = "solved" if correct else ("failed" if attempt_no >= 2 else "issued")
+            inserted = await connection.fetchval(
+                """INSERT INTO mixed_training_attempts
+                   (problem_id,attempt_no,telegram_message_id,raw_answer,is_correct,used_hint,bot_id)
+                   VALUES ($1,$2,$3,$4,$5,$6,$7)
+                   ON CONFLICT (problem_id,bot_id,telegram_message_id) DO NOTHING RETURNING true""",
+                problem_id,
+                attempt_no,
+                message_id,
+                raw[:200],
+                correct,
+                int(problem["hints_used"]) > 0,
+                self.bot_id,
+            )
+            if not inserted:
+                return {"status": "duplicate"}
             await connection.execute(
                 """UPDATE mixed_training_problems SET attempts=$2,outcome=$3 WHERE id=$1""",
                 problem_id,
@@ -633,6 +634,38 @@ class MixedTrainingRepository:
                 return False
             return True
 
+    async def cycle_results(self, user_id: int, final_problem_id: str) -> list[dict[str, Any]]:
+        """Read up to nineteen recorded outcomes through the claimed problem."""
+        if self._pool is None:
+            records = self._repository._mixed_training_records.get(user_id, [])
+            end = next((i for i, row in enumerate(records) if row["id"] == final_problem_id), -1)
+            if end < 0:
+                return []
+            result = []
+            for row in records[max(0, end - 18) : end + 1]:
+                attempt: dict[str, Any] = next(
+                    (a for a in row["attempt_records"] if a["is_correct"]), {}
+                )
+                result.append({
+                    "number": row["number"], "outcome": row["outcome"],
+                    "attempt_no": attempt.get("attempt_no"), "used_hint": attempt.get("used_hint"),
+                    "hints_used": row.get("hints_used", 0),
+                })
+            return result
+        rows = await self._pool.fetch(
+            """SELECT p.number,p.outcome,a.attempt_no,a.used_hint,p.hints_used
+               FROM mixed_training_problems final
+               JOIN mixed_training_sessions s ON s.id=final.session_id
+               JOIN users u ON u.id=s.user_id
+               JOIN mixed_training_problems p ON p.session_id=final.session_id
+                 AND (p.issued_at,p.id) <= (final.issued_at,final.id)
+               LEFT JOIN mixed_training_attempts a ON a.problem_id=p.id AND a.is_correct
+               WHERE final.id=$2::uuid AND u.telegram_user_id=$1
+               ORDER BY p.issued_at DESC,p.id DESC LIMIT 19""",
+            user_id, final_problem_id,
+        )
+        return [dict(row) for row in reversed(rows)]
+
     async def advance(
         self,
         user_id: int,
@@ -671,8 +704,6 @@ class MixedTrainingRepository:
             queue = state.get("queue", [])
             if not isinstance(queue, list) or not queue:
                 queue = list(new_cycle) if new_cycle else _int_list(state.get("available_numbers"))
-                if len(queue) > 1 and queue[0] == state["last_number"]:
-                    queue[0], queue[1] = queue[1], queue[0]
                 state["queue"] = queue
             if int(queue[0]) != next_number:
                 return None
@@ -729,11 +760,6 @@ class MixedTrainingRepository:
                 queue = list(new_cycle) if new_cycle else _int_list(
                     state.get("available_numbers")
                 )
-                if not new_cycle:
-                    secrets.SystemRandom().shuffle(queue)
-                previous = int(row["number"])
-                if len(queue) > 1 and int(queue[0]) == previous:
-                    queue[0], queue[1] = queue[1], queue[0]
             if not queue:
                 await connection.execute(
                     """UPDATE mixed_training_sessions SET status='completed',

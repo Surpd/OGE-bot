@@ -1,0 +1,75 @@
+{
+  "case": "usage-today-empty",
+  "screen": "usage",
+  "fixture_kind": "Сегодня · пусто",
+  "report_data": {
+    "registered": 126,
+    "active": 0,
+    "modes": [],
+    "days": [],
+    "retention": {}
+  },
+  "report_window": {
+    "period": "today",
+    "timezone": "Europe/Moscow",
+    "start": "2026-11-28T00:00:00+03:00",
+    "end": "2026-11-28T12:34:00+03:00"
+  },
+  "updated_at": "2026-11-28T12:34:00+03:00",
+  "text": "<b>bop Admin · Активность</b>\n28.11 00:00 — 28.11 12:34 МСК\nОбновлено 12:34 МСК\n\nЗа этот период занятий пока нет.",
+  "caption": null,
+  "image": "images/usage-today-empty.png",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Ученики",
+          "callback_data": "adm:preview:learners:0"
+        },
+        {
+          "text": "Возвращаемость",
+          "callback_data": "adm:preview:retention"
+        }
+      ],
+      [
+        {
+          "text": "Режимы",
+          "callback_data": "adm:preview:modes:0"
+        },
+        {
+          "text": "По дням",
+          "callback_data": "adm:preview:activity_days:0"
+        }
+      ],
+      [
+        {
+          "text": "‹ Назад",
+          "callback_data": "adm:preview:back"
+        },
+        {
+          "text": "Главная",
+          "callback_data": "adm:preview:home"
+        },
+        {
+          "text": "↻ Обновить",
+          "callback_data": "adm:preview:refresh"
+        }
+      ],
+      [
+        {
+          "text": "✓ Сегодня",
+          "style": "success",
+          "callback_data": "adm:preview:period:today"
+        },
+        {
+          "text": "7 дней",
+          "callback_data": "adm:preview:period:7"
+        },
+        {
+          "text": "28 дней",
+          "callback_data": "adm:preview:period:28"
+        }
+      ]
+    ]
+  }
+}

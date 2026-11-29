@@ -13,6 +13,8 @@ from aiogram import Bot, Dispatcher
 from aiogram.types import Update
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 
+from app.admin.identities import LearnerProfiles
+from app.admin.repository import AdminRepository
 from app.bot.presentation import MathDeliveryUncertain
 from app.bot.router import build_router
 from app.config import GRADING_REASONING, get_settings
@@ -133,6 +135,9 @@ async def _run_schema_migrations(
                 await connection.execute(
                     "INSERT INTO app_schema_migrations (version) VALUES ($1)", version
                 )
+                logging.getLogger("uvicorn.error").info(
+                    "schema_migration_applied version=%s", version
+                )
         finally:
             await connection.execute("SELECT pg_advisory_unlock($1)", lock_id)
 
@@ -156,11 +161,7 @@ def create_app(
                 raise RuntimeError("DATABASE_URL is required")
             pool = await asyncpg.create_pool(
                 settings.database_url, min_size=1, max_size=5,
-                server_settings={"bop.adaptive":"on"} if (
-                    settings.oge_adaptive_enabled or settings.oge_adaptive_capture_only
-                ) else {},
             )
-            repo = PostgresRepository(pool)
             if run_schema_migrations:
                 try:
                     await _run_schema_migrations(pool)
@@ -199,13 +200,15 @@ def create_app(
                 except BaseException:
                     await pool.close()
                     raise
-        oge15_repo = scenario_repository
-        if oge15_repo is None and pool is not None:
-            oge15_repo = ScenarioPostgresRepository(pool)
         if telegram_bot is None:
             if not settings.telegram_bot_token:
                 raise RuntimeError("TELEGRAM_BOT_TOKEN is required")
             telegram_bot = Bot(settings.telegram_bot_token)
+        if repo is None and pool is not None:
+            repo = PostgresRepository(pool, bot_id=telegram_bot.id)
+        oge15_repo = scenario_repository
+        if oge15_repo is None and pool is not None:
+            oge15_repo = ScenarioPostgresRepository(pool, bot_id=telegram_bot.id)
         if settings.app_env == "production":
             if not settings.telegram_webhook_secret:
                 raise RuntimeError("TELEGRAM_WEBHOOK_SECRET is required in production")
@@ -214,7 +217,7 @@ def create_app(
             ):
                 raise RuntimeError("WEBHOOK_BASE_URL must be an HTTPS origin in production")
         if settings.webhook_base_url and settings.telegram_webhook_secret:
-            await telegram_bot.set_webhook(
+            primary_webhook = await telegram_bot.set_webhook(
                 url=f"{settings.webhook_base_url.rstrip('/')}/telegram/webhook",
                 secret_token=settings.telegram_webhook_secret,
                 drop_pending_updates=False,
@@ -223,11 +226,14 @@ def create_app(
                     "widget_query",
                 ],
             )
+            if primary_webhook:
+                logging.getLogger("uvicorn.error").info("primary_webhook_ready")
         dispatcher = Dispatcher()
         dispatcher.include_router(build_router())
         application.state.repository = repo
         application.state.oge15_repository = oge15_repo
         application.state.bot = telegram_bot
+        application.state.bot_id = telegram_bot.id
         application.state.dispatcher = dispatcher
         maintenance = None
         if pool is not None and await pool.fetchval(
@@ -238,7 +244,11 @@ def create_app(
             maintenance = asyncio.create_task(maintain_work(pool))
         from app.companion.runtime import Companion
 
-        companion = Companion(settings, telegram_bot.id)
+        analytics = AdminRepository(repo._pool) if isinstance(repo, PostgresRepository) else None
+        profiles = LearnerProfiles(analytics, telegram_bot.get_chat) if analytics else None
+        companion = Companion(
+            settings, telegram_bot.id, analytics_repository=analytics, learner_profiles=profiles
+        )
         application.state.companion = companion
         companion.start()  # Optional background startup never gates primary readiness.
         try:
@@ -303,7 +313,9 @@ def create_app(
         if type(update_id) is not int or update_id < 0:
             raise HTTPException(status_code=400, detail="Invalid update")
         repo: Repository = request.app.state.repository
-        if not await repo.claim_update(update_id):
+        telegram_bot: Bot = request.app.state.bot
+        bot_id: int = request.app.state.bot_id
+        if not await repo.claim_update(update_id, bot_id=bot_id):
             return Response(status_code=200)
         try:
             widget_query = payload.get("widget_query")
@@ -312,23 +324,22 @@ def create_app(
 
                 widget_bot = request.app.state.bot
                 await handle_widget_query(widget_bot, repo, widget_query)
-                await repo.finish_update(update_id)
+                await repo.finish_update(update_id, bot_id=bot_id)
                 return Response(status_code=200)
             update = Update.model_validate(payload)
             dispatcher: Dispatcher = request.app.state.dispatcher
-            telegram_bot: Bot = request.app.state.bot
             await dispatcher.feed_update(
                 telegram_bot,
                 update,
                 repository=repo,
                 oge15_repository=request.app.state.oge15_repository,
             )
-            await repo.finish_update(update_id)
+            await repo.finish_update(update_id, bot_id=bot_id)
         except MathDeliveryUncertain as exc:
             # Telegram can redeliver a failed webhook. Replaying the same update
             # after a lost send response could show the committed task twice.
             logger.warning("math_delivery_uncertain cause=%s", type(exc.__cause__).__name__)
-            await repo.finish_update(update_id)
+            await repo.finish_update(update_id, bot_id=bot_id)
         except Exception as exc:
             logger.error(
                 "telegram_update_failed error_type=%s traceback=%s",
@@ -336,7 +347,7 @@ def create_app(
                 _safe_traceback(exc),
             )
             try:
-                await repo.finish_update(update_id, failed=True)
+                await repo.finish_update(update_id, bot_id=bot_id, failed=True)
             except Exception as cleanup_error:
                 logger.error(
                     "telegram_update_cleanup_failed error_type=%s traceback=%s",

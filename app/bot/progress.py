@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any, TypedDict
 from uuid import UUID
 
@@ -12,6 +12,8 @@ from aiogram.exceptions import TelegramBadRequest, TelegramNotFound
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, ReplyParameters
 from aiogram.utils.formatting import Bold, Text, as_list
 
+from app.bot.visual_delivery import build_visual, visual_enabled
+from app.bot.visual_models import VisualCard, VisualEntry, VisualMetric, VisualSection
 from app.persistence.training_insights import (
     _STORY_NAMES,
     MIN_ANSWERED_SAMPLE,
@@ -26,6 +28,9 @@ from app.persistence.training_insights import (
 )
 
 PAGE_SIZE = 6
+VISUAL_PAGE_SIZE = 4
+VISUAL_FAMILY_SUMMARY = 2
+_JOURNAL = {"history", "errors", "numhist", "numerr"}
 _ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
 OUTCOMES = {
     "issued": "в процессе",
@@ -105,8 +110,9 @@ def encode_return_page(page: str) -> str:
         prefix = "h" if parts[0] == "history" else "e"
         offset = int(parts[1])
         return prefix + _base36(offset)
-    if len(parts) == 3 and parts[0] == "numerr":
-        return f"n{_base36(int(parts[1]))}.{_base36(int(parts[2]))}"
+    if len(parts) == 3 and parts[0] in {"numerr", "numhist"}:
+        prefix = "n" if parts[0] == "numerr" else "a"
+        return f"{prefix}{_base36(int(parts[1]))}.{_base36(int(parts[2]))}"
     raise ValueError("Unsupported progress return page")
 
 
@@ -114,13 +120,22 @@ def decode_return_page(value: str) -> str:
     if len(value) > 1 and value[0] in {"h", "e"}:
         section = "history" if value[0] == "h" else "errors"
         return f"{section}:{_from_base36(value[1:])}"
-    if value.startswith("n") and "." in value:
+    if value.startswith(("n", "a")) and "." in value:
         number, offset = value[1:].split(".", 1)
         parsed_number = _from_base36(number)
         if parsed_number not in range(1, 20):
             raise ValueError("Invalid return number")
-        return f"numerr:{parsed_number}:{_from_base36(offset)}"
+        section = "numerr" if value.startswith("n") else "numhist"
+        return f"{section}:{parsed_number}:{_from_base36(offset)}"
     raise ValueError("Invalid progress return page")
+
+
+def _journal_page(errors: bool, number: int | None, offset: int = 0) -> str:
+    if number:
+        section = "numerr" if errors else "numhist"
+        return f"{section}:{number}:{offset}"
+    section = "errors" if errors else "history"
+    return f"{section}:{offset}"
 
 
 def _number_title(number: int) -> str:
@@ -139,11 +154,12 @@ def progress_keyboard(
     number: int | None = None,
     records: list[dict[str, Any]] | None = None,
     family_total: int = 0,
-    has_errors: bool = False,
     return_page: str | None = None,
     replay_action: tuple[str, str] | None = None,
     similar_action: str | None = None,
     insights: dict[str, Any] | None = None,
+    page_size: int = PAGE_SIZE,
+    summary_family_limit: int = PAGE_SIZE,
 ) -> InlineKeyboardMarkup:
     """Build one revision-bound keyboard for the current text/photo screen."""
     parts = page.split(":")
@@ -152,26 +168,14 @@ def progress_keyboard(
     from app.config import get_settings
 
     if section == "summary":
-        if get_settings().oge_adaptive_enabled:
-            rows.append([_button("Сводка по типам задач", "nav:gaps:0")])
+        rows.append([_button("Подробнее по номерам", "progress:details")])
+        rows.append([_button("История и ошибки", "progress:history:0")])
+        if get_settings().oge_part2_enabled:
+            rows.append([_button("Письменные работы", "progress:works:0")])
         action = _summary_action(insights) if insights is not None else None
         if action is not None:
             rows.append([_button(*action)])
-        rows.append([_button("📊 Подробнее о номере", "progress:details")])
-        rows.append(
-            [
-                _button("⚠️ Мои ошибки", "progress:errors:0"),
-                _button("🕘 История", "progress:history:0"),
-            ]
-        )
-        rows.append(
-            [
-                _button("🔄 Обновить", "progress:refresh"),
-                _button("↩ В меню", "nav:main"),
-            ]
-        )
-        if get_settings().oge_part2_enabled:
-            rows.insert(-1, [_button("Письменные работы", "progress:works:0")])
+        rows.append([_button("↩ В меню", "nav:main")])
     elif section == "details":
         buttons = [_button(f"№{n}", f"progress:number:{n}") for n in range(1, 20)]
         if get_settings().oge_part2_enabled:
@@ -183,10 +187,9 @@ def progress_keyboard(
             rows.append([_button(f"Тренировать №{number}", f"nav:oge15:{number}")])
         else:
             rows.append([_button(f"Тренировать №{number}", f"nav:task:{number}")])
-        if has_errors:
-            rows.append([_button(f"⚠️ Ошибки №{number}", f"progress:numerr:{number}:0")])
-        if family_total > PAGE_SIZE:
-            rows.append([_button("Семейства: дальше →", f"progress:family:{number}:{PAGE_SIZE}")])
+        rows.append([_button(f"История и ошибки №{number}", f"progress:numhist:{number}:0")])
+        if family_total > summary_family_limit:
+            rows.append([_button("Все типы задач", f"progress:family:{number}:0")])
         rows.append([_button("↩ К номерам", "progress:details")])
         rows.append([_button("📊 Мой прогресс", "progress:summary")])
     elif section == "family" and number is not None:
@@ -197,18 +200,26 @@ def progress_keyboard(
             rows.append([_button(f"Тренировать №{number}", f"nav:task:{number}")])
         nav: list[InlineKeyboardButton] = []
         if offset:
-            nav.append(_button("← Назад", f"progress:family:{number}:{max(0, offset - PAGE_SIZE)}"))
-        if offset + PAGE_SIZE < family_total:
-            nav.append(_button("Дальше →", f"progress:family:{number}:{offset + PAGE_SIZE}"))
+            nav.append(_button("← Назад", f"progress:family:{number}:{max(0, offset - page_size)}"))
+        if offset + page_size < family_total:
+            nav.append(_button("Дальше →", f"progress:family:{number}:{offset + page_size}"))
         if nav:
             rows.append(nav)
         rows.append([_button(f"↩ К №{number}", f"progress:number:{number}")])
         rows.append([_button("📊 Мой прогресс", "progress:summary")])
-    elif section in {"history", "errors", "numerr"}:
+    elif section in _JOURNAL:
         offset = int(parts[-1]) if parts[-1].isdigit() else 0
-        if number is None and section == "numerr" and len(parts) > 1:
+        if section in {"numerr", "numhist"}:
             number = int(parts[1])
+        errors = section in {"errors", "numerr"}
         origin = encode_return_page(page)
+        rows.append([
+            _button(("✓ " if not errors else "") + "Все задания",
+                    "progress:" + _journal_page(False, number)),
+            _button(("✓ " if errors else "") + "С ошибками",
+                    "progress:" + _journal_page(True, number)),
+        ])
+        rows.append([_button(f"Номер · {number or 'Все номера'}", f"progress:filter:{origin}")])
         numbered_buttons: list[InlineKeyboardButton] = []
         for index, record in enumerate(records or [], offset + 1):
             record_id = record.get("record_id")
@@ -221,41 +232,49 @@ def progress_keyboard(
             callback = f"progress:item:{token}:{origin}"
             if len(callback.encode("utf-8")) <= 64:
                 numbered_buttons.append(_button(str(index), callback))
-        rows.extend(numbered_buttons[i : i + 3] for i in range(0, len(numbered_buttons), 3))
+        columns = VISUAL_PAGE_SIZE if page_size == VISUAL_PAGE_SIZE else 3
+        rows.extend(numbered_buttons[i : i + columns]
+                    for i in range(0, len(numbered_buttons), columns))
         navigation: list[InlineKeyboardButton] = []
         prefix = "progress:" + ":".join(parts[:-1]) + ":"
         if offset:
-            navigation.append(_button("← Назад", f"{prefix}{max(0, offset - PAGE_SIZE)}"))
-        if offset + PAGE_SIZE < total:
-            navigation.append(_button("Дальше →", f"{prefix}{offset + PAGE_SIZE}"))
+            navigation.append(_button("← Назад", f"{prefix}{max(0, offset - page_size)}"))
+        if offset + page_size < total:
+            navigation.append(_button("Дальше →", f"{prefix}{offset + page_size}"))
         if navigation:
             rows.append(navigation)
         if number is not None:
             rows.append([_button(f"↩ К №{number}", f"progress:number:{number}")])
         rows.append([_button("📊 Мой прогресс", "progress:summary")])
     elif section == "item":
-        origin = return_page or "summary"
+        origin = return_page or "history:0"
         if replay_action is not None:
             rows.append([_button(replay_action[0], replay_action[1])])
         if similar_action is not None:
             rows.append([_button("Решить похожее", similar_action)])
-        back = "↩ К истории" if origin.startswith("history") else "↩ К ошибкам"
+        back = "↩ В журнал"
         rows.append([_button(back, f"progress:return:{encode_return_page(origin)}")])
         rows.append([_button("📊 Мой прогресс", "progress:summary")])
     else:
         rows.append([_button("📊 Мой прогресс", "progress:summary")])
-    if section in {"number", "family"} and insights and get_settings().oge_adaptive_enabled:
-        rows[0] = [_button(f"Пять задач №{number}", f"train:number:{number}")]
-        start = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
-        families = sorted(
-            (r for r in insights["families"] if r["number"] == number),
-            key=lambda r: str(r["family_id"]),
+    if section in {"number", "family"} and insights and number is not None:
+        adaptive_enabled = get_settings().oge_adaptive_enabled
+        if adaptive_enabled:
+            rows[0] = [_button(f"Тренировать №{number}", f"train:number:{number}")]
+        start = (
+            int(parts[2]) if section == "family" and len(parts) > 2 and parts[2].isdigit() else 0
         )
+        families = _visible_families(
+            insights, number, full=section == "family", offset=start,
+            limit=page_size if section == "family" else summary_family_limit,
+        )
+        available = insights.get("available_families", {})
         practice = [
-            [_button(f"Тренировать · {r['name']}", f"train:family:{r['family_id']}")]
-            for r in families[start:start + PAGE_SIZE] if r.get("practice_priority")
+            _button(f"Тренировать тип {index}", available[row["family_id"]])
+            for index, row in enumerate(families, start=start + 1)
+            if row["family_id"] in available
         ]
-        rows[1:1] = practice
+        rows[1:1] = [practice[i : i + 2] for i in range(0, len(practice), 2)]
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -272,7 +291,7 @@ def _summary_action(insights: dict[str, Any]) -> tuple[str, str] | None:
     if number is None:
         return None
     if get_settings().oge_adaptive_enabled:
-        return f"Пять задач №{number}", f"train:number:{number}"
+        return f"Тренировать №{number}", f"train:number:{number}"
     route = "nav:oge15" if number <= 5 else "nav:task"
     return f"▶ Тренировать №{number}", f"{route}:{number}"
 
@@ -313,7 +332,22 @@ def _date_label(value: Any) -> str:
     return value.strftime("%d.%m.%Y") if isinstance(value, date | datetime) else "дата неизвестна"
 
 
+def _correct_attempt(record: dict[str, Any]) -> tuple[int | None, bool | None]:
+    if "correct_attempt_no" in record:
+        return record["correct_attempt_no"], record.get("correct_used_hint")
+    correct: dict[str, Any] = next(
+        (a for a in (record.get("attempt_records") or ()) if a.get("is_correct") is True), {}
+    )
+    return correct.get("attempt_no"), correct.get("used_hint")
+
+
 def _outcome_label(record: dict[str, Any]) -> str:
+    if record.get("outcome") == "solved":
+        attempt_no, _ = _correct_attempt(record)
+        if attempt_no == 2:
+            return "Верно со 2-й попытки"
+        if _record_has_error(record):
+            return "Верно после ошибки"
     return OUTCOMES.get(str(record.get("outcome")), "результат неизвестен")
 
 
@@ -330,11 +364,94 @@ def _progress_page_parts(page: str) -> tuple[str, list[str]]:
     return parts[0], parts[1:]
 
 
+def _numbers_card(*, journal_origin: str | None = None) -> VisualCard:
+    from app.bot.menu import picker_title
+    from app.bot.trainings import PART2_TRAININGS
+    from app.config import get_settings
+
+    sections = [
+        VisualSection("Практические задания", tuple(
+            VisualEntry("Практические задания", key=f"№{n}") for n in range(1, 6)
+        ), layout="practical"),
+        VisualSection("", tuple(
+            VisualEntry(picker_title(n, _number_title(n)), key=f"№{n}") for n in range(6, 20)
+        ), layout="tiles"),
+    ]
+    if journal_origin is None and get_settings().oge_part2_enabled:
+        sections.append(VisualSection("Письменные задания", tuple(
+            VisualEntry(t.title, key=f"№{t.number}") for t in PART2_TRAININGS
+        ), layout="range"))
+    subtitle = "Подробнее по номерам"
+    if journal_origin is not None:
+        subtitle = "История и ошибки · " + (
+            "С ошибками" if journal_origin.partition(":")[0] in {"errors", "numerr"}
+            else "Все задания"
+        )
+    return VisualCard(
+        "progress_numbers", "Выбери номер", subtitle,
+        sections=tuple(sections),
+    )
+
+
+def _journal_outcome(record: dict[str, Any]) -> tuple[str, str]:
+    outcome = record.get("outcome")
+    if outcome == "solved":
+        attempt_no, used_hint = _correct_attempt(record)
+        if attempt_no == 2:
+            return "Верно со 2-й попытки", "good"
+        if _record_has_error(record):
+            return "Верно после ошибки", "good"
+        if used_hint is True:
+            return "Верно с подсказкой", "good"
+        if attempt_no == 1 and used_hint is False:
+            return "Самостоятельно", "good"
+        return "Верно", "good"
+    return {
+        "failed": ("Неверно", "bad"),
+        "skipped": ("Пропущено", "muted"),
+        "solution_viewed": ("Открыт разбор", "muted"),
+        "issued": ("В процессе", "muted"),
+        "active": ("В процессе", "muted"),
+    }.get(str(outcome), ("Результат неизвестен", "muted"))
+
+
+def _journal_card(insights: dict[str, Any], page: str) -> VisualCard:
+    section, parts = _progress_page_parts(page)
+    errors = section in {"errors", "numerr"}
+    records = insights.get("errors" if errors else "history", [])
+    offset = int(parts[-1])
+    subtitle = ("С ошибками" if errors else "Все задания") + (
+        f" · №{parts[0]}" if section in {"numhist", "numerr"} else " · Все номера"
+    )
+    entries = []
+    for index, record in enumerate(records, offset + 1):
+        family = str(record.get("question_family") or record.get("family_id", ""))
+        topic = str(family_name(family) if record.get("question_family") else
+                    record.get("family_name") or family_name(family))
+        story_code = record_story_code(record)
+        if story_code in _STORY_NAMES and topic.casefold() != _STORY_NAMES[story_code].casefold():
+            topic = f"{_STORY_NAMES[story_code]} · {topic}"
+        outcome, tone = _journal_outcome(record)
+        entries.append(VisualEntry(
+            topic, key="№" + str(record.get("number", "?")).removeprefix("№"),
+            detail=_date_label(record.get("issued_at")), value=outcome, tone=tone,
+            icon=("had_error" if record.get("outcome") != "failed" and _record_has_error(record)
+                  else ""), index=str(index),
+        ))
+    total = int(insights.get("page_total", len(records)))
+    return VisualCard(
+        "progress_journal", "История и ошибки", subtitle,
+        sections=(VisualSection("", tuple(entries), layout="journal"),) if entries else (),
+        note=(f"Записи {offset + 1}–{offset + len(entries)} из {total}" if entries else
+              "Пока нет задач с ошибками." if errors else "Здесь появятся выданные вам задания."),
+    )
+
+
 def _record_list(insights: dict[str, Any], page: str) -> Text:
     section, parts = _progress_page_parts(page)
-    errors = section != "history"
-    title = "Мои ошибки" if errors else "История"
-    if section == "numerr" and parts:
+    errors = section in {"errors", "numerr"}
+    title = "История и ошибки" + (" · С ошибками" if errors else " · Все задания")
+    if section in {"numerr", "numhist"} and parts:
         title += f" · №{parts[0]}"
     records = insights.get("errors" if errors else "history", [])
     if not records:
@@ -344,11 +461,8 @@ def _record_list(insights: dict[str, Any], page: str) -> Text:
     rows = []
     for index, record in enumerate(records, offset + 1):
         result = _outcome_label(record)
-        if record.get("has_error"):
-            if record.get("outcome") == "solved":
-                result = "решено после ошибки"
-            elif record.get("outcome") != "failed":
-                result += " · была ошибка"
+        if _record_has_error(record) and record.get("outcome") != "failed":
+            result += " · была ошибка"
         rows.append(Text(Bold(f"{index}. {_record_title(record)}"), "\n",
                          _date_label(record.get("issued_at")), " · ", result))
     count = int(insights.get("page_total", len(records)))
@@ -356,13 +470,123 @@ def _record_list(insights: dict[str, Any], page: str) -> Text:
                 "\n\n", as_list(*rows, sep="\n\n"), "\n\nВыберите номер записи ниже.")
 
 
-def _family_line(row: dict[str, Any]) -> str:
-    line = f"• {row['name']}"
-    if row.get("answered_tasks") or "diagnosis" not in row:
-        line += f": {row['correct']}/{row['answered_tasks']} · {success_label(row)}"
-    if "diagnosis" in row:
-        line += f" · {row['diagnosis']}"
-    return line
+_FAMILY_PRIORITY = {"gap": 0, "reopened": 0, "check": 1, "practice": 2, "confirmed": 3}
+
+
+def _number_families(insights: dict[str, Any], number: int | None) -> list[dict[str, Any]]:
+    return sorted(
+        (row for row in insights.get("families", []) if row["number"] == number),
+        key=lambda row: (
+            _FAMILY_PRIORITY.get(row.get("diagnosis_key", ""), 4),
+            -int(row.get("correct", 0)),
+            -int(row.get("answered_tasks", 0)),
+            str(row["name"]).casefold(),
+            str(row["family_id"]),
+        ),
+    )
+
+
+def _has_family_results(row: dict[str, Any]) -> bool:
+    return bool(row.get("answered_tasks")) or (
+        row.get("diagnosis_key") not in {None, "unchecked"}
+    )
+
+
+def _visible_families(
+    insights: dict[str, Any], number: int, *, full: bool = False, offset: int = 0,
+    limit: int = PAGE_SIZE,
+) -> list[dict[str, Any]]:
+    families = _number_families(insights, number)
+    if not full and len(families) > limit:
+        families = [row for row in families if _has_family_results(row)]
+    return families[offset : offset + limit]
+
+
+def _family_line(index: int, row: dict[str, Any]) -> str:
+    fields = [f"{index}. {row['name']}"]
+    if row.get("answered_tasks"):
+        fields.append(f"{row['correct']}/{row['answered_tasks']} верно")
+    if status := row.get("diagnosis"):
+        fields.append(status)
+    elif not _has_family_results(row):
+        fields.append("Нет данных")
+    return " · ".join(fields)
+
+
+def _number_card(
+    insights: dict[str, Any], number: int, *, families_only: bool = False, offset: int = 0,
+    limit: int = PAGE_SIZE,
+) -> VisualCard:
+    visible = _visible_families(insights, number, full=families_only, offset=offset, limit=limit)
+    entries = tuple(
+        VisualEntry(
+            label=str(row["name"]),
+            key=str(index),
+            detail=" · ".join(part for part in (
+                f"{row['correct']}/{row['answered_tasks']} верно"
+                if row.get("answered_tasks") else "",
+                row.get("diagnosis") or ("Нет данных" if not _has_family_results(row) else ""),
+            ) if part),
+            tone={"gap": "warn", "reopened": "warn", "confirmed": "good"}.get(
+                row.get("diagnosis_key", ""), "neutral"
+            ),
+        )
+        for index, row in enumerate(visible, start=offset + 1)
+    )
+    family_section = (
+        (VisualSection("" if families_only else "Типы задач", entries),) if entries else ()
+    )
+    if families_only:
+        total = len(_number_families(insights, number))
+        return VisualCard(
+            "number_progress", f"№{number} · Типы задач", _number_title(number),
+            sections=family_section,
+            note=f"Типы {offset + 1}–{offset + len(visible)} из {total}" if visible else "",
+        )
+
+    values = insights["numbers"].get(number, {})
+    answered = values.get("answered_tasks", 0)
+    metrics = [
+        VisualMetric(f"{values.get('correct', 0)}/{answered}", "Верно"),
+        VisualMetric(success_label(values), "Успешность"),
+    ]
+    if "independent_count" in insights:
+        metrics.append(VisualMetric(str(insights["independent_count"]), "Новых самостоятельно"))
+    sections = []
+    if answered:
+        attempt_line = (
+            f"Попытка: 1-я — {values.get('first_correct', 0)}, "
+            f"2-я — {values.get('second_correct', 0)}"
+        )
+        assistance_line = (
+            f"Подсказка: была — {values.get('assisted_correct', 0)}, "
+            f"не было — {values.get('unassisted_correct', 0)}"
+        )
+        if values.get("unknown_correct_attempt"):
+            attempt_line += f", неизвестно — {values['unknown_correct_attempt']}"
+        if values.get("unknown_assistance"):
+            assistance_line += f", неизвестно — {values['unknown_assistance']}"
+        sections.append(VisualSection("Верные ответы", (
+            VisualEntry(attempt_line), VisualEntry(assistance_line),
+        ), layout="compact"))
+    activity = f"Выдано {values.get('issued', 0)} · Пропущено {values.get('skipped', 0)}"
+    if values.get("hints_used") or values.get("solutions_viewed"):
+        activity += (
+            f" · Подсказки {values.get('hints_used', 0)} · "
+            f"Разборы {values.get('solutions_viewed', 0)}"
+        )
+    if any(insights.get(key) for key in ("open_gaps", "in_practice", "closed_gaps")):
+        activity += (
+            f"\nПробелы · Открыто {insights.get('open_gaps', 0)} · "
+            f"Закрепляются {insights.get('in_practice', 0)} · "
+            f"Закрыто {insights.get('closed_gaps', 0)}"
+        )
+    return VisualCard(
+        "number_progress", f"№{number} · Прогресс", _number_title(number),
+        sections=(*sections, *family_section), metrics=tuple(metrics), note=activity,
+        hint=(f"Для оценки нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
+              if answered < MIN_ANSWERED_SAMPLE else ""),
+    )
 
 
 async def _include_family_states(
@@ -374,29 +598,45 @@ async def _include_family_states(
     from app.bot.adaptive import catalog
     from app.config import get_settings
 
-    if not get_settings().oge_adaptive_enabled:
-        return
-    states = {f: state for n, f, state, _ in await overview(repository, user_id) if n == number}
-    insights["independent_count"] = sum(state.independent_count for state in states.values())
+    adaptive_enabled = get_settings().oge_adaptive_enabled
+    states = (
+        {f: state for n, f, state, _ in await overview(repository, user_id) if n == number}
+        if adaptive_enabled else {}
+    )
     rows = {r["family_id"]: r for r in insights["families"] if r["number"] == number}
-    for family, position in catalog().items():
-        if position != number:
-            continue
+    available = {family for family, position in catalog().items() if position == number}
+    if adaptive_enabled:
+        insights["independent_count"] = sum(state.independent_count for state in states.values())
+        insights["open_gaps"] = sum(state.opened > state.closed for state in states.values())
+        insights["in_practice"] = sum(state.stage == "practice" for state in states.values())
+        insights["closed_gaps"] = sum(
+            state.closed > 0 and state.opened == state.closed for state in states.values()
+        )
+        insights["available_families"] = {
+            family: f"train:family:{family}" for family in available
+        }
+    elif number > 5:
+        from app.persistence.rotation_history import enabled
+
+        insights["available_families"] = {
+            family: f"nav:family:{number}:{index}"
+            for index, family in enumerate(enabled(number))
+        }
+    for family in available | states.keys():
         row = rows.get(family)
         if row is None:
             row = {"family_id": family, "number": number, "correct": 0, "answered_tasks": 0}
             insights["families"].append(row)
         row["name"] = title(family)
+        if not adaptive_enabled:
+            continue
         state = states.get(family, State())
         status = family_status(state)
         label = status.label
-        if status.practice:
+        if status.key in {"gap", "reopened", "practice"}:
             label += f", {status.practice}/{status.target}"
-        if state.reviewed_at is not None:
-            day = datetime.fromtimestamp(state.reviewed_at, UTC)
-            label += f" · повторено самостоятельно {day:%d.%m.%Y}"
         row["diagnosis"] = label
-        row["practice_priority"] = status.key in {"check", "gap", "reopened", "practice"}
+        row["diagnosis_key"] = status.key
 
 
 def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
@@ -416,72 +656,65 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
             )
         )
     if section == "details":
-        return "Подробнее о номере\n\nВыберите №1–19."
+        return "Подробнее по номерам\n\nВыберите номер задания."
     if section == "number" and parts and parts[0].isdigit():
         number = int(parts[0])
         values = insights["numbers"].get(number, {})
-        families = sorted(
-            (row for row in insights.get("families", []) if int(row["number"]) == number),
-            key=lambda row: str(row["family_id"]),
+        families = _visible_families(
+            insights, number, limit=int(insights.get("summary_family_limit", PAGE_SIZE)),
         )
-        family_offset = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
-        lines = [f"№{number} · {_number_title(number)}", ""]
-        lines.extend(
-            (
-                f"Решено правильно: {values.get('correct', 0)}",
-                f"Задач с ответом: {values.get('answered_tasks', 0)}",
-                f"Успешность: {success_label(values)}",
-                f"С первой попытки: {values.get('first_correct', 0)}",
-                f"Со второй попытки: {values.get('second_correct', 0)}",
-                f"С подсказкой: {values.get('assisted_correct', 0)}",
-                f"Без подсказки: {values.get('unassisted_correct', 0)}",
-            )
-        )
+        answered = values.get("answered_tasks", 0)
+        lines = [
+            f"№{number} · {_number_title(number)}", "",
+            f"Решено правильно: {values.get('correct', 0)} из {answered}",
+            f"Успешность: {success_label(values)}",
+            f"Выдано: {values.get('issued', 0)} · Пропущено: {values.get('skipped', 0)}",
+        ]
         if "independent_count" in insights:
             lines.append(f"Новых вариантов самостоятельно: {insights['independent_count']}")
-        if int(values.get("answered_tasks", 0)) < MIN_ANSWERED_SAMPLE:
+            if any(insights.get(key) for key in ("open_gaps", "in_practice", "closed_gaps")):
+                lines.append(
+                    f"Открыто пробелов: {insights.get('open_gaps', 0)} · "
+                    f"На закреплении: {insights.get('in_practice', 0)} · "
+                    f"Закрыто: {insights.get('closed_gaps', 0)}"
+                )
+        if int(answered) < MIN_ANSWERED_SAMPLE:
             lines.append(
                 f"Данных недостаточно для оценки: нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
             )
-        if values.get("unknown_assistance", 0):
-            lines.append(f"Подсказка неизвестна: {values['unknown_assistance']}")
-        lines.extend(
-            (
-                f"Пропущено: {values.get('skipped', 0)}",
-                "",
-                "По семействам:",
+        if answered:
+            lines.extend((
+                "", "Попытки",
+                f"Верно с первой: {values.get('first_correct', 0)}",
+                f"Верно со второй: {values.get('second_correct', 0)}",
+                f"С подсказкой: {values.get('assisted_correct', 0)}",
+                f"Без подсказки: {values.get('unassisted_correct', 0)}",
+            ))
+            if values.get("unknown_assistance", 0):
+                lines.append(f"Подсказка неизвестна: {values['unknown_assistance']}")
+        if values.get("hints_used") or values.get("solutions_viewed"):
+            lines.append(
+                f"Подсказок: {values.get('hints_used', 0)} · "
+                f"Открыто разборов: {values.get('solutions_viewed', 0)}"
             )
-        )
-        visible = families[family_offset : family_offset + PAGE_SIZE]
-        if visible:
-            for family in visible:
-                lines.append(_family_line(family))
-        else:
-            lines.append("• Пока нет результатов по семействам.")
-        if len(families) > PAGE_SIZE:
-            start = min(family_offset + 1, len(families))
-            stop = min(family_offset + PAGE_SIZE, len(families))
-            lines.append(f"\nТипы {start}–{stop} из {len(families)}")
+        if families:
+            lines.extend(("", "Типы задач"))
+            lines.extend(_family_line(i, row) for i, row in enumerate(families, start=1))
         return "\n".join(lines)
     if section == "family" and len(parts) >= 2:
         number = int(parts[0]) if parts[0].isdigit() else 0
         offset = int(parts[1]) if parts[1].isdigit() else 0
-        families = sorted(
-            (row for row in insights.get("families", []) if int(row["number"]) == number),
-            key=lambda row: str(row["family_id"]),
-        )
-        return "\n".join(
-            [
-                f"№{number} · результаты по семействам",
-                "",
-                *[
-                    _family_line(row)
-                    for row in families[offset : offset + PAGE_SIZE]
-                ],
-                f"\nТипов заданий: {len(families)}",
-            ]
-        )
-    if section in {"history", "errors", "numerr"}:
+        families = _number_families(insights, number)
+        page_size = int(insights.get("family_page_size", PAGE_SIZE))
+        visible = _visible_families(insights, number, full=True, offset=offset, limit=page_size)
+        lines = [f"№{number} · Типы задач", ""]
+        lines.extend(_family_line(i, row) for i, row in enumerate(visible, start=offset + 1))
+        if len(families) > page_size:
+            lines.append(f"\nТипы {offset + 1}–{offset + len(visible)} из {len(families)}")
+        return "\n".join(lines)
+    if section == "filter":
+        return "История и ошибки · Выберите номер"
+    if section in _JOURNAL:
         return _record_list(insights, page).render()[0]
     if section == "item":
         detail = insights.get("detail")
@@ -560,20 +793,46 @@ async def load_progress_text_page(
     page: str,
     *,
     number_filter: int | None = None,
+    page_size: int = PAGE_SIZE,
 ) -> dict[str, Any]:
     section = page.partition(":")[0]
     query_page = page
-    if section == "numerr":
-        offset = page.rpartition(":")[2]
-        query_page = f"errors:{offset}"
+    if section in {"numhist", "numerr"}:
+        _, raw_number, offset = page.split(":")
+        number_filter = int(raw_number)
+        query_page = _journal_page(section == "numerr", None, int(offset))
     insights = await training_insights(
         repository,
         user_id,
-        query_page if section in {"history", "errors", "numerr"} else "summary",
-        PAGE_SIZE,
+        query_page if section in _JOURNAL else "summary",
+        page_size,
         number_filter=number_filter,
     )
     return insights
+
+
+def _progress_callbacks(message: Message) -> set[str]:
+    markup = getattr(message, "reply_markup", None)
+    if not isinstance(markup, InlineKeyboardMarkup):
+        return set()
+    return {
+        (button.callback_data or "").partition("~")[0]
+        for row in markup.inline_keyboard for button in row
+    }
+
+
+def _is_overview(message: Message) -> bool:
+    if not getattr(message, "photo", None):
+        return False
+    return {"progress:details", "progress:history:0"} <= _progress_callbacks(message)
+
+
+def _is_record_view(message: Message) -> bool:
+    callbacks = _progress_callbacks(message)
+    return any(value.startswith("progress:return:") for value in callbacks) or (
+        any(value.startswith("progress:item:") for value in callbacks)
+        and not any(value.startswith("progress:filter:") for value in callbacks)
+    )
 
 
 async def progress_navigation(
@@ -597,7 +856,12 @@ async def progress_navigation(
     old_message = getattr(message, "_message", message)
     was_photo = bool(getattr(old_message, "photo", None))
     reply = getattr(old_message, "reply_to_message", None)
-    overview = reply if isinstance(reply, Message) and reply.photo else None
+    # Telegram may omit a replied-to message's own reply_to_message. Recognize
+    # the overview by its controls, never by that missing nesting alone.
+    overview = reply if isinstance(reply, Message) and reply.photo and (
+        reply.reply_markup is None or _is_overview(reply)
+    ) else None
+    is_overview = _is_overview(old_message)
     if section in {"summary", "refresh"}:
         if overview is not None and await send_progress_image(
             overview, repository, user_id, "summary", edit_existing=True, viewer=message.from_user
@@ -608,9 +872,9 @@ async def progress_navigation(
                 pass
             return
         if await send_progress_image(
-            message, repository, user_id, "summary", edit_existing=was_photo
+            message, repository, user_id, "summary", edit_existing=is_overview
         ):
-            if not was_photo:
+            if not is_overview:
                 try:
                     await old_message.delete()
                 except (TelegramBadRequest, TelegramNotFound):
@@ -631,9 +895,49 @@ async def progress_navigation(
                 pass
         return
 
+    visual = None
     math_family: object = None
     math_system_rows: tuple[str, ...] | None = None
-    if section in {"item"} and len(parts) == 3:
+    if section == "solution" and len(parts) == 3:
+        from app.bot.math_layout import solution_message
+        from app.persistence.error_replay import load_original_source
+
+        try:
+            origin = decode_return_page(parts[2])
+            record_id = decode_record_ref(parts[1])
+        except ValueError:
+            return await progress_navigation(message, repository, user_id, "history:0")
+        detail = await training_record_detail(repository, user_id, record_id)
+        if not detail or detail.get("outcome") not in {"solved", "failed", "solution_viewed"}:
+            return await progress_navigation(message, repository, user_id, origin)
+        try:
+            source = await load_original_source(repository, user_id, record_id)
+        except (KeyError, TypeError, ValueError):
+            return await progress_navigation(message, repository, user_id, origin)
+        steps = source.snapshot.get("solution_steps") or source.snapshot.get("solution")
+        if not isinstance(steps, list) or not steps:
+            return await progress_navigation(message, repository, user_id, origin)
+        solution_reply: _ReplyOptions = {}
+        if overview is not None:
+            solution_reply["reply_parameters"] = ReplyParameters(
+                message_id=overview.message_id, allow_sending_without_reply=True,
+            )
+        sent = await send_text(
+            message, repository, solution_message(list(map(str, steps)), source.correct_answer),
+            math_family=source.snapshot, user_id_override=user_id, rich_with_navigation=True,
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [_button("↩ К записи", f"progress:item:{parts[1]}:{parts[2]}")],
+                [_button("↩ В журнал", "progress:" + origin)],
+            ]),
+            **solution_reply,
+        )
+        if sent.message_id != old_message.message_id:
+            try:
+                await old_message.edit_reply_markup(reply_markup=None)
+            except (TelegramBadRequest, TelegramNotFound):
+                pass
+        return
+    if section in {"item", "data"} and len(parts) == 3:
         from aiogram.types import BufferedInputFile
 
         from app.bot.diagram_layout import mobile_diagram
@@ -644,6 +948,7 @@ async def progress_navigation(
 
         replay_action = None
         similar_action = None
+        solution_action = None
         scenario_data_action = None
         photos: tuple[bytes, ...]
         try:
@@ -651,7 +956,7 @@ async def progress_navigation(
             return_page = decode_return_page(parts[2])
         except ValueError:
             insights = {"detail": None}
-            return_page = "summary"
+            return_page = "history:0"
         else:
             detail = await training_record_detail(repository, user_id, record_id)
             if detail is not None:
@@ -666,17 +971,22 @@ async def progress_navigation(
                         if not await send_scenario_materials(
                             message, repository,
                             ScenarioSnapshot.from_snapshot(source.scenario_snapshot),
-                            source.number, user_id=user_id,
+                            source.number, user_id=user_id, full_story=section == "data",
                         ):
                             return
                         context, photos = "", ()
-                        scenario_data_action = f"progress:{page}"
+                        scenario_data_action = f"progress:data:{parts[1]}:{parts[2]}"
                     else:
                         context, photos = await asyncio.to_thread(_materials, source)
                 except (ValueError, KeyError, TypeError, RuntimeError):
                     if has_error:
                         detail["replay_status"] = "unavailable"
                 else:
+                    steps = source.snapshot.get("solution_steps") or source.snapshot.get("solution")
+                    if (detail.get("outcome") in {"solved", "failed", "solution_viewed"}
+                            and isinstance(steps, list) and steps):
+                        solution_action = f"progress:solution:{parts[1]}:{parts[2]}"
+                    detail["number"] = source.number
                     math_family = source.snapshot
                     detail["condition"] = question_text(source.number, source.snapshot)
                     detail["drawing_unavailable"] = False
@@ -723,6 +1033,8 @@ async def progress_navigation(
             output_page, return_page=return_page, replay_action=replay_action,
             similar_action=similar_action
         )
+        if solution_action is not None:
+            markup.inline_keyboard.insert(0, [_button("Разбор", solution_action)])
         if scenario_data_action is not None:
             markup.inline_keyboard.insert(0, [InlineKeyboardButton(
                 text="📷 Схема / данные", callback_data=scenario_data_action,
@@ -751,6 +1063,8 @@ async def progress_navigation(
         insights = await training_insights(repository, user_id, "summary")
         output_page = "details"
         markup = progress_keyboard(output_page)
+        if visual_enabled("progress_numbers", message, user_id):
+            visual = build_visual("progress_numbers", _numbers_card)
     elif section == "number" and len(parts) >= 2 and parts[1].isdigit():
         number = int(parts[1])
         if number not in range(1, 20):
@@ -759,42 +1073,76 @@ async def progress_navigation(
         insights = await training_insights(repository, user_id, "summary")
         await _include_family_states(insights, repository, user_id, number)
         family_total = sum(int(row["number"]) == number for row in insights["families"])
-        errors = await training_insights(repository, user_id, "errors:0", 1, number_filter=number)
-        has_errors = int(errors.get("page_total", 0)) > 0
+        visual_active = visual_enabled("number_progress", message, user_id)
+        summary_limit = VISUAL_FAMILY_SUMMARY if visual_active else PAGE_SIZE
+        insights["summary_family_limit"] = summary_limit
         output_page = f"number:{number}:{offset}"
         markup = progress_keyboard(
-            output_page, number=number, family_total=family_total, has_errors=has_errors,
+            output_page, number=number, family_total=family_total,
             insights=insights,
+            summary_family_limit=summary_limit,
         )
+        if visual_active:
+            visual = build_visual("number_progress", lambda: _number_card(
+                insights, number, limit=summary_limit,
+            ))
     elif section == "family" and len(parts) == 3 and all(p.isdigit() for p in parts[1:]):
         number, offset = map(int, parts[1:])
+        if number not in range(1, 20):
+            return await progress_navigation(message, repository, user_id, "details")
         insights = await training_insights(repository, user_id, "summary")
         await _include_family_states(insights, repository, user_id, number)
         family_total = sum(int(row["number"]) == number for row in insights["families"])
+        visual_active = visual_enabled("number_progress", message, user_id)
+        page_size = VISUAL_PAGE_SIZE if visual_active else PAGE_SIZE
+        summary_limit = VISUAL_FAMILY_SUMMARY if visual_active else PAGE_SIZE
+        insights["family_page_size"] = page_size
+        if family_total <= summary_limit:
+            return await progress_navigation(message, repository, user_id, f"number:{number}")
         output_page = f"family:{number}:{offset}"
         markup = progress_keyboard(
-            output_page, number=number, family_total=family_total, insights=insights
+            output_page, number=number, family_total=family_total, insights=insights,
+            page_size=page_size,
         )
-    elif section in {"history", "errors"} and len(parts) == 2 and parts[1].isdigit():
+        if visual_active:
+            visual = build_visual("number_progress", lambda: _number_card(
+                insights, number, families_only=True, offset=offset, limit=page_size,
+            ))
+    elif section == "filter" and len(parts) == 2:
+        try:
+            origin = decode_return_page(parts[1])
+        except ValueError:
+            return await progress_navigation(message, repository, user_id, "history:0")
+        errors = origin.split(":")[0] in {"numerr", "errors"}
+        buttons = [_button(f"№{n}", "progress:" + _journal_page(errors, n)) for n in range(1, 20)]
+        rows = [[_button("Все номера", "progress:" + _journal_page(errors, None))]]
+        rows.extend(buttons[i:i + 5] for i in range(0, len(buttons), 5))
+        rows.append([_button("↩ В журнал", "progress:" + origin)])
+        markup = InlineKeyboardMarkup(inline_keyboard=rows)
         output_page = page
-        insights = await load_progress_text_page(repository, user_id, page)
-        markup = progress_keyboard(
-            output_page, insights.get("page_total", 0), records=insights.get(section, [])
-        )
-    elif section == "numerr" and len(parts) == 3 and all(p.isdigit() for p in parts[1:]):
-        number, offset = map(int, parts[1:])
+        insights = {}
+        if visual_enabled("progress_numbers", message, user_id):
+            visual = build_visual("progress_numbers", lambda: _numbers_card(journal_origin=origin))
+    elif section in _JOURNAL:
+        numbered = section in {"numhist", "numerr"}
+        if (len(parts) != (3 if numbered else 2) or not all(p.isdigit() for p in parts[1:])
+                or numbered and int(parts[1]) not in range(1, 20)):
+            return await progress_navigation(message, repository, user_id, "history:0")
         output_page = page
-        insights = await load_progress_text_page(repository, user_id, page, number_filter=number)
+        visual_active = visual_enabled("progress_journal", message, user_id)
+        page_size = VISUAL_PAGE_SIZE if visual_active else PAGE_SIZE
+        insights = await load_progress_text_page(repository, user_id, page, page_size=page_size)
+        key = "errors" if section in {"errors", "numerr"} else "history"
         markup = progress_keyboard(
-            output_page,
-            insights.get("page_total", 0),
-            number=number,
-            records=insights.get("errors", []),
+            page, insights.get("page_total", 0), records=insights[key], page_size=page_size,
         )
+        if visual_active:
+            visual = build_visual("progress_journal", lambda: _journal_card(insights, page))
     else:
         return await progress_navigation(message, repository, user_id, "summary")
 
-    open_below_overview = section == "details" and was_photo
+    editable_sections = {"details", "number", "family", "filter", *_JOURNAL}
+    open_below_overview = is_overview and section in editable_sections
     reply_options: _ReplyOptions = {}
     if open_below_overview:
         overview = old_message
@@ -810,7 +1158,7 @@ async def progress_navigation(
     sent = await send_text(
         old_message if open_below_overview else message,
         repository,
-        (_record_list(insights, output_page) if section in {"history", "errors", "numerr"}
+        (_record_list(insights, output_page) if section in _JOURNAL
          else render_progress(insights, output_page)),
         reply_markup=markup,
         math_family=math_family,
@@ -820,6 +1168,9 @@ async def progress_navigation(
         rich_with_navigation=(section == "item"),
         math_system_rows=math_system_rows,
         user_id_override=user_id,
+        visual=visual,
+        edit_progress=(visual is not None and not is_overview and not open_below_overview
+                       and not _is_record_view(old_message) and section in editable_sections),
         **reply_options,
     )
     if not open_below_overview and sent.message_id != old_message.message_id:

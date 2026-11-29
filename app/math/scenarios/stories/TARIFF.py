@@ -35,7 +35,9 @@ from app.math.scenario_engine import (
     StoryAdapter,
 )
 
-GENERATOR_VERSION = "tariff-v2"
+GENERATOR_VERSION = "tariff-v4"
+_BASE_FEE_CENTS = (30_000, 35_000, 40_000)
+_FEE_INCREASE_PERCENTS = range(10, 51, 2)
 MATRIX_VERSION = "tariff-compatible-71946582-v1"
 WORLD_VERSION = "tariff-world-v1"
 MONTHS = (
@@ -189,8 +191,10 @@ class TariffGenerator:
         # The researched scales allow 17 distinct values per graph series.
         minutes = rng.sample(list(range(0, 401, 25)), 12)
         gb_quarters = rng.sample(list(range(17)), 12)
-        old_fee_cents = 35_000
-        increase_percent = rng.choice((10, 20, 40, 50))
+        # Independent fee parameters yield exact whole rubles and percentages.
+        fee_rng = Random(seed ^ 0x464545)
+        old_fee_cents = fee_rng.choice(_BASE_FEE_CENTS)
+        increase_percent = fee_rng.choice(_FEE_INCREASE_PERCENTS)
         new_fee_cents = old_fee_cents * (100 + increase_percent) // 100
         plans = [
             {"name": "Поминутный", "monthly_fee_cents": 0, "included_mb": 0, "per_mb_cents": 150},
@@ -380,7 +384,7 @@ class TariffRenderer:
             f"Сверх пакета: {_as_int(tariff['extra_minute_cents']) / 100:g} руб./мин.; интернет — "
             f"{_rubles(_as_int(tariff['data_pack_price_cents']))} руб. за {_as_int(tariff['data_pack_quarters']) / 4:g} ГБ. "  # noqa: E501
             f"За год отправлено {tariff['annual_sms']} SMS.\n"
-            "Таблица вариантов домашнего интернета приведена в задании №5.\n"
+            "В отдельной приложенной таблице приведены варианты домашнего интернета.\n"
             "Месяцы указаны в календарном порядке с января по декабрь."
         )
         assets: list[ScenarioAssetRef] = []
@@ -440,7 +444,7 @@ class TariffQuestionBuilder:
             raise ValueError("Invalid scenario series")
         rng = Random(scenario.seed ^ (0x15A0 + position))
         if position == 1:
-            family, source = MINUTES_FAMILY, FAMILY_SOURCES[MINUTES_FAMILY]
+            family, source = MINUTES_FAMILY, SET_A_SOURCES[MINUTES_FAMILY]
             values = minutes
             indexes = rng.sample(range(12), 4)
             rng.shuffle(indexes)
@@ -459,9 +463,16 @@ class TariffQuestionBuilder:
                 f"{value} мин — {MONTHS[index]} ({index + 1})."
                 for value, index in zip(targets, indexes, strict=True)
             ) + (f"В указанном порядке получаем код {answer}.",)
-            model: dict[str, JsonValue] = {"targets_minutes": tuple(targets)}
+            model: dict[str, JsonValue] = {
+                "targets_minutes": tuple(targets),
+                "answer_grid": {
+                    "columns": tuple(f"{value} мин" for value in targets),
+                    "header": "Расход",
+                    "row": "Номер месяца",
+                },
+            }
         elif position == 2:
-            family, source = BILL_FAMILY, FAMILY_SOURCES[BILL_FAMILY]
+            family, source = BILL_FAMILY, SET_A_SOURCES[BILL_FAMILY]
             month_index = rng.randrange(12)
             bill = _monthly_bill_cents(context, month_index)
             answer = _rubles(bill)
@@ -486,7 +497,7 @@ class TariffQuestionBuilder:
             )
             model = {"month_index": month_index}
         elif position == 3:
-            family, _, source = MINIMUM_FAMILY, "integer", FAMILY_SOURCES[MINIMUM_FAMILY]
+            family, _, source = MINIMUM_FAMILY, "integer", SET_A_SOURCES[MINIMUM_FAMILY]
             values = minutes
             answer = str(min(_as_int(value) for value in values))
             condition = (
@@ -505,7 +516,7 @@ class TariffQuestionBuilder:
             )
             model = {"series": "minutes"}
         elif position == 4:
-            family, _, source = PERCENT_FAMILY, "integer", FAMILY_SOURCES[PERCENT_FAMILY]
+            family, _, source = PERCENT_FAMILY, "integer", SET_A_SOURCES[PERCENT_FAMILY]
             old_fee = _as_int(tariff["monthly_fee_cents"])
             new_fee = _as_int(tariff["fee_after_increase_cents"])
             numerator = (new_fee - old_fee) * 100
@@ -523,7 +534,7 @@ class TariffQuestionBuilder:
             )
             model = {"fee_change_kind": "increase"}
         elif position == 5:
-            family, _, source = ISP_FAMILY, "integer_rubles", FAMILY_SOURCES[ISP_FAMILY]
+            family, _, source = ISP_FAMILY, "integer_rubles", SET_A_SOURCES[ISP_FAMILY]
             isp = context["isp"]
             if not isinstance(isp, Mapping):
                 raise ValueError("Invalid ISP data")
@@ -568,7 +579,14 @@ class TariffQuestionBuilder:
             answer,
             hints,
             steps,
-            cast(Mapping[str, JsonValue], {**model, "source_ids": tuple(source)}),
+            cast(
+                Mapping[str, JsonValue],
+                {
+                    **model,
+                    "source_ids": tuple(source),
+                    "content_kind": "generated_analogue",
+                },
+            ),
         )
 
 
@@ -867,6 +885,12 @@ class TariffOracle:
             if len(found) != 4:
                 raise ValueError("Visible month-matching prompt must show four minute values")
             targets = [_as_int(v) for v in found]
+            if question.math_model.get("answer_grid") != {
+                "columns": tuple(f"{value} мин" for value in targets),
+                "header": "Расход",
+                "row": "Номер месяца",
+            }:
+                raise ValueError("Visible month-matching answer grid must show only target labels")
             indexes = [minutes.index(value) for value in targets] if len(set(targets)) == 4 else []
             if len(indexes) != 4:
                 raise ValueError("Visible target values do not have a unique month mapping")
@@ -892,6 +916,9 @@ class TariffOracle:
         elif question.position == 3:
             answer = str(min(minutes))
         elif question.position == 4:
+            tariff_world = scenario.context["tariff"]
+            if not isinstance(tariff_world, Mapping):
+                raise ValueError("Missing fee increase inputs")
             increase = re.fullmatch(
                 r"Абонентская плата выросла с ([\d,]+) руб\. до ([\d,]+) руб\. На сколько процентов она увеличилась\?",  # noqa: E501
                 question.condition,
@@ -899,9 +926,20 @@ class TariffOracle:
             if increase is not None:
                 old_fee, new_fee = (_parse_rubles(value) for value in increase.groups())
                 numerator = (new_fee - old_fee) * 100
-                if old_fee <= 0 or new_fee < old_fee or numerator % old_fee:
-                    raise ValueError("Visible fee increase does not yield an exact percentage")
-                answer = str(numerator // old_fee)
+                if (
+                    old_fee not in _BASE_FEE_CENTS
+                    or new_fee <= old_fee
+                    or numerator % old_fee
+                    or old_fee != visible_tariff["monthly_fee_cents"]
+                    or new_fee != _as_int(tariff_world["fee_after_increase_cents"])
+                ):
+                    raise ValueError("Visible fee increase does not match the tariff world")
+                percentage = numerator // old_fee
+                if percentage not in _FEE_INCREASE_PERCENTS or percentage != _as_int(
+                    tariff_world["increase_percent"]
+                ):
+                    raise ValueError("Visible fee increase is outside the supported range")
+                answer = str(percentage)
             else:
                 raise ValueError("Visible fee prompt does not match compatible source task 461834")
             if answer != question.canonical_answer:

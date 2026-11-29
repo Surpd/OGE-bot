@@ -209,12 +209,12 @@ async def test_written_progress_uses_validated_initial_grade_and_preserves_revis
 async def test_mixed_and_scenario_share_variant_and_only_fresh_results_count(bank_pool):
     import json
 
-    from app.adaptive.sources import item
+    from app.adaptive.sources import item, scenario_variant
     from app.adaptive.store import sync
     from app.bot.adaptive import generate
     from app.math.scenario_engine import ScenarioSnapshot, snapshot_digest
 
-    p = generate("TYRES-DIAMETER", [])
+    p = generate("PAPER-F06", [])
     scene = ScenarioSnapshot.from_snapshot(p["scenario_snapshot"])
     pos = p["number"]
     owner = await bank_pool.fetchval("SELECT id FROM users WHERE telegram_user_id=1")
@@ -280,6 +280,36 @@ async def test_mixed_and_scenario_share_variant_and_only_fresh_results_count(ban
         second = await item(conn, owner, "mixed", str(uid))
         assert first.skill == second.skill and first.variant == second.variant == p["fingerprint"]
         await sync(conn, owner)
+        before_snapshot = await conn.fetchval(
+            "SELECT snapshot FROM oge15_scenarios WHERE id=$1", sid
+        )
+        # Simulate legacy adaptive evidence written with a stale semantic key.
+        await conn.execute(
+            "UPDATE adaptive_evidence SET variant='legacy-stale' WHERE owner=$1 AND skill=$2",
+            owner,
+            first.skill,
+        )
+        from pathlib import Path
+
+        migration = Path("migrations/0035_story_variant_inputs.sql").read_text()
+        # Already inside the fixture transaction.
+        await conn.execute(migration.removeprefix("BEGIN;").removesuffix("COMMIT;\n"))
+        await sync(conn, owner)
+        canonical = scenario_variant(scene, pos)
+        assert await conn.fetchval(
+            "SELECT count(DISTINCT variant) FROM adaptive_evidence WHERE owner=$1 AND skill=$2",
+            owner,
+            first.skill,
+        ) == 1
+        assert await conn.fetchval(
+            "SELECT bool_and(variant=$3) FROM adaptive_evidence WHERE owner=$1 AND skill=$2",
+            owner,
+            first.skill,
+            canonical,
+        )
+        assert await conn.fetchval(
+            "SELECT snapshot FROM oge15_scenarios WHERE id=$1", sid
+        ) == before_snapshot
         practice = await conn.fetchval(
             "SELECT state->>'practice' FROM adaptive_skills WHERE owner=$1 AND skill=$2",
             owner,
@@ -287,6 +317,175 @@ async def test_mixed_and_scenario_share_variant_and_only_fresh_results_count(ban
         )
         # Same transaction timestamp for both exposures. No proof either was independent.
         assert practice == "0"
+
+
+@pytest.mark.parametrize(("selection", "independent_count"), [("strategy", "1"), ("repeat", "0")])
+async def test_story_upgrade_reprojects_solved_personal_pr115_snapshot(
+    bank_pool, monkeypatch, selection, independent_count,
+):
+    import json
+    from pathlib import Path
+
+    from app.adaptive import sources
+    from app.adaptive.store import sync
+    from app.math.scenario_engine import ScenarioSnapshot
+    from app.math.scenarios.recent_questions import signature_fingerprint
+
+    archive = Path(__file__).parent / "fixtures" / "story_diversity" / "FLAT.json"
+    original = json.loads(archive.read_text(encoding="utf-8"))
+    scene = ScenarioSnapshot.from_snapshot(original)
+    question = scene.questions[1]
+    family = "FLAT-02-TILE-PACK"
+    assert question.family_id == family
+    model = question.math_model
+    legacy_key = signature_fingerprint((family, "math-v2", json.dumps([
+        scene.context["grid_cell_m"], [model["room_cells"], model["tile_cells"], model["pack"]],
+    ])))
+    new_key = sources.scenario_variant(scene, 2)
+    assert legacy_key != new_key
+
+    owner = await bank_pool.fetchval("SELECT id FROM users WHERE telegram_user_id=1")
+    async with bank_pool.acquire() as conn, conn.transaction():
+        problem = await conn.fetchval(
+            """INSERT INTO issued_problems(user_id,family_id,fingerprint,
+               generator_version,snapshot,issued_at,outcome)
+               VALUES($1,$2,$3,$4,$5,now()-interval '1 minute','solved') RETURNING id""",
+            owner, family, legacy_key, scene.generator_version,
+            json.dumps({"number": 2, "scenario_snapshot": original}),
+        )
+        session = await conn.fetchval(
+            """INSERT INTO adaptive_sessions(owner,plan,strategy)
+               VALUES($1,$2,'personal') RETURNING id""",
+            owner, json.dumps([family]),
+        )
+        await conn.execute(
+            """INSERT INTO adaptive_slots(session_id,position,problem,selection)
+               VALUES($1,1,$2,$3)""",
+            session, problem, selection,
+        )
+        await conn.execute(
+            """INSERT INTO attempts(user_id,problem_id,attempt_no,raw_answer,
+               is_correct,used_hint,telegram_message_id)
+               VALUES($1,$2,1,$3,true,false,23)""",
+            owner, problem, question.canonical_answer,
+        )
+        await conn.execute(
+            """INSERT INTO adaptive_dirty VALUES($1,'ordinary',$2) ON CONFLICT DO NOTHING""",
+            owner, str(problem),
+        )
+        with monkeypatch.context() as legacy:
+            legacy.setattr(sources, "scenario_variant", lambda _, __: legacy_key)
+            await sync(conn, owner)
+        assert await conn.fetchval(
+            """SELECT bool_and(variant=$3) FROM adaptive_evidence
+               WHERE owner=$1 AND source='personal' AND task=$2""",
+            owner, str(problem), legacy_key,
+        )
+        assert await conn.fetchval(
+            "SELECT state->>'independent_count' FROM adaptive_skills WHERE owner=$1 AND skill=$2",
+            owner, family,
+        ) == independent_count
+        assert not await conn.fetchval(
+            "SELECT EXISTS(SELECT FROM adaptive_dirty WHERE owner=$1)", owner
+        )
+        migration = Path("migrations/0035_story_variant_inputs.sql").read_text()
+        await conn.execute(migration.removeprefix("BEGIN;").removesuffix("COMMIT;\n"))
+        dirty = await conn.fetch(
+            "SELECT source,task FROM adaptive_dirty WHERE owner=$1", owner,
+        )
+        assert [(row["source"], row["task"]) for row in dirty] == [("ordinary", str(problem))]
+        await sync(conn, owner)
+        await sync(conn, owner)
+
+        evidence = await conn.fetch(
+            """SELECT source,variant,outcome,policy FROM adaptive_evidence
+               WHERE owner=$1 AND task=$2 ORDER BY ordinal""",
+            owner, str(problem),
+        )
+        assert [(row["source"], row["variant"], row["outcome"], row["policy"])
+                for row in evidence] == [
+            ("personal", new_key, "issued", CURRENT.version),
+            ("personal", new_key, "correct", CURRENT.version),
+        ]
+        assert await conn.fetchval(
+            "SELECT state->>'independent_count' FROM adaptive_skills WHERE owner=$1 AND skill=$2",
+            owner, family,
+        ) == independent_count
+        restored = await conn.fetchrow(
+            """SELECT fingerprint,snapshot->'scenario_snapshot' AS scene,
+               (SELECT count(*) FROM attempts WHERE problem_id=$1) AS attempts
+               FROM issued_problems WHERE id=$1""",
+            problem,
+        )
+        assert (restored["fingerprint"], json.loads(restored["scene"]), restored["attempts"]) == (
+            legacy_key, original, 1,
+        )
+
+
+async def test_explicit_repeat_slot_cannot_supply_independent_adaptive_evidence(bank_pool):
+    import json
+
+    from app.adaptive.store import sync
+
+    owner = await bank_pool.fetchval("SELECT id FROM users WHERE telegram_user_id=1")
+    problem = uuid4()
+    session = uuid4()
+    async with bank_pool.acquire() as conn, conn.transaction():
+        await conn.execute(
+            """INSERT INTO issued_problems(id,user_id,family_id,generator_version,
+            fingerprint,snapshot) VALUES($1,$2,'OGE09-L1','test','same-math',
+            '{"number":9}'::jsonb)""",
+            problem,
+            owner,
+        )
+        await conn.execute(
+            """INSERT INTO attempts(user_id,problem_id,attempt_no,raw_answer,is_correct,
+               used_hint,telegram_message_id) VALUES($1,$2,1,'answer',true,false,23)""",
+            owner,
+            problem,
+        )
+        await conn.execute(
+            """INSERT INTO adaptive_sessions(id,owner,plan,strategy)
+            VALUES($1,$2,'["OGE09-L1"]'::jsonb,'personal')""",
+            session,
+            owner,
+        )
+        await conn.execute(
+            """INSERT INTO adaptive_slots(session_id,position,problem,selection)
+            VALUES($1,1,$2,'repeat')""",
+            session,
+            problem,
+        )
+        await conn.execute(
+            "INSERT INTO adaptive_dirty(owner,source,task) VALUES($1,'ordinary',$2) "
+            "ON CONFLICT DO NOTHING",
+            owner,
+            str(problem),
+        )
+        await sync(conn, owner)
+    state = await bank_pool.fetchval(
+        "SELECT state FROM adaptive_skills WHERE owner=$1 AND skill='OGE09-L1'", owner
+    )
+    assert json.loads(state)["independent_count"] == 0
+    # The archived answer remains available to ordinary number statistics.
+    assert await bank_pool.fetchval(
+        "SELECT count(*) FROM attempts WHERE user_id=$1 AND problem_id=$2", owner, problem
+    ) == 1
+
+
+async def test_variant_reprojection_migration_clears_temporary_exclusions(bank_pool):
+    from pathlib import Path
+
+    owner = await bank_pool.fetchval("SELECT id FROM users WHERE telegram_user_id=1")
+    await bank_pool.execute(
+        "INSERT INTO adaptive_unavailable(owner,skill,retry_after) "
+        "VALUES($1,'STOVE-F04-FLOOR-AREA',now()+interval '1 hour')",
+        owner,
+    )
+    await bank_pool.execute(Path("migrations/0033_adaptive_variant_reprojection.sql").read_text())
+    assert await bank_pool.fetchval(
+        "SELECT count(*) FROM adaptive_unavailable WHERE owner=$1", owner
+    ) == 0
 
 
 async def test_companion_dispatcher_personal_path_and_repeated_callbacks(monkeypatch, bank_pool):
@@ -370,7 +569,8 @@ async def test_companion_dispatcher_personal_path_and_repeated_callbacks(monkeyp
                 await h.click(f"ad:next:{current['problem']}")
         assert await session.current() is None
         done, _ = h.button("train:personal")
-        assert "Верно 1/5 · самостоятельно 1/5" in done.text
+        assert "Решено верно: 1 из 5" in done.text
+        assert "Самостоятельно: 1 из 5" in done.text
         await h.message("/start")
         await h.click("nav:trainings")
         await h.click("train:personal")
@@ -379,9 +579,16 @@ async def test_companion_dispatcher_personal_path_and_repeated_callbacks(monkeyp
         assert (await repo.task6_state(42))["problem"] == ordinary["problem"]
         await h.message("/start")
         await h.message("/progress")
-        await h.click("nav:gaps:0")
+        message, detail = h.button("progress:details")
+        revision = detail.partition("~")[2]
+        await h.click(saved=(message, f"nav:gaps:0~{revision}"))
         assert any(
-            "Последние свидетельства" in (m.text or "") for m in h.transport.messages.values()
+            "Подробнее по номерам" in (m.text or "") for m in h.transport.messages.values()
+        )
+        await h.click("progress:number:6")
+        assert any(
+            "Новых вариантов самостоятельно:" in (m.text or "")
+            for m in h.transport.messages.values()
         )
         assert await bank_pool.fetchval("SELECT count(*) FROM adaptive_sessions") == 0
     finally:
@@ -472,6 +679,172 @@ async def test_backfilled_ordinary_and_mixed_same_day_streak(bank_pool):
     )
 
 
+async def test_upgrade_queues_existing_archive_and_pool_reset_keeps_triggers(bank_pool):
+    """Upgrade recovery must use source history; callers never seed projections."""
+    import os
+    from pathlib import Path
+
+    import asyncpg
+
+    from app.adaptive.session import Session
+    from app.adaptive.store import overview
+    from app.bot.adaptive import generate
+    from app.persistence.repository import PostgresRepository
+
+    owner = await bank_pool.fetchval("SELECT id FROM users WHERE telegram_user_id=1")
+    schema = await bank_pool.fetchval("SELECT current_schema()")
+    old_problem = uuid4()
+
+    # Model the production upgrade: source progress exists while the adaptive
+    # queue/projection is empty.  Running the migration is the only recovery act.
+    await bank_pool.execute("TRUNCATE adaptive_evidence, adaptive_skills CASCADE")
+    await bank_pool.execute(
+        """INSERT INTO issued_problems(id,user_id,family_id,fingerprint,
+        generator_version,snapshot,outcome) VALUES($1,$2,'OGE09-L1','old','v','{}','solved')""",
+        old_problem,
+        owner,
+    )
+    await bank_pool.execute(
+        """INSERT INTO attempts(problem_id,user_id,attempt_no,telegram_message_id,
+        raw_answer,is_correct) VALUES($1,$2,1,9001,'1',true)""",
+        old_problem,
+        owner,
+    )
+    # Model the deployed missed trigger outcome without manufacturing any
+    # adaptive row: authoritative source rows remain, the derived queue is empty.
+    await bank_pool.execute("TRUNCATE adaptive_dirty")
+    assert await bank_pool.fetchval("SELECT count(*) FROM adaptive_dirty") == 0
+
+    source_counts = await bank_pool.fetchrow(
+        "SELECT (SELECT count(*) FROM issued_problems), (SELECT count(*) FROM attempts)"
+    )
+    migration = Path("migrations/0032_adaptive_archive_recovery.sql").read_text()
+    await bank_pool.execute(migration)
+    await bank_pool.execute(migration)
+    assert await bank_pool.fetchval("SELECT count(*) FROM adaptive_dirty") == 1
+    assert await bank_pool.fetchval("SELECT count(*) FROM adaptive_evidence") == 0
+    assert await bank_pool.fetchrow(
+        "SELECT (SELECT count(*) FROM issued_problems), (SELECT count(*) FROM attempts)"
+    ) == source_counts
+
+    history = await overview(PostgresRepository(bank_pool), 1)
+    assert history and history[0][0:2] == (9, "OGE09-L1")
+    assert history[0][2].practice == 1
+
+    # Transaction-pool backends need not keep custom startup GUCs. Capture must
+    # work after reset without bop.adaptive.
+    production_pool = await asyncpg.create_pool(
+        os.environ["DATABASE_URL"],
+        min_size=1,
+        max_size=5,
+        server_settings={"search_path": schema},
+    )
+    try:
+        repo = PostgresRepository(production_pool)
+        session = Session(repo, 1)
+        family = "OGE09-L1"
+        await session.start([family] * 5)
+        backend = await production_pool.fetchval("SELECT pg_backend_pid()")
+        seen = ["old"]
+        for index in range(3):
+            assert await production_pool.fetchval("SELECT pg_backend_pid()") == backend
+            assert (
+                await production_pool.fetchval(
+                    "SELECT current_setting('bop.adaptive',true)"
+                )
+                != "on"
+            )
+            candidate = generate(family, seen)
+            assert candidate is not None
+            seen.append(candidate["fingerprint"])
+            slot = await session.current()
+            assert await session.save(slot, family, candidate)
+            issued = await session.current()
+            problem_id = issued["problem"]
+            prompt_id = 9200 + index
+            assert await session.set_prompt(1, str(problem_id), prompt_id)
+            outcome = await session.act(
+                problem_id, prompt_id, "answer", raw=str(candidate["correct_answer"]),
+                correct=True, message_id=9300 + index,
+            )
+            assert outcome == "solved"
+            assert await production_pool.fetchval(
+                "SELECT count(*) FROM adaptive_dirty WHERE owner=$1", owner,
+            ) == 1
+            history = await overview(repo, 1)
+            assert history[0][2].independent_count == index + 2
+            assert await session.act(problem_id, prompt_id, "next") == "next"
+        assert await production_pool.fetchval(
+            """SELECT count(*) FROM adaptive_evidence
+               WHERE owner=$1 AND source='personal' AND outcome='correct'""",
+            owner,
+        ) == 3
+    finally:
+        await production_pool.close()
+
+
+async def test_archive_recovery_read_does_not_mutate_written_history_or_budget(bank_pool):
+    """Queue reconstruction and projection are read-only for paid grading data."""
+    from pathlib import Path
+
+    from app.adaptive.store import overview
+    from app.persistence.repository import PostgresRepository
+
+    card = await bank_pool.fetchrow(
+        """SELECT c.task_id,c.subtype_id,v.version FROM part2_cards c
+        JOIN part2_versions v USING(task_id)
+        WHERE v.reviewed AND v.available ORDER BY c.task_id LIMIT 1"""
+    )
+    issue = await bank_pool.fetchval(
+        """INSERT INTO part2_issues(owner,number,task_id,version,subtype_id,closed)
+        VALUES(1,20,$1,$2,$3,true) RETURNING id""",
+        card["task_id"],
+        card["version"],
+        card["subtype_id"],
+    )
+    await bank_pool.execute(
+        """INSERT INTO part2_grades(issue_id,revision,model,prompt_version,
+        rubric_version,status,score,result,reserved_usd,cost_usd,input_tokens,
+        output_tokens,dispatched_at)
+        VALUES($1,1,'fixture','v1',1,'graded',1,
+        '{"status":"graded","score":1,"needs_review":false,
+        "criterion_evidence":[{"criterion":"answer","student_evidence":"x=2"}]}'::jsonb,
+        0.025,0.017,120,30,clock_timestamp())""",
+        issue,
+    )
+    await bank_pool.execute("TRUNCATE adaptive_dirty,adaptive_evidence,adaptive_skills")
+
+    snapshot_sql = """SELECT jsonb_build_object(
+      'issues',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id)
+                FROM part2_issues i WHERE i.owner=1),
+      'grades',(SELECT jsonb_agg(to_jsonb(g) ORDER BY g.issue_id,g.revision)
+                FROM part2_grades g JOIN part2_issues i ON i.id=g.issue_id
+                WHERE i.owner=1),
+      'work',(SELECT jsonb_agg(to_jsonb(w) ORDER BY w.issue_id,w.message_id)
+              FROM part2_work w JOIN part2_issues i ON i.id=w.issue_id
+              WHERE i.owner=1),
+      'reviews',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.issue_id,r.revision)
+                 FROM adaptive_grade_reviews r JOIN part2_issues i ON i.id=r.issue_id
+                 WHERE i.owner=1),
+      'api_tests',(SELECT jsonb_agg(to_jsonb(t) ORDER BY t.confirmation)
+                   FROM part2_api_tests t WHERE t.owner=1))"""
+    before = await bank_pool.fetchval(snapshot_sql)
+    migration = Path("migrations/0032_adaptive_archive_recovery.sql").read_text()
+
+    await bank_pool.execute(migration)
+    await bank_pool.execute(migration)
+    assert await bank_pool.fetchval(
+        "SELECT count(*) FROM adaptive_dirty WHERE source='written' AND task=$1",
+        str(issue),
+    ) == 1
+    assert await bank_pool.fetchval("SELECT count(*) FROM adaptive_evidence") == 0
+    assert await bank_pool.fetchval(snapshot_sql) == before
+
+    history = await overview(PostgresRepository(bank_pool), 1)
+    assert any(number == 20 and skill == card["subtype_id"] for number, skill, *_ in history)
+    assert await bank_pool.fetchval(snapshot_sql) == before
+
+
 async def test_mixed_oge19_correct_answers_do_not_claim_broad_family_success(bank_pool):
     from app.adaptive.store import overview, sync
     from app.persistence.repository import PostgresRepository
@@ -500,13 +873,15 @@ async def test_mixed_oge19_correct_answers_do_not_claim_broad_family_success(ban
     assert state.stage == Stage.UNCHECKED and state.independent_count == 0
 
 
-def test_fixed_bank_and_unavailable_family_fail_closed():
+def test_expanded_family_offers_a_fresh_area_problem():
     from app.bot.adaptive import generate
 
     assert generate("unsupported", []) is None
     f = "FLAT-03-RECT-AREA"
     first = generate(f, [])
-    assert first and not generate(f, [first["fingerprint"]])
+    assert first
+    second = generate(f, [first["fingerprint"]])
+    assert second and second["fingerprint"] != first["fingerprint"]
     assert trajectory(ev(1, 0, "ambiguous"), ev(1, 0, "ambiguous", 2)).stage == Stage.CHECK
 
 
@@ -705,7 +1080,7 @@ async def test_upgrade_archives_old_closures_and_reprojects_without_new_attempt(
 
 
 @pytest.mark.parametrize("strategy", ["personal", "mixed", "number"])
-async def test_exhausted_families_are_bounded_and_never_leave_issued_or_active_task(
+async def test_generation_attempts_are_bounded_and_leave_unissued_cursor(
     bank_pool, monkeypatch, strategy
 ):
     from aiogram import Bot
@@ -735,14 +1110,18 @@ async def test_exhausted_families_are_bounded_and_never_leave_issued_or_active_t
             chat=Chat(id=1, type="private"),
             from_user=User(id=1, is_bot=False, first_name="QA"),
         ).as_(bot)
+        await session.start(
+            list(candidates)[:5], strategy=strategy,
+            scope={"number": 6} if strategy == "number" else {},
+        )
+        original = await session.current()
         for _ in range(2):
-            await session.start(
-                list(candidates)[:5], strategy=strategy,
-                scope={"number": 6} if strategy == "number" else {},
-            )
+            tried.clear()
             await adaptive.present(msg, repo, 1)
-            assert await session.current() is None
-        assert len(tried) == len(set(tried)) == 10
+            pending = await session.current()
+            assert pending["id"] == original["id"] and pending["position"] == 0
+            assert pending["problem"] is None
+            assert len(tried) == len(set(tried)) == 8
         assert await bank_pool.fetchval("SELECT count(*) FROM adaptive_slots") == 0
     finally:
         await bot.session.close()

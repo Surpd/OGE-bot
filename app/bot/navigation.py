@@ -50,6 +50,11 @@ def navigation_screen(markup: object) -> str | None:
         for row in markup.inline_keyboard
         for button in row
     }
+    if "nav:linked" in callbacks or "train:areas:0" in callbacks:
+        return "trainings"
+    if callbacks == {"nav:trainings", "nav:progress", "nav:main"}:
+        # The first-part result leaves the next cycle active until a menu is opened.
+        return "mixed"
     if "nav:trainings" in callbacks:
         return "main_menu"
     if any(c and c.startswith("nav:numbers:") for c in callbacks) or (
@@ -67,6 +72,8 @@ def navigation_screen(markup: object) -> str | None:
         for c in callbacks
     ):
         return "part2_menu"
+    if "progress:summary" in callbacks:
+        return "progress"
     if "nav:task:6" not in callbacks and any(c and c.startswith("p2:") for c in callbacks):
         return "part2"
     for value in callbacks:
@@ -84,8 +91,6 @@ def navigation_screen(markup: object) -> str | None:
         value and value.startswith("progress:") for value in callbacks
     ):
         return "progress"
-    if any(value and value.startswith("train:") for value in callbacks):
-        return "trainings"
     if "nav:task:6" in callbacks:
         return "number_selection"
     if any(
@@ -95,12 +100,16 @@ def navigation_screen(markup: object) -> str | None:
                 "oge15:story:", "oge15:mode:", "oge15:start:", "oge15:return:",
                 "oge15:new:", "oge15:unfinished", "oge15:resume:", "oge15:restart:",
                 "oge15:new-confirm:", "oge15:restart-confirm:", "oge15:restart-cancel:",
-                "oge15:rc:", "oge15:rx:",
+                "oge15:rc:", "oge15:rx:", "oge15:linked:", "oge15:again:",
             )
         )
         for value in callbacks
     ):
         return "oge15_menu"
+    if any(value and value.startswith("train:") for value in callbacks):
+        if any(value and value.startswith("ad:") for value in callbacks):
+            return "adaptive"
+        return "trainings"
     if "nav:numbers" in callbacks:
         return "main_menu"
     return None
@@ -131,6 +140,15 @@ class NavigationMessage:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._message, name)
+
+    def visual_edit_target(self, *, progress: bool = False) -> Message | None:
+        screen = navigation_screen(self._message.reply_markup)
+        if (
+            self._edit_navigation and self._message.photo and screen is not None
+            and (screen != "progress" or progress)
+        ):
+            return self._message
+        return None
 
     async def answer(self, text: str, **kwargs: Any) -> Message:
         screen = navigation_screen(kwargs.get("reply_markup"))
@@ -220,15 +238,11 @@ async def navigation_callback(
     }
     from app.config import get_settings
 
-    gaps_offset = None
     if get_settings().oge_adaptive_enabled:
-        from app.bot.adaptive import gaps, start
+        from app.bot.adaptive import start
 
         targets["nav:personal:on"] = targets["nav:personal:off"] = show_display_options
         targets["nav:adaptive"] = start
-        if data.startswith("nav:gaps:") and data[9:].isdigit() and len(data[9:]) <= 6:
-            gaps_offset = int(data[9:])
-            targets[data] = gaps
     target = targets.get(data)
     number_page = None
     if data.startswith("nav:numbers:"):
@@ -236,7 +250,7 @@ async def navigation_callback(
         if value.isascii() and value.isdigit() and len(value) <= 2:
             number_page = int(value)
             target = handlers.choose_number
-    if data == "nav:oge15":
+    if data in {"nav:oge15", "nav:linked"}:
         target = show_public_oge15
     oge15_number: int | None = None
     if data.startswith("nav:oge15:"):
@@ -285,6 +299,8 @@ async def navigation_callback(
             elif action == "begin":
                 target = getattr(handlers, f"choose_task{int(value)}")
     progress_page = data.removeprefix("progress:") if data.startswith("progress:") else None
+    if data.startswith("nav:gaps:") and data[9:].isascii() and data[9:].isdigit():
+        progress_page = "details"
     display_mode = data.removeprefix("nav:math:") if data.startswith("nav:math:") else None
     if display_mode not in {None, "auto", "png"}:
         await answer_callback(callback, "Этот вид формул недоступен.")
@@ -332,8 +348,6 @@ async def navigation_callback(
     if data in {"nav:personal:on", "nav:personal:off"}:
         await repository.set_personal_enabled(callback.from_user.id, data.endswith(":on"))
         await show_display_options(message, repository)
-    elif gaps_offset is not None:
-        await gaps(message, repository, gaps_offset)
     elif display_mode is not None:
         await repository.set_math_display(callback.from_user.id, display_mode)
         await show_display_options(message, repository)
@@ -361,8 +375,10 @@ async def navigation_callback(
 
         await replay_callback(callback, repository)
         return
-    elif data == "nav:oge15":
-        await show_public_oge15(message, oge15_repository, repository)
+    elif data in {"nav:oge15", "nav:linked"}:
+        await show_public_oge15(
+            message, oge15_repository, repository, linked_only=data == "nav:linked",
+        )
     elif oge15_number is not None:
         await show_public_oge15(
             message, oge15_repository, repository, selected_number=oge15_number
@@ -374,7 +390,9 @@ async def navigation_callback(
             oge15_repository,
         )
     elif target is not None:
-        if data == "nav:resume":
+        if data == "nav:trainings":
+            await show_trainings(message, repository, oge15_repository)
+        elif data == "nav:resume":
             await handlers.continue_session(
                 message,
                 repository,

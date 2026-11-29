@@ -1,0 +1,72 @@
+{
+  "case": "written-25",
+  "screen": "written",
+  "fixture_kind": "Заполнено",
+  "report_data": {
+    "issued": 9,
+    "issues_submitted": 6,
+    "submitted": 7,
+    "revisions": 1,
+    "graded": 6,
+    "pending": 1,
+    "rows": [
+      {
+        "number": 25,
+        "subtype_id": "OGE25-PLANE-GEOMETRY",
+        "title": "Планиметрическая задача",
+        "zero": 1,
+        "one": 2,
+        "two": 3
+      }
+    ]
+  },
+  "report_window": {
+    "period": "7",
+    "timezone": "Europe/Moscow",
+    "start": "2026-11-21T00:00:00+03:00",
+    "end": "2026-11-28T00:00:00+03:00"
+  },
+  "updated_at": "2026-11-28T12:34:00+03:00",
+  "text": "<b>bop Admin · Письменные работы · №25</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено 12:34 МСК\n\nЗаданий выдано  <b>9</b>\nЗаданий с отправкой  <b>6</b>\nВсего отправок  <b>7</b>\nПовторные отправки  <b>1</b>\n\nС оценкой  <b>6</b>\nНечитаемые  <b>0</b>\nНе удалось оценить  <b>0</b>\nТехнические ошибки  <b>0</b>\nОжидают завершения  <b>1</b>\n\nТекущие статусы проверок, начатых за выбранный период.",
+  "caption": null,
+  "image": "images/written-25.png",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Распределение баллов",
+          "callback_data": "adm:preview:written_scores:25:0"
+        }
+      ],
+      [
+        {
+          "text": "‹ Назад",
+          "callback_data": "adm:preview:back"
+        },
+        {
+          "text": "Главная",
+          "callback_data": "adm:preview:home"
+        },
+        {
+          "text": "↻ Обновить",
+          "callback_data": "adm:preview:refresh"
+        }
+      ],
+      [
+        {
+          "text": "Сегодня",
+          "callback_data": "adm:preview:period:today"
+        },
+        {
+          "text": "✓ 7 дней",
+          "style": "success",
+          "callback_data": "adm:preview:period:7"
+        },
+        {
+          "text": "28 дней",
+          "callback_data": "adm:preview:period:28"
+        }
+      ]
+    ]
+  }
+}

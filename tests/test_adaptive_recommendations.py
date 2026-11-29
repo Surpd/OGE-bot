@@ -27,13 +27,15 @@ def profile(monkeypatch):
     return history, insights
 
 
-async def test_progress_hub_summary_and_personal_plan_offer_the_same_focus(monkeypatch, profile):
+async def test_progress_and_summary_match_personal_plan(monkeypatch, profile):
     history, insights = profile
     learner = 42
     monkeypatch.setattr(adaptive, "get_settings",
                         lambda: SimpleNamespace(oge_adaptive_enabled=True))
-    repository = SimpleNamespace(personal_enabled=AsyncMock(return_value=True),
-                                 save_user_state=AsyncMock())
+    repository = SimpleNamespace(
+        personal_enabled=AsyncMock(return_value=True), save_user_state=AsyncMock(),
+        last_training_mode=AsyncMock(return_value=None),
+    )
     store = SimpleNamespace(
         learner=learner, current=AsyncMock(return_value=None),
         excluded_for_learner=AsyncMock(return_value=[]),
@@ -45,7 +47,7 @@ async def test_progress_hub_summary_and_personal_plan_offer_the_same_focus(monke
     monkeypatch.setattr(adaptive, "_learner_inputs", AsyncMock(return_value=(history, insights)))
     sent = AsyncMock()
     monkeypatch.setattr(adaptive, "send_text", sent)
-    message = SimpleNamespace(from_user=SimpleNamespace(id=learner))
+    message = SimpleNamespace(message_id=1, from_user=SimpleNamespace(id=learner))
 
     plan = adaptive._mode_plan("personal", learner, history, insights)
     await adaptive.progress_target(repository, learner, insights)
@@ -56,12 +58,15 @@ async def test_progress_hub_summary_and_personal_plan_offer_the_same_focus(monke
     label, route = _summary_action(insights)
     assert plan[0] == GAP and route == f"train:family:{GAP}"
     assert _recommendation(insights) == image_tip(insights) == insights["personal_tip"]
-    for call in (hub, summary):
-        assert insights["personal_tip"] in call.args[2]
-        assert (label, route) in [
-            (b.text, b.callback_data)
-            for row in call.kwargs["reply_markup"].inline_keyboard for b in row
-        ]
+    assert hub.args[2] == "Тренировки"
+    assert not any(
+        b.callback_data == route for row in hub.kwargs["reply_markup"].inline_keyboard for b in row
+    )
+    assert insights["personal_tip"] in summary.args[2]
+    assert (label, route) in [
+        (b.text, b.callback_data)
+        for row in summary.kwargs["reply_markup"].inline_keyboard for b in row
+    ]
 
 
 def test_mixed_plan_ignores_personal_inputs_on_start_and_reselection(profile):
@@ -89,14 +94,15 @@ async def test_all_independent_answers_do_not_invent_a_problem(monkeypatch, prof
     sent = AsyncMock()
     monkeypatch.setattr(adaptive, "send_text", sent)
     await adaptive.completion(object(), repository, store, {"id": "done"}, "Тренировка завершена!")
-    assert "Верно 5/5 · самостоятельно 5/5" in sent.await_args.args[2]
-    assert "Что дальше" not in sent.await_args.args[2]
+    assert "Решено верно: 5 из 5" in sent.await_args.args[2]
+    assert "Самостоятельно: 5 из 5" in sent.await_args.args[2]
+    assert "Что потренировать дальше" not in sent.await_args.args[2]
     assert [button.callback_data
             for row in sent.await_args.kwargs["reply_markup"].inline_keyboard
             for button in row] == ["train:personal", "train:progress", "nav:main"]
 
 
-def test_number_focus_links_to_five_tasks_and_session_help_outranks_recent_success(profile):
+def test_number_focus_links_to_practice_and_session_help_outranks_recent_success(profile):
     history, insights = profile
     ranked = adaptive._select("personal", 42, [], insights, recommendations_only=True, size=1)
     assert adaptive._recommendation_action(ranked.reasons[0])[1] == "train:number:13"

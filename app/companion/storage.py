@@ -5,7 +5,6 @@ import secrets
 
 import asyncpg
 
-from app.config import get_settings
 from app.persistence.part2_bank import import_bank
 from app.persistence.repository import PostgresRepository
 
@@ -13,8 +12,8 @@ from app.persistence.repository import PostgresRepository
 class TestRepository(PostgresRepository):
     __test__ = False
 
-    def __init__(self, pool: asyncpg.Pool, schema: str) -> None:
-        super().__init__(pool)
+    def __init__(self, pool: asyncpg.Pool, schema: str, *, bot_id: int = 0) -> None:
+        super().__init__(pool, bot_id=bot_id)
         if not re.fullmatch(r"oge_test_bot_[1-9][0-9]{0,19}", schema):
             raise ValueError("Invalid companion namespace")
         self.schema = schema
@@ -60,8 +59,6 @@ async def open_storage(url: str, bot_id: int) -> TestRepository:
         command_timeout=15,
         server_settings={
             "search_path": schema, "application_name": "oge-companion",
-            "bop.adaptive": "on" if (get_settings().oge_companion_adaptive_enabled or
-                                     get_settings().oge_companion_adaptive_capture_only) else "off",
         },
     )
     assert pool is not None
@@ -105,7 +102,7 @@ async def open_storage(url: str, bot_id: int) -> TestRepository:
                 ALTER TABLE qa_sessions ENABLE ROW LEVEL SECURITY;
                 REVOKE ALL ON qa_sessions FROM PUBLIC""")
             await import_bank(conn)
-        repository = TestRepository(pool, schema)
+        repository = TestRepository(pool, schema, bot_id=bot_id)
         return repository
     except BaseException:
         await pool.close()

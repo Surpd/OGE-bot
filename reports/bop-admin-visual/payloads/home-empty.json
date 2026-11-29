@@ -1,0 +1,71 @@
+{
+  "case": "home-empty",
+  "screen": "home",
+  "fixture_kind": "Пусто",
+  "report_data": {},
+  "report_window": {
+    "period": "7",
+    "timezone": "Europe/Moscow",
+    "start": "2026-11-21T00:00:00+03:00",
+    "end": "2026-11-28T00:00:00+03:00"
+  },
+  "updated_at": "2026-11-28T12:34:00+03:00",
+  "text": "<b>bop Admin · Обзор</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено 12:34 МСК\n\nЗа этот период занятий пока нет.\n\nИзвестные расходы на ИИ  <b>—</b>\nАккаунтов всего  <b>0</b>",
+  "caption": null,
+  "image": "images/home-empty.png",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Активность",
+          "callback_data": "adm:preview:usage"
+        },
+        {
+          "text": "Задания",
+          "callback_data": "adm:preview:tasks"
+        }
+      ],
+      [
+        {
+          "text": "Работы №20–25",
+          "callback_data": "adm:preview:written"
+        },
+        {
+          "text": "Расходы ИИ",
+          "callback_data": "adm:preview:cost"
+        }
+      ],
+      [
+        {
+          "text": "Система",
+          "callback_data": "adm:preview:system"
+        },
+        {
+          "text": "Инструменты",
+          "callback_data": "adm:preview:tools"
+        }
+      ],
+      [
+        {
+          "text": "↻ Обновить",
+          "callback_data": "adm:preview:refresh"
+        }
+      ],
+      [
+        {
+          "text": "Сегодня",
+          "callback_data": "adm:preview:period:today"
+        },
+        {
+          "text": "✓ 7 дней",
+          "style": "success",
+          "callback_data": "adm:preview:period:7"
+        },
+        {
+          "text": "28 дней",
+          "callback_data": "adm:preview:period:28"
+        }
+      ]
+    ]
+  }
+}

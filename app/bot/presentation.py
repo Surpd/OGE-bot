@@ -22,6 +22,7 @@ from aiogram.exceptions import (
 from aiogram.methods import SendPhoto
 from aiogram.types import (
     BufferedInputFile,
+    InlineKeyboardMarkup,
     InputMediaPhoto,
     InputRichMessage,
     InputRichMessageMedia,
@@ -32,13 +33,14 @@ from aiogram.utils.formatting import Text
 from app.bot.explicit_math import flatten_math_lines, formulas, plain_text
 from app.bot.family_display import formats, template_key, typeset_family_text
 from app.bot.math_fragments import MathFragment
-from app.bot.math_layout import HEADING, action_prefix, layout_text
+from app.bot.math_layout import TrainingMessage, action_prefix, heading_for, layout_text
 from app.bot.math_notation import (
     math_spans,
     parse_formula,
     rich_inline,
     rich_needs_png_fallback,
 )
+from app.bot.visual_models import VisualCard
 from app.persistence.repository import Repository
 
 _INLINE_ANSWER = re.compile(r"(Ответ:|Правильный ответ:|Правильный вариант:)")
@@ -51,14 +53,14 @@ def format_math_message(text: str | MathFragment) -> str:
     tables, formula images, or interpreting arbitrary source text as HTML/LaTeX.
     """
     source = text if isinstance(text, str) else text.unicode()
-    if source.startswith(("Разбор:", "Вторая попытка неверна.")):
+    headings = text.transform(plain_text).headings() if isinstance(text, TrainingMessage) else None
+    if headings is not None or source.startswith(("Разбор:", "Вторая попытка неверна.")):
         source = layout_text(source)
     source = plain_text(source)
     lines = []
     for line in source.split("\n"):
-        match = HEADING.match(line)
-        if match:
-            title = match.group(0)
+        title = heading_for(line, headings)
+        if title:
             lines.append(f"<b>{escape(title)}</b>{escape(line[len(title) :])}")
         else:
             # Feedback can put the answer after its first sentence.
@@ -79,12 +81,12 @@ def render_math_fragment(fragment: MathFragment) -> str:
     return format_math_message(fragment.unicode())
 
 
-def hint_message(hint: str, problem: object = None, *, numbered: bool = True) -> str:
+def hint_message(hint: str, problem: object = None, *, numbered: bool = True) -> TrainingMessage:
     hints = problem.get("hints") if isinstance(problem, dict) else None
     number = ""
     if numbered and isinstance(hints, list | tuple) and len(hints) > 1 and hint in hints:
         number = f" №{hints.index(hint) + 1}"
-    return f"Подсказка{number}:\n\n{hint}"
+    return TrainingMessage(("hint", f"Подсказка{number}:"), ("context", hint))
 
 
 def format_rich_message(
@@ -96,6 +98,10 @@ def format_rich_message(
         return "<tg-math-block>" + escape(source.latex()) + "</tg-math-block>"
     lines = []
     solution = False
+    headings = (
+        source.transform(flatten_math_lines).headings()
+        if isinstance(source, TrainingMessage) else None
+    )
     source_lines = layout_text(flatten_math_lines(source)).split("\n")
     skipped = 0
     for index, line in enumerate(source_lines):
@@ -111,9 +117,12 @@ def format_rich_message(
                 lines.append("<tg-math-block>" + escape(latex) + "</tg-math-block>")
                 skipped = len(system_rows) - 1
                 continue
-        match = HEADING.match(line)
-        if match:
-            title = match.group(0)
+        if not line.strip() and headings is not None:
+            # An empty HTML paragraph can disappear in Rendered Rich HTML.
+            lines.append("<p>\u00a0</p>")
+            continue
+        title = heading_for(line, headings)
+        if title:
             lines.append(
                 "<p><b>" + escape(title) + "</b>" + rich_inline(line[len(title) :]) + "</p>"
             )
@@ -292,6 +301,12 @@ async def _bind_navigation(
         await bind_navigation(sent, repository, user_id, screen, navigation_revision(markup))
 
 
+def _typeset(source: str | MathFragment, family: object) -> str | MathFragment:
+    if isinstance(source, TrainingMessage):
+        return source.transform(lambda block: typeset_family_text(block, family))
+    return typeset_family_text(source, family) if isinstance(source, str) else source
+
+
 async def send_text(
     message: Message,
     repository: Repository,
@@ -302,9 +317,36 @@ async def send_text(
     math_system_rows: tuple[str, ...] | None = None,
     rich_with_navigation: bool = False,
     text_on_photo_rejection: bool = False,
+    visual: VisualCard | None = None,
+    visual_reply_markup: InlineKeyboardMarkup | None = None,
+    visual_caption: str | None = None,
+    edit_existing: bool = False,
+    edit_progress: bool = False,
     **kwargs: Any,
 ) -> Message:
     from app.bot.navigation import navigation_screen, prepare_navigation_markup
+
+    if visual is not None and kwargs.keys() <= {"reply_markup", "reply_parameters"}:
+        from app.bot.visual_delivery import try_send_visual
+
+        sent_visual = await try_send_visual(
+            message, repository, visual, visual_reply_markup or kwargs.get("reply_markup"),
+            user_id_override=user_id_override,
+            reply_parameters=kwargs.get("reply_parameters"),
+            caption=visual_caption,
+            edit_existing=edit_existing,
+            edit_progress=edit_progress,
+        )
+        if sent_visual is not None:
+            return sent_visual
+    if edit_existing:
+        from app.bot.visual_delivery import edit_visual_fallback
+
+        return await edit_visual_fallback(
+            message, repository,
+            text.as_html() if isinstance(text, Text) else format_math_message(text),
+            kwargs.get("reply_markup"), user_id_override=user_id_override,
+        )
 
     has_navigation = navigation_screen(kwargs.get("reply_markup")) is not None
     key = template_key(math_family)
@@ -328,7 +370,10 @@ async def send_text(
             key in {"OGE18-A06", "OGE18-A07", "OGE18-C01"}
             and isinstance(math_family, dict)
             and isinstance(text, str)
-            and any(s.startswith("Разбор") for s in text.splitlines())
+            and (
+                text.has_role("solution") if isinstance(text, TrainingMessage)
+                else any(line.startswith("Разбор") for line in text.splitlines())
+            )
         ):
             from app.math.oge18_render import polygon_construction
 
@@ -338,7 +383,7 @@ async def send_text(
         try:
             sent = await _send_mathematics(
                 message,
-                typeset_family_text(text, math_family) if isinstance(text, str) else text,
+                _typeset(text, math_family),
                 construction,
                 kwargs,
                 repository=repository,
@@ -413,7 +458,7 @@ async def send_photo(
     ):
         sent = await _send_mathematics(
             message,
-            typeset_family_text(caption, math_family) if isinstance(caption, str) else caption,
+            _typeset(caption, math_family),
             photo,
             kwargs,
             repository=repository,

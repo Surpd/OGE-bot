@@ -1,0 +1,85 @@
+{
+  "case": "written-empty",
+  "screen": "written",
+  "fixture_kind": "Пусто",
+  "report_data": {
+    "rows": []
+  },
+  "report_window": {
+    "period": "7",
+    "timezone": "Europe/Moscow",
+    "start": "2026-11-21T00:00:00+03:00",
+    "end": "2026-11-28T00:00:00+03:00"
+  },
+  "updated_at": "2026-11-28T12:34:00+03:00",
+  "text": "<b>bop Admin · Письменные работы</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено 12:34 МСК\n\nЗа этот период работы на проверку не отправляли.",
+  "caption": null,
+  "image": "images/written-empty.png",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Распределение баллов",
+          "callback_data": "adm:preview:written_scores:0:0"
+        }
+      ],
+      [
+        {
+          "text": "№20",
+          "callback_data": "adm:preview:written:20"
+        },
+        {
+          "text": "№21",
+          "callback_data": "adm:preview:written:21"
+        },
+        {
+          "text": "№22",
+          "callback_data": "adm:preview:written:22"
+        }
+      ],
+      [
+        {
+          "text": "№23",
+          "callback_data": "adm:preview:written:23"
+        },
+        {
+          "text": "№24",
+          "callback_data": "adm:preview:written:24"
+        },
+        {
+          "text": "№25",
+          "callback_data": "adm:preview:written:25"
+        }
+      ],
+      [
+        {
+          "text": "‹ Назад",
+          "callback_data": "adm:preview:back"
+        },
+        {
+          "text": "Главная",
+          "callback_data": "adm:preview:home"
+        },
+        {
+          "text": "↻ Обновить",
+          "callback_data": "adm:preview:refresh"
+        }
+      ],
+      [
+        {
+          "text": "Сегодня",
+          "callback_data": "adm:preview:period:today"
+        },
+        {
+          "text": "✓ 7 дней",
+          "style": "success",
+          "callback_data": "adm:preview:period:7"
+        },
+        {
+          "text": "28 дней",
+          "callback_data": "adm:preview:period:28"
+        }
+      ]
+    ]
+  }
+}

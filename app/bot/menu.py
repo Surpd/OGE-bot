@@ -1,8 +1,12 @@
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from app.bot.bop_copy import LABELS
+from app.bot.visual_models import VisualCard, VisualEntry, VisualSection
+
 # Legacy reply text remains accepted by the router, but unavailable modes are hidden.
 MAIN_MENU = ("🧮 По номеру", "📊 Мой прогресс", "⚙️ Настройки", "▶ Продолжить")
 TASK6_MENU = ("💡 Подсказка", "📘 Разбор", "⏭ Пропустить", "↩ В меню")
+_PICKER_TITLES = {7: "Координатная прямая", 18: "Фигуры на клетках"}
 
 
 def _button(text: str, data: str) -> InlineKeyboardButton:
@@ -19,7 +23,7 @@ def main_menu(*, has_session: bool = False) -> InlineKeyboardMarkup:
             [_button("🎲 Смешанная тренировка", "nav:mixed")],
             [_button("🧮 По номеру", "nav:numbers")],
         ]
-    rows.append([_button("📊 Мой прогресс", "nav:progress")])
+    rows.append([_button(LABELS["progress"], "nav:progress")])
     rows.append([_button("⚙️ Настройки", "nav:display")])
     if has_session:
         rows.insert(0, [_button("▶ Продолжить", "nav:resume")])
@@ -27,23 +31,20 @@ def main_menu(*, has_session: bool = False) -> InlineKeyboardMarkup:
 
 
 def trainings_hub(
-    *, personal_enabled: bool = True, short_enabled: bool = True
+    *, personal_enabled: bool = True, short_enabled: bool = True, has_session: bool = False,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
+    if has_session:
+        rows.append([_button("Продолжить тренировку", "nav:resume")])
     if short_enabled and personal_enabled:
-        rows.append([_button("Персональная тренировка", "train:personal")])
+        rows.append([_button("🎯 Персональная тренировка", "train:personal")])
+    areas = "train:areas" if short_enabled else "nav:numbers"
+    rows.append([_button("🔢 По номеру или типу", areas)])
     if short_enabled:
-        rows.extend([
-            [_button("🧮 По номеру или типу · 5 задач", "train:areas")],
-            [_button("Смешанная тренировка · 5 задач", "train:mixed")],
-        ])
-    rows.extend(
-        [
-            [_button("📝 Свободная практика", "nav:numbers")],
-            [_button("📚 Полный Mix №1–19", "nav:mixed")],
-            [_button("↩ В меню", "nav:main")],
-        ]
-    )
+        rows.append([_button("🔀 Смешанная тренировка", "train:mixed")])
+    rows.extend([
+        [_button("📝 Первая часть целиком", "nav:mixed")], [_button(LABELS["menu"], "nav:main")],
+    ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -79,7 +80,7 @@ def number_page(
         arrows.append(_button("→", f"nav:numbers:{page + 1}"))
     if arrows:
         rows.append(arrows)
-    rows.append([_button("↩ В меню", "nav:main")])
+    rows.append([_button(LABELS["menu"], "nav:main")])
     return (
         f"Выберите номер задания\n\n{text}\n\nСтраница {page + 1} из {pages}",
         InlineKeyboardMarkup(inline_keyboard=rows),
@@ -101,8 +102,76 @@ def number_menu(
     )[1]
 
 
+def welcome_card() -> VisualCard:
+    from app.config import get_settings
+
+    return VisualCard(
+        screen="welcome", title="Математика для ОГЭ",
+        subtitle=("Задания №1–25" if get_settings().oge_part2_enabled
+                  else "Тренажёр первой части"),
+    )
+
+
+def picker_title(number: int, title: str) -> str:
+    return _PICKER_TITLES.get(number, title)
+
+
+def number_card(
+    *, include_task7: bool = False, include_task11: bool = False,
+    include_task13: bool = False, page: int = 0,
+) -> tuple[VisualCard, InlineKeyboardMarkup]:
+    """Visual grouping uses existing routes; old numeric pages remain valid fallback."""
+    from app.bot.trainings import PART2_TRAININGS, TRAININGS
+    from app.config import get_settings
+
+    flags = {7: include_task7, 11: include_task11, 13: include_task13}
+    trainings = [t for t in TRAININGS if flags.get(t.number, t.available)]
+    # The first legacy page containing a written task is also its visual entry.
+    written_page = (1 + len(trainings)) // 6
+    written = get_settings().oge_part2_enabled and page >= written_page
+    if written:
+        entries = tuple(VisualEntry(t.title, key=str(t.number)) for t in PART2_TRAININGS)
+        rows = [[_button(f"№{t.number}", f"p2:menu:{t.number}") for t in PART2_TRAININGS[i:i + 3]]
+                for i in range(0, len(PART2_TRAININGS), 3)]
+        rows.append([_button("← Первая часть", "nav:numbers:0")])
+        sections: tuple[VisualSection, ...] = (
+            VisualSection("Развёрнутые решения", entries, layout="tiles"),
+        )
+    else:
+        from app.bot.scenario_training import public_registry
+        from app.math.scenario_engine import PracticeMode
+
+        practical = [n for n in range(1, 6)
+                     if public_registry().available_stories(PracticeMode.SINGLE, n)]
+        sections = (
+            VisualSection("Практические задания", tuple(
+                VisualEntry("Сюжеты", key=str(n)) for n in practical
+            ), layout="practical"),
+            *(VisualSection(label, tuple(
+                VisualEntry(picker_title(t.number, t.title), key=str(t.number))
+                for t in trainings if t.number in group
+            ), layout="tiles")
+              for label, group in (("Алгебра и вероятность", range(6, 15)),
+                                   ("Геометрия", range(15, 20)))),
+        )
+        rows = [[_button(f"№{n}", f"nav:oge15:{n}") for n in practical]] if practical else []
+        rows.append([_button("№1–5 · Практические задания", "nav:oge15")])
+        for group in (range(6, 15), range(15, 20)):
+            buttons = [_button(f"№{t.number}", f"nav:task:{t.number}")
+                       for t in trainings if t.number in group]
+            rows.extend(buttons[i:i + 5] for i in range(0, len(buttons), 5))
+        if get_settings().oge_part2_enabled:
+            rows.append([_button("Вторая часть · №20–25", f"nav:numbers:{written_page}")])
+    rows.append([_button(LABELS["menu"], "nav:main")])
+    return VisualCard(
+        screen="part2" if written else "numbers", title="Выбери номер",
+        subtitle="Вторая часть · №20–25" if written else "Первая часть · №1–19",
+        sections=sections,
+    ), InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 def progress_menu(*, has_session: bool = False) -> InlineKeyboardMarkup:
-    rows = [[_button("📊 Подробнее", "nav:details"), _button("↩ В меню", "nav:main")]]
+    rows = [[_button("📊 Подробнее", "nav:details"), _button(LABELS["menu"], "nav:main")]]
     if has_session:
         rows.insert(0, [_button("▶ Продолжить", "nav:resume")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -113,20 +182,20 @@ def training_menu(
 ) -> InlineKeyboardMarkup:
     prefix = f"t{number}"
     if completed:
-        rows = [[_button("➡ Следующее", f"{prefix}:next:{problem_id}")]]
+        rows = [[_button(LABELS["next"], f"{prefix}:next:{problem_id}")]]
     else:
         rows = [
             [
-                _button("💡 Подсказка", f"{prefix}:hint:{problem_id}"),
-                _button("📘 Разбор", f"{prefix}:solution:{problem_id}"),
+                _button(LABELS["hint"], f"{prefix}:hint:{problem_id}"),
+                _button(LABELS["solution"], f"{prefix}:solution:{problem_id}"),
             ],
-            [_button("⏭ Пропустить", f"{prefix}:skip:{problem_id}")],
+            [_button(LABELS["skip"], f"{prefix}:skip:{problem_id}")],
         ]
         if choices:
             rows.insert(
                 0, [_button(str(n), f"{prefix}:choose:{problem_id}:{n}") for n in range(1, 5)]
             )
-    rows.append([_button("↩ В меню", f"{prefix}:menu:{problem_id}")])
+    rows.append([_button(LABELS["menu"], f"{prefix}:menu:{problem_id}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

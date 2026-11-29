@@ -5,12 +5,15 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import logging
 import secrets
 from collections.abc import Callable
+from contextlib import suppress
 from functools import partial
 from typing import Any, Protocol, cast
 
 from aiogram.dispatcher.event.bases import SkipHandler
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import (
     BufferedInputFile,
     CallbackQuery,
@@ -19,14 +22,18 @@ from aiogram.types import (
     Message,
 )
 
+from app.bot.bop_copy import LABELS, reply
 from app.bot.callbacks import answer_callback
+from app.bot.math_layout import question_message, solution_message
 from app.bot.menu import main_menu
 from app.bot.presentation import hint_message, send_photo, send_text
+from app.bot.result_cards import result_card, result_fallback
 from app.bot.scenario_materials import send_scenario_materials
 from app.bot.scenario_training import public_registry
 from app.bot.task_view import answer_instruction, question_text, system_rows, task13_is_graph_choice
 from app.bot.training_ux import matches_current_condition, resumed_result
 from app.bot.trainings import TRAININGS
+from app.bot.visual_delivery import visual_enabled
 from app.math.probability import GRAPH_FAMILIES
 from app.math.probability_diagram import render_snapshot as render_probability_diagram
 from app.math.scenario_engine import (
@@ -37,6 +44,8 @@ from app.math.scenario_engine import (
 from app.math.scenarios.recent_questions import rotated_plan
 from app.persistence.mixed_training import MixedTrainingRepository
 from app.persistence.repository import Repository
+
+logger = logging.getLogger(__name__)
 
 
 class _CandidateUnavailable(RuntimeError):
@@ -58,31 +67,33 @@ def _mixed_menu(
         )
     if completed:
         rows.append(
-            [InlineKeyboardButton(text="➡ Следующее", callback_data=f"mixed:next:{problem_id}")]
+            [InlineKeyboardButton(text=LABELS["next"], callback_data=f"mixed:next:{problem_id}")]
         )
     else:
         rows.extend(
             [
                 [
                     InlineKeyboardButton(
-                        text="💡 Подсказка", callback_data=f"mixed:hint:{problem_id}"
+                        text=LABELS["hint"], callback_data=f"mixed:hint:{problem_id}"
                     ),
                     InlineKeyboardButton(
-                        text="📘 Разбор", callback_data=f"mixed:solution:{problem_id}"
+                        text=LABELS["solution"], callback_data=f"mixed:solution:{problem_id}"
                     ),
                 ],
                 [
                     InlineKeyboardButton(
-                        text="⏭ Пропустить", callback_data=f"mixed:skip:{problem_id}"
+                        text=LABELS["skip"], callback_data=f"mixed:skip:{problem_id}"
                     )
                 ],
             ]
         )
     if scenario:
         rows.append([InlineKeyboardButton(
-            text="📷 Схема / данные", callback_data=f"mixed:data:{problem_id}",
+            text=LABELS["data"], callback_data=f"mixed:data:{problem_id}",
         )])
-    rows.append([InlineKeyboardButton(text="↩ В меню", callback_data=f"mixed:menu:{problem_id}")])
+    rows.append([
+        InlineKeyboardButton(text=LABELS["menu"], callback_data=f"mixed:menu:{problem_id}"),
+    ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -121,7 +132,7 @@ def _builders() -> dict[int, Callable[[dict[str, object], int], list[dict[str, o
 
 
 def available_numbers() -> list[int]:
-    result = [training.number for training in TRAININGS if training.available]
+    result = sorted(training.number for training in TRAININGS if training.available)
     try:
         if public_registry().available_stories(PracticeMode.FULL):
             result.insert(0, 1)  # One queue slot denotes a linked five-question scenario.
@@ -229,7 +240,12 @@ def _is_correct(number: int, problem: dict[str, object], raw: str) -> bool | Non
             return None
         from app.bot.scenario_training import _valid_answer_format
 
-        if not _valid_answer_format(restored.story_code, question.answer_policy_id, raw):
+        if not _valid_answer_format(
+            restored.story_code,
+            question.answer_policy_id,
+            raw,
+            policy_version=question.answer_policy_version,
+        ):
             return None
         return bool(scenario_policy.accepts(raw, question.canonical_answer))
     policy: Any = None
@@ -381,6 +397,7 @@ async def _send_problem(
     previous_problem: dict[str, object] | None = None,
     keyboard: InlineKeyboardMarkup | None = None,
     heading: str | None = None,
+    position_text: str = "",
 ) -> None:
     number_value = problem.get("number")
     if not isinstance(number_value, int):
@@ -423,12 +440,18 @@ async def _send_problem(
         if not isinstance(raw_scenario, dict):
             raise ValueError("Mixed scenario snapshot is missing")
         scenario = await asyncio.to_thread(ScenarioSnapshot.from_snapshot, raw_scenario)
+        previous_position = (
+            number - 1 if previous_problem and previous_problem.get("prompt_message_id")
+            and previous_problem.get("number") == number - 1
+            and previous_problem.get("scenario_snapshot") == raw_scenario else None
+        )
         if not await send_scenario_materials(
             message, repository, scenario, number, user_id=user_id,
+            previous_position=previous_position,
         ):
             return
     result = resumed_result(problem.get("outcome"), problem)
-    condition += "\n\n" + (result or answer_instruction(number, problem))
+    detail = result or answer_instruction(number, problem)
     image_data = (
         None if number <= 5 else await asyncio.to_thread(_render_image, number, problem)
     )
@@ -441,7 +464,9 @@ async def _send_problem(
         if completed
         else (_task19_button_choices(problem) if number == 19 else (4 if number == 13 else 0)),
     )
-    caption = f"{heading or f'Задание №{number}'}\n\n{condition}"
+    caption = question_message(
+        heading or f"Задание №{number}", condition, detail, position=position_text,
+    )
     math_system_rows = system_rows(number, problem)
     if image_data is not None:
         sent = await send_photo(
@@ -469,7 +494,14 @@ async def _send_problem(
         )
     prompt_id = getattr(sent, "message_id", None)
     if type(prompt_id) is int:
-        await store.set_prompt(user_id, str(problem["problem_id"]), prompt_id)
+        bound = await store.set_prompt(user_id, str(problem["problem_id"]), prompt_id)
+        if (
+            bound and previous_problem and prompt_id != message.message_id
+            and previous_problem.get("prompt_message_id") == message.message_id
+            and message.from_user and message.from_user.is_bot
+        ):
+            with suppress(TelegramAPIError):
+                await message.edit_reply_markup(reply_markup=None)
 
 
 async def start_mixed(message: Message, repository: Repository) -> None:
@@ -477,7 +509,7 @@ async def start_mixed(message: Message, repository: Repository) -> None:
         return
     user_id = message.from_user.id
     store = MixedTrainingRepository(repository)
-    await store.start(user_id, available_numbers())
+    await store.start(user_id, available_numbers(), training_mode="full_part")
     session = await store.state(user_id)
     current = session.get("problem") if session else None
     if not isinstance(current, dict):
@@ -506,7 +538,7 @@ async def start_mixed(message: Message, repository: Repository) -> None:
 
 async def continue_mixed(message: Message, repository: Repository, user_id: int) -> bool:
     store = MixedTrainingRepository(repository)
-    await store.start(user_id, available_numbers())
+    await store.start(user_id, available_numbers(), training_mode="full_part")
     state = await store.state(user_id)
     problem = state.get("problem") if state else None
     if not isinstance(problem, dict):
@@ -568,13 +600,13 @@ async def mixed_answer(message: Message, repository: Repository) -> None:
     updated = cast(dict[str, object], result.get("problem", problem))
     status = str(result.get("status"))
     if status == "active":
-        text = "Пока неверно. Попробуйте ещё раз."
+        text = reply("wrong", message.message_id)
     elif status == "solved":
-        text = "✅ Верно! Ответ засчитан."
+        text = reply("corrected" if problem.get("attempts") else "correct", message.message_id)
     elif status == "failed":
-        text = (
-            f"Вторая попытка неверна. Ответ: {updated.get('correct_answer')}\n\nРазбор:\n"
-            + "\n".join(_string_list(updated.get("solution")))
+        text = solution_message(
+            _string_list(updated.get("solution")), str(updated.get("correct_answer", "")),
+            reply("review", message.message_id),
         )
     else:
         return
@@ -596,6 +628,58 @@ async def mixed_answer(message: Message, repository: Repository) -> None:
     prompt = getattr(sent, "message_id", None)
     if type(prompt) is int:
         await store.set_prompt(user_id, str(problem["problem_id"]), prompt)
+
+
+async def _send_full_result(
+    message: Message, repository: Repository, store: MixedTrainingRepository,
+    user_id: int, final_problem_id: str,
+) -> None:
+    if not visual_enabled("training_result", message, user_id):
+        return
+    try:
+        outcomes = await store.cycle_results(user_id, final_problem_id)
+        if [row["number"] for row in outcomes] != list(range(1, 20)) or any(
+            row["outcome"] not in {"solved", "failed", "skipped", "solution_viewed"}
+            for row in outcomes
+        ):
+            return
+        correct = sum(row["outcome"] == "solved" for row in outcomes)
+        first_without_hint = sum(
+            row["outcome"] == "solved" and row["attempt_no"] == 1 and row["used_hint"] is False
+            for row in outcomes
+        )
+        skipped = sum(row["outcome"] == "skipped" for row in outcomes)
+        hinted = sum(row["hints_used"] > 0 for row in outcomes)
+        reviewed = sum(row["outcome"] == "solution_viewed" for row in outcomes)
+        card = result_card(
+            "Итог первой части", len(outcomes), correct, first_without_hint, skipped,
+            subtitle="Задания №1–19",
+            note=f"С подсказками: {hinted} · Запрошено разборов: {reviewed}",
+            hint="Дальше начинается новый комплект.",
+        )
+    except Exception as error:
+        logger.warning(
+            "visual_png_data_failed screen=training_result type=%s", type(error).__name__
+        )
+        return
+    try:
+        markup = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="К тренировкам", callback_data="nav:trainings")],
+            [
+                InlineKeyboardButton(text=LABELS["progress"], callback_data="nav:progress"),
+                InlineKeyboardButton(text=LABELS["menu"], callback_data="nav:main"),
+            ],
+        ])
+        await send_text(
+            message, repository, result_fallback(card), visual=card, user_id_override=user_id,
+            reply_markup=markup,
+        )
+    except (TelegramAPIError, OSError) as error:
+        # This is a side message. Deliver the next issued condition even if the
+        # optional summary was lost or already accepted by Telegram.
+        logger.warning(
+            "visual_png_side_delivery_failed screen=training_result type=%s", type(error).__name__
+        )
 
 
 async def mixed_callback(callback: CallbackQuery, repository: Repository) -> None:
@@ -652,13 +736,13 @@ async def mixed_callback(callback: CallbackQuery, repository: Repository) -> Non
             return
         updated = cast(dict[str, object], result.get("problem", problem)) if result else problem
         if status == "active":
-            body = "Пока неверно. Попробуйте ещё раз."
+            body = reply("wrong")
         elif status == "solved":
-            body = "✅ Верно! Ответ засчитан."
+            body = reply("correct")
         else:
-            body = (
-                f"Вторая попытка неверна. Ответ: {updated.get('correct_answer')}\n\nРазбор:\n"
-                + "\n".join(_string_list(updated.get("solution")))
+            body = solution_message(
+                _string_list(updated.get("solution")), str(updated.get("correct_answer", "")),
+                reply("review"),
             )
         await send_text(
             message,
@@ -689,6 +773,7 @@ async def mixed_callback(callback: CallbackQuery, repository: Repository) -> Non
             data_snapshot = await asyncio.to_thread(ScenarioSnapshot.from_snapshot, raw_scenario)
             await send_scenario_materials(
                 message, repository, data_snapshot, number, user_id=user_id,
+                full_story=True,
             )
         else:
             # The previous delivery stopped before the condition. Restore that
@@ -725,10 +810,10 @@ async def mixed_callback(callback: CallbackQuery, repository: Repository) -> Non
         return
     if action == "solution":
         await store.action(user_id, problem_id, "solution")
-        text = (
-            "Разбор (самостоятельное решение не засчитывается):\n"
-            + "\n".join(str(item) for item in problem.get("solution", []))
-            + f"\n\nОтвет: {problem.get('correct_answer')}"
+        steps = problem.get("solution")
+        text = solution_message(
+            list(map(str, steps)) if isinstance(steps, list) else (),
+            str(problem.get("correct_answer", "")),
         )
         await send_text(
             message,
@@ -758,10 +843,6 @@ async def mixed_callback(callback: CallbackQuery, repository: Repository) -> Non
         next_numbers = _number_list(queue)
         if not next_numbers:
             next_numbers = _number_list(state_data.get("available_numbers", []))
-            secrets.SystemRandom().shuffle(next_numbers)
-            last = number
-            if len(next_numbers) > 1 and next_numbers[0] == last:
-                next_numbers[0], next_numbers[1] = next_numbers[1], next_numbers[0]
         next_number = int(next_numbers[0]) if next_numbers else None
         try:
             scenario = None
@@ -821,6 +902,8 @@ async def mixed_callback(callback: CallbackQuery, repository: Repository) -> Non
     if not isinstance(result, dict):
         await answer_callback(callback, "Тренировка завершена.")
         return
+    if number == 19 and not queue:
+        await _send_full_result(message, repository, store, user_id, problem_id)
     if result.get("outcome") == "issued" and isinstance(result.get("problem_id"), str):
         await _send_problem(
             message, repository, store, result, user_id=user_id, previous_problem=problem,

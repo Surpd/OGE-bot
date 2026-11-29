@@ -1,0 +1,71 @@
+{
+  "case": "system",
+  "screen": "system",
+  "fixture_kind": "Заполнено",
+  "report_data": {
+    "errors": 2,
+    "operations": [
+      {
+        "status": "ok",
+        "count": 184
+      },
+      {
+        "status": "retry",
+        "count": 3
+      },
+      {
+        "status": "error",
+        "count": 2
+      }
+    ]
+  },
+  "report_window": {
+    "period": "7",
+    "timezone": "Europe/Moscow",
+    "start": "2026-11-21T00:00:00+03:00",
+    "end": "2026-11-28T00:00:00+03:00"
+  },
+  "updated_at": "2026-11-28T12:34:00+03:00",
+  "text": "<b>bop Admin · Состояние системы</b>\n21.11 00:00 — 28.11 00:00 МСК\nОбновлено 12:34 МСК\n\nБаза данных  <b>на связи</b>\n\nТестовый бот  <b>работает</b>\n\nОшибки проверок за период  <b>2</b>\n\nОшибки операций  <b>2</b>",
+  "caption": null,
+  "image": "images/system.png",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Технические сведения",
+          "callback_data": "adm:preview:system_details"
+        }
+      ],
+      [
+        {
+          "text": "‹ Назад",
+          "callback_data": "adm:preview:back"
+        },
+        {
+          "text": "Главная",
+          "callback_data": "adm:preview:home"
+        },
+        {
+          "text": "↻ Обновить",
+          "callback_data": "adm:preview:refresh"
+        }
+      ],
+      [
+        {
+          "text": "Сегодня",
+          "callback_data": "adm:preview:period:today"
+        },
+        {
+          "text": "✓ 7 дней",
+          "style": "success",
+          "callback_data": "adm:preview:period:7"
+        },
+        {
+          "text": "28 дней",
+          "callback_data": "adm:preview:period:28"
+        }
+      ]
+    ]
+  }
+}
