@@ -1,0 +1,2380 @@
+[
+  {
+    "name": "checkpoint-first-five",
+    "title": "Первая пятёрка · промежуточный итог",
+    "caption": "Хочешь продолжить?",
+    "keyboard": [
+      [
+        "Ещё 5 заданий →",
+        "Завершить"
+      ],
+      [
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "ad:continue:00000000-0000-4000-8000-000000000115",
+        "ad:finish:00000000-0000-4000-8000-000000000115"
+      ],
+      [
+        "ad:menu:00000000-0000-4000-8000-000000000115"
+      ]
+    ],
+    "note": "Клавиатура и подпись получены из текущего обработчика.",
+    "fallback": "",
+    "fixture_wrong_positions": [],
+    "fixture_wrong_tasks": 0,
+    "image": "png/checkpoint-first-five.png",
+    "size": [
+      1200,
+      843
+    ],
+    "displayed_heights": {
+      "360": 253,
+      "390": 274,
+      "430": 302
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Результат тренировки",
+      "subtitle": "Смешанная тренировка\nЗадания 1–5",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "5/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "5/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "",
+      "hint": "",
+      "breakdown": {
+        "independent": 5,
+        "assisted": 0,
+        "unsolved": 0,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:block:5",
+      "result_scope": "Задания 1–5",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": []
+    },
+    "voice": null,
+    "voice_facts": []
+  },
+  {
+    "name": "checkpoint-second-five",
+    "title": "Вторая пятёрка · после продолжения",
+    "caption": "Хочешь продолжить?",
+    "keyboard": [
+      [
+        "Ещё 5 заданий →",
+        "Завершить"
+      ],
+      [
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "ad:continue:00000000-0000-4000-8000-000000000115",
+        "ad:finish:00000000-0000-4000-8000-000000000115"
+      ],
+      [
+        "ad:menu:00000000-0000-4000-8000-000000000115"
+      ]
+    ],
+    "note": "Клавиатура и подпись получены из текущего обработчика.",
+    "fallback": "",
+    "fixture_wrong_positions": [
+      3,
+      4
+    ],
+    "fixture_wrong_tasks": 2,
+    "image": "png/checkpoint-second-five.png",
+    "size": [
+      1200,
+      927
+    ],
+    "displayed_heights": {
+      "360": 278,
+      "390": 301,
+      "430": 332
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Результат тренировки",
+      "subtitle": "Смешанная тренировка\nЗадания 6–10",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "3/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "2/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 2",
+      "hint": "",
+      "breakdown": {
+        "independent": 2,
+        "assisted": 1,
+        "unsolved": 2,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:block:10",
+      "result_scope": "Задания 6–10",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": []
+    },
+    "voice": null,
+    "voice_facts": []
+  },
+  {
+    "name": "final-strong",
+    "title": "Сильный самостоятельный результат",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Клавиатура и подпись получены из текущего обработчика.",
+    "fallback": "",
+    "fixture_wrong_positions": [],
+    "fixture_wrong_tasks": 0,
+    "image": "png/final-strong.png",
+    "size": [
+      1200,
+      924
+    ],
+    "displayed_heights": {
+      "360": 277,
+      "390": 300,
+      "430": 331
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "Смешанная тренировка\nВся тренировка · всего заданий: 5",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "5/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "5/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "",
+      "hint": "",
+      "breakdown": {
+        "independent": 5,
+        "assisted": 0,
+        "unsolved": 0,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 5",
+      "recommendation_action": "",
+      "voice": {
+        "id": "BOP-012",
+        "text": "Ты сегодня в ударе.",
+        "asset": "phone-happy"
+      },
+      "voice_event": "",
+      "voice_facts": [
+        "strong_verified"
+      ]
+    },
+    "voice": {
+      "id": "BOP-012",
+      "text": "Ты сегодня в ударе.",
+      "asset": "phone-happy"
+    },
+    "voice_facts": [
+      "strong_verified"
+    ]
+  },
+  {
+    "name": "final-mixed",
+    "title": "Смешанный результат",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Клавиатура и подпись получены из текущего обработчика.",
+    "fallback": "",
+    "fixture_wrong_positions": [
+      3
+    ],
+    "fixture_wrong_tasks": 1,
+    "image": "png/final-mixed.png",
+    "size": [
+      1200,
+      1059
+    ],
+    "displayed_heights": {
+      "360": 318,
+      "390": 344,
+      "430": 379
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "Смешанная тренировка\nВся тренировка · всего заданий: 5",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "3/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "2/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 1 · С подсказками: 1",
+      "hint": "",
+      "breakdown": {
+        "independent": 2,
+        "assisted": 1,
+        "unsolved": 2,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 5",
+      "recommendation_action": "",
+      "voice": {
+        "id": "BOP-026",
+        "text": "Тут ещё есть над чем поработать.",
+        "asset": "thinking"
+      },
+      "voice_event": "",
+      "voice_facts": [
+        "mixed_verified"
+      ]
+    },
+    "voice": {
+      "id": "BOP-026",
+      "text": "Тут ещё есть над чем поработать.",
+      "asset": "thinking"
+    },
+    "voice_facts": [
+      "mixed_verified"
+    ]
+  },
+  {
+    "name": "final-weak",
+    "title": "Слабый результат",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Клавиатура и подпись получены из текущего обработчика.",
+    "fallback": "",
+    "fixture_wrong_positions": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "fixture_wrong_tasks": 4,
+    "image": "png/final-weak.png",
+    "size": [
+      1200,
+      1008
+    ],
+    "displayed_heights": {
+      "360": 302,
+      "390": 328,
+      "430": 361
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "Смешанная тренировка\nВся тренировка · всего заданий: 5",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "1/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "0/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 4 · С подсказками: 2",
+      "hint": "",
+      "breakdown": {
+        "independent": 0,
+        "assisted": 1,
+        "unsolved": 4,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 5",
+      "recommendation_action": "",
+      "voice": {
+        "id": "BOP-021",
+        "text": "Сегодня было тяжеловато.",
+        "asset": "tablet-focused"
+      },
+      "voice_event": "",
+      "voice_facts": [
+        "significant_help",
+        "hard_verified"
+      ]
+    },
+    "voice": {
+      "id": "BOP-021",
+      "text": "Сегодня было тяжеловато.",
+      "asset": "tablet-focused"
+    },
+    "voice_facts": [
+      "significant_help",
+      "hard_verified"
+    ]
+  },
+  {
+    "name": "final-all-skipped",
+    "title": "Все задания пропущены",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Клавиатура и подпись получены из текущего обработчика.",
+    "fallback": "",
+    "fixture_wrong_positions": [],
+    "fixture_wrong_tasks": 0,
+    "image": "png/final-all-skipped.png",
+    "size": [
+      1200,
+      843
+    ],
+    "displayed_heights": {
+      "360": 253,
+      "390": 274,
+      "430": 302
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "Смешанная тренировка\nВся тренировка · всего заданий: 5",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "0/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "0/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "",
+      "hint": "",
+      "breakdown": {
+        "independent": 0,
+        "assisted": 0,
+        "unsolved": 0,
+        "skipped": 5
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 5",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": []
+    },
+    "voice": null,
+    "voice_facts": []
+  },
+  {
+    "name": "final-helped",
+    "title": "Четыре верных, ни одного самостоятельно",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Клавиатура и подпись получены из текущего обработчика.",
+    "fallback": "",
+    "fixture_wrong_positions": [
+      4
+    ],
+    "fixture_wrong_tasks": 1,
+    "image": "png/final-helped.png",
+    "size": [
+      1200,
+      1008
+    ],
+    "displayed_heights": {
+      "360": 302,
+      "390": 328,
+      "430": 361
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "Смешанная тренировка\nВся тренировка · всего заданий: 5",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "4/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "0/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 1 · С подсказками: 4",
+      "hint": "",
+      "breakdown": {
+        "independent": 0,
+        "assisted": 4,
+        "unsolved": 1,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 5",
+      "recommendation_action": "",
+      "voice": {
+        "id": "BOP-021",
+        "text": "Сегодня было тяжеловато.",
+        "asset": "tablet-focused"
+      },
+      "voice_event": "",
+      "voice_facts": [
+        "significant_help"
+      ]
+    },
+    "voice": {
+      "id": "BOP-021",
+      "text": "Сегодня было тяжеловато.",
+      "asset": "tablet-focused"
+    },
+    "voice_facts": [
+      "significant_help"
+    ],
+    "synthetic_attempts": [
+      {
+        "outcome": "solved",
+        "used_hint": true,
+        "independent": false
+      },
+      {
+        "outcome": "solved",
+        "used_hint": true,
+        "independent": false
+      },
+      {
+        "outcome": "solved",
+        "used_hint": true,
+        "independent": false
+      },
+      {
+        "outcome": "solved",
+        "used_hint": true,
+        "independent": false
+      },
+      {
+        "outcome": "failed",
+        "used_hint": false,
+        "independent": false
+      }
+    ]
+  },
+  {
+    "name": "final-cumulative-ten",
+    "title": "Накопительный итог десяти заданий",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Клавиатура и подпись получены из текущего обработчика.",
+    "fallback": "",
+    "fixture_wrong_positions": [
+      8
+    ],
+    "fixture_wrong_tasks": 1,
+    "image": "png/final-cumulative-ten.png",
+    "size": [
+      1200,
+      1059
+    ],
+    "displayed_heights": {
+      "360": 318,
+      "390": 344,
+      "430": 379
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "Смешанная тренировка\nВся тренировка · всего заданий: 10",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "8/10",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "6/10",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 1",
+      "hint": "",
+      "breakdown": {
+        "independent": 6,
+        "assisted": 2,
+        "unsolved": 1,
+        "skipped": 1
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 10",
+      "recommendation_action": "",
+      "voice": {
+        "id": "BOP-026",
+        "text": "Тут ещё есть над чем поработать.",
+        "asset": "thinking"
+      },
+      "voice_event": "",
+      "voice_facts": [
+        "mixed_verified"
+      ]
+    },
+    "voice": {
+      "id": "BOP-026",
+      "text": "Тут ещё есть над чем поработать.",
+      "asset": "thinking"
+    },
+    "voice_facts": [
+      "mixed_verified"
+    ]
+  },
+  {
+    "name": "final-early",
+    "title": "Досрочное завершение",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Клавиатура и подпись получены из текущего обработчика.",
+    "fallback": "",
+    "fixture_wrong_positions": [
+      1
+    ],
+    "fixture_wrong_tasks": 1,
+    "image": "png/final-early.png",
+    "size": [
+      1200,
+      1017
+    ],
+    "displayed_heights": {
+      "360": 305,
+      "390": 331,
+      "430": 364
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена досрочно",
+      "subtitle": "Смешанная тренировка\nДосрочный итог · всего заданий: 3",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "1/3",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "1/3",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 1",
+      "hint": "",
+      "breakdown": {
+        "independent": 1,
+        "assisted": 0,
+        "unsolved": 2,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Досрочный итог · всего заданий: 3",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": []
+    },
+    "voice": null,
+    "voice_facts": []
+  },
+  {
+    "name": "final-long-types",
+    "title": "Пять изменённых типов и длинные названия",
+    "caption": "Остальные типы этой тренировки:\n• Вычитание двух обыкновенных дробей, отрицательный результат: Ещё 2 самостоятельных решения для закрепления.\n• Обратная величина суммы двух единичных дробей: Ещё 2 самостоятельных решения для закрепления.",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Пять отдельных приростов при шести самостоятельных ответах.",
+    "fallback": "",
+    "fixture_wrong_positions": [
+      8,
+      9
+    ],
+    "fixture_wrong_tasks": 2,
+    "image": "png/final-long-types.png",
+    "size": [
+      1200,
+      1800
+    ],
+    "displayed_heights": {
+      "360": 540,
+      "390": 585,
+      "430": 645
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "Смешанная тренировка\nВся тренировка · всего заданий: 10",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "8/10",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "6/10",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 2",
+      "hint": "",
+      "breakdown": {
+        "independent": 6,
+        "assisted": 2,
+        "unsolved": 2,
+        "skipped": 0
+      },
+      "practice": [
+        {
+          "label": "Сложение двух обыкновенных дробей",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": ""
+        },
+        {
+          "label": "Умножение двух обыкновенных дробей",
+          "count": 2,
+          "target": 3,
+          "confirmed": false,
+          "status_override": ""
+        },
+        {
+          "label": "Деление десятичных дробей, записанных дробной чертой",
+          "count": 2,
+          "target": 3,
+          "confirmed": false,
+          "status_override": ""
+        },
+        {
+          "label": "Вычитание двух обыкновенных дробей, отрицательный результат",
+          "count": 1,
+          "target": 3,
+          "confirmed": false,
+          "status_override": ""
+        },
+        {
+          "label": "Обратная величина суммы двух единичных дробей",
+          "count": 1,
+          "target": 3,
+          "confirmed": false,
+          "status_override": ""
+        }
+      ],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 10",
+      "recommendation_action": "",
+      "voice": {
+        "id": "BOP-026",
+        "text": "Тут ещё есть над чем поработать.",
+        "asset": "thinking"
+      },
+      "voice_event": "",
+      "voice_facts": [
+        "mixed_verified"
+      ]
+    },
+    "voice": {
+      "id": "BOP-026",
+      "text": "Тут ещё есть над чем поработать.",
+      "asset": "thinking"
+    },
+    "voice_facts": [
+      "mixed_verified"
+    ]
+  },
+  {
+    "name": "final-recovery",
+    "title": "Пробел открылся и серия восстановлена",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Открытие gap раньше gap_closed для одного типа.",
+    "fallback": "",
+    "fixture_wrong_positions": [
+      0
+    ],
+    "fixture_wrong_tasks": 1,
+    "image": "png/final-recovery.png",
+    "size": [
+      1200,
+      1335
+    ],
+    "displayed_heights": {
+      "360": 400,
+      "390": 434,
+      "430": 478
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "Смешанная тренировка\nВся тренировка · всего заданий: 5",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "4/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "3/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 1",
+      "hint": "",
+      "breakdown": {
+        "independent": 3,
+        "assisted": 1,
+        "unsolved": 1,
+        "skipped": 0
+      },
+      "practice": [
+        {
+          "label": "Обратная величина суммы двух единичных дробей",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Серия восстановлена"
+        }
+      ],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 5",
+      "recommendation_action": "",
+      "voice": {
+        "id": "BOP-016",
+        "text": "Неплохой камбэк.",
+        "asset": "phone-happy"
+      },
+      "voice_event": "",
+      "voice_facts": [
+        "mixed_verified",
+        "recovery_verified"
+      ]
+    },
+    "voice": {
+      "id": "BOP-016",
+      "text": "Неплохой камбэк.",
+      "asset": "phone-happy"
+    },
+    "voice_facts": [
+      "mixed_verified",
+      "recovery_verified"
+    ]
+  },
+  {
+    "name": "recommend-same-number",
+    "title": "Рекомендация в том же номере",
+    "caption": "",
+    "keyboard": [
+      [
+        "Тренировать №18"
+      ],
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "",
+    "fallback": "",
+    "fixture_wrong_positions": [
+      3
+    ],
+    "fixture_wrong_tasks": 1,
+    "image": "png/recommend-same-number.png",
+    "size": [
+      1200,
+      1359
+    ],
+    "displayed_heights": {
+      "360": 408,
+      "390": 442,
+      "430": 487
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "№18 · Фигуры на клетчатой сетке\nВся тренировка · всего заданий: 5",
+      "sections": [
+        {
+          "title": "Что повторить",
+          "entries": [
+            {
+              "label": "№18",
+              "key": "",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            }
+          ],
+          "layout": "list"
+        }
+      ],
+      "metrics": [
+        {
+          "value": "3/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "2/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 1",
+      "hint": "",
+      "breakdown": {
+        "independent": 2,
+        "assisted": 1,
+        "unsolved": 2,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 5",
+      "recommendation_action": "train:number:18",
+      "voice": {
+        "id": "BOP-077",
+        "text": "Я бы пока остался на этом номере.",
+        "asset": "point-left"
+      },
+      "voice_event": "recommend_same_number",
+      "voice_facts": [
+        "mixed_verified"
+      ]
+    },
+    "voice": {
+      "id": "BOP-077",
+      "text": "Я бы пока остался на этом номере.",
+      "asset": "point-left"
+    },
+    "voice_facts": [
+      "mixed_verified"
+    ]
+  },
+  {
+    "name": "recommend-other-number",
+    "title": "Рекомендация по другому номеру",
+    "caption": "",
+    "keyboard": [
+      [
+        "Тренировать №19"
+      ],
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:19"
+      ],
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "",
+    "fallback": "",
+    "fixture_wrong_positions": [
+      3
+    ],
+    "fixture_wrong_tasks": 1,
+    "image": "png/recommend-other-number.png",
+    "size": [
+      1200,
+      1305
+    ],
+    "displayed_heights": {
+      "360": 392,
+      "390": 424,
+      "430": 468
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "№18 · Фигуры на клетчатой сетке\nВся тренировка · всего заданий: 5",
+      "sections": [
+        {
+          "title": "Что повторить",
+          "entries": [
+            {
+              "label": "№19",
+              "key": "",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            }
+          ],
+          "layout": "list"
+        }
+      ],
+      "metrics": [
+        {
+          "value": "3/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "2/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 1",
+      "hint": "",
+      "breakdown": {
+        "independent": 2,
+        "assisted": 1,
+        "unsolved": 2,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 5",
+      "recommendation_action": "train:number:19",
+      "voice": {
+        "id": "BOP-026",
+        "text": "Тут ещё есть над чем поработать.",
+        "asset": "thinking"
+      },
+      "voice_event": "",
+      "voice_facts": [
+        "mixed_verified"
+      ]
+    },
+    "voice": {
+      "id": "BOP-026",
+      "text": "Тут ещё есть над чем поработать.",
+      "asset": "thinking"
+    },
+    "voice_facts": [
+      "mixed_verified"
+    ]
+  },
+  {
+    "name": "final-no-character",
+    "title": "Тот же итог без персонажа",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "",
+    "fallback": "",
+    "image": "png/final-no-character.png",
+    "size": [
+      1200,
+      927
+    ],
+    "displayed_heights": {
+      "360": 278,
+      "390": 301,
+      "430": 332
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "Смешанная тренировка\nВся тренировка · всего заданий: 5",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "3/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "2/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Ошибки в заданиях: 1",
+      "hint": "",
+      "breakdown": {
+        "independent": 2,
+        "assisted": 1,
+        "unsolved": 2,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 5",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": []
+    },
+    "voice": null,
+    "voice_facts": []
+  },
+  {
+    "name": "missing-asset",
+    "title": "Отсутствует подготовленная поза",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Подготовленная поза недоступна; PNG сохраняется.",
+    "fallback": "",
+    "image": "png/missing-asset.png",
+    "size": [
+      1200,
+      843
+    ],
+    "displayed_heights": {
+      "360": 253,
+      "390": 274,
+      "430": 302
+    },
+    "projection": {
+      "screen": "training_result",
+      "title": "Тренировка завершена",
+      "subtitle": "Смешанная тренировка\nВся тренировка · всего заданий: 5",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "5/5",
+          "label": "Решено верно",
+          "tone": "good"
+        },
+        {
+          "value": "5/5",
+          "label": "Самостоятельно",
+          "tone": "neutral"
+        }
+      ],
+      "note": "",
+      "hint": "",
+      "breakdown": {
+        "independent": 5,
+        "assisted": 0,
+        "unsolved": 0,
+        "skipped": 0
+      },
+      "practice": [],
+      "personalized": false,
+      "result_id": "00000000-0000-4000-8000-000000000114:final",
+      "result_scope": "Вся тренировка · всего заданий: 5",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": [
+        "strong_verified"
+      ]
+    },
+    "voice": null,
+    "voice_facts": [
+      "strong_verified"
+    ]
+  },
+  {
+    "name": "text-fallback",
+    "title": "Текстовый резерв при отказе рендера",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ],
+    "note": "Отказ рендера: штатное текстовое содержание и кнопки.",
+    "fallback": "Тренировка завершена\n\nСмешанная тренировка\nВся тренировка · всего заданий: 5\n\nРешено верно: 5 из 5\nСамостоятельно: 5 из 5\nДругие верные: 0 · Не решено: 0 · Пропущено: 0"
+  },
+  {
+    "name": "progress-empty",
+    "title": "Пустой прогресс по номеру",
+    "caption": "",
+    "keyboard": [
+      [
+        "Тренировать №18"
+      ],
+      [
+        "История и ошибки №18"
+      ],
+      [
+        "↩ К номерам"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "progress:numhist:18:0"
+      ],
+      [
+        "progress:details"
+      ],
+      [
+        "progress:summary"
+      ]
+    ],
+    "note": "Действующий рендерер прогресса и клавиатура.",
+    "fallback": "",
+    "image": "png/progress-empty.png",
+    "size": [
+      1200,
+      645
+    ],
+    "displayed_heights": {
+      "360": 194,
+      "390": 210,
+      "430": 231
+    },
+    "projection": {
+      "screen": "number_progress",
+      "title": "№18 · Прогресс",
+      "subtitle": "Фигуры на клетчатой сетке",
+      "sections": [],
+      "metrics": [
+        {
+          "value": "0/0",
+          "label": "Верно",
+          "tone": "neutral"
+        },
+        {
+          "value": "—",
+          "label": "Успешность",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Выдано 0 · Пропущено 0",
+      "hint": "Для оценки нужно 5 задач с ответом.",
+      "breakdown": null,
+      "practice": [],
+      "personalized": false,
+      "result_id": "",
+      "result_scope": "",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": []
+    },
+    "voice": null,
+    "voice_facts": []
+  },
+  {
+    "name": "progress-rich",
+    "title": "Насыщенный прогресс по номеру",
+    "caption": "",
+    "keyboard": [
+      [
+        "Тренировать №18"
+      ],
+      [
+        "История и ошибки №18"
+      ],
+      [
+        "Все типы задач"
+      ],
+      [
+        "↩ К номерам"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "progress:numhist:18:0"
+      ],
+      [
+        "progress:family:18:0"
+      ],
+      [
+        "progress:details"
+      ],
+      [
+        "progress:summary"
+      ]
+    ],
+    "note": "Действующий рендерер прогресса и клавиатура.",
+    "fallback": "",
+    "image": "png/progress-rich.png",
+    "size": [
+      1200,
+      1281
+    ],
+    "displayed_heights": {
+      "360": 384,
+      "390": 416,
+      "430": 459
+    },
+    "projection": {
+      "screen": "number_progress",
+      "title": "№18 · Прогресс",
+      "subtitle": "Фигуры на клетчатой сетке",
+      "sections": [
+        {
+          "title": "Верные ответы",
+          "entries": [
+            {
+              "label": "Попытка: 1-я — 7, 2-я — 2",
+              "key": "",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Подсказка: была — 3, не было — 6",
+              "key": "",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            }
+          ],
+          "layout": "compact"
+        },
+        {
+          "title": "Типы задач",
+          "entries": [
+            {
+              "label": "Медиана к гипотенузе по клеткам",
+              "key": "1",
+              "detail": "5/6 верно · Стоит повторить",
+              "value": "",
+              "tone": "warn",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Площадь сложной фигуры на клетчатой сетке",
+              "key": "2",
+              "detail": "4/6 верно · В работе",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            }
+          ],
+          "layout": "list"
+        }
+      ],
+      "metrics": [
+        {
+          "value": "9/15",
+          "label": "Верно",
+          "tone": "neutral"
+        },
+        {
+          "value": "60%",
+          "label": "Успешность",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Выдано 17 · Пропущено 2\nПробелы · Открыто 1 · Закрепляются 4 · Закрыто 0",
+      "hint": "",
+      "breakdown": null,
+      "practice": [],
+      "personalized": false,
+      "result_id": "",
+      "result_scope": "",
+      "recommendation_action": "",
+      "voice": {
+        "id": "BOP-057",
+        "text": "Вот сюда стоит вернуться.",
+        "asset": "thinking"
+      },
+      "voice_event": "progress_repeat_error",
+      "voice_facts": []
+    },
+    "voice": {
+      "id": "BOP-057",
+      "text": "Вот сюда стоит вернуться.",
+      "asset": "thinking"
+    },
+    "voice_facts": []
+  },
+  {
+    "name": "progress-types-page-1",
+    "title": "Несколько типов · первая страница",
+    "caption": "",
+    "keyboard": [
+      [
+        "Тренировать №18"
+      ],
+      [
+        "Дальше →"
+      ],
+      [
+        "↩ К №18"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "progress:family:18:4"
+      ],
+      [
+        "progress:number:18"
+      ],
+      [
+        "progress:summary"
+      ]
+    ],
+    "note": "Действующий рендерер прогресса и клавиатура.",
+    "fallback": "",
+    "image": "png/progress-types-page-1.png",
+    "size": [
+      1200,
+      1131
+    ],
+    "displayed_heights": {
+      "360": 339,
+      "390": 368,
+      "430": 405
+    },
+    "projection": {
+      "screen": "number_progress",
+      "title": "№18 · Типы задач",
+      "subtitle": "Фигуры на клетчатой сетке",
+      "sections": [
+        {
+          "title": "",
+          "entries": [
+            {
+              "label": "Медиана к гипотенузе по клеткам",
+              "key": "1",
+              "detail": "5/6 верно · Стоит повторить",
+              "value": "",
+              "tone": "warn",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Площадь сложной фигуры на клетчатой сетке",
+              "key": "2",
+              "detail": "4/6 верно · В работе",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Четырёхугольник с очень длинным названием типа",
+              "key": "3",
+              "detail": "3/6 верно · В работе",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Вычисление координат точек",
+              "key": "4",
+              "detail": "2/6 верно · В работе",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            }
+          ],
+          "layout": "list"
+        }
+      ],
+      "metrics": [],
+      "note": "Типы 1–4 из 7",
+      "hint": "",
+      "breakdown": null,
+      "practice": [],
+      "personalized": false,
+      "result_id": "",
+      "result_scope": "",
+      "recommendation_action": "",
+      "voice": {
+        "id": "BOP-057",
+        "text": "Вот сюда стоит вернуться.",
+        "asset": "thinking"
+      },
+      "voice_event": "progress_repeat_error",
+      "voice_facts": []
+    },
+    "voice": {
+      "id": "BOP-057",
+      "text": "Вот сюда стоит вернуться.",
+      "asset": "thinking"
+    },
+    "voice_facts": []
+  },
+  {
+    "name": "progress-types-page-2",
+    "title": "Длинный список типов · вторая страница",
+    "caption": "",
+    "keyboard": [
+      [
+        "Тренировать №18"
+      ],
+      [
+        "← Назад"
+      ],
+      [
+        "↩ К №18"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "progress:family:18:0"
+      ],
+      [
+        "progress:number:18"
+      ],
+      [
+        "progress:summary"
+      ]
+    ],
+    "note": "Действующий рендерер прогресса и клавиатура.",
+    "fallback": "",
+    "image": "png/progress-types-page-2.png",
+    "size": [
+      1200,
+      792
+    ],
+    "displayed_heights": {
+      "360": 238,
+      "390": 257,
+      "430": 284
+    },
+    "projection": {
+      "screen": "number_progress",
+      "title": "№18 · Типы задач",
+      "subtitle": "Фигуры на клетчатой сетке",
+      "sections": [
+        {
+          "title": "",
+          "entries": [
+            {
+              "label": "Сравнение углов и прямых",
+              "key": "5",
+              "detail": "1/6 верно · В работе",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Ещё один тип для проверки длинной страницы",
+              "key": "6",
+              "detail": "0/6 верно · В работе",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Последний тип с результатом",
+              "key": "7",
+              "detail": "0/6 верно · В работе",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            }
+          ],
+          "layout": "list"
+        }
+      ],
+      "metrics": [],
+      "note": "Типы 5–7 из 7",
+      "hint": "",
+      "breakdown": null,
+      "practice": [],
+      "personalized": false,
+      "result_id": "",
+      "result_scope": "",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": []
+    },
+    "voice": null,
+    "voice_facts": []
+  },
+  {
+    "name": "progress-confirmed",
+    "title": "Подтверждённый тип без заявления о восстановлении",
+    "caption": "",
+    "keyboard": [
+      [
+        "Тренировать №18"
+      ],
+      [
+        "История и ошибки №18"
+      ],
+      [
+        "Все типы задач"
+      ],
+      [
+        "↩ К номерам"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "progress:numhist:18:0"
+      ],
+      [
+        "progress:family:18:0"
+      ],
+      [
+        "progress:details"
+      ],
+      [
+        "progress:summary"
+      ]
+    ],
+    "note": "Закрепление не означает, что был пробел.",
+    "fallback": "",
+    "image": "png/progress-confirmed.png",
+    "size": [
+      1200,
+      1155
+    ],
+    "displayed_heights": {
+      "360": 346,
+      "390": 375,
+      "430": 414
+    },
+    "projection": {
+      "screen": "number_progress",
+      "title": "№18 · Прогресс",
+      "subtitle": "Фигуры на клетчатой сетке",
+      "sections": [
+        {
+          "title": "Верные ответы",
+          "entries": [
+            {
+              "label": "Попытка: 1-я — 7, 2-я — 2",
+              "key": "",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Подсказка: была — 3, не было — 6",
+              "key": "",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            }
+          ],
+          "layout": "compact"
+        },
+        {
+          "title": "Типы задач",
+          "entries": [
+            {
+              "label": "Площадь сложной фигуры на клетчатой сетке",
+              "key": "1",
+              "detail": "4/6 верно · В работе",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Четырёхугольник с очень длинным названием типа",
+              "key": "2",
+              "detail": "3/6 верно · В работе",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            }
+          ],
+          "layout": "list"
+        }
+      ],
+      "metrics": [
+        {
+          "value": "9/15",
+          "label": "Верно",
+          "tone": "neutral"
+        },
+        {
+          "value": "60%",
+          "label": "Успешность",
+          "tone": "neutral"
+        }
+      ],
+      "note": "Выдано 17 · Пропущено 2\nПробелы · Открыто 1 · Закрепляются 4 · Закрыто 0",
+      "hint": "",
+      "breakdown": null,
+      "practice": [],
+      "personalized": false,
+      "result_id": "",
+      "result_scope": "",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": []
+    },
+    "voice": null,
+    "voice_facts": []
+  },
+  {
+    "name": "progress-overview-empty",
+    "title": "Общая сводка №1–25 · без ответов",
+    "image": "png/progress-overview-empty.png",
+    "size": [
+      1200,
+      1130
+    ],
+    "displayed_heights": {
+      "360": 339,
+      "390": 367,
+      "430": 405
+    },
+    "caption": "",
+    "keyboard": [
+      [
+        "Подробнее по номерам"
+      ],
+      [
+        "История и ошибки"
+      ],
+      [
+        "Письменные работы"
+      ],
+      [
+        "Смешанная тренировка · 5 задач"
+      ],
+      [
+        "↩ В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:details"
+      ],
+      [
+        "progress:history:0"
+      ],
+      [
+        "progress:works:0"
+      ],
+      [
+        "train:mixed"
+      ],
+      [
+        "nav:main"
+      ]
+    ],
+    "note": "Реальная сводка №1–25; персонаж только при выборке.",
+    "fallback": ""
+  },
+  {
+    "name": "progress-overview-dense",
+    "title": "Общая сводка №1–25 · много ответов",
+    "image": "png/progress-overview-dense.png",
+    "size": [
+      1200,
+      1130
+    ],
+    "displayed_heights": {
+      "360": 339,
+      "390": 367,
+      "430": 405
+    },
+    "caption": "",
+    "keyboard": [
+      [
+        "Подробнее по номерам"
+      ],
+      [
+        "История и ошибки"
+      ],
+      [
+        "Письменные работы"
+      ],
+      [
+        "↩ В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:details"
+      ],
+      [
+        "progress:history:0"
+      ],
+      [
+        "progress:works:0"
+      ],
+      [
+        "nav:main"
+      ]
+    ],
+    "note": "Реальная сводка №1–25; персонаж только при выборке.",
+    "fallback": ""
+  },
+  {
+    "name": "picker-plain",
+    "title": "Выбор типа без рекомендации",
+    "caption": "",
+    "keyboard": [
+      [
+        "Весь №18"
+      ],
+      [
+        "Большая диагональ ромба"
+      ],
+      [
+        "Больший катет прямоугольного треугольника"
+      ],
+      [
+        "Медиана к гипотенузе по клеткам"
+      ],
+      [
+        "Отношение площадей двух кругов"
+      ],
+      [
+        "Площадь вычитанием двух треугольников"
+      ],
+      [
+        "→"
+      ],
+      [
+        "↩ К номерам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "train:family:OGE18-L01"
+      ],
+      [
+        "train:family:OGE18-L02"
+      ],
+      [
+        "train:family:OGE18-H01"
+      ],
+      [
+        "train:family:OGE18-C01"
+      ],
+      [
+        "train:family:OGE18-A06"
+      ],
+      [
+        "train:area:18:1"
+      ],
+      [
+        "train:areas"
+      ]
+    ],
+    "note": "",
+    "fallback": "",
+    "image": "png/picker-plain.png",
+    "size": [
+      1200,
+      1095
+    ],
+    "displayed_heights": {
+      "360": 328,
+      "390": 356,
+      "430": 392
+    },
+    "projection": {
+      "screen": "types",
+      "title": "Выбери тип",
+      "subtitle": "№18",
+      "sections": [
+        {
+          "title": "",
+          "entries": [
+            {
+              "label": "Большая диагональ ромба",
+              "key": "1",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Больший катет прямоугольного треугольника",
+              "key": "2",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Медиана к гипотенузе по клеткам",
+              "key": "3",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Отношение площадей двух кругов",
+              "key": "4",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Площадь вычитанием двух треугольников",
+              "key": "5",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            }
+          ],
+          "layout": "list"
+        }
+      ],
+      "metrics": [],
+      "note": "Страница 1 из 3",
+      "hint": "",
+      "breakdown": null,
+      "practice": [],
+      "personalized": false,
+      "result_id": "",
+      "result_scope": "",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": []
+    },
+    "voice": null,
+    "voice_facts": []
+  },
+  {
+    "name": "picker-recommended",
+    "title": "Выбор типа с подтверждённой целью",
+    "caption": "",
+    "keyboard": [
+      [
+        "Весь №18"
+      ],
+      [
+        "Большая диагональ ромба"
+      ],
+      [
+        "Больший катет прямоугольного треугольника"
+      ],
+      [
+        "Медиана к гипотенузе по клеткам"
+      ],
+      [
+        "Отношение площадей двух кругов"
+      ],
+      [
+        "Площадь вычитанием двух треугольников"
+      ],
+      [
+        "→"
+      ],
+      [
+        "↩ К номерам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "train:family:OGE18-L01"
+      ],
+      [
+        "train:family:OGE18-L02"
+      ],
+      [
+        "train:family:OGE18-H01"
+      ],
+      [
+        "train:family:OGE18-C01"
+      ],
+      [
+        "train:family:OGE18-A06"
+      ],
+      [
+        "train:area:18:1"
+      ],
+      [
+        "train:areas"
+      ]
+    ],
+    "note": "",
+    "fallback": "",
+    "image": "png/picker-recommended.png",
+    "size": [
+      1200,
+      1293
+    ],
+    "displayed_heights": {
+      "360": 388,
+      "390": 420,
+      "430": 463
+    },
+    "projection": {
+      "screen": "types",
+      "title": "Выбери тип",
+      "subtitle": "№18",
+      "sections": [
+        {
+          "title": "",
+          "entries": [
+            {
+              "label": "Большая диагональ ромба",
+              "key": "1",
+              "detail": "Рекомендованный тип",
+              "value": "",
+              "tone": "warn",
+              "icon": "target",
+              "index": ""
+            },
+            {
+              "label": "Больший катет прямоугольного треугольника",
+              "key": "2",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Медиана к гипотенузе по клеткам",
+              "key": "3",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Отношение площадей двух кругов",
+              "key": "4",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            },
+            {
+              "label": "Площадь вычитанием двух треугольников",
+              "key": "5",
+              "detail": "",
+              "value": "",
+              "tone": "neutral",
+              "icon": "",
+              "index": ""
+            }
+          ],
+          "layout": "list"
+        }
+      ],
+      "metrics": [],
+      "note": "Страница 1 из 3",
+      "hint": "",
+      "breakdown": null,
+      "practice": [],
+      "personalized": true,
+      "result_id": "",
+      "result_scope": "",
+      "recommendation_action": "train:family:OGE18-L01",
+      "voice": {
+        "id": "BOP-077",
+        "text": "Я бы пока остался на этом номере.",
+        "asset": "point-left"
+      },
+      "voice_event": "recommend_same_number",
+      "voice_facts": []
+    },
+    "voice": {
+      "id": "BOP-077",
+      "text": "Я бы пока остался на этом номере.",
+      "asset": "point-left"
+    },
+    "voice_facts": []
+  },
+  {
+    "name": "welcome",
+    "title": "Приветствие с выбранной обложкой",
+    "caption": "",
+    "keyboard": [
+      [
+        "🎯 Тренировки"
+      ],
+      [
+        "📊 Мой прогресс"
+      ],
+      [
+        "⚙️ Настройки"
+      ]
+    ],
+    "callback_data": [
+      [
+        "nav:trainings"
+      ],
+      [
+        "nav:progress"
+      ],
+      [
+        "nav:display"
+      ]
+    ],
+    "note": "Утверждённая обложка и действующие кнопки главного меню.",
+    "fallback": "",
+    "image": "png/welcome.png",
+    "size": [
+      640,
+      360
+    ],
+    "displayed_heights": {
+      "360": 202,
+      "390": 219,
+      "430": 242
+    },
+    "projection": {
+      "screen": "welcome",
+      "title": "Математика для ОГЭ",
+      "subtitle": "Задания №1–25",
+      "sections": [],
+      "metrics": [],
+      "note": "",
+      "hint": "",
+      "breakdown": null,
+      "practice": [],
+      "personalized": false,
+      "result_id": "",
+      "result_scope": "",
+      "recommendation_action": "",
+      "voice": null,
+      "voice_event": "",
+      "voice_facts": []
+    },
+    "voice": null,
+    "voice_facts": []
+  }
+]

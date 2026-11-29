@@ -239,7 +239,7 @@ def test_profile_accent_and_score_panels_survive_the_mobile_layout():
         sample["numbers"][number].update(correct=correct, answered_tasks=answered)
     image = render_overview(sample)
     assert image.getpixel((PAD + 29, 49)) == ImageColor.getrgb(PALETTE["ink"])
-    assert image.getpixel((PAD + 60, 200)) == ImageColor.getrgb("#F15E45")
+    assert image.getpixel((PAD + 60, 200)) == ImageColor.getrgb("#EDAA39")
     panels = [
         image.getpixel((PAD + col * (TILE_WIDTH + TILE_GAP_X) + 120, GRID_TOP + 20))
         for col in range(4)

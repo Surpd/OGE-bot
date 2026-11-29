@@ -99,6 +99,7 @@ async def test_finish_is_idempotent_and_summary_deltas_are_persisted(bank_pool):
         "issued": 1,
         "completed": 1,
         "attempted": 0,
+        "wrong_tasks": 0,
         "solved": 0,
         "hinted": 0,
         "reviewed": 1,
@@ -332,6 +333,7 @@ async def test_five_voluntary_similar_tasks_close_gap_or_report_five_failures(ba
     assert (totals["completed"], totals["independent"], totals["reviewed"]) == (
         5, 5 - failures, failures,
     )
+    assert totals["wrong_tasks"] == failures
     async with bank_pool.acquire() as conn, conn.transaction():
         await sync(conn, row["owner"], rebuild=True)
     deltas = await session.summary_deltas(row["id"])
@@ -374,6 +376,7 @@ async def test_open_practice_preserves_checkpoints_and_cumulative_results(bank_p
         assert (totals["issued"], totals["solved"], totals["independent"], totals["skipped"]) == (
             5, 4, 4, 1,
         )
+        assert totals["wrong_tasks"] == 0
         assert await session.act(row["problem"], None, "menu") == "paused"
         session = Session(PostgresRepository(bank_pool), 1)
         await session.start([])

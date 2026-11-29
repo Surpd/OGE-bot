@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 from typing import cast
@@ -17,6 +18,13 @@ from aiogram.types import (
     ReplyParameters,
 )
 
+from app.bot.bop_voice import (
+    NO_PIN,
+    VoiceSelection,
+    delivery_history,
+    load_pinned_voice,
+    save_pinned_voice,
+)
 from app.bot.visual_models import VisualCard
 from app.bot.visual_static import is_static, static_path
 from app.config import get_settings
@@ -138,6 +146,22 @@ async def try_send_visual(
     """Return None for the legacy path when the card cannot be created or accepted."""
     if not visual_enabled(card.screen, message, user_id_override):
         return None
+    user_id = _viewer_id(message, user_id_override)
+    if user_id is not None and card.result_id and delivery_history.pinned(
+        user_id, card.result_id,
+    ) is NO_PIN:
+        try:
+            pin = await load_pinned_voice(repository, user_id, card.result_id)
+            if pin is not NO_PIN:
+                delivery_history.remember_pin(
+                    user_id, card.result_id,
+                    pin if isinstance(pin, VoiceSelection) else None,
+                )
+        except Exception as error:
+            logger.warning("visual_voice_pin_read_failed type=%s", type(error).__name__)
+    selected_voice = delivery_history.choose(user_id, card) if user_id is not None else None
+    if card.voice != selected_voice:
+        card = replace(card, voice=selected_voice)
     from app.bot.navigation import (
         NavigationMessage,
         navigation_screen,
@@ -145,7 +169,14 @@ async def try_send_visual(
     )
 
     try:
-        png = await asyncio.to_thread(_card_png, card)
+        try:
+            png = await asyncio.to_thread(_card_png, card)
+        except OSError:
+            if card.voice is None:
+                raise
+            # A missing prepared asset must not hide the result or its actions.
+            card = replace(card, voice=None)
+            png = await asyncio.to_thread(_card_png, card)
     except Exception as error:
         logger.warning(
             "visual_png_render_failed screen=%s type=%s", card.screen, type(error).__name__
@@ -190,7 +221,14 @@ async def try_send_visual(
             return None
     # Network errors are ambiguous. Never issue a second message or bind a menu
     # until Telegram returns the actual message ID.
+    if user_id is not None:
+        delivery_history.record(user_id, card, card.voice)
     await _bind_visual(message, repository, sent, prepared, user_id_override)
+    if user_id is not None and card.result_id:
+        try:
+            await save_pinned_voice(repository, user_id, card.result_id, card.voice)
+        except Exception as error:
+            logger.warning("visual_voice_pin_write_failed type=%s", type(error).__name__)
     return sent
 
 

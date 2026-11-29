@@ -206,6 +206,8 @@ class Session:
             )
             SELECT count(*) issued, count(*) FILTER(WHERE p.outcome<>'issued') completed,
             count(*) FILTER(WHERE EXISTS(SELECT FROM attempts a WHERE a.problem_id=p.id)) attempted,
+            count(DISTINCT p.id) FILTER(WHERE EXISTS(SELECT FROM attempts a WHERE a.problem_id=p.id
+              AND a.is_correct IS FALSE)) wrong_tasks,
             count(*) FILTER(WHERE p.outcome='solved') solved,
             count(*) FILTER(WHERE p.outcome='skipped') skipped,
             count(*) FILTER(WHERE p.hints_used>0) hinted,
@@ -484,6 +486,29 @@ class Session:
                 session_id, from_position,
             )
             return rows
+
+    async def pinned_voice(self, session_id: UUID, part: str) -> tuple[bool, str]:
+        """Read a delivered result's voice from the learner's existing session scope."""
+        row = await self.pool.fetchrow(
+            """SELECT COALESCE(a.scope->'bop_voice', '{}'::jsonb) ? $3::text AS pinned,
+                      a.scope->'bop_voice'->>$3::text AS voice_id
+               FROM adaptive_sessions a JOIN users u ON u.id=a.owner
+               WHERE a.id=$1 AND u.telegram_user_id=$2""",
+            session_id, self.learner, part,
+        )
+        return (bool(row["pinned"]), row["voice_id"] or "") if row else (False, "")
+
+    async def save_voice_pin(self, session_id: UUID, part: str, voice_id: str) -> None:
+        """Pin the first accepted rendering, preserving all unrelated scope keys."""
+        await self.pool.execute(
+            """UPDATE adaptive_sessions a SET scope=jsonb_set(
+                   COALESCE(a.scope, '{}'::jsonb), '{bop_voice}',
+                   COALESCE(a.scope->'bop_voice', '{}'::jsonb) ||
+                   jsonb_build_object($3::text, $4::text), true)
+               FROM users u WHERE a.id=$1 AND a.owner=u.id AND u.telegram_user_id=$2
+               AND NOT (COALESCE(a.scope->'bop_voice', '{}'::jsonb) ? $3::text)""",
+            session_id, self.learner, part, voice_id,
+        )
 
     async def set_prompt(self, user_id: int, problem_id: str, message_id: int) -> bool:
         return bool(

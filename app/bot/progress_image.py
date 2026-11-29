@@ -42,9 +42,9 @@ TILE_HEIGHT = 126
 GRID_TOP = 407
 
 PALETTE = {
-    "background": "#F7F7F1",
+    "background": "#F8F4E9",
     "card": "#FFFFFF",
-    "ink": "#1F3531",
+    "ink": "#292A28",
     "muted": "#53665D",
     "line": "#CBD5CB",
     "blue": "#527FE3",
@@ -174,17 +174,31 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
             draw,
             (PAD + 78, 38 if name and handle else 55),
             account,
-            max_width=right - PAD - 78,
+            max_width=right - PAD - 285,
             size=34,
             bold=True,
         )
         if name and handle:
             draw_fitted_text(
-                draw, (PAD + 78, 80), handle, max_width=right - PAD - 78, size=25, fill=muted
+                draw, (PAD + 78, 80), handle, max_width=right - PAD - 285, size=25, fill=muted
             )
+    if name or handle:
+        draw.text((right, 36), "bop Math", font=_font(35, True), fill=ink, anchor="rt")
+    else:
+        draw.text((PAD, 17), "bop Math", font=_font(35, True), fill=ink, anchor="lt")
     title_y = 123 - shift
     draw.text((PAD - 3, title_y), "Твой прогресс", font=_font(69, True), fill=ink, anchor="lt")
-    draw.rounded_rectangle((PAD, title_y + 73, PAD + 148, title_y + 81), radius=4, fill="#F15E45")
+    draw.rounded_rectangle((PAD, title_y + 73, PAD + 148, title_y + 81), radius=4, fill="#EDAA39")
+    if insights.get("show_character") and total["answered_tasks"] >= MIN_ANSWERED_SAMPLE:
+        from app.bot.visual_cards import character_image
+
+        try:
+            portrait = character_image("tablet-focused", 205, 140)
+        except OSError:
+            pass
+        else:
+            image.paste(portrait, (right - portrait.width, title_y + 91 - portrait.height),
+                        portrait)
     for y in (231, 347):
         draw.line((PAD, y - shift, right, y - shift), fill=line, width=2)
     metrics = (
@@ -198,7 +212,7 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
     )
     if task_count == 25:
         draw.text(
-            (right, title_y + 81), "СВОДКА №1–19", font=_font(24, True), fill=muted, anchor="rb"
+            (PAD + 171, title_y + 85), "СВОДКА №1–19", font=_font(24, True), fill=muted, anchor="lb"
         )
     for index, (label, value, color) in enumerate(metrics):
         x = (PAD, 471, 840)[index]
@@ -223,13 +237,8 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
         row, col = divmod(number - 1, GRID_COLUMNS)
         x = PAD + col * (TILE_WIDTH + TILE_GAP_X)
         y = GRID_TOP + row * (TILE_HEIGHT + TILE_GAP_Y) - shift
-        draw.rounded_rectangle(
-            (x, y, x + TILE_WIDTH, y + TILE_HEIGHT),
-            radius=13,
-            fill="#EAEEE6",
-            outline="#D8DED5",
-            width=2,
-        )
+        draw.line((x, y + TILE_HEIGHT - 1, x + TILE_WIDTH, y + TILE_HEIGHT - 1),
+                  fill=line, width=2)
         accent = _rate_color(correct, answered)
         panel = "#E1E7E0"
         if answered:
@@ -345,6 +354,10 @@ async def send_progress_image(
         handle = f"@{viewer.username}" if viewer.username else ""
         insights = {**insights, "display_identity": viewer.full_name, "display_handle": handle}
     try:
+        from app.bot.visual_delivery import visual_enabled
+
+        if getattr(message, "chat", None) and visual_enabled("number_progress", message, user_id):
+            insights = {**insights, "show_character": True}
         image = await asyncio.to_thread(render_progress_image, insights)
     except (OSError, RuntimeError, ValueError):
         logger.warning("progress_png_render_unavailable")

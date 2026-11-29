@@ -21,6 +21,7 @@ from app.bot.visual_models import (
     VisualPractice,
     VisualSection,
 )
+from app.bot.visual_static import WELCOME_COVER
 
 _WIDTH = 400
 _SCALE = 3
@@ -35,6 +36,7 @@ _PALETTE = {
     "orange": "#F15E45", "sage": "#E6EBDF", "sage_deep": "#D9E2D0", "peach": "#F6DDD0",
     "cool": "#E2ECE8", "good": "#256043", "good_bg": "#E3ECDD", "warn": "#795415",
     "warn_bg": "#F8E8C8", "bad": "#903D34", "bad_bg": "#F5DFDA",
+    "graphite": "#292A28", "amber": "#EDAA39", "warm": "#F9E8C8",
     "other_correct": "#87A583", "skipped_segment": "#80918A",
 }
 _TEXT_TONE = {"neutral": "ink", "muted": "muted", "good": "good", "warn": "warn", "bad": "bad"}
@@ -187,20 +189,6 @@ def _heading(canvas: _Canvas, card: VisualCard) -> int:
     canvas.text(_PAD, 13 if compact else 16, "bop Math", 15 if compact else 16, bold=True)
     line_y = 31 if compact else 37
     canvas.rect((_PAD, line_y, _PAD + 30, line_y + 3), "orange", 2)
-    if card.screen == "welcome":
-        x = _PAD + 14
-        title = canvas.wrap(card.title, 245, 31, True)
-        subtitle = canvas.wrap(card.subtitle, 245, 15)
-        height = max(121, 24 + 36 * len(title) + 19 * len(subtitle))
-        canvas.rect((_PAD, 56, _RIGHT, 56 + height), "sage", 13)
-        text_height = canvas.paragraph(x, 72, title, 31, 36, bold=True)
-        canvas.paragraph(x, 76 + text_height, subtitle, 15, 19, fill="muted")
-        # A triangle and its drawn height introduce the subject in the approved welcome layout.
-        canvas.circle(_RIGHT - 66, 113, 35, "sage_deep")
-        canvas.line(((_RIGHT - 89, 134), (_RIGHT - 55, 84), (_RIGHT - 44, 134),
-                     (_RIGHT - 89, 134)), "ink", 2)
-        canvas.line(((_RIGHT - 69, 134), (_RIGHT - 69, 104)), "good", 1.4)
-        return 56 + height
     size = canvas.fit(card.title, _CONTENT, 28 if compact else 31, 23 if compact else 25)
     title = canvas.wrap(card.title, _CONTENT, size, True)
     title_y = 39 if compact else 51
@@ -350,7 +338,7 @@ def _tiles(
 
 def _metrics(
     canvas: _Canvas, y: int, metrics: tuple[VisualMetric, ...], *,
-    equal_columns: bool = False, compact: bool = False,
+    compact: bool = False,
 ) -> int:
     for row in batched(metrics, 3):
         font = _font(13, True)
@@ -362,8 +350,7 @@ def _metrics(
         slack = (_CONTENT - sum(minimums)) / len(row)
         if slack < 0:
             raise CardLayoutError("Visual card metric labels exceed the available width")
-        widths = ([_CONTENT / len(row)] * len(row) if equal_columns
-                  else [minimum + slack for minimum in minimums])
+        widths = [minimum + slack for minimum in minimums]
         sizes = [canvas.fit(metric.value, width - 18, 24 if compact else 30, 20)
                  for metric, width in zip(row, widths, strict=True)]
         values = [canvas.wrap(metric.value, width - 18, size, True)
@@ -375,7 +362,11 @@ def _metrics(
                        for size, lines in zip(sizes, values, strict=True))) + inset_y
         label_bottom = text_top + 16 * max(map(len, labels))
         height = max(52, label_bottom + 1) if compact else max(65, label_bottom + 4)
-        canvas.rect((_PAD, y, _RIGHT, y + height), "sage", 12)
+        if compact:
+            canvas.line(((_PAD, y), (_RIGHT, y)))
+            canvas.line(((_PAD, y + height), (_RIGHT, y + height)))
+        else:
+            canvas.rect((_PAD, y, _RIGHT, y + height), "sage", 12)
         x: float = _PAD
         columns = zip(row, values, sizes, labels, widths, strict=True)
         for metric, value, size, label, width in columns:
@@ -389,13 +380,20 @@ def _metrics(
     return y - 8
 
 
-def _list(canvas: _Canvas, y: int, section: VisualSection, screen: str) -> int:
+def _list(canvas: _Canvas, y: int, section: VisualSection, card: VisualCard) -> int:
+    screen = card.screen
     compact = screen == "number_progress"
     label_size = 14 if compact else 15
     label_step = 16 if compact else 18
     detail_step = 15 if compact else 17
     inset_y = 4 if compact else 7
     for entry in section.entries:
+        if card.voice and (
+            entry.icon == "target" or card.voice_event == "progress_repeat_error"
+            and entry.tone == "warn"
+        ):
+            y = _commented_target(canvas, y, entry, card)
+            continue
         inset = 10 if screen == "training_result" else 0
         start = _PAD + inset + ((27 if compact else 30) if entry.key else 0)
         values = canvas.wrap(entry.value, 110, 14, True)
@@ -551,73 +549,168 @@ def _outcomes(canvas: _Canvas, y: int, entries: tuple[VisualEntry, ...]) -> int:
     return y
 
 
-def _result_breakdown(canvas: _Canvas, y: int, result: VisualBreakdown) -> int:
+_CHARACTERS = Path(__file__).with_name("visual_assets") / "bop"
+
+
+@lru_cache(maxsize=12)
+def character_image(asset: str, width: int, height: int) -> Image.Image:
+    """Fit a prepared silhouette inside its slot, keeping the original orientation."""
+    if asset not in {"phone-happy", "tablet-focused", "thinking", "point-left"}:
+        raise OSError("Unknown character pose")
+    with Image.open(_CHARACTERS / f"{asset}.png") as source:
+        if source.mode != "RGBA":
+            raise OSError("Expected a prepared transparent character")
+        image = source.copy()
+    image.thumbnail((width, height), Image.Resampling.LANCZOS)
+    return image
+
+
+def _brand_rule(canvas: _Canvas) -> None:
+    canvas.text(_PAD, 12, "bop Math", 16, bold=True, fill="graphite")
+    canvas.line(((_PAD, 36), (_RIGHT, 36)), "graphite")
+    canvas.rect((_PAD, 35, _PAD + 34, 37), "amber")
+
+
+def _editorial_heading(canvas: _Canvas, card: VisualCard) -> int:
+    _brand_rule(canvas)
+    lines = canvas.wrap(card.title, _CONTENT, 25, True)
+    y = 45 + canvas.paragraph(_PAD, 45, lines, 25, 30, bold=True, fill="graphite")
+    return y + canvas.paragraph(_PAD, y, canvas.wrap(card.subtitle, _CONTENT, 14),
+                                14, 18, fill="muted")
+
+
+def _score(canvas: _Canvas, y: int, card: VisualCard, result: VisualBreakdown) -> int:
+    voice = card.voice if card.voice_event != "recommend_same_number" else None
+    left_pose = bool(voice and voice.asset == "phone-happy")
+    x = _PAD + 125 if left_pose else _PAD
+    width = _CONTENT - 125 if voice else _CONTENT
+    correct, total = result.independent + result.assisted, result.total
+    score = str(correct)
+    denominator = f"/ {total}"
+    size = canvas.fit(score, width * 0.55, 58, 26)
+    canvas.text(x, y, score, size, bold=True, fill="graphite")
+    dx = _measure(score, _font(size, True)) + 5
+    small = canvas.fit(denominator, width - dx, 26, 16)
+    canvas.text(x + dx, y + round((size - small) * 0.78), denominator,
+                small, bold=True, fill="muted")
+    label_y = y + size + 1
+    canvas.text(x, label_y, "Решено верно", 15, bold=True, fill="graphite")
+    bottom = label_y + 22
+    if voice:
+        quote = canvas.wrap(voice.text, width - 17, 14, True)
+        quote_height = len(quote) * 17 + 10
+        quote_width = max(_measure(line, _font(14, True)) for line in quote) + 17
+        canvas.rect((x, bottom, x + quote_width, bottom + quote_height), "warm", 6)
+        canvas.paragraph(x + 8, bottom + 5, quote, 14, 17, bold=True, fill="graphite")
+        bottom = max(y + 108, bottom + quote_height)
+        image = character_image(voice.asset, 115 * _SCALE, 116 * _SCALE)
+        left = _PAD * _SCALE if left_pose else _RIGHT * _SCALE - image.width
+        canvas.image.paste(image, (left, bottom * _SCALE - image.height), image)
+    return bottom
+
+
+def _result_breakdown(canvas: _Canvas, y: int, card: VisualCard, result: VisualBreakdown) -> int:
     groups = (
-        (result.independent, "Самостоятельно", "independent", "good", "good"),
-        (result.assisted, "Другие верные", "retry", "good", "other_correct"),
-        (result.unsolved, "Не решено", "wrong", "bad", "bad"),
-        (result.skipped, "Пропущено", "skipped", "muted", "skipped_segment"),
+        (result.independent, "Самостоятельно", "good"),
+        (result.assisted, "Другие верные", "other_correct"),
+        (result.unsolved, "Не решено", "bad"),
+        (result.skipped, "Пропущено", "skipped_segment"),
     )
     if any(count < 0 for count, *_ in groups):
         raise CardLayoutError("Visual card result contains a negative count")
-
-    total = result.total
-    y = _metrics(canvas, y, (
-        VisualMetric(f"{result.independent + result.assisted} из {total}", "Решено верно"),
-        VisualMetric(f"{result.independent} из {total}", "Самостоятельно", "good"),
-    ), equal_columns=True) + 10
-    canvas.rect((_PAD, y, _RIGHT, y + 9), "sage", 4)
+    y = _score(canvas, y, card, result) + 6
+    canvas.rect((_PAD, y, _RIGHT, y + 7), "line", 2)
     completed = 0
-    for count, _, _, _, color in groups:
+    for count, _, color in groups:
         if count:
-            x = _PAD + _CONTENT * completed / total
+            x = _PAD + _CONTENT * completed / result.total
             completed += count
-            right = _PAD + _CONTENT * completed / total
-            canvas.rect((x, y, right, y + 9), color, 3 if right - x >= 6 else 0)
-
+            right = _PAD + _CONTENT * completed / result.total
+            canvas.rect((x, y, right, y + 7), color, 2 if right - x >= 5 else 0)
     y += 17
-    width = _CONTENT / 2
     for pair in batched(groups, 2):
-        labels = [canvas.wrap(f"{count} · {label}", width - 27, 14) for count, label, *_ in pair]
-        for index, ((_, _, icon, tone, _), lines) in enumerate(zip(pair, labels, strict=True)):
-            x = _PAD + index * width
-            _outcome_mark(canvas, x + 10, y + 7, icon, tone)
-            canvas.paragraph(x + 24, y, lines, 14, 17)
-        y += 3 + 17 * max(map(len, labels))
-    return y - 2
+        for index, (count, label, color) in enumerate(pair):
+            x = _PAD + index * _CONTENT / 2
+            canvas.circle(x + 3, y + 6, 3, color)
+            canvas.text(x + 12, y, f"{count} · {label}", 14, fill="graphite")
+        y += 19
+    return y
 
 
 def _result_practice(canvas: _Canvas, y: int, skills: tuple[VisualPractice, ...]) -> int:
     canvas.line(((_PAD, y), (_RIGHT, y)))
-    canvas.text(_PAD, y + 10, "Закрепление типа", 15, bold=True)
-    y += 33
-    for index, skill in enumerate(skills):
-        valid_count = 1 <= skill.target <= 16 and 0 <= skill.count <= skill.target
-        if not valid_count or skill.confirmed != (skill.count == skill.target):
+    canvas.text(_PAD, y + 9, "Изменения по типам", 18, bold=True, fill="graphite")
+    y += 37
+    for skill in skills[:3]:
+        if not (1 <= skill.target <= 16 and 0 <= skill.count <= skill.target
+                and skill.confirmed == (skill.count == skill.target)):
             raise CardLayoutError("Visual card practice count conflicts with its target or status")
-        if index:
-            canvas.line(((_PAD, y), (_RIGHT, y)))
-            y += 8
-        lines = canvas.wrap(skill.label, _CONTENT, 16, True)
-        y += canvas.paragraph(_PAD, y, lines, 16, 20, bold=True)
-        for position in range(skill.target):
-            fill = "good" if position < skill.count else None
-            canvas.circle(_PAD + 6 + position * 18, y + 8, 5, fill, outline="muted")
-        y += 22
-        status = canvas.wrap(skill.status, _CONTENT, 14, skill.confirmed)
-        y += canvas.paragraph(_PAD, y, status, 14, 18, bold=skill.confirmed,
-                              fill="good" if skill.confirmed else "muted")
+        label = canvas.wrap(skill.label, _CONTENT - 56, 15, True)
+        canvas.text(_RIGHT, y, f"{skill.count}/{skill.target}", 16, bold=True, align="r",
+                    fill="good" if skill.count else "muted")
+        y += canvas.paragraph(_PAD, y, label, 15, 18, bold=True, fill="graphite")
+        status = canvas.wrap(skill.status, _CONTENT, 13)
+        y += canvas.paragraph(_PAD, y + 2, status, 13, 16,
+                              fill="good" if skill.confirmed else "muted") + 8
+    if len(skills) > 3:
+        canvas.text(_PAD, y, f"Ещё типов: {len(skills) - 3}", 14, bold=True, fill="muted")
+        y += 18
+    return y
+
+
+def _commented_target(canvas: _Canvas, y: int, entry: VisualEntry, card: VisualCard) -> int:
+    assert card.voice is not None
+    image = character_image(card.voice.asset, 89 * _SCALE, 85 * _SCALE)
+    width = _CONTENT - 114
+    canvas.line(((_PAD, y), (_RIGHT, y)))
+    top = y + 6
+    if entry.key:
+        label = f"{entry.key}. {entry.label}"
+    else:
+        label = entry.label
+    y = top + canvas.paragraph(_PAD, top, canvas.wrap(label, width, 16, True),
+                               16, 19, bold=True, fill="graphite")
+    if entry.detail:
+        y += canvas.paragraph(_PAD, y + 2, canvas.wrap(entry.detail, width, 13),
+                              13, 16, fill="warn") + 4
+    quote = canvas.wrap(card.voice.text, width - 16, 14, True)
+    box_width = max(_measure(line, _font(14, True)) for line in quote) + 16
+    height = 8 + 17 * len(quote)
+    canvas.rect((_PAD, y + 3, _PAD + box_width, y + 3 + height), "warm", 6)
+    canvas.paragraph(_PAD + 8, y + 7, quote, 14, 17, bold=True, fill="graphite")
+    bottom = max(top + ceil(image.height / _SCALE), y + 3 + height)
+    canvas.image.paste(image, (_RIGHT * _SCALE - image.width, bottom * _SCALE - image.height),
+                       image)
+    return bottom + 5
+
+
+def _next_step(canvas: _Canvas, y: int, section: VisualSection, card: VisualCard) -> int:
+    canvas.line(((_PAD, y), (_RIGHT, y)))
+    canvas.text(_PAD, y + 9, section.title, 17, bold=True, fill="graphite")
+    y += 36
+    for entry in section.entries:
+        if card.voice and card.voice_event == "recommend_same_number":
+            y = _commented_target(canvas, y, entry, card)
+            continue
+        lines = canvas.wrap(entry.label, _CONTENT - 22, 16, True)
+        height = len(lines) * 20 + 14
+        canvas.rect((_PAD, y, _RIGHT, y + height), "warm", 7)
+        canvas.paragraph(_PAD + 11, y + 7, lines, 16, 20, bold=True, fill="graphite")
+        y += height
     return y
 
 
 def render_card(card: VisualCard) -> bytes:
-    """Render a complete, opaque 1200px wide PNG or raise a layout error."""
+    """Render a card PNG or return the approved welcome cover."""
+    if card.screen == "welcome":
+        return WELCOME_COVER.read_bytes()
     canvas = _Canvas()
-    y = _heading(canvas, card)
+    editorial = card.screen in {"training_result", "number_progress"} or card.personalized
+    y = _editorial_heading(canvas, card) if editorial else _heading(canvas, card)
     compact = card.screen in _PROGRESS_SCREENS
     gap = {"progress_numbers": 6, "progress_journal": 8, "number_progress": 5}.get(card.screen, 12)
     if card.screen == "training_result" and card.breakdown is not None:
-        y = _result_breakdown(canvas, y + gap, card.breakdown)
+        y = _result_breakdown(canvas, y + gap, card, card.breakdown)
     elif card.metrics:
         y = _metrics(canvas, y + gap, card.metrics, compact=compact)
     if card.note:
@@ -639,6 +732,9 @@ def render_card(card: VisualCard) -> bytes:
         if not section.entries:
             continue
         y += gap
+        if card.screen == "training_result" and card.breakdown and section.layout == "list":
+            y = _next_step(canvas, y, section, card)
+            continue
         if section.layout == "practical":
             y = _practical(canvas, y, section, compact=compact)
             continue
@@ -660,7 +756,7 @@ def render_card(card: VisualCard) -> bytes:
         elif section.layout == "compact":
             y = _compact_list(canvas, y, section.entries)
         elif section.layout == "list":
-            y = _list(canvas, y, section, card.screen)
+            y = _list(canvas, y, section, card)
         else:
             raise CardLayoutError("Visual card section uses an unsupported layout")
     if card.hint and card.screen != "number_progress":

@@ -162,3 +162,24 @@ async def test_disabled_visual_never_builds_alternative_number_menu(monkeypatch)
     await router.choose_number(message, MemoryRepository())
     builder.assert_not_called()
     assert send.await_args.kwargs["visual"] is None
+
+
+def test_picker_recommendation_requires_the_target_on_this_page_and_its_button():
+    from app.adaptive.planner import SelectionReason
+    from app.bot.bop_voice import select_voice
+    from app.bot.visual_static import is_static
+
+    card = adaptive.picker_card(6)
+    keyboard = adaptive.family_area_keyboard(6)
+    family = next(data.split(":")[-1] for data in callbacks(keyboard)
+                  if data.startswith("train:family:"))
+    item = SelectionReason(0, family, 6, "Повторяющееся затруднение", 1.0)
+    targeted = adaptive._mark_picker_target(card, keyboard, item)
+    assert not is_static(targeted)
+    assert targeted.recommendation_action == f"train:family:{family}"
+    assert [e.label for s in targeted.sections for e in s.entries if e.icon == "target"] == [
+        adaptive.title(family),
+    ]
+    assert select_voice(targeted).asset == "point-left"
+    assert adaptive._mark_picker_target(card, adaptive.family_area_keyboard(9), item) == card
+    assert adaptive._mark_picker_target(card, keyboard, None) == card
