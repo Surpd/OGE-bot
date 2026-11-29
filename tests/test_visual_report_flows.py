@@ -25,16 +25,15 @@ def _message(message_id, **kwargs):
     )
 
 
-def test_result_overflow_caption_keeps_each_changed_type_and_bounded_length():
+def test_result_overflow_moves_detail_to_action_and_preserves_text_fallback():
     practice = tuple(
         VisualPractice(f"Длинное название типа {i} " + "геометрия " * 5, i % 3, 3)
         for i in range(24)
     )
     card = result_card("Итог", 5, 3, 2, 1, practice=practice)
     caption, needs_details = result_caption(card, "Хочешь продолжить?")
-    assert caption is not None and len(caption) <= 1024 and needs_details
-    assert "Остальные типы этой тренировки" in caption
-    assert "Все типы" in caption
+    assert caption == "Хочешь продолжить?" and needs_details
+    assert result_caption(card) == (None, True)
     fallback = result_fallback(card)
     assert all(item.label in fallback for item in practice)
 
@@ -44,6 +43,8 @@ def test_result_voice_facts_require_complete_verified_counts():
               "skipped": 0, "hinted": 0, "reviewed": 0}
     strong = adaptive._result_card("Итог", totals, [], is_final=True)
     assert strong.voice_facts == ("strong_verified",)
+    disputed = adaptive._result_card("Итог", {**totals, "wrong_tasks": 1}, [], is_final=True)
+    assert "strong_verified" not in disputed.voice_facts
     assert adaptive._result_card("Блок", totals, []).voice_facts == ()
     assert adaptive._result_card("Итог", {**totals, "completed": 4}, [],
                                  is_final=True).voice_facts == ()

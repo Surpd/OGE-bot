@@ -1,8 +1,10 @@
+from dataclasses import replace
 from io import BytesIO
 
 import pytest
 from PIL import Image
 
+from app.bot.bop_voice import restore_voice
 from app.bot.visual_cards import CardLayoutError, _Canvas, render_card
 from app.bot.visual_models import (
     VisualBreakdown,
@@ -216,3 +218,22 @@ def test_practice_marks_only_a_confirmed_type_as_finished(transcript):
 
     assert "Тип закреплён" in {text for _, _, text in transcript}
     assert all("Ещё 0" not in text for _, _, text in transcript)
+
+@pytest.mark.parametrize(("phrase", "pose"), (
+    ("BOP-236", "arms-crossed-confident"), ("BOP-026", "tablet-focused"),
+    ("BOP-001", "victory-fist"), ("BOP-031", "coffee-left"),
+))
+def test_speech_wraps_without_covering_the_score_or_adding_a_row(transcript, phrase, pose):
+    base = VisualCard("training_result", "Итог", breakdown=VisualBreakdown(5, 0, 0, 0))
+    plain = _png(base)
+    label_x, label_y = next((x, y) for x, y, t in transcript if t == "Решено верно")
+    transcript.clear()
+    speaker = restore_voice(phrase, pose)
+    assert speaker is not None
+    image = _png(replace(base, voice=speaker))
+    painted = " ".join(text for _, _, text in transcript)
+    assert speaker.text in painted
+    label_box = (int(label_x * 3), int(label_y * 3), int((label_x + 118) * 3),
+                 int((label_y + 18) * 3))
+    assert image.crop(label_box).tobytes() == plain.crop(label_box).tobytes()
+    assert image.height - plain.height <= 38 * 3

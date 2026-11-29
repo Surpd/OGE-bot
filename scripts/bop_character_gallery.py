@@ -10,7 +10,7 @@ from html import escape
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -19,7 +19,8 @@ sys.path.insert(0, str(ROOT))
 
 from app.adaptive.planner import SelectionReason  # noqa: E402
 from app.bot import adaptive, progress  # noqa: E402
-from app.bot.bop_voice import select_voice  # noqa: E402
+from app.bot.bop_history import select_result_voice  # noqa: E402
+from app.bot.bop_voice import VoiceSelection, select_voice  # noqa: E402
 from app.bot.menu import main_menu, welcome_card  # noqa: E402
 from app.bot.progress_image import progress_image_keyboard, render_progress_image  # noqa: E402
 from app.bot.result_cards import result_fallback  # noqa: E402
@@ -29,12 +30,21 @@ from app.config import Settings, test_settings  # noqa: E402
 
 OUT = ROOT / "reports/bop-character-gallery"
 WIDTHS = (360, 390, 430)
+MESSAGE_INSET = 22  # Offline frame: chat gutter + message padding on each side.
 SESSION = UUID("00000000-0000-4000-8000-000000000114")
 PROBLEM = UUID("00000000-0000-4000-8000-000000000115")
 TITLES = {
     "checkpoint-first-five": "Первая пятёрка · промежуточный итог",
     "checkpoint-second-five": "Вторая пятёрка · после продолжения",
     "final-strong": "Сильный самостоятельный результат",
+    "final-good-b": "Те же пять самостоятельных · следующий итог",
+    "final-good-c": "Те же пять самостоятельных · ещё один итог",
+    "final-perfect-five": "Реплика о пяти заданиях · 5/5 самостоятельно",
+    "final-perfect-ten": "Накопительный идеальный итог · 10/10 самостоятельно",
+    "final-rare": "Редкая реакция на подтверждённый успех",
+    "final-returning-line": "Знакомая реплика с другой позой",
+    "final-short": "Короткое облачко на идеальном результате",
+    "final-victory": "Победный жест на идеальном результате",
     "final-mixed": "Смешанный результат",
     "final-weak": "Слабый результат",
     "final-all-skipped": "Все задания пропущены",
@@ -75,7 +85,7 @@ async def handler_result(
     checkpoint: bool = False, early: bool = False,
     recommendation: SelectionReason | None = None,
     row_position: int | None = None, deltas: list[dict] | None = None,
-    strategy: str = "mixed", number: int = 18,
+    strategy: str = "mixed", number: int = 18, session: UUID = SESSION,
     wrong_positions: tuple[int, ...] = (),
 ) -> tuple[VisualCard, object, str]:
     """Capture card, caption and real markup from checkpoint/completion."""
@@ -96,7 +106,7 @@ async def handler_result(
     repository = SimpleNamespace(personal_enabled=AsyncMock(return_value=bool(recommendation)),
                                  save_user_state=AsyncMock())
     row = {
-        "id": SESSION, "problem": PROBLEM,
+        "id": session, "problem": PROBLEM,
         "position": issued - 1 if row_position is None else row_position,
         "strategy": strategy,
         "scope": json.dumps({"number": number}) if strategy == "number" else "",
@@ -140,6 +150,7 @@ def render_case(
     name: str, card: VisualCard | None, markup: object, caption: str = "", *,
     note: str = "", fallback: str = "", missing_asset: bool = False,
     wrong_positions: tuple[int, ...] | None = None,
+    final_history: tuple[VoiceSelection, ...] | None = None,
 ) -> dict:
     item = {"name": name, "title": TITLES[name], "caption": caption,
             "keyboard": labels(markup),
@@ -148,7 +159,12 @@ def render_case(
         item["fixture_wrong_positions"] = list(wrong_positions)
         item["fixture_wrong_tasks"] = len(wrong_positions)
     if card is not None:
-        voice = select_voice(card)
+        is_final = card.result_id.endswith(":final")
+        voice = select_result_voice(card, final_history or ()) if is_final else select_voice(card)
+        item["selection_input"] = {
+            "result_id": card.result_id, "uses_final_history": is_final,
+            "recent": [[line.id, line.asset] for line in final_history or ()],
+        }
         if voice:
             card = replace(card, voice=voice)
         if missing_asset and card.voice:
@@ -166,7 +182,8 @@ def render_case(
             item["image"] = f"png/{name}.png"
             item["size"] = list(image.size)
             item["displayed_heights"] = {
-                str(width): round(image.height * width / image.width) for width in WIDTHS
+                str(width): round(image.height * (width - 2 * MESSAGE_INSET) / image.width)
+                for width in WIDTHS
             }
         item["projection"] = asdict(card)
         item["voice"] = asdict(card.voice) if card.voice else None
@@ -181,7 +198,8 @@ def render_bytes_case(name: str, png: bytes, markup: object, note: str = "") -> 
     with Image.open(asset) as image:
         size = list(image.size)
     return {"name": name, "title": TITLES[name], "image": f"png/{name}.png", "size": size,
-            "displayed_heights": {str(w): round(size[1] * w / size[0]) for w in WIDTHS},
+            "displayed_heights": {str(w): round(size[1] * (w - 2 * MESSAGE_INSET) / size[0])
+                                  for w in WIDTHS},
             "caption": "", "keyboard": labels(markup), "callback_data": actions(markup),
             "note": note, "fallback": ""}
 
@@ -211,8 +229,9 @@ def recovery_deltas() -> list[dict]:
 
 
 def contact_sheets(cases: list[dict]) -> None:
-    names = ("welcome", "final-strong", "final-mixed", "final-long-types",
-             "progress-overview-empty", "progress-overview-dense", "picker-recommended")
+    names = ("final-strong", "final-good-b", "final-good-c", "final-perfect-five",
+             "final-perfect-ten", "final-victory", "final-rare", "final-mixed", "final-weak",
+             "final-recovery", "picker-recommended", "final-long-types")
     selected = [next(case for case in cases if case["name"] == name) for name in names]
     font_path = Path(__import__("matplotlib").get_data_path()) / "fonts/ttf/DejaVuSans.ttf"
     font = ImageFont.truetype(str(font_path), 15)
@@ -240,7 +259,8 @@ def contact_sheets(cases: list[dict]) -> None:
             lines.append(current)
         return lines or [""]
 
-    for width in WIDTHS:
+    for viewport in WIDTHS:
+        width = viewport - 2 * MESSAGE_INSET
         pieces = []
         for case in selected:
             with Image.open(OUT / case["image"]) as original:
@@ -280,28 +300,127 @@ def contact_sheets(cases: list[dict]) -> None:
                     right = round((index + 1) * cell) - 2
                     draw.rounded_rectangle((left, y + 2, right, y + row_height - 2),
                                            5, fill="#355846")
-                    draw.multiline_text((left + 5, y + 7), "\n".join(lines), font=button_font,
-                                        fill="white", spacing=1)
+                    draw.multiline_text(((left + right) / 2, y + row_height / 2), "\n".join(lines),
+                                        font=button_font, fill="white", spacing=1,
+                                        align="center", anchor="mm")
                 y += row_height
             pieces.append(panel)
-        sheet = Image.new("RGB", (width, sum(p.height + 15 for p in pieces)), "#dfe8df")
-        y = 0
-        for panel in pieces:
-            sheet.paste(panel, (0, y))
-            y += panel.height + 15
-        path = OUT / f"contact-{width}.png"
+        columns = 3
+        row_y = 0
+        bands = [pieces[start:start + columns] for start in range(0, len(pieces), columns)]
+        heights = [max(panel.height for panel in band) + 24 for band in bands]
+        sheet = Image.new("RGB", (viewport * columns, sum(heights)), "#dfe8df")
+        for band, band_height in zip(bands, heights, strict=True):
+            for column, panel in enumerate(band):
+                sheet.paste(panel, (column * viewport + MESSAGE_INSET, row_y + 8))
+            row_y += band_height
+        path = OUT / f"contact-{viewport}.png"
         sheet.save(path, optimize=True)
+
+
+def write_report(cases: list[dict]) -> None:
+    rows = [
+        "# Визуальная приёмка bop Math",
+        "",
+        "[Открыть локальную HTML-галерею](index.html) · "
+        "[360 px](contact-360.png) · [390 px](contact-390.png) · [430 px](contact-430.png)",
+        "",
+        "На обзорных листах ширины экрана 360, 390 и 430 px соответствуют ширинам "
+        "медиа 316, 346 и 386 px. Под каждым PNG показаны исходные ряды кнопок обработчика. "
+        "Поля в 22 px на сторону моделируют сообщение в чате. Это локальная визуальная проверка.",
+        "",
+        "Для положительной серии один синтетический ученик получает несколько разных финалов "
+        "с одинаковыми 5/5. В таблице указан порядковый номер показа в этой серии. "
+        "Пары выбираются кодом приложения. Галерея имитирует подтверждение только в локальном "
+        "списке, без записи в базу и отправки сообщений. Примеры отобраны после выбора пары.",
+        "",
+        "| Сценарий | Показ в серии | Реплика на PNG | Поза |",
+        "| --- | ---: | --- | --- |",
+    ]
+    for case in cases:
+        link = case.get("image") or ("index.html#" + case["name"])
+        voice = case.get("voice")
+        phrase = f'{voice["id"]} · {voice["text"]}' if voice else "—"
+        pose = voice["asset"] if voice else {
+            "welcome": "обложка 640×360", "progress-overview-dense": "tablet-focused",
+        }.get(case["name"], "—")
+        rows.append(f'| [{case["title"]}]({link}) | {case.get("sequence_number", "—")} '
+                    f'| {phrase} | {pose} |')
+    rows.extend([
+        "", "## Воспроизведение", "",
+        "Из корня репозитория выполните `python -X utf8 scripts/bop_character_gallery.py`. "
+        "Скрипт передаёт синтетические результаты в "
+        "`adaptive.checkpoint` и `adaptive.completion`, перехватывает отправку и вызывает "
+        "штатный PNG-рендерер. Прогресс и выбор типа используют свои действующие построители. "
+        "В сценарии сбоя загрузки ассета ошибка задана явно.",
+        "",
+        "[Манифест](manifest.json) содержит входные факты и счётчики, позиции задач с неверными "
+        "попытками, идентификаторы результатов, размеры, пары, подписи, кнопки и callback data. "
+        "В примере с пятью изменёнными типами три вынесены на PNG. Кнопка «Все типы» "
+        "открывает значения каждого типа. Текстовый резерв доступен в HTML.",
+        "", "[Матрица сочетаний](../../docs/design/bop-character/VOICE_INTEGRATION.md) · "
+        "[Исходники, производные и проверка краёв](../bop-assets/README.md)", "",
+    ])
+    (OUT / "README.md").write_text("\n".join(rows), encoding="utf-8")
+
+
+async def positive_sequence() -> list[dict]:
+    """Replay synthetic accepts locally. Only the real selector supplies the pairs."""
+    recent: list[VoiceSelection] = []
+    cases = {}
+    # Keep the report compact. Save just a few representative cards from the sequence.
+    for index in range(1, 101):
+        result, markup, caption = await handler_result(
+            issued=5, solved=5, independent=5, session=uuid5(SESSION, f"positive-{index}"),
+        )
+        window = tuple(recent)
+        selected = select_result_voice(result, window)
+        assert selected is not None
+        name = ""
+        if selected.rare and "final-rare" not in cases:
+            name = "final-rare"
+        elif selected.id == "BOP-001" and "final-perfect-five" not in cases:
+            name = "final-perfect-five"
+        elif len(selected.text) <= 6 and "final-short" not in cases:
+            name = "final-short"
+        elif selected.asset == "victory-fist" and "final-victory" not in cases:
+            name = "final-victory"
+        elif (not selected.rare and selected.asset == "coffee-right"
+              and "final-returning-line" not in cases and any(
+                  item["voice"]["id"] == selected.id and item["voice"]["asset"] != selected.asset
+                  for item in cases.values()
+              )):
+            name = "final-returning-line"
+        elif not selected.rare:
+            for slot in ("final-strong", "final-good-b", "final-good-c"):
+                if slot not in cases and all(
+                    cases[key]["voice"]["asset"].split("-")[0] != selected.asset.split("-")[0]
+                    and cases[key]["voice"]["id"] != selected.id
+                    for key in ("final-strong", "final-good-b", "final-good-c") if key in cases
+                ):
+                    name = slot
+                    break
+        if name:
+            case = render_case(name, result, markup, caption, final_history=window,
+                               wrong_positions=(), note=f"Синтетический новый итог №{index}.")
+            case["sequence_number"] = index
+            cases[name] = case
+        recent.append(selected)
+        if len(cases) == 8:
+            break
+    assert len(cases) == 8
+    return list(cases.values())
 
 
 async def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    cases = []
+    cases = await positive_sequence()
     result_specs = (
         ("checkpoint-first-five", dict(issued=5, solved=5, independent=5, checkpoint=True)),
         ("checkpoint-second-five", dict(issued=5, solved=3, independent=2,
                                         checkpoint=True, row_position=9,
                                         wrong_positions=(3, 4))),
-        ("final-strong", dict(issued=5, solved=5, independent=5)),
+        ("final-perfect-ten", dict(issued=10, solved=10, independent=10)),
         ("final-mixed", dict(issued=5, solved=3, independent=2, hinted=1,
                              wrong_positions=(3,))),
         ("final-weak", dict(issued=5, solved=1, independent=0, hinted=2,
@@ -315,8 +434,14 @@ async def main() -> None:
                              wrong_positions=(1,))),
     )
     for name, spec in result_specs:
-        card, markup, caption = await handler_result(**spec)
-        item = render_case(name, card, markup, caption,
+        card, markup, caption = await handler_result(**spec, session=uuid5(SESSION, name))
+        history = ()
+        if name == "final-perfect-ten":
+            previous = replace(card, result_id=f"{uuid5(SESSION, 'prior-perfect')}:final")
+            prior = select_result_voice(previous, ())
+            assert prior and prior.rare
+            history = (prior,)
+        item = render_case(name, card, markup, caption, final_history=history,
                            note="Клавиатура и подпись получены из текущего обработчика.",
                            wrong_positions=spec.get("wrong_positions", ()))
         if name == "final-helped":
@@ -347,9 +472,11 @@ async def main() -> None:
         reason = SelectionReason(0, "", target, "Нужно повторить", 0.8, by_number=True)
         card, markup, caption = await handler_result(
             issued=5, solved=3, independent=2, recommendation=reason,
-            strategy="number", number=18, wrong_positions=(3,),
+            strategy="number", number=18, reviewed=2 if target == 18 else 0,
+            wrong_positions=() if target == 18 else (3,),
         )
-        cases.append(render_case(name, card, markup, caption, wrong_positions=(3,)))
+        cases.append(render_case(name, card, markup, caption,
+                                 wrong_positions=() if target == 18 else (3,)))
     card, markup, caption = await handler_result(
         issued=5, solved=3, independent=2, wrong_positions=(3,),
     )
@@ -428,11 +555,14 @@ async def main() -> None:
                              note="Утверждённая обложка и действующие кнопки главного меню."))
 
     contact_sheets(cases)
+    write_report(cases)
     (OUT / "manifest.json").write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n",
                                          encoding="utf-8")
     sections = []
     for case in cases:
-        image = (f'<a href="{case["image"]}"><img src="{case["image"]}" alt="{case["name"]}"></a>'
+        image = (f'<a href="{case["image"]}"><img src="{case["image"]}" loading="lazy" '
+                 f'width="{case["size"][0]}" height="{case["size"][1]}" '
+                 f'alt="{escape(case["title"])}"></a>'
                  if case.get("image") else "")
         caption = f'<p class="caption">{escape(case["caption"])}</p>' if case["caption"] else ""
         buttons = "".join(
@@ -450,7 +580,8 @@ async def main() -> None:
         'content="width=device-width,initial-scale=1"><title>bop Math · gallery</title><style>'
         '*{box-sizing:border-box}body{margin:0;background:#e8ede5;color:#263b35;font:15px/1.4 '
         'system-ui,sans-serif}header{padding:16px;background:#222;color:#fff}main{width:var(--width,390px);'
-        'max-width:100%;margin:auto}section{background:#fff;margin:14px 0;padding:9px 0 14px}'
+        'max-width:100%;margin:auto;padding:0 22px}'
+        'section{background:#fff;margin:14px 0;padding:9px 0 14px}'
         'h2,small{display:block;margin:5px 10px}img{width:100%;height:auto;display:block}'
         '.caption{margin:8px 10px;white-space:pre-wrap}.row{display:flex;gap:3px;margin:3px 4px}'
         '.row span{flex:1;background:#355846;color:white;text-align:center;border-radius:5px;'

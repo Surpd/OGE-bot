@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 from io import BytesIO
 from typing import cast
-from unittest.mock import AsyncMock
 
 import pytest
 from aiogram import Bot
@@ -21,7 +20,7 @@ from test_inline_dispatcher_postgres import TelegramSession
 from app.bot import visual_delivery as delivery
 from app.bot.bop_voice import DeliveryHistory
 from app.bot.navigation import NavigationMessage, navigation_revision, navigation_screen
-from app.bot.presentation import send_text
+from app.bot.presentation import MathDeliveryUncertain, send_text
 from app.bot.visual_models import VisualBreakdown, VisualCard
 from app.config import Settings
 from app.config import test_settings as current_settings
@@ -133,91 +132,6 @@ async def test_voice_records_only_accepted_photo_and_missing_asset_retries_witho
         current_settings.reset(token)
 
 
-async def test_accepted_voice_survives_worker_restart(monkeypatch):
-    class PinPool:
-        def __init__(self):
-            self.pins = {}
-            self.fail_write = False
-
-        async def fetchrow(self, query, session, user_id, part):
-            key = (session, user_id, part)
-            return {"pinned": key in self.pins, "voice_id": self.pins.get(key)}
-
-        async def execute(self, query, session, user_id, part, voice_id):
-            if self.fail_write:
-                raise RuntimeError("storage unavailable")
-            self.pins.setdefault((session, user_id, part), voice_id)
-
-    class PinnedRepository(MemoryRepository):
-        def __init__(self):
-            super().__init__()
-            self._pool = PinPool()
-
-    token = current_settings.set(Settings(_env_file=None, oge_visual_training_result_enabled=True))
-    repository = PinnedRepository()
-    buffer = BytesIO()
-    Image.new("RGB", (8, 8), color="white").save(buffer, "PNG")
-    displayed = []
-
-    def render(card):
-        displayed.append(card.voice)
-        if card.result_id.endswith("000000000043:final") and card.voice is not None:
-            raise OSError("missing pose")
-        return buffer.getvalue()
-
-    monkeypatch.setattr(delivery, "_card_png", render)
-    card = VisualCard(
-        "training_result", "Итог", result_id="00000000-0000-0000-0000-000000000042:final",
-        breakdown=VisualBreakdown(5, 0, 0, 0), voice_facts=("strong_verified",),
-    )
-    try:
-        monkeypatch.setattr(delivery, "delivery_history", DeliveryHistory())
-        first = await delivery.try_send_visual(
-            source(Bot("123456:TEST", session=CardSession())), repository, card,
-        )
-        assert first is not None and displayed[-1] is not None
-        assert repository._pool.pins
-        first_voice = displayed[-1]
-        restarted = DeliveryHistory()
-        restarted.record(42, VisualCard("number_progress", "Another view"), first_voice)
-        monkeypatch.setattr(delivery, "delivery_history", restarted)
-        second = await delivery.try_send_visual(
-            source(Bot("123456:TEST", session=CardSession())), repository, card,
-        )
-        assert second is not None and displayed[-1] == first_voice
-        silent_card = VisualCard(
-            "training_result", "Итог",
-            result_id="00000000-0000-0000-0000-000000000043:final",
-            breakdown=VisualBreakdown(5, 0, 0, 0), voice_facts=("strong_verified",),
-        )
-        assert await delivery.try_send_visual(
-            source(Bot("123456:TEST", session=CardSession())), repository, silent_card,
-        ) is not None
-        assert displayed[-1] is None
-        monkeypatch.setattr(delivery, "delivery_history", DeliveryHistory())
-        displayed.clear()
-        assert await delivery.try_send_visual(
-            source(Bot("123456:TEST", session=CardSession())), repository, silent_card,
-        ) is not None
-        assert displayed == [None]
-        repository._pool.fail_write = True
-        bind = AsyncMock()
-        monkeypatch.setattr(delivery, "_bind_visual", bind)
-        transport = CardSession()
-        fresh_card = VisualCard(
-            "training_result", "Итог",
-            result_id="00000000-0000-0000-0000-000000000044:final",
-            breakdown=VisualBreakdown(5, 0, 0, 0), voice_facts=("strong_verified",),
-        )
-        assert await delivery.try_send_visual(
-            source(Bot("123456:TEST", session=transport)), repository, fresh_card,
-        ) is not None
-        assert [method.__api_method__ for method in transport.calls] == ["sendPhoto"]
-        bind.assert_awaited_once()
-    finally:
-        current_settings.reset(token)
-
-
 async def test_photo_reuses_message_and_binds_new_keyboard(flags, synthetic_png):
     transport = CardSession()
     bot = Bot("123456:TEST", session=transport)
@@ -290,10 +204,11 @@ async def test_ambiguous_delivery_does_not_publish_duplicate(flags, synthetic_pn
     transport.photo_error = TelegramNetworkError
     bot = Bot("123456:TEST", session=transport)
 
-    with pytest.raises(TelegramNetworkError):
+    with pytest.raises(MathDeliveryUncertain) as error:
         await send_text(source(bot), MemoryRepository(), "Прежний каталог", visual=CARD,
                         reply_markup=keyboard("Меню"))
 
+    assert isinstance(error.value.__cause__, TelegramNetworkError)
     assert [method.__api_method__ for method in transport.calls] == ["sendPhoto"]
 
 
@@ -471,8 +386,9 @@ async def test_ambiguous_finish_edit_does_not_retry(flags, synthetic_png):
     first = await send_text(source(bot), repository, "Результат тренировки", visual=CHECKPOINT)
     transport.media_error = TelegramNetworkError
 
-    with pytest.raises(TelegramNetworkError):
+    with pytest.raises(MathDeliveryUncertain) as error:
         await send_text(first, repository, "Тренировка завершена", visual=FINISHED,
                         edit_existing=True, user_id_override=42)
 
+    assert isinstance(error.value.__cause__, TelegramNetworkError)
     assert [call.__api_method__ for call in transport.calls] == ["sendPhoto", "editMessageMedia"]

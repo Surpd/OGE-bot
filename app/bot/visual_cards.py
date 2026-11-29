@@ -552,15 +552,38 @@ def _outcomes(canvas: _Canvas, y: int, entries: tuple[VisualEntry, ...]) -> int:
 _CHARACTERS = Path(__file__).with_name("visual_assets") / "bop"
 
 
+@dataclass(frozen=True)
+class _Pose:
+    faces_right: bool
+    mouth_x: float
+    mouth_y: float
+
+
+# Mouth positions within the visible cutout, before fitting to the card.
+_POSES = {
+    "phone-happy": _Pose(True, .57, .35),
+    "arms-crossed-confident": _Pose(True, .63, .32),
+    "coffee-right": _Pose(True, .61, .29),
+    "coffee-left": _Pose(False, .58, .38),
+    "victory-fist": _Pose(True, .57, .38),
+    "tablet-focused": _Pose(False, .53, .38),
+    "thinking": _Pose(False, .46, .42),
+    "point-left": _Pose(False, .47, .33),
+}
+
+
 @lru_cache(maxsize=12)
 def character_image(asset: str, width: int, height: int) -> Image.Image:
     """Fit a prepared silhouette inside its slot, keeping the original orientation."""
-    if asset not in {"phone-happy", "tablet-focused", "thinking", "point-left"}:
+    if asset not in _POSES:
         raise OSError("Unknown character pose")
     with Image.open(_CHARACTERS / f"{asset}.png") as source:
         if source.mode != "RGBA":
             raise OSError("Expected a prepared transparent character")
-        image = source.copy()
+        bounds = source.getchannel("A").getbbox()
+        if bounds is None:
+            raise OSError("Empty character silhouette")
+        image = source.crop(bounds)
     image.thumbnail((width, height), Image.Resampling.LANCZOS)
     return image
 
@@ -579,33 +602,66 @@ def _editorial_heading(canvas: _Canvas, card: VisualCard) -> int:
                                 14, 18, fill="muted")
 
 
+def _speaker(
+    canvas: _Canvas, x: int, y: int, right: int, card: VisualCard, *, target: bool = False,
+) -> tuple[int, int]:
+    """Fit one cutout and a measured bubble beside its face. Return their lower edges."""
+    assert card.voice is not None
+    voice = card.voice
+    portrait_height = 92 if target else 112
+    gap, pad, font_size, leading = 5, 8, 15, 18
+    longest = max((_measure(word, _font(font_size)) for word in voice.text.split()), default=0)
+    max_width = min(100 if target else 111, int(right - x - gap - pad * 2 - ceil(longest)))
+    image = character_image(voice.asset, max_width * _SCALE, portrait_height * _SCALE)
+    pose = _POSES[voice.asset]
+    w, h = image.width / _SCALE, image.height / _SCALE
+    left = x if pose.faces_right else right - w
+    canvas.image.paste(image, (round(left * _SCALE), y * _SCALE), image)
+    if not voice.text:
+        return y + ceil(h), y
+    mouth = (left + w * pose.mouth_x, y + h * pose.mouth_y)
+    # Keep a short tail in the clear space beside the head. The body and
+    # gesture may extend well beyond the visor horizontally (notably point-left).
+    row = min(image.height - 1, round(image.height * pose.mouth_y))
+    band = image.getchannel("A").crop((0, row, image.width, row + 1)).getbbox()
+    edge = left + ((band[2] if pose.faces_right else band[0]) / _SCALE if band else w / 2)
+    # Reserve the full silhouette for the bubble itself, including raised hands.
+    near = left + w + gap if pose.faces_right else left - gap
+    available = right - near if pose.faces_right else near - x
+    lines = canvas.wrap(voice.text, available - 2 * pad, font_size)
+    width = ceil(max(_measure(line, _font(font_size)) for line in lines)) + 2 * pad
+    height = len(lines) * leading + 11
+    bx = near if pose.faces_right else near - width
+    top = max(y, round(mouth[1] - height * .60))
+    by = min(top + height - 9, max(top + 10, mouth[1] - 2))
+    direction = -1 if pose.faces_right else 1
+    tip_x = max(near - 18, edge + 2) if pose.faces_right else min(near + 18, edge - 2)
+    canvas.draw.polygon([
+        (round((near - direction * 3) * _SCALE), round((by - 6) * _SCALE)),
+        (round(tip_x * _SCALE), round(mouth[1] * _SCALE)),
+        (round((near - direction * 3) * _SCALE), round((by + 6) * _SCALE)),
+    ], fill=_PALETTE["warm"])
+    canvas.rect((bx, top, bx + width, top + height), "warm", 11)
+    canvas.paragraph(bx + pad, top + 6, lines, font_size, leading, fill="graphite")
+    return max(y + ceil(h), top + height), top + height
+
+
 def _score(canvas: _Canvas, y: int, card: VisualCard, result: VisualBreakdown) -> int:
-    voice = card.voice if card.voice_event != "recommend_same_number" else None
-    left_pose = bool(voice and voice.asset == "phone-happy")
-    x = _PAD + 125 if left_pose else _PAD
-    width = _CONTENT - 125 if voice else _CONTENT
-    correct, total = result.independent + result.assisted, result.total
-    score = str(correct)
-    denominator = f"/ {total}"
-    size = canvas.fit(score, width * 0.55, 58, 26)
-    canvas.text(x, y, score, size, bold=True, fill="graphite")
-    dx = _measure(score, _font(size, True)) + 5
-    small = canvas.fit(denominator, width - dx, 26, 16)
-    canvas.text(x + dx, y + round((size - small) * 0.78), denominator,
+    with_speaker = card.voice is not None and not card.voice.is_recommendation
+    score, denominator = str(result.independent + result.assisted), f"/ {result.total}"
+    score_width = ceil(_measure("Решено верно", _font(14, True))) + 7 if with_speaker else _CONTENT
+    size = canvas.fit(score, score_width * .63, 55, 24)
+    dx = _measure(score, _font(size, True)) + 4
+    small = canvas.fit(denominator, score_width - dx, 24, 14)
+    canvas.text(_PAD, y + 4, score, size, bold=True, fill="graphite")
+    canvas.text(_PAD + dx, y + 4 + round((size - small) * .78), denominator,
                 small, bold=True, fill="muted")
-    label_y = y + size + 1
-    canvas.text(x, label_y, "Решено верно", 15, bold=True, fill="graphite")
-    bottom = label_y + 22
-    if voice:
-        quote = canvas.wrap(voice.text, width - 17, 14, True)
-        quote_height = len(quote) * 17 + 10
-        quote_width = max(_measure(line, _font(14, True)) for line in quote) + 17
-        canvas.rect((x, bottom, x + quote_width, bottom + quote_height), "warm", 6)
-        canvas.paragraph(x + 8, bottom + 5, quote, 14, 17, bold=True, fill="graphite")
-        bottom = max(y + 108, bottom + quote_height)
-        image = character_image(voice.asset, 115 * _SCALE, 116 * _SCALE)
-        left = _PAD * _SCALE if left_pose else _RIGHT * _SCALE - image.width
-        canvas.image.paste(image, (left, bottom * _SCALE - image.height), image)
+    label_y = y + size + 8
+    canvas.text(_PAD, label_y, "Решено верно", 14, bold=True, fill="graphite")
+    bottom = label_y + 19
+    if with_speaker:
+        portrait_bottom, _ = _speaker(canvas, _PAD + score_width + 3, y, _RIGHT, card)
+        bottom = max(bottom, portrait_bottom)
     return bottom
 
 
@@ -660,28 +716,20 @@ def _result_practice(canvas: _Canvas, y: int, skills: tuple[VisualPractice, ...]
 
 def _commented_target(canvas: _Canvas, y: int, entry: VisualEntry, card: VisualCard) -> int:
     assert card.voice is not None
-    image = character_image(card.voice.asset, 89 * _SCALE, 85 * _SCALE)
-    width = _CONTENT - 114
     canvas.line(((_PAD, y), (_RIGHT, y)))
-    top = y + 6
-    if entry.key:
-        label = f"{entry.key}. {entry.label}"
-    else:
-        label = entry.label
-    y = top + canvas.paragraph(_PAD, top, canvas.wrap(label, width, 16, True),
-                               16, 19, bold=True, fill="graphite")
+    top = y + 5
+    bottom, bubble_bottom = _speaker(canvas, _PAD, top, _RIGHT, card, target=True)
+    label = f"{entry.key}. {entry.label}" if entry.key else entry.label
+    width = _CONTENT - 108
+    label_top = bubble_bottom + 5
+    label_bottom = label_top + canvas.paragraph(
+        _PAD, label_top, canvas.wrap(label, width, 15, True), 15, 18, bold=True, fill="graphite",
+    )
     if entry.detail:
-        y += canvas.paragraph(_PAD, y + 2, canvas.wrap(entry.detail, width, 13),
-                              13, 16, fill="warn") + 4
-    quote = canvas.wrap(card.voice.text, width - 16, 14, True)
-    box_width = max(_measure(line, _font(14, True)) for line in quote) + 16
-    height = 8 + 17 * len(quote)
-    canvas.rect((_PAD, y + 3, _PAD + box_width, y + 3 + height), "warm", 6)
-    canvas.paragraph(_PAD + 8, y + 7, quote, 14, 17, bold=True, fill="graphite")
-    bottom = max(top + ceil(image.height / _SCALE), y + 3 + height)
-    canvas.image.paste(image, (_RIGHT * _SCALE - image.width, bottom * _SCALE - image.height),
-                       image)
-    return bottom + 5
+        label_bottom += 3 + canvas.paragraph(
+            _PAD, label_bottom + 3, canvas.wrap(entry.detail, width, 13), 13, 16, fill="warn",
+        )
+    return max(label_bottom, bottom) + 5
 
 
 def _next_step(canvas: _Canvas, y: int, section: VisualSection, card: VisualCard) -> int:
@@ -689,7 +737,7 @@ def _next_step(canvas: _Canvas, y: int, section: VisualSection, card: VisualCard
     canvas.text(_PAD, y + 9, section.title, 17, bold=True, fill="graphite")
     y += 36
     for entry in section.entries:
-        if card.voice and card.voice_event == "recommend_same_number":
+        if card.voice and card.voice.is_recommendation and card.recommendation_action:
             y = _commented_target(canvas, y, entry, card)
             continue
         lines = canvas.wrap(entry.label, _CONTENT - 22, 16, True)

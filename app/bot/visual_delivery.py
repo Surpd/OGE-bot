@@ -9,7 +9,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import cast
 
-from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramNotFound
+from aiogram.exceptions import (
+    ClientDecodeError,
+    TelegramAPIError,
+    TelegramBadRequest,
+    TelegramNetworkError,
+    TelegramNotFound,
+    TelegramServerError,
+)
 from aiogram.types import (
     BufferedInputFile,
     InlineKeyboardMarkup,
@@ -18,13 +25,10 @@ from aiogram.types import (
     ReplyParameters,
 )
 
-from app.bot.bop_voice import (
-    NO_PIN,
-    VoiceSelection,
-    delivery_history,
-    load_pinned_voice,
-    save_pinned_voice,
-)
+from app.adaptive.session import Session
+from app.bot.bop_history import ResultVoice, result_key
+from app.bot.bop_voice import VoiceSelection, delivery_history
+from app.bot.presentation import MathDeliveryUncertain
 from app.bot.visual_models import VisualCard
 from app.bot.visual_static import is_static, static_path
 from app.config import get_settings
@@ -147,25 +151,67 @@ async def try_send_visual(
     if not visual_enabled(card.screen, message, user_id_override):
         return None
     user_id = _viewer_id(message, user_id_override)
-    if user_id is not None and card.result_id and delivery_history.pinned(
-        user_id, card.result_id,
-    ) is NO_PIN:
+    from app.bot.navigation import prepare_navigation_markup
+
+    prepared = cast(InlineKeyboardMarkup | None, prepare_navigation_markup(markup))
+
+    async def deliver(voice: VoiceSelection | None) -> tuple[Message | None, VoiceSelection | None]:
+        return await _send_card(
+            message, replace(card, voice=voice), prepared, reply_parameters, caption,
+            edit_existing=edit_existing, edit_progress=edit_progress,
+        )
+
+    key = result_key(card.result_id)
+    sent = None
+    if user_id is not None and key is not None and getattr(repository, "_pool", None) is not None:
+        store = Session(repository, user_id)
+        delivering = False
         try:
-            pin = await load_pinned_voice(repository, user_id, card.result_id)
-            if pin is not NO_PIN:
-                delivery_history.remember_pin(
-                    user_id, card.result_id,
-                    pin if isinstance(pin, VoiceSelection) else None,
-                )
+            async with store.result_voice_lock() as conn:
+                result = await ResultVoice.load(store, conn, key, card)
+                delivering = True
+                sent, displayed = await deliver(result.selection)
+                delivering = False
+                if (sent is None and not result.confirmed and not result.uncertain_rare
+                        and result.selection and result.selection.rare):
+                    await store.release_rare_hold(conn, key[0])
+                if sent is not None:
+                    try:
+                        await result.confirm(store, conn, key, displayed)
+                    except Exception:
+                        # An idempotent retry also covers a lost database acknowledgement.
+                        await result.confirm(store, conn, key, displayed)
         except Exception as error:
-            logger.warning("visual_voice_pin_read_failed type=%s", type(error).__name__)
-    selected_voice = delivery_history.choose(user_id, card) if user_id is not None else None
-    if card.voice != selected_voice:
-        card = replace(card, voice=selected_voice)
+            if delivering:
+                raise
+            logger.warning("visual_voice_storage_failed type=%s", type(error).__name__)
+    else:
+        voice = delivery_history.choose(user_id, card) if user_id is not None else None
+        sent, displayed = await deliver(voice)
+        if sent is not None and user_id is not None:
+            delivery_history.record(user_id, card, displayed)
+    if sent is not None:
+        # Once Telegram accepted the photo, a DB failure cannot trigger the fallback transport.
+        try:
+            await _bind_visual(message, repository, sent, prepared, user_id_override)
+        except Exception as error:
+            logger.warning("visual_bind_failed type=%s", type(error).__name__)
+    return sent
+
+
+async def _send_card(
+    message: Message,
+    card: VisualCard,
+    prepared: InlineKeyboardMarkup | None,
+    reply_parameters: ReplyParameters | None,
+    caption: str | None,
+    *,
+    edit_existing: bool,
+    edit_progress: bool,
+) -> tuple[Message | None, VoiceSelection | None]:
     from app.bot.navigation import (
         NavigationMessage,
         navigation_screen,
-        prepare_navigation_markup,
     )
 
     try:
@@ -181,9 +227,8 @@ async def try_send_visual(
         logger.warning(
             "visual_png_render_failed screen=%s type=%s", card.screen, type(error).__name__
         )
-        return None
+        return None, None
 
-    prepared = cast(InlineKeyboardMarkup | None, prepare_navigation_markup(markup))
     screen = navigation_screen(prepared)
     photo = BufferedInputFile(png, filename=f"bop-{card.screen.replace('_', '-')}.png")
     edit_progress = edit_progress and card.screen in _PROGRESS_CARDS
@@ -206,8 +251,12 @@ async def try_send_visual(
                 logger.warning(
                     "visual_png_edit_rejected screen=%s type=%s", card.screen, type(error).__name__
                 )
-                return None
+                return None, None
             # A rejected edit has no delivery side effect. Try a fresh photo once.
+        except (
+            TelegramNetworkError, TelegramServerError, ClientDecodeError, TimeoutError,
+        ) as error:
+            raise MathDeliveryUncertain from error
     if sent is None:
         try:
             sent = await message.answer_photo(
@@ -218,18 +267,12 @@ async def try_send_visual(
             logger.warning(
                 "visual_png_delivery_rejected screen=%s type=%s", card.screen, type(error).__name__
             )
-            return None
-    # Network errors are ambiguous. Never issue a second message or bind a menu
-    # until Telegram returns the actual message ID.
-    if user_id is not None:
-        delivery_history.record(user_id, card, card.voice)
-    await _bind_visual(message, repository, sent, prepared, user_id_override)
-    if user_id is not None and card.result_id:
-        try:
-            await save_pinned_voice(repository, user_id, card.result_id, card.voice)
-        except Exception as error:
-            logger.warning("visual_voice_pin_write_failed type=%s", type(error).__name__)
-    return sent
+            return None, None
+        except (
+            TelegramNetworkError, TelegramServerError, ClientDecodeError, TimeoutError,
+        ) as error:
+            raise MathDeliveryUncertain from error
+    return sent, card.voice
 
 
 @lru_cache(maxsize=1)

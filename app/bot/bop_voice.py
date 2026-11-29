@@ -1,17 +1,15 @@
-"""Fact-gated, approved bop comments for optional visual cards.
-
-The voice bank is an editorial source, not a runtime rule engine. Keep this
-small allowlist in sync with its approved wording and conditions.
-"""
+"""Select fact-gated comments and compatible poses for optional visual cards."""
 
 from collections import OrderedDict, deque
 from dataclasses import dataclass
 from hashlib import blake2b
-from typing import Any
-from uuid import UUID
 
-from app.adaptive.session import Session
 from app.bot.visual_models import VisualCard
+
+_GOOD = ("phone-happy", "arms-crossed-confident", "coffee-right", "coffee-left")
+_PERFECT = (*_GOOD, "victory-fist")
+_CALM = ("tablet-focused", "thinking")
+_RARE_IDS = frozenset(f"BOP-{number}" for number in range(231, 238))
 
 
 @dataclass(frozen=True)
@@ -20,132 +18,174 @@ class VoiceSelection:
     text: str
     asset: str
 
+    @property
+    def rare(self) -> bool:
+        return self.id in _RARE_IDS
 
-_LINES = {
-    "BOP-011": VoiceSelection("BOP-011", "GG. Хорошая тренировка.", "phone-happy"),
-    "BOP-012": VoiceSelection("BOP-012", "Ты сегодня в ударе.", "phone-happy"),
-    "BOP-013": VoiceSelection("BOP-013", "Так, неплохо. Даже очень.", "phone-happy"),
-    "BOP-016": VoiceSelection("BOP-016", "Неплохой камбэк.", "phone-happy"),
-    "BOP-021": VoiceSelection("BOP-021", "Сегодня было тяжеловато.", "tablet-focused"),
-    "BOP-022": VoiceSelection("BOP-022", "Ладно, меняем тактику.", "tablet-focused"),
-    "BOP-026": VoiceSelection("BOP-026", "Тут ещё есть над чем поработать.", "thinking"),
-    "BOP-057": VoiceSelection("BOP-057", "Вот сюда стоит вернуться.", "thinking"),
-    "BOP-077": VoiceSelection("BOP-077", "Я бы пока остался на этом номере.", "point-left"),
+    @property
+    def is_recommendation(self) -> bool:
+        return self.id in {"BOP-077", "BOP-085"}
+
+
+@dataclass(frozen=True)
+class _Phrase:
+    text: str
+    poses: tuple[str, ...]
+
+
+_PHRASES = {
+    "BOP-001": _Phrase("Пять из пяти. Без подсказок. Сильно.", _PERFECT),
+    "BOP-006": _Phrase("Вот это я понимаю.", _PERFECT),
+    "BOP-007": _Phrase("А вот это красиво.", _PERFECT),
+    "BOP-008": _Phrase("Вопросов нет.", _GOOD),
+    "BOP-011": _Phrase("GG. Хорошая тренировка.", _GOOD),
+    "BOP-012": _Phrase("Ты сегодня в ударе.", _GOOD),
+    "BOP-013": _Phrase("Так, неплохо. Даже очень.", _GOOD),
+    "BOP-016": _Phrase("Неплохой камбэк.", _GOOD),
+    "BOP-021": _Phrase("Сегодня было тяжеловато.", _CALM),
+    "BOP-022": _Phrase("Ладно, меняем тактику.", _CALM),
+    "BOP-026": _Phrase("Тут ещё есть над чем поработать.", _CALM),
+    "BOP-031": _Phrase("GG WP.", _GOOD),
+    "BOP-057": _Phrase("Вот сюда стоит вернуться.", ("thinking",)),
+    "BOP-077": _Phrase("Я бы пока остался на этом номере.", ("point-left",)),
+    "BOP-085": _Phrase("Я бы сегодня добил неравенства.", ("point-left",)),
+    "BOP-231": _Phrase("Так, кто тут вышел в прайм?", _PERFECT),
+    "BOP-232": _Phrase("Имба.", _PERFECT),
+    "BOP-233": _Phrase("Плюс аура.", _PERFECT),
+    "BOP-234": _Phrase("Абсолют синема.", _PERFECT),
+    "BOP-235": _Phrase("Плюс реп.", _PERFECT),
+    "BOP-236": _Phrase("Так, это уже подозрительно хорошо.", _GOOD),
+    "BOP-237": _Phrase("Математика вышла из чата.", _PERFECT),
 }
+_LEGACY_POSES = {
+    "BOP-011": "phone-happy", "BOP-012": "phone-happy", "BOP-013": "phone-happy",
+    "BOP-016": "phone-happy", "BOP-021": "tablet-focused", "BOP-022": "tablet-focused",
+    "BOP-026": "thinking", "BOP-057": "thinking", "BOP-077": "point-left",
+}
+_RECENT_WINDOW = 5
+_RECOMMENDATION_SCREENS = {"training_result", "numbers", "types", "progress_numbers"}
 
-NO_PIN = object()
 
-
-def _result_key(result_id: str) -> tuple[UUID, str] | None:
-    session, separator, part = result_id.partition(":")
-    if not separator or not (part == "final" or
-                             part.startswith("block:") and part[6:].isascii()
-                             and part[6:].isdigit() and len(part[6:]) <= 9):
+def restore_voice(phrase_id: str, pose_id: str | None = None) -> VoiceSelection | None:
+    """Resolve a stored pair or an old phrase-only choice."""
+    phrase = _PHRASES.get(phrase_id)
+    pose = _LEGACY_POSES.get(phrase_id) if pose_id is None else pose_id
+    if phrase is None or pose is None or pose not in phrase.poses:
         return None
-    try:
-        return UUID(session), part
-    except ValueError:
-        return None
+    return VoiceSelection(phrase_id, phrase.text, pose)
 
 
-async def load_pinned_voice(repository: Any, user_id: int, result_id: str) -> object:
-    """Read an owner-scoped accepted choice, including accepted silence."""
-    key = _result_key(result_id)
-    pool = getattr(repository, "_pool", None)
-    if key is None or pool is None:
-        return NO_PIN
-    pinned, voice_id = await Session(repository, user_id).pinned_voice(*key)
-    if not pinned:
-        return NO_PIN
-    return _LINES.get(voice_id) if voice_id else None
-
-
-async def save_pinned_voice(
-    repository: Any, user_id: int, result_id: str, line: VoiceSelection | None,
-) -> None:
-    """Atomically pin the first accepted rendering without replacing other scope keys."""
-    key = _result_key(result_id)
-    pool = getattr(repository, "_pool", None)
-    if key is None or pool is None:
-        return
-    await Session(repository, user_id).save_voice_pin(
-        *key, line.id if line is not None else "",
-    )
-
-
-def _candidates(card: VisualCard) -> tuple[VoiceSelection, ...]:
-    """Select only events whose whole claim follows from delivered result facts."""
-    if card.screen == "number_progress" and card.voice_event == "progress_repeat_error":
-        return (_LINES["BOP-057"],)
-    if (card.screen in {"training_result", "numbers", "types", "progress_numbers"}
-            and card.voice_event == "recommend_same_number"
-            and card.recommendation_action and card.sections):
-        return (_LINES["BOP-077"],)
-    if card.screen != "training_result" or not card.result_id.endswith(":final"):
+def _recommendations(card: VisualCard) -> tuple[str, ...]:
+    if (card.screen not in _RECOMMENDATION_SCREENS or not card.recommendation_action
+            or not any(section.entries for section in card.sections)):
         return ()
+    lines = ("BOP-077",) if card.voice_event == "recommend_same_number" else ()
+    if "recommend_inequalities" in card.voice_facts:
+        return (*lines, "BOP-085")
+    return lines
+
+
+def _phrases_for(card: VisualCard, *, allow_rare: bool) -> tuple[str, ...]:
+    if card.screen == "number_progress" and card.voice_event == "progress_repeat_error":
+        return ("BOP-057",)
+    recommendations = _recommendations(card)
+    if card.screen != "training_result" or not card.result_id.endswith(":final"):
+        return recommendations
     counts = card.breakdown
     if counts is None or counts.total == 0:
-        return ()
+        return recommendations
     facts = frozenset(card.voice_facts)
-    if "strong_verified" in facts and counts.independent >= 4:
-        return tuple(_LINES[key] for key in ("BOP-011", "BOP-012", "BOP-013"))
+    if "strong_verified" in facts and counts.independent == counts.total:
+        if allow_rare and counts.total >= 5:
+            return tuple(sorted(_RARE_IDS))
+        good = ("BOP-011", "BOP-012", "BOP-013", "BOP-031") if counts.total >= 4 else ()
+        perfect = ("BOP-006", "BOP-007", "BOP-008", *good)
+        return ("BOP-001", *perfect) if counts.total == 5 else perfect
     if "recovery_verified" in facts:
-        return (_LINES["BOP-016"],)
-    if "hard_verified" in facts or "significant_help" in facts:
-        return tuple(_LINES[key] for key in ("BOP-021", "BOP-022"))
+        return ("BOP-016",)
+    if facts & {"hard_verified", "significant_help"}:
+        return ("BOP-021", "BOP-022")
     if "mixed_verified" in facts:
-        return (_LINES["BOP-026"],)
-    return ()
+        return ("BOP-026",)
+    return recommendations
 
 
-def select_voice(card: VisualCard, recent_ids: tuple[str, ...] = ()) -> VoiceSelection | None:
-    """Deterministic choice for a result; avoid the last five actual deliveries."""
-    candidates = _candidates(card)
+def voice_for_card(card: VisualCard, selection: VoiceSelection | None) -> VoiceSelection | None:
+    """Keep accepted outcome pairs stable; hide pointers whose target is no longer shown."""
+    if selection is not None and selection.is_recommendation:
+        return selection if selection.id in _recommendations(card) else None
+    return selection
+
+
+def select_voice(
+    card: VisualCard,
+    recent: tuple[VoiceSelection, ...] = (),
+    *,
+    allow_rare: bool = False,
+) -> VoiceSelection | None:
+    """Pick a compatible pair; history is ordered from oldest to newest."""
+    candidates = tuple(
+        VoiceSelection(phrase_id, _PHRASES[phrase_id].text, pose)
+        for phrase_id in _phrases_for(card, allow_rare=allow_rare)
+        for pose in _PHRASES[phrase_id].poses
+    )
     if not candidates:
         return None
+
+    window = recent[-_RECENT_WINDOW:]
+    phrases = {selection.id: rank for rank, selection in enumerate(window, 1) if selection.id}
+    poses = {selection.asset: rank for rank, selection in enumerate(window, 1)}
+    pairs = {selection: rank for rank, selection in enumerate(window, 1)}
+    latest = recent[-1] if recent else None
+    # Rare lines are spaced farther apart than the ordinary rotation window.
+    rare_phrases = {
+        selection.id: rank for rank, selection in
+        enumerate((item for item in recent if item.rare), 1)
+    }
+
+    def priority(line: VoiceSelection) -> tuple[int, int, int, int, int, int]:
+        phrase_rank = phrases.get(line.id, 0)
+        pose_rank = poses.get(line.asset, 0)
+        repeats_phrase = int(latest is not None and line.id == latest.id)
+        repeats_pose = int(latest is not None and line.asset == latest.asset)
+        return (
+            repeats_phrase + repeats_pose, repeats_phrase,
+            int(phrase_rank > 0) + int(pose_rank > 0), phrase_rank + pose_rank,
+            pairs.get(line, 0), rare_phrases.get(line.id, 0),
+        )
+
     key = (card.result_id or repr(card)).encode("utf-8")
     offset = int.from_bytes(blake2b(key, digest_size=4).digest(), "big") % len(candidates)
-    ordered = candidates[offset:] + candidates[:offset]
-    return next((line for line in ordered if line.id not in recent_ids), None)
+    return min(candidates[offset:] + candidates[:offset], key=priority)
 
 
 class DeliveryHistory:
-    """In-process memory; only record after Telegram confirms a delivery."""
+    """Bounded process memory for choices without a durable result history."""
 
     def __init__(self) -> None:
-        self._recent: OrderedDict[int, deque[str]] = OrderedDict()
+        self._recent: OrderedDict[int, deque[VoiceSelection]] = OrderedDict()
         self._shown_result: OrderedDict[tuple[int, str], VoiceSelection | None] = OrderedDict()
 
     def choose(self, user_id: int, card: VisualCard) -> VoiceSelection | None:
         key = (user_id, card.result_id)
         if card.result_id and key in self._shown_result:
-            pinned = self._shown_result[key]
-            return pinned if pinned in _candidates(card) else None
+            return voice_for_card(card, self._shown_result[key])
         return select_voice(card, tuple(self._recent.get(user_id, ())))
 
-    def pinned(self, user_id: int, result_id: str) -> object:
-        if not result_id:
-            return NO_PIN
-        return self._shown_result.get((user_id, result_id), NO_PIN)
-
-    def remember_pin(self, user_id: int, result_id: str, line: VoiceSelection | None) -> None:
-        key = (user_id, result_id)
-        self._shown_result[key] = line
-        self._shown_result.move_to_end(key)
-        if len(self._shown_result) > 1024:
-            self._shown_result.popitem(last=False)
-
     def record(self, user_id: int, card: VisualCard, line: VoiceSelection | None) -> None:
+        if card.result_id:
+            key = (user_id, card.result_id)
+            if key in self._shown_result:
+                return
+            self._shown_result[key] = line
+            if len(self._shown_result) > 1024:
+                self._shown_result.popitem(last=False)
         if line is not None:
-            recent = self._recent.setdefault(user_id, deque(maxlen=5))
-            recent.append(line.id)
+            recent = self._recent.setdefault(user_id, deque(maxlen=_RECENT_WINDOW))
+            recent.append(line)
             self._recent.move_to_end(user_id)
             if len(self._recent) > 1024:
                 self._recent.popitem(last=False)
-        if card.result_id:
-            key = (user_id, card.result_id)
-            if key not in self._shown_result:
-                self.remember_pin(user_id, card.result_id, line)
 
 
 delivery_history = DeliveryHistory()

@@ -792,8 +792,11 @@ def _mark_picker_target(
         replace(entry, detail="Рекомендованный тип", tone="warn", icon="target")
         if entry.label == label else entry for entry in section.entries
     )) for section in card.sections)
-    return replace(card, sections=sections, personalized=True, recommendation_action=action,
-                   voice_event="recommend_same_number")
+    return replace(
+        card, sections=sections, personalized=True, recommendation_action=action,
+        voice_event="recommend_same_number",
+        voice_facts=_recommendation_voice_facts(item),
+    )
 
 
 async def _family_picker_visual(
@@ -1001,6 +1004,7 @@ def _result_card(
     heading: str, totals: Any, deltas: list[Any], *, subtitle: str = "", recommendation: str = "",
     result_id: str = "", result_scope: str = "", recommendation_action: str = "",
     voice_event: str = "", is_final: bool = False,
+    recommended: SelectionReason | None = None,
 ) -> VisualCard:
     note = " · ".join(
         f"{label}: {totals[key]}"
@@ -1011,7 +1015,7 @@ def _result_card(
     complete = totals.get("completed", totals["issued"]) == totals["issued"]
     facts: list[str] = []
     if is_final and complete:
-        if (totals["independent"] == totals["issued"]
+        if (totals["independent"] == totals["issued"] and not totals.get("wrong_tasks", 0)
                 and not totals.get("hinted", 0) and not totals.get("reviewed", 0)
                 and not totals.get("skipped", 0)):
             facts.append("strong_verified")
@@ -1032,6 +1036,7 @@ def _result_card(
                   and delta.get("position", -1) > open_gap.get(delta["skill"], 2**31)):
                 facts.append("recovery_verified")
                 break
+    facts.extend(_recommendation_voice_facts(recommended))
     return result_card(
         heading, totals["issued"], totals["solved"], totals["independent"],
         totals.get("skipped", 0), subtitle=subtitle, practice=_practice_changes(deltas),
@@ -1040,6 +1045,11 @@ def _result_card(
         voice_event=voice_event,
         voice_facts=tuple(facts),
     )
+
+
+def _recommendation_voice_facts(item: SelectionReason | None) -> tuple[str, ...]:
+    # Exam number 13 is the registered set of inequalities and systems of inequalities.
+    return ("recommend_inequalities",) if item is not None and item.number == 13 else ()
 
 
 def _same_number_recommendation(row: Any, item: SelectionReason | None) -> bool:
@@ -1142,6 +1152,7 @@ async def checkpoint(message: Message, repository: Any, store: Session, row: Any
             result_scope=f"Задания {start_position + 1}–{completed}",
             voice_event="recommend_same_number"
             if _same_number_recommendation(row, recommendation) else "",
+            recommended=recommendation,
         ))
         if card:
             caption, more_types = result_caption(card, _CONTINUE_PROMPT)
@@ -1212,14 +1223,16 @@ async def completion(
         scope = f"Вся тренировка · всего заданий: {totals['issued']}"
         if early:
             scope = f"Досрочный итог · всего заданий: {totals['issued']}"
-        subtitle = "\n".join(filter(None, (_result_training_name(row), scope)))
+        subtitle = _result_training_name(row)
+        if totals["issued"] > BLOCK_SIZE:
+            subtitle = "\n".join(filter(None, (subtitle, f"За все задания 1–{totals['issued']}")))
         card = build_visual("training_result", lambda: _result_card(
             heading, totals, deltas, subtitle=subtitle,
             recommendation=_compact_recommendation(item),
             recommendation_action=_recommendation_action(item)[1] if item else "",
             result_id=f"{row['id']}:final", result_scope=scope,
             voice_event="recommend_same_number" if _same_number_recommendation(row, item) else "",
-            is_final=True,
+            is_final=not early, recommended=item,
         ))
         if card:
             caption, more_types = result_caption(card)
@@ -1296,7 +1309,10 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                 await answer_callback(cb, "Эта страница недоступна.")
                 return
             lines = [f"Изменения типов · задания {first + 1}–{end}"]
-            lines.extend(f"• {item.label}: {item.status}." for item in pages[page])
+            lines.extend(
+                f"• {item.label} · {item.count}/{item.target}. {item.status}."
+                for item in pages[page]
+            )
             controls = []
             if page:
                 previous = f"train:r:{session_id.hex}:{first}:{end}:{page - 1}"

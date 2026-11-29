@@ -71,16 +71,5 @@ def result_fallback(card: VisualCard, *, summarize_types: bool = False) -> Train
 
 
 def result_caption(card: VisualCard, intro: str = "") -> tuple[str | None, bool]:
-    """Expose rows beyond the three shown on the PNG without exceeding photo caption limits."""
-    overflow = card.practice[3:]
-    if not overflow:
-        return intro or None, False
-    prefix = f"{intro}\n\n" if intro else ""
-    caption = prefix + "Остальные типы этой тренировки:\n"
-    for index, item in enumerate(overflow):
-        line = f"• {item.label}: {item.status}.\n"
-        if len(caption) + len(line) > 900:
-            remaining = len(overflow) - index
-            return caption.rstrip() + f"\nЕщё {remaining} — по кнопке «Все типы».", True
-        caption += line
-    return caption.rstrip(), False
+    """Keep the media caption short and expose every remaining type via its action."""
+    return intro or None, len(card.practice) > 3
