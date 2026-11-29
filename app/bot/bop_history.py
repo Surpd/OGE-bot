@@ -51,15 +51,15 @@ class ResultVoice:
     selection: VoiceSelection | None
     confirmed: bool
     history: list[dict[str, str]]
-    uncertain_rare: bool = False
+    pending_pin: dict[str, str] | None = None
 
     @classmethod
     async def load(
         cls, store: Session, conn: asyncpg.Connection, key: tuple[UUID, str], card: VisualCard,
-    ) -> "ResultVoice":
+    ) -> "ResultVoice | None":
         row = await store.result_voice_data(conn, *key)
         if row is None:
-            return cls(None, True, [])
+            return None
         history = json.loads(row["history"] or "[]")
         pin = json.loads(row["pin"]) if row["pin"] is not None else None
         if isinstance(pin, str):
@@ -68,20 +68,32 @@ class ResultVoice:
         hold = row["rare_hold"]
         if pin is not None and pin["confirmed"]:
             return cls(voice_for_card(card, _decode(pin)), True, history)
-        # A rare send may have been accepted just before a worker/connection loss.
-        # Hold its slot for other results until nine later finals are confirmed.
-        guarded = hold is not None and hold != str(key[0])
-        selection = select_result_voice(card, previous, rare_reserved=guarded)
+        # Old unconfirmed pins have no definitive rejection marker. Treat them
+        # like in-flight sends and keep their pair even after the hold expires.
+        if pin is not None and pin.get("delivery") != "rejected":
+            pending = {"phrase_id": pin["phrase_id"], "pose_id": pin["pose_id"]}
+            return cls(voice_for_card(card, _decode(pin)), False, history, pending)
+        selection = select_result_voice(card, previous, rare_reserved=hold is not None)
         if pin is not None:
             reserved = voice_for_card(card, _decode(pin))
-            if (reserved is None or not reserved.rare or hold == str(key[0])
-                    or selection is not None and selection.rare):
+            if reserved is None or not reserved.rare or (selection is not None and selection.rare):
                 selection = reserved
+        return cls(selection, False, history)
+
+    @property
+    def is_new(self) -> bool:
+        return not self.confirmed and self.pending_pin is None
+
+    async def prepare(
+        self, store: Session, conn: asyncpg.Connection, key: tuple[UUID, str],
+        displayed: VoiceSelection | None,
+    ) -> None:
+        if not self.is_new:
+            return
         await store.reserve_result_voice(
-            conn, *key, json.dumps({**_encode(selection), "confirmed": False}),
-            bool(selection and selection.rare), _RARE_GAP,
+            conn, *key, json.dumps({**_encode(displayed), "confirmed": False}),
+            bool(displayed and displayed.rare), _RARE_GAP,
         )
-        return cls(selection, False, history, uncertain_rare=hold == str(key[0]))
 
     async def confirm(
         self, store: Session, conn: asyncpg.Connection, key: tuple[UUID, str],
@@ -89,8 +101,9 @@ class ResultVoice:
     ) -> None:
         if not self.confirmed:
             history = None
-            if key[1] == "final":
+            if self.is_new and key[1] == "final":
                 history = json.dumps([*self.history[-(_HISTORY_LIMIT - 1):], _encode(displayed)])
+            pin = self.pending_pin if self.pending_pin is not None else _encode(displayed)
             await store.confirm_result_voice(
-                conn, *key, json.dumps({**_encode(displayed), "confirmed": True}), history,
+                conn, *key, json.dumps({**pin, "confirmed": True}), history,
             )

@@ -1,17 +1,21 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
-from aiogram.types import CallbackQuery, Chat, Message, Update, User
+from aiogram.types import BufferedInputFile, CallbackQuery, Chat, Message, Update, User
 from test_inline_dispatcher_postgres import TelegramSession
 
+from app.admin import presentation
 from app.admin import telegram as admin_telegram
-from app.admin.screens import render_screen
+from app.admin.repository import AdminRepository
+from app.admin.service import AdminService
 from app.admin.telegram import handle_admin_update
+from app.bot import card_media
 from app.persistence.repository import MemoryRepository
 
 
@@ -48,10 +52,14 @@ class ReportService:
 
 
 def _image_view(screen, data, **context):
-    _, markup = render_screen(screen, data, **context)
-    return SimpleNamespace(
-        text=f"<b>{screen}</b>", markup=markup, photo=b"synthetic-png", caption=None
-    )
+    return b"\x89PNG\r\n\x1a\nsynthetic-png"
+
+
+@pytest.fixture(autouse=True)
+def clear_admin_png_cache():
+    card_media.png_cache.clear()
+    yield
+    card_media.png_cache.clear()
 
 
 def _message(bot, message_id, *, sender=None, text=None, photo=False):
@@ -84,9 +92,72 @@ def _click(bot, message, action):
     return callback
 
 
+async def test_admin_photo_reuses_report_snapshot_and_refresh_reloads_data(bank_pool, monkeypatch):
+    now = [datetime(2026, 11, 28, 7, 15, tzinfo=UTC)]
+    service = AdminService(
+        AdminRepository(bank_pool),
+        excluded=frozenset({42}),
+        primary_id=987654,
+        environment="test",
+        budget=Decimal(5),
+        now=lambda: now[0],
+    )
+    rendered = []
+
+    def render(screen, data, **context):
+        rendered.append((screen, data["registered"], context["updated_at"].minute))
+        return _image_view(screen, data, **context)
+
+    monkeypatch.setattr(presentation, "render_summary", render)
+    session = TelegramSession()
+    bot = Bot("123456:TEST", session=session)
+    companion = SimpleNamespace(status="ready")
+    state = {}
+    start = _message(bot, 1, text="/start")
+    try:
+        await handle_admin_update(start, state, service, companion)
+        first = session.messages[state["admin_menu"]]
+        first_revision = state["admin_revision"]
+        assert isinstance(session.calls[0].photo, BufferedInputFile)
+        assert rendered == [("home", 2, 15)]
+
+        # A later request still displays the snapshot timestamp. A persistent
+        # file ID can satisfy it even when no rendered image is in this process.
+        now[0] = now[0].replace(minute=17)
+        monkeypatch.setattr(card_media, "png_cache", card_media.PngCache())
+        await handle_admin_update(start, state, service, companion)
+        second = session.messages[state["admin_menu"]]
+        repeat = [call for call in session.calls if call.__api_method__ == "sendPhoto"][1]
+        assert repeat.photo == first.photo[-1].file_id
+        assert state["admin_revision"] != first_revision
+        assert repeat.reply_markup == second.reply_markup
+        assert rendered == [("home", 2, 15)]
+
+        await bank_pool.execute("INSERT INTO users(telegram_user_id) VALUES(103)")
+        await handle_admin_update(second, state, service, companion, _click(bot, second, "refresh"))
+        edit = next(call for call in session.calls if call.__api_method__ == "editMessageMedia")
+        assert isinstance(edit.media.media, BufferedInputFile)
+        assert rendered == [("home", 2, 15), ("home", 3, 17)]
+        assert state["admin_menu"] == second.message_id
+    finally:
+        await service.close()
+        await bot.session.close()
+
+
+def test_admin_learner_buttons_do_not_change_image_key():
+    first = presentation.prepare_admin_card(
+        "learners", {"rows": [{"display_name": "Аня"}]}, revision="one"
+    )
+    second = presentation.prepare_admin_card(
+        "learners", {"rows": [{"display_name": "Вася"}]}, revision="two"
+    )
+    assert first.image_key == second.image_key
+    assert first.markup != second.markup
+
+
 @pytest.mark.asyncio
 async def test_actual_dispatcher_preserves_themed_navigation_and_private_identity(monkeypatch):
-    monkeypatch.setattr(admin_telegram, "render_admin_view", _image_view)
+    monkeypatch.setattr(presentation, "render_summary", _image_view)
     session = TelegramSession()
     bot = Bot("123456:TEST", session=session)
     repository = MemoryRepository()
@@ -177,7 +248,7 @@ async def test_actual_dispatcher_preserves_themed_navigation_and_private_identit
 async def test_actual_dispatcher_routes_thematic_views_to_existing_reports_with_context(
     monkeypatch,
 ):
-    monkeypatch.setattr(admin_telegram, "render_admin_view", _image_view)
+    monkeypatch.setattr(presentation, "render_summary", _image_view)
     session = TelegramSession()
     bot = Bot("123456:TEST", session=session)
     repository = MemoryRepository()
@@ -338,7 +409,7 @@ class RejectedPhotoSession(TelegramSession):
 
 @pytest.mark.asyncio
 async def test_start_does_not_replace_menu_revision_when_photo_send_is_ambiguous(monkeypatch):
-    monkeypatch.setattr(admin_telegram, "render_admin_view", _image_view)
+    monkeypatch.setattr(presentation, "render_summary", _image_view)
     bot = Bot("123456:TEST", session=FailedPhotoSession())
     state = {"admin_revision": "old", "admin_menu": 10, "admin_active": True}
     message = _message(bot, 11, text="/start")
@@ -357,7 +428,7 @@ async def test_start_does_not_replace_menu_revision_when_photo_send_is_ambiguous
 
 @pytest.mark.asyncio
 async def test_definite_photo_rejection_falls_back_once_to_the_full_html_menu(monkeypatch):
-    monkeypatch.setattr(admin_telegram, "render_admin_view", _image_view)
+    monkeypatch.setattr(presentation, "render_summary", _image_view)
     session = RejectedPhotoSession()
     bot = Bot("123456:TEST", session=session)
     state = {}
@@ -370,7 +441,8 @@ async def test_definite_photo_rejection_falls_back_once_to_the_full_html_menu(mo
 
     assert [call.__api_method__ for call in session.calls] == ["sendPhoto", "sendMessage"]
     sent = session.messages[state["admin_menu"]]
-    assert sent.text == "<b>home</b>"
+    assert sent.text.startswith("<b>bop Admin · Обзор</b>")
+    assert "Занимались  <b>3</b>" in sent.text
     assert sent.reply_markup is not None
     assert state["admin_revision"] in sent.reply_markup.inline_keyboard[0][0].callback_data
     await bot.session.close()
@@ -378,7 +450,7 @@ async def test_definite_photo_rejection_falls_back_once_to_the_full_html_menu(mo
 
 @pytest.mark.asyncio
 async def test_legacy_toggle_callbacks_keep_compact_card_and_back_context(monkeypatch):
-    monkeypatch.setattr(admin_telegram, "render_admin_view", _image_view)
+    monkeypatch.setattr(presentation, "render_summary", _image_view)
     class LearnerService(ReportService):
         async def load(self, screen, period, **kwargs):
             self.calls.append((screen, period, kwargs))
@@ -453,7 +525,7 @@ async def test_legacy_toggle_callbacks_keep_compact_card_and_back_context(monkey
 
 @pytest.mark.asyncio
 async def test_written_score_pagination_keeps_number_and_uses_cohort_view(monkeypatch):
-    monkeypatch.setattr(admin_telegram, "render_admin_view", _image_view)
+    monkeypatch.setattr(presentation, "render_summary", _image_view)
     class WrittenService(ReportService):
         async def load(self, screen, period, **kwargs):
             self.calls.append((screen, period, kwargs))

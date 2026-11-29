@@ -16,6 +16,7 @@ from test_navigation_postgres import navigation_pool as navigation_pool
 from app.adaptive.skills import title
 from app.bot import visual_delivery
 from app.bot.adaptive import catalog
+from app.bot.card_media import png_cache
 from app.bot.router import build_router
 from app.config import Settings, test_settings
 from app.math.generator import generate as generate_task6
@@ -24,6 +25,13 @@ from app.persistence.repository import PostgresRepository
 from app.persistence.training_insights import training_insights
 
 __all__ = ["navigation_pool"]
+
+
+@pytest.fixture(autouse=True)
+def isolated_media_cache():
+    png_cache.clear()
+    yield
+    png_cache.clear()
 
 
 def progress_settings(**changes):
@@ -303,7 +311,8 @@ async def test_visual_progress_dispatcher_keeps_filter_page_and_message_identity
         await route.click("progress:errors:0")
         assert route.current.message_id == journal.message_id
         edits = [m for m in route.transport.calls[before:]
-                 if photo_filename(m) == "bop-progress-journal.png"]
+                 if m.__api_method__ == "editMessageMedia"]
+        assert isinstance(edits[0].media.media, str)
         assert len(edits) == 1 and edits[0].__api_method__ == "editMessageMedia"
         assert edits[0].message_id == journal.message_id and edits[0].reply_markup
         attempts = await training_insights(repository, 42)

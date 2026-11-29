@@ -79,6 +79,10 @@ class AdminService:
         )
         self._cache: OrderedDict[tuple[object, ...], tuple[float, AdminReport]] = OrderedDict()
 
+    @property
+    def media_pool(self) -> asyncpg.Pool | None:
+        return self.repository.pool if self.repository is not None else None
+
     async def load(
         self,
         view: str,

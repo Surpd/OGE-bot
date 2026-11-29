@@ -8,7 +8,7 @@ from uuid import uuid4
 import asyncpg
 import pytest
 from aiogram import Bot
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.types import User
 from test_navigation_postgres import navigation_pool, register  # noqa: F401
 from test_visual_delivery import CardSession, keyboard, source, synthetic_png  # noqa: F401
@@ -16,6 +16,7 @@ from test_visual_delivery import CardSession, keyboard, source, synthetic_png  #
 from app.adaptive.session import Session
 from app.bot import visual_delivery
 from app.bot.bop_voice import restore_voice, select_voice
+from app.bot.presentation import MathDeliveryUncertain
 from app.bot.visual_models import VisualBreakdown, VisualCard
 from app.config import Settings
 from app.config import test_settings as current_settings
@@ -57,29 +58,44 @@ async def ledger(pool, learner):
     ) or "[]")
 
 
+@pytest.fixture
+def sent_views(monkeypatch):
+    captured = []
+    send_card = visual_delivery._send_card
+
+    async def capture(message, card, *args, **kwargs):
+        captured.append(card)
+        return await send_card(message, card, *args, **kwargs)
+
+    monkeypatch.setattr(visual_delivery, "_send_card", capture)
+    return captured
+
+
 async def test_postgres_legacy_pin_preserves_scope_and_owner(
-    navigation_pool, synthetic_png, visual_results,  # noqa: F811
+    navigation_pool, synthetic_png, visual_results, sent_views,  # noqa: F811
 ):
     repository, learner = await register(navigation_pool)
     _, other = await register(navigation_pool)
     scope = {"mixed_rotation": [7], "resume_fallback": "adaptive",
              "bop_voice": {"final": "BOP-011", "block:5": ""}}
     session_id, card = await result(navigation_pool, learner, scope)
-    assert await send(repository, other, card)
-    assert synthetic_png[-1].voice is None
     assert await send(repository, learner, card)
-    assert synthetic_png[-1].voice == restore_voice("BOP-011")
+    assert sent_views[-1].voice == restore_voice("BOP-011")
+    denied = CardSession()
+    assert await send(repository, other, card, denied) is None
+    assert not denied.calls
+    assert len(sent_views) == 1
     assert not await ledger(navigation_pool, learner)
     block = VisualCard("training_result", "Итог", result_id=f"{session_id}:block:5")
     assert await send(repository, learner, block)
-    assert synthetic_png[-1].voice is None
+    assert sent_views[-1].voice is None
     assert json.loads(await navigation_pool.fetchval(
         "SELECT scope FROM adaptive_sessions WHERE id=$1", session_id,
     )) == scope
 
 
 async def test_postgres_lock_serializes_rare_quota_and_keeps_pin_on_replay(
-    navigation_pool, synthetic_png, visual_results,  # noqa: F811
+    navigation_pool, synthetic_png, visual_results, sent_views,  # noqa: F811
 ):
     repository, learner = await register(navigation_pool)
     _, first = await result(navigation_pool, learner)
@@ -96,7 +112,7 @@ async def test_postgres_lock_serializes_rare_quota_and_keeps_pin_on_replay(
         send(repository, learner, first),
     ))
     assert len(await ledger(navigation_pool, learner)) == 2
-    first_voices = [card.voice for card in synthetic_png[1:] if card.result_id == first.result_id]
+    first_voices = [card.voice for card in sent_views[1:] if card.result_id == first.result_id]
     assert len(first_voices) == 2 and first_voices[0] == first_voices[1]
     for index in range(9):
         _, card = await result(navigation_pool, learner, strong=index != 2)
@@ -112,23 +128,33 @@ async def test_postgres_lock_serializes_rare_quota_and_keeps_pin_on_replay(
 
     restarted = type(repository)(navigation_pool)
     assert await send(restarted, learner, first)
-    assert synthetic_png[-1].voice == first_voices[0]
+    assert sent_views[-1].voice == first_voices[0]
     assert await ledger(navigation_pool, learner) == history
 
 
-async def test_postgres_confirm_error_keeps_pair_and_does_not_repeat_telegram(
-    navigation_pool, synthetic_png, visual_results, monkeypatch,  # noqa: F811
+@pytest.mark.parametrize("uncertain", [False, True])
+async def test_postgres_late_replay_keeps_pair_and_does_not_advance_history(
+    navigation_pool, synthetic_png, visual_results, sent_views, monkeypatch, uncertain,  # noqa: F811
 ):
     repository, learner = await register(navigation_pool)
     session_id, card = await result(navigation_pool, learner)
     confirm = Session.confirm_result_voice
+    failures = 0
 
     async def unavailable(*args):
+        nonlocal failures
+        failures += 1
         raise RuntimeError("synthetic confirmation failure")
 
     monkeypatch.setattr(Session, "confirm_result_voice", unavailable)
     first = CardSession()
-    assert await send(repository, learner, card, first)
+    if uncertain:
+        first.photo_error = TelegramNetworkError
+        with pytest.raises(MathDeliveryUncertain):
+            await send(repository, learner, card, first)
+    else:
+        assert await send(repository, learner, card, first)
+    assert failures == (0 if uncertain else 2)
     assert [method.__api_method__ for method in first.calls] == ["sendPhoto"]
     assert not await ledger(navigation_pool, learner)
     pin = json.loads(await navigation_pool.fetchval(
@@ -137,13 +163,48 @@ async def test_postgres_confirm_error_keeps_pair_and_does_not_repeat_telegram(
     assert pin["confirmed"] is False
 
     monkeypatch.setattr(Session, "confirm_result_voice", confirm)
-    first_pair = synthetic_png[-1].voice
-    assert first_pair.rare
+    first_pair = sent_views[-1].voice
+    assert first_pair is not None and first_pair.rare
+    assert pin["phrase_id"] == first_pair.id and pin["pose_id"] == first_pair.asset
+    for _ in range(9):
+        _, another = await result(navigation_pool, learner)
+        assert await send(repository, learner, another)
+        assert sent_views[-1].voice and not sent_views[-1].voice.rare
+    _, latest = await result(navigation_pool, learner)
+    assert await send(repository, learner, latest)
+    assert sent_views[-1].voice and sent_views[-1].voice.rare
+    history = await ledger(navigation_pool, learner)
+    assert len(history) == 10
+
+    assert await send(type(repository)(navigation_pool), learner, card)
+    assert sent_views[-1].voice == first_pair
+    assert await ledger(navigation_pool, learner) == history
+    restored = json.loads(await navigation_pool.fetchval(
+        "SELECT scope->'bop_voice'->'final' FROM adaptive_sessions WHERE id=$1", session_id,
+    ))
+    assert restored == {**pin, "confirmed": True}
+
+
+async def test_postgres_rejected_rare_selection_can_change_before_first_delivery(
+    navigation_pool, synthetic_png, visual_results, sent_views,  # noqa: F811
+):
+    repository, learner = await register(navigation_pool)
+    session_id, card = await result(navigation_pool, learner)
+    rejected = CardSession()
+    rejected.photo_error = TelegramBadRequest
+    assert await send(repository, learner, card, rejected) is None
+    assert sent_views[-1].voice and sent_views[-1].voice.rare
+    assert await navigation_pool.fetchval(
+        "SELECT scope->'bop_voice'->'final'->>'delivery' FROM adaptive_sessions WHERE id=$1",
+        session_id,
+    ) == "rejected"
+    assert not await ledger(navigation_pool, learner)
+
     _, another = await result(navigation_pool, learner)
     assert await send(repository, learner, another)
-    assert not synthetic_png[-1].voice.rare
+    assert sent_views[-1].voice and sent_views[-1].voice.rare
     assert await send(type(repository)(navigation_pool), learner, card)
-    assert synthetic_png[-1].voice == first_pair
+    assert sent_views[-1].voice and not sent_views[-1].voice.rare
     assert len(await ledger(navigation_pool, learner)) == 2
 
 

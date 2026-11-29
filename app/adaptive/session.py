@@ -529,18 +529,31 @@ class Session:
                         a.scope->'bop_voice'->$3::text->>'confirmed' = 'false')
                    RETURNING a.owner, a.id
                )
-               UPDATE users u SET preferences=jsonb_set(u.preferences, '{bop_rare_hold}',
-                   jsonb_build_object('session', r.id, 'remaining', $6::int))
-               FROM reserved r WHERE r.owner=u.id AND $5""",
+               UPDATE users u SET preferences=CASE WHEN $5::boolean THEN
+                   jsonb_set(u.preferences, '{bop_rare_hold}',
+                       jsonb_build_object('session', r.id, 'remaining', $6::int))
+                   ELSE u.preferences-'bop_rare_hold' END
+               FROM reserved r WHERE r.owner=u.id AND $3::text='final' AND ($5 OR
+                   u.preferences->'bop_rare_hold'->>'session'=r.id::text)""",
             session_id, self.learner, part, pin, rare, gap,
         )
 
-    async def release_rare_hold(self, conn: asyncpg.Connection, session_id: UUID) -> None:
-        """A definitive Telegram rejection or local render failure did not consume a slot."""
+    async def reject_result_voice(
+        self, conn: asyncpg.Connection, session_id: UUID, part: str,
+    ) -> None:
+        """Release an unused slot and preserve evidence of a definitive rejection."""
         await conn.execute(
-            """UPDATE users SET preferences=preferences-'bop_rare_hold'
-               WHERE telegram_user_id=$1 AND preferences->'bop_rare_hold'->>'session'=$2""",
-            self.learner, str(session_id),
+            """WITH rejected AS (
+                   UPDATE adaptive_sessions a SET scope=jsonb_set(a.scope,
+                       ARRAY['bop_voice', $3::text, 'delivery'], '"rejected"'::jsonb)
+                   FROM users u WHERE a.id=$1 AND a.owner=u.id AND u.telegram_user_id=$2
+                   AND a.scope->'bop_voice'->$3::text->>'confirmed' = 'false'
+                   RETURNING a.owner, a.id
+               )
+               UPDATE users u SET preferences=preferences-'bop_rare_hold'
+               FROM rejected r WHERE r.owner=u.id AND $3::text='final'
+               AND u.preferences->'bop_rare_hold'->>'session'=r.id::text""",
+            session_id, self.learner, part,
         )
 
     async def confirm_result_voice(

@@ -19,6 +19,7 @@ from test_inline_dispatcher_postgres import TelegramSession
 
 from app.bot import visual_delivery as delivery
 from app.bot.bop_voice import DeliveryHistory
+from app.bot.card_media import png_cache
 from app.bot.navigation import NavigationMessage, navigation_revision, navigation_screen
 from app.bot.presentation import MathDeliveryUncertain, send_text
 from app.bot.visual_models import VisualBreakdown, VisualCard
@@ -68,6 +69,13 @@ def flags():
     finally:
         current_settings.reset(token)
         delivery._read_static_png.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def isolated_card_cache():
+    png_cache.clear()
+    yield
+    png_cache.clear()
 
 
 @pytest.fixture
@@ -121,7 +129,7 @@ async def test_voice_records_only_accepted_photo_and_missing_asset_retries_witho
                                                    repository, card)
         assert accepted is not None and tuple(history._recent[42])
         missing = VisualCard(
-            "training_result", "Итог", result_id="missing:final",
+            "training_result", "Итог", result_id="missing:final", subtitle="Новая карточка",
             breakdown=VisualBreakdown(5, 0, 0, 0), voice_facts=("strong_verified",),
         )
         assert await delivery.try_send_visual(source(Bot("123456:TEST", session=CardSession())),
@@ -152,7 +160,7 @@ async def test_photo_reuses_message_and_binds_new_keyboard(flags, synthetic_png)
     assert [method.__api_method__ for method in transport.calls] == [
         "sendPhoto", "editMessageMedia",
     ]
-    assert synthetic_png == [CARD, CARD]
+    assert synthetic_png == [CARD]
     assert first.photo and second.photo and first.message_id == second.message_id
     assert first.reply_markup.inline_keyboard[0][0].text == "Кнопка PNG"
     revision = navigation_revision(second.reply_markup)

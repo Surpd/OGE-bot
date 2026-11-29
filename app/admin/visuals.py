@@ -121,22 +121,20 @@ def _paragraph(
     return y + canvas.paragraph(x, y, lines, size, size + 4, bold=bold, fill=fill)
 
 
-def _header(
-    canvas: BopCanvas,
-    title: str,
-    window: object,
-    period: str,
-) -> int:
-    canvas.text(RIGHT, 18, "bop Admin", 12, bold=True, align="r", fill="muted")
-    lines = _wrapped(canvas, title, WIDTH - 74, 23, bold=True)
-    y = 13 + canvas.paragraph(LEFT, 13, lines, 23, 26, bold=True)
+def summary_period_label(window: object, period: str) -> str:
     if timespan := period_range(window):
         end = getattr(window, "end", None)
         if period == "today" and isinstance(end, datetime):
-            timespan = f"Сегодня, {end:%d.%m} · до {end:%H:%M} МСК"
-        y = _paragraph(canvas, y + 1, timespan, size=13)
-    elif period:
-        label = {"today": "Сегодня", "7": "7 дней", "28": "28 дней"}.get(period, "")
+            return f"Сегодня, {end:%d.%m} · до {end:%H:%M} МСК"
+        return timespan
+    return {"today": "Сегодня", "7": "7 дней", "28": "28 дней"}.get(period, "")
+
+
+def _header(canvas: BopCanvas, title: str, window: object, period: str) -> int:
+    canvas.text(RIGHT, 18, "bop Admin", 12, bold=True, align="r", fill="muted")
+    lines = _wrapped(canvas, title, WIDTH - 74, 23, bold=True)
+    y = 13 + canvas.paragraph(LEFT, 13, lines, 23, 26, bold=True)
+    if label := summary_period_label(window, period):
         y = _paragraph(canvas, y + 1, label, size=13)
     canvas.line(((LEFT, y + 5), (RIGHT, y + 5)))
     return y + 17

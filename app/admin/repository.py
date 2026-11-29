@@ -19,6 +19,10 @@ class AdminRepository:
         self._pool = pool
         self._report_slot = asyncio.Semaphore(1)
 
+    @property
+    def pool(self) -> asyncpg.Pool:
+        return self._pool
+
     @asynccontextmanager
     async def _read(self, *, projections: bool) -> AsyncIterator[asyncpg.Connection]:
         async with (

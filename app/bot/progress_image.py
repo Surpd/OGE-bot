@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import io
 import logging
 from functools import lru_cache
@@ -10,15 +9,22 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, cast
 
-from aiogram.exceptions import TelegramBadRequest, TelegramNotFound
+from aiogram.exceptions import (
+    ClientDecodeError,
+    TelegramBadRequest,
+    TelegramNetworkError,
+    TelegramNotFound,
+    TelegramServerError,
+)
 from aiogram.types import (
-    BufferedInputFile,
     InlineKeyboardMarkup,
     InputMediaPhoto,
     Message,
 )
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
+from app.bot.card_media import PHOTO_LIMIT, Photo, image_key, send_card_photo
+from app.bot.presentation import MathDeliveryUncertain
 from app.persistence.training_insights import (
     MIN_ANSWERED_SAMPLE,
     has_recommendation_sample,
@@ -31,7 +37,6 @@ from app.persistence.training_insights import (
 logger = logging.getLogger(__name__)
 
 WIDTH = 1200
-PHOTO_LIMIT = 10 * 1024 * 1024
 GRID_COLUMNS = 5
 GRID_ROWS = 4
 PAD = 44
@@ -353,27 +358,43 @@ async def send_progress_image(
     if viewer and viewer.id == user_id and not viewer.is_bot:
         handle = f"@{viewer.username}" if viewer.username else ""
         insights = {**insights, "display_identity": viewer.full_name, "display_handle": handle}
-    try:
-        from app.bot.visual_delivery import visual_enabled
+    from app.bot.visual_delivery import visual_enabled
 
-        if getattr(message, "chat", None) and visual_enabled("number_progress", message, user_id):
-            insights = {**insights, "show_character": True}
-        image = await asyncio.to_thread(render_progress_image, insights)
-    except (OSError, RuntimeError, ValueError):
-        logger.warning("progress_png_render_unavailable")
-        return False
+    if getattr(message, "chat", None) and visual_enabled("number_progress", message, user_id):
+        insights = {**insights, "show_character": True}
+    total = insights["total"]
+    count = 25 if "written" in insights else 19
     markup = cast(
         InlineKeyboardMarkup, prepare_navigation_markup(progress_image_keyboard(insights))
     )
-    photo = BufferedInputFile(image, filename="progress.png")
-    try:
+
+    async def send(photo: Photo) -> Message | bool:
         if edit_existing:
-            sent = await message.edit_media(InputMediaPhoto(media=photo), reply_markup=markup)
-        else:
-            sent = await message.answer_photo(photo, reply_markup=markup)
+            return cast(Message | bool, await message.edit_media(
+                InputMediaPhoto(media=photo), reply_markup=markup,
+            ))
+        return cast(Message, await message.answer_photo(photo, reply_markup=markup))
+
+    try:
+        projection = (
+            user_id, count, " ".join(insights.get("display_identity", "").split()),
+            insights.get("display_handle", ""), total["answered_tasks"], total["correct"],
+            total["skipped"], dashboard_tile_values(insights, count),
+            bool(insights.get("show_character")) and total["answered_tasks"] >= MIN_ANSWERED_SAMPLE,
+            _recommendation(insights) if count == 19 else "",
+        )
+        sent = await send_card_photo(
+            message, getattr(repository, "_pool", None), image_key("progress-overview", projection),
+            "progress.png", lambda: render_progress_image(insights), send,
+        )
+    except ValueError:
+        logger.warning("progress_png_render_unavailable")
+        return False
     except (TelegramBadRequest, TelegramNotFound):
         logger.warning("progress_png_delivery_unavailable")
         return False
+    except (TelegramNetworkError, TelegramServerError, ClientDecodeError, TimeoutError) as error:
+        raise MathDeliveryUncertain from error
     nav_message = sent if isinstance(sent, Message) else cast(Message, message)
     await bind_navigation(nav_message, repository, user_id, "progress", navigation_revision(markup))
     return True
