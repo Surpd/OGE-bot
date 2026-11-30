@@ -591,7 +591,9 @@ async def test_replay_navigation_allows_two_consecutive_data_requests(monkeypatc
     incoming = Message(message_id=10, date=datetime.now(UTC),
                        chat=Chat(id=7, type='private')).as_(bot)
     try:
-        await error_replay._feedback(incoming, repository, 7, replay, 'Продолжить', scenario=True)
+        await error_replay._feedback(
+            incoming, repository, 7, replay, 'Продолжить', number=source.number, scenario=True,
+        )
         for index in range(2):
             _, menu_id, _ = repository.navigation_messages[7]
             message = transport.messages[menu_id]
