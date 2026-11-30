@@ -6,7 +6,7 @@ import logging
 import secrets
 from collections.abc import Mapping
 from copy import deepcopy
-from typing import Any
+from typing import Any, cast
 
 import asyncpg
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
@@ -296,8 +296,7 @@ async def _send_view(
             sent = await send_card_photo(
                 message, media_pool, view.image_key, "bop-admin.png", view.render, send_photo
             )
-            assert isinstance(sent, Message)
-            return sent
+            return cast(Message, sent)
         except CardImageUnavailable:
             if edit_text_on_render_failure:
                 try:

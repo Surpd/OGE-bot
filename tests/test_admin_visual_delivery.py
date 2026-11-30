@@ -96,6 +96,7 @@ async def test_admin_photo_reuses_report_snapshot_and_refresh_reloads_data(bank_
     now = [datetime(2026, 11, 28, 7, 15, tzinfo=UTC)]
     service = AdminService(
         AdminRepository(bank_pool),
+        media_pool=bank_pool,
         excluded=frozenset({42}),
         primary_id=987654,
         environment="test",

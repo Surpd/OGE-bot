@@ -100,6 +100,7 @@ class Companion:
                 self.admin_service = make_service(
                     self.settings, self.owner_ids, self.primary_id, self._analytics_repository,
                     learner_profiles=self._learner_profiles,
+                    media_pool=self.repository._pool,
                 )
                 self.secret = await self.repository._pool.fetchval(
                     "SELECT webhook_secret FROM companion_identity"

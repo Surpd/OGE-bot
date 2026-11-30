@@ -66,8 +66,10 @@ class AdminService:
         budget: Decimal,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         learner_profiles: LearnerProfiles | None = None,
+        media_pool: asyncpg.Pool | None = None,
     ) -> None:
         self.repository = repository
+        self.media_pool = media_pool
         self._learner_profiles = learner_profiles
         self.primary_id = primary_id
         self.environment = environment
@@ -78,10 +80,6 @@ class AdminService:
             for identity in sorted(excluded)
         )
         self._cache: OrderedDict[tuple[object, ...], tuple[float, AdminReport]] = OrderedDict()
-
-    @property
-    def media_pool(self) -> asyncpg.Pool | None:
-        return self.repository.pool if self.repository is not None else None
 
     async def load(
         self,
@@ -172,6 +170,8 @@ def make_service(
     primary_id: int,
     repository: AdminRepository | None = None,
     learner_profiles: LearnerProfiles | None = None,
+    *,
+    media_pool: asyncpg.Pool | None = None,
 ) -> AdminService:
     return AdminService(
         repository,
@@ -180,4 +180,5 @@ def make_service(
         environment=settings.app_env,
         budget=settings.oge_grading_monthly_budget_usd,
         learner_profiles=learner_profiles,
+        media_pool=media_pool,
     )

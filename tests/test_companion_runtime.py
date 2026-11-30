@@ -281,6 +281,9 @@ async def test_real_pg_isolation_two_sessions_cross_routes_and_restart(bank_pool
                     "SELECT count(*) FROM users WHERE telegram_user_id=42"
                 )
                 assert await dump() == baseline
+                assert await test_repo._pool.fetchval(
+                    "SELECT count(*) FROM telegram_card_files WHERE bot_id=$1", bot_id,
+                ) > 0
                 assert await test_repo._pool.fetchval("SELECT count(*) FROM qa_sessions") == 1
                 # Same update ID in the primary route must still be handled independently.
                 await c.post(
@@ -371,6 +374,9 @@ async def test_namespace_never_falls_back_to_public(bank_pool):
 @pytest.mark.parametrize("sha_variable", ["RENDER_GIT_COMMIT", "APP_BUILD_SHA"])
 async def test_runtime_admin_tools_round_trip_and_release_sha(bank_pool, monkeypatch, sha_variable):
     """Exercise the emitted Telegram keyboards through Companion's real dispatcher."""
+    from app.bot import card_media
+
+    monkeypatch.setattr(card_media, "png_cache", card_media.PngCache())
     sha = "a" * 40 if sha_variable == "RENDER_GIT_COMMIT" else "b" * 40
     monkeypatch.setenv(sha_variable, sha)
     other_sha = "APP_BUILD_SHA" if sha_variable == "RENDER_GIT_COMMIT" else "RENDER_GIT_COMMIT"
