@@ -4,7 +4,7 @@
 
 ## Интеграция в бот
 
-[Галерея и карта проверенных состояний](../../../reports/bop-character-gallery/README.md) · [Ситуации, факты, реплики и позы](VOICE_INTEGRATION.md) · [Прозрачные производные и проверка краёв](../../../reports/bop-assets/README.md).
+[Галерея ученических экранов](../../../reports/bop-student-gallery/README.md) · [Матрица маршрутов](STUDENT_CARD_COVERAGE.md) · [Выпуск и флаги](STUDENT_ROLLOUT.md) · [Ситуации, факты, реплики и позы](VOICE_INTEGRATION.md) · [Прозрачные производные и проверка краёв](../../../reports/bop-assets/README.md).
 
 ## Исходное задание
 

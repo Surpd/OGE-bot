@@ -67,11 +67,27 @@ def test_number_tiles_fit_complete_geometry_names_in_approved_columns(transcript
 
     positions = {text: (x, y) for x, y, text in transcript}
     assert {str(n) for n in range(1, 6)} <= positions.keys()
-    assert positions["Четырёхугольники"][0] == positions["Геометрические утверждения"][0]
-    assert positions["Фигуры на"][0] > positions["Четырёхугольники"][0] + 200
-    assert positions["Геометрические утверждения"][1] > positions["клетчатой"][1]
-    assert image.getpixel((355 * 3, 140 * 3)) == (246, 221, 208)
-    assert image.getpixel((370 * 3, (image.height // 3 - 25) * 3)) == (226, 236, 232)
+    assert positions["Четырёхугольники"][0] > positions["Вычисления"][0] + 180
+    right_label = next((x, y) for x, y, text in transcript if text.startswith("Фигуры"))
+    assert positions["Четырёхугольники"][0] == right_label[0]
+    assert positions["Геометрические"][1] > right_label[1]
+    assert {"Геометрические", "утверждения"} <= positions.keys()
+    assert image.height < 1100
+
+
+def test_silent_checkpoint_and_empty_progress_render_a_character(transcript):
+    checkpoint = VisualCard(
+        "training_result", "Промежуточный итог", "Задания 1–5",
+        breakdown=VisualBreakdown(1, 0, 2, 2), result_id="example:block:5",
+    )
+    empty = VisualCard("number_progress", "№19 · Прогресс", note="Пока нет данных")
+    for card in (checkpoint, empty):
+        with_bop = _png(card)
+        technical_reserve = _png(replace(card, pose=""))
+        assert (with_bop.size, with_bop.tobytes()) != (
+            technical_reserve.size, technical_reserve.tobytes(),
+        )
+
 
 
 def test_all_six_story_descriptions_and_long_type_rows_render(transcript):
@@ -237,3 +253,27 @@ def test_speech_wraps_without_covering_the_score_or_adding_a_row(transcript, phr
                  int((label_y + 18) * 3))
     assert image.crop(label_box).tobytes() == plain.crop(label_box).tobytes()
     assert image.height - plain.height <= 38 * 3
+
+
+def test_journal_aligns_long_topics_and_keeps_status_dates_and_row_numbers(transcript):
+    card = VisualCard(
+        "progress_journal", "История и ошибки",
+        sections=(VisualSection("", (
+            VisualEntry(
+                "Площадь составного четырёхугольника с дополнительными построениями",
+                key="№18", detail="30.11.2026", value="Верно со второй попытки",
+                tone="good", icon="had_error", index="9",
+            ),
+            VisualEntry(
+                "Квадратные уравнения с ограничением на допустимые значения переменной",
+                key="№20", detail="29.11.2026", value="Проверено · повтор", index="10",
+            ),
+        ), "journal"),),
+    )
+    rendered = _png(card)
+    positions = {line: (x, y) for x, y, line in transcript}
+    assert positions["9"][0] == positions["10"][0]
+    assert positions["№18 · 30.11.2026"][0] == positions["№20 · 29.11.2026"][0]
+    assert "Была ошибка" in " ".join(line for _, _, line in transcript)
+    assert "Проверено · повтор" in " ".join(line for _, _, line in transcript)
+    assert rendered.height < 960

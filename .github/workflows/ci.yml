@@ -134,8 +134,12 @@ jobs:
           docker run --rm -i oge15-render-test .venv/bin/python - <<'PY'
           from io import BytesIO
           from pathlib import Path
-          from PIL import Image
+          from PIL import Image, ImageChops
           from importlib.util import find_spec
+          from app.bot import adaptive, menu
+          from app.bot.visual_cards import character_image, render_card
+          from app.bot.visual_static import static_path
+          from app.config import Settings, test_settings
           from app.persistence.part2_bank import load_bank
           from app.bot.scenario_training import public_registry
           from app.math.scenario_engine import PracticeMode, PracticeRequest, build_practice_plan
@@ -144,6 +148,17 @@ jobs:
           subtypes, cards = load_bank()
           assert len(subtypes) == 81 and len(cards) == 523
           assert find_spec("scripts.import_part2") is not None
+          settings = test_settings.set(Settings(_env_file=None, oge_part2_enabled=True))
+          try:
+              for card in (menu.main_menu_card(), menu.trainings_hub_card(),
+                           adaptive.area_card()[0], adaptive.area_card(1)[0]):
+                  with (Image.open(static_path(card)) as packed,
+                        Image.open(BytesIO(render_card(card))) as current):
+                      assert packed.size == current.size
+                      assert ImageChops.difference(packed, current).getbbox() is None
+              assert character_image("peek-right-down", 128, 128).mode == "RGBA"
+          finally:
+              test_settings.reset(settings)
           assert Path(font(32).path).name == "DejaVuSans.ttf"
           registry = public_registry()
           stories = registry.available_stories(PracticeMode.FULL)

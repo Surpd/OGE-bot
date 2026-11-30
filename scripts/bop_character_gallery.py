@@ -25,7 +25,7 @@ from app.bot.menu import main_menu, welcome_card  # noqa: E402
 from app.bot.progress_image import progress_image_keyboard, render_progress_image  # noqa: E402
 from app.bot.result_cards import result_fallback  # noqa: E402
 from app.bot.visual_cards import render_card  # noqa: E402
-from app.bot.visual_models import VisualCard  # noqa: E402
+from app.bot.visual_models import VisualCard, pose_for_card  # noqa: E402
 from app.config import Settings, test_settings  # noqa: E402
 
 OUT = ROOT / "reports/bop-character-gallery"
@@ -55,7 +55,7 @@ TITLES = {
     "final-recovery": "Пробел открылся и серия восстановлена",
     "recommend-same-number": "Рекомендация в том же номере",
     "recommend-other-number": "Рекомендация по другому номеру",
-    "final-no-character": "Тот же итог без персонажа",
+    "final-no-character": "Итог с молчащим персонажем",
     "missing-asset": "Отсутствует подготовленная поза",
     "text-fallback": "Текстовый резерв при отказе рендера",
     "progress-empty": "Пустой прогресс по номеру",
@@ -187,6 +187,7 @@ def render_case(
             }
         item["projection"] = asdict(card)
         item["voice"] = asdict(card.voice) if card.voice else None
+        item["pose"] = pose_for_card(card) or None
         item["voice_facts"] = list(card.voice_facts)
     return item
 
@@ -412,7 +413,7 @@ async def positive_sequence() -> list[dict]:
     return list(cases.values())
 
 
-async def main() -> None:
+async def collect_cases() -> list[dict]:
     OUT.mkdir(parents=True, exist_ok=True)
     cases = await positive_sequence()
     result_specs = (
@@ -536,7 +537,7 @@ async def main() -> None:
         name = "progress-overview-dense" if dense else "progress-overview-empty"
         cases.append(render_bytes_case(name, render_progress_image(overview, task_count=25),
                                        progress_image_keyboard(overview),
-                                       note="Реальная сводка №1–25; персонаж только при выборке."))
+                                       note="Сводка по №1–25 на синтетических данных."))
 
     picker = adaptive.picker_card(18)
     picker_markup = adaptive.family_area_keyboard(18)
@@ -554,6 +555,11 @@ async def main() -> None:
     cases.append(render_case("welcome", welcome_card(), main_menu(),
                              note="Утверждённая обложка и действующие кнопки главного меню."))
 
+    return cases
+
+
+async def main() -> None:
+    cases = await collect_cases()
     contact_sheets(cases)
     write_report(cases)
     (OUT / "manifest.json").write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n",

@@ -43,8 +43,8 @@ PAD = 44
 TILE_GAP_X = 9
 TILE_GAP_Y = 9
 TILE_WIDTH = (WIDTH - 2 * PAD - (GRID_COLUMNS - 1) * TILE_GAP_X) // GRID_COLUMNS
-TILE_HEIGHT = 126
-GRID_TOP = 407
+TILE_HEIGHT = 108
+GRID_TOP = 352
 
 PALETTE = {
     "background": "#F8F4E9",
@@ -167,9 +167,9 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
 
     if name or handle:
         account = name or handle
-        draw.ellipse((PAD, 42, PAD + 58, 100), fill=ink)
+        draw.ellipse((PAD, 20, PAD + 58, 78), fill=ink)
         draw.text(
-            (PAD + 29, 70),
+            (PAD + 29, 48),
             account.lstrip("@")[:1].upper(),
             font=_font(34, True),
             fill=PALETTE["background"],
@@ -177,7 +177,7 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
         )
         draw_fitted_text(
             draw,
-            (PAD + 78, 38 if name and handle else 55),
+            (PAD + 78, 19 if name and handle else 32),
             account,
             max_width=right - PAD - 285,
             size=34,
@@ -185,26 +185,29 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
         )
         if name and handle:
             draw_fitted_text(
-                draw, (PAD + 78, 80), handle, max_width=right - PAD - 285, size=25, fill=muted
+                draw, (PAD + 78, 57), handle, max_width=right - PAD - 285, size=25, fill=muted
             )
     if name or handle:
-        draw.text((right, 36), "bop Math", font=_font(35, True), fill=ink, anchor="rt")
+        draw.text((right, 20), "bop Math", font=_font(31, True), fill=ink, anchor="rt")
     else:
-        draw.text((PAD, 17), "bop Math", font=_font(35, True), fill=ink, anchor="lt")
-    title_y = 123 - shift
-    draw.text((PAD - 3, title_y), "Твой прогресс", font=_font(69, True), fill=ink, anchor="lt")
-    draw.rounded_rectangle((PAD, title_y + 73, PAD + 148, title_y + 81), radius=4, fill="#EDAA39")
-    if insights.get("show_character") and total["answered_tasks"] >= MIN_ANSWERED_SAMPLE:
+        draw.text((PAD, 17), "bop Math", font=_font(31, True), fill=ink, anchor="lt")
+    title_y = 106 - shift
+    draw.text((PAD - 3, title_y), "Твой прогресс", font=_font(63, True), fill=ink, anchor="lt")
+    draw.rounded_rectangle((PAD, title_y + 68, PAD + 122, title_y + 76), radius=4, fill="#EDAA39")
+    if insights.get("show_character"):
         from app.bot.visual_cards import character_image
 
+        bottom = 199 - shift
+        top = 57 if name or handle else 12
         try:
-            portrait = character_image("tablet-focused", 205, 140)
+            asset = "tablet-focused" if total["answered_tasks"] else "peek-bottom-up"
+            portrait = character_image(asset, 255, bottom - top)
         except OSError:
             pass
         else:
-            image.paste(portrait, (right - portrait.width, title_y + 91 - portrait.height),
-                        portrait)
-    for y in (231, 347):
+            draw.rounded_rectangle((right - 257, top, right, bottom), radius=16, fill="#F9E8C8")
+            image.paste(portrait, (right - portrait.width, bottom - portrait.height), portrait)
+    for y in (203, 296):
         draw.line((PAD, y - shift, right, y - shift), fill=line, width=2)
     metrics = (
         (
@@ -217,25 +220,25 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
     )
     if task_count == 25:
         draw.text(
-            (PAD + 171, title_y + 85), "СВОДКА №1–19", font=_font(24, True), fill=muted, anchor="lb"
+            (PAD + 171, title_y + 75), "СВОДКА №1–19", font=_font(24, True), fill=muted, anchor="lb"
         )
     for index, (label, value, color) in enumerate(metrics):
         x = (PAD, 471, 840)[index]
         if index:
-            draw.line((x - 32, 248 - shift, x - 32, 331 - shift), fill=line, width=2)
+            draw.line((x - 32, 213 - shift, x - 32, 283 - shift), fill=line, width=2)
         draw_fitted_text(
             draw,
-            (x, 247 - shift),
+            (x, 213 - shift),
             value,
             max_width=right - x if index == 2 else 335,
-            size=68,
+            size=58,
             bold=True,
             fill=color,
         )
-        draw.text((x, 314 - shift), label, font=_font(25, True), fill=muted, anchor="lt")
-    draw.text((PAD, 366 - shift), "По номерам", font=_font(38, True), fill=ink, anchor="lt")
+        draw.text((x, 266 - shift), label, font=_font(25, True), fill=muted, anchor="lt")
+    draw.text((PAD, 311 - shift), "По номерам", font=_font(38, True), fill=ink, anchor="lt")
     draw.text(
-        (right, 395 - shift), f"{task_count} ЗАДАНИЙ", font=_font(24, True), fill=muted, anchor="rb"
+        (right, 339 - shift), f"{task_count} ЗАДАНИЙ", font=_font(24, True), fill=muted, anchor="rb"
     )
 
     for number, correct, answered, rate, sufficient in tiles:
@@ -267,7 +270,7 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
             bold=True,
             fill=dashboard_tile_accent(correct, answered),
         )
-        draw_fitted_text(draw, (x + 12, y + 81), f"{correct}/{answered}", max_width=86, size=30)
+        draw_fitted_text(draw, (x + 12, y + 66), f"{correct}/{answered}", max_width=86, size=30)
         draw_fitted_text(
             draw,
             ((panel_left + panel_right) // 2, y + TILE_HEIGHT // 2),
@@ -380,7 +383,7 @@ async def send_progress_image(
             user_id, count, " ".join(insights.get("display_identity", "").split()),
             insights.get("display_handle", ""), total["answered_tasks"], total["correct"],
             total["skipped"], dashboard_tile_values(insights, count),
-            bool(insights.get("show_character")) and total["answered_tasks"] >= MIN_ANSWERED_SAMPLE,
+            bool(insights.get("show_character")),
             _recommendation(insights) if count == 19 else "",
         )
         sent = await send_card_photo(

@@ -36,7 +36,7 @@ from app.bot.card_media import (
     send_card_photo,
 )
 from app.bot.presentation import MathDeliveryUncertain
-from app.bot.visual_models import VisualCard
+from app.bot.visual_models import VisualCard, pose_for_card
 from app.bot.visual_static import is_static, static_path
 from app.config import get_settings
 from app.persistence.repository import Repository
@@ -51,6 +51,9 @@ _SCREEN_FLAGS = {
     )
 }
 _SCREEN_FLAGS["progress_numbers"] = _SCREEN_FLAGS["number_progress"]
+_LEARNER_SCREENS = frozenset(_SCREEN_FLAGS) | {
+    "menu", "trainings", "personal_choice", "error_review",
+}
 
 
 def _viewer_id(message: Message, override: int | None) -> int | None:
@@ -72,8 +75,9 @@ def visual_enabled(screen: str, message: Message, user_id_override: int | None =
     settings = get_settings()
     flag = _SCREEN_FLAGS.get(screen)
     if (
-        flag is None
-        or not (getattr(settings, flag)
+        screen not in _LEARNER_SCREENS
+        or not (settings.oge_visual_learner_enabled
+                or flag is not None and getattr(settings, flag)
                 or screen == "part2" and settings.oge_visual_numbers_enabled)
         or settings.oge_visual_companion_only
         or (screen == "part2" and not settings.oge_part2_enabled)
@@ -83,8 +87,6 @@ def visual_enabled(screen: str, message: Message, user_id_override: int | None =
     user_id = _viewer_id(message, user_id_override)
     allowlist = settings.oge_visual_user_ids.strip()
     viewers = _allowed_users(allowlist)
-    if screen in _PROGRESS_CARDS:
-        return len(viewers) == 1 and user_id in viewers
     return user_id is not None and (not allowlist or user_id in viewers)
 
 
@@ -127,7 +129,7 @@ def card_image_key(card: VisualCard, owner: int | None = None) -> str:
         return image_key("static-card", static_path(card).name)
     result = card.screen == "training_result" and card.breakdown is not None
     visible = replace(
-        card, result_id="", result_scope="", voice_facts=(),
+        card, result_id="", result_scope="", voice_facts=(), pose=pose_for_card(card),
         metrics=() if result else card.metrics,
         practice=card.practice[:3] if result else card.practice,
         voice_event=(
@@ -221,7 +223,9 @@ async def try_send_visual(
                 raise
             logger.warning("visual_voice_storage_failed type=%s", type(error).__name__)
     else:
-        voice = delivery_history.choose(user_id, card) if user_id is not None else None
+        voice = card.voice if is_static(card) else (
+            delivery_history.choose(user_id, card) if user_id is not None else None
+        )
         sent, displayed = await _send_card(
             message, replace(card, voice=voice), prepared, reply_parameters, caption,
             edit_existing=edit_existing, edit_progress=edit_progress,
@@ -301,10 +305,21 @@ async def _send_card(
         try:
             sent = await deliver()
         except CardImageUnavailable as error:
-            if card.voice is None or not isinstance(error.__cause__, OSError):
+            if not isinstance(error.__cause__, OSError):
                 raise
-            card = replace(card, voice=None)
-            sent = await deliver()
+            if card.voice is not None:
+                card = replace(card, voice=None)
+            elif pose_for_card(card) and not is_static(card):
+                card = replace(card, pose="")
+            else:
+                raise
+            try:
+                sent = await deliver()
+            except CardImageUnavailable as fallback_error:
+                if not pose_for_card(card) or not isinstance(fallback_error.__cause__, OSError):
+                    raise
+                card = replace(card, voice=None, pose="")
+                sent = await deliver()
     except CardImageUnavailable as error:
         logger.warning("visual_png_render_failed screen=%s type=%s",
                        card.screen, type(error.__cause__).__name__)

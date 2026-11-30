@@ -273,7 +273,7 @@ async def test_visual_progress_dispatcher_keeps_filter_page_and_message_identity
         assert len(actions(journal, "progress:item:")) == 4
         assert cards[-1].screen == "progress_journal"
         entries = cards[-1].sections[0].entries
-        assert entries[0].value == "Верно со 2-й попытки" and entries[0].icon == "had_error"
+        assert entries[0].value == "Верно со 2-й попытки" and entries[0].icon == "retry"
         assert entries[1].value == "Верно" and not entries[1].icon
         assert entries[2].value == "Верно с подсказкой" and not entries[2].icon
         assert "progress:numerr:6:0" in actions(journal)
@@ -352,13 +352,21 @@ async def test_visual_journal_render_failure_keeps_same_filter_and_page_size(
         assert route.current.message_id == overview.message_id
         route.settings = progress_settings(oge_visual_user_ids="")
         journal = await route.click("progress:history:0")
+        assert not journal.photo and len(actions(journal, "progress:item:")) == 4
+        assert "progress:history:4" in actions(journal)
+
+        await route.click("progress:summary")
+        route.settings = progress_settings(
+            oge_visual_user_ids="", oge_visual_progress_journal_enabled=False,
+        )
+        journal = await route.click("progress:history:0")
         assert not journal.photo and len(actions(journal, "progress:item:")) == 6
         assert "progress:history:6" in actions(journal)
     finally:
         await route.bot.session.close()
 
 
-async def test_disabled_number_uses_text_and_current_navigation(monkeypatch):
+async def test_disabled_number_is_absent_from_the_packaged_picker_and_navigation(monkeypatch):
     from app.bot import router
     from app.persistence.repository import MemoryRepository
 
@@ -370,11 +378,10 @@ async def test_disabled_number_uses_text_and_current_navigation(monkeypatch):
             text="🧮 По номеру",
         ))
         page = route.current
-        assert page.text and "Выберите номер задания" in page.text and not page.photo
-        assert "nav:task:7" not in actions(page)
+        assert page.photo and "nav:task:7" not in actions(page)
         assert "nav:task:6" in actions(page)
-        next_page = await route.click("nav:numbers:1")
-        assert next_page.text and "Страница 2" in next_page.text
-        assert "nav:numbers:0" in actions(next_page)
+        main = await route.click("nav:main")
+        assert main.reply_markup is not None
+        assert await route.repository.user_state(route.user.id) == "main_menu"
     finally:
         await route.bot.session.close()

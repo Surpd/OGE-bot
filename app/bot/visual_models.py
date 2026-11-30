@@ -88,3 +88,41 @@ class VisualCard:
     voice: VoiceSelection | None = None
     voice_event: str = ""
     voice_facts: tuple[str, ...] = ()
+
+    pose: str | None = None
+
+
+_SCREEN_POSES = {
+    "menu": "peek-bottom-up",
+    "trainings": "peek-bottom-up",
+    "numbers": "peek-right-down",
+    "part2": "peek-right-horizontal",
+    "stories": "peek-right-horizontal",
+    "types": "peek-right-down",
+    "personal_choice": "peek-right-horizontal",
+    "progress_numbers": "peek-right-down",
+    "number_progress": "tablet-focused",
+    "progress_journal": "thinking",
+    "error_review": "thinking",
+}
+
+
+def pose_for_card(card: VisualCard) -> str:
+    """Resolve the picture independently from whether the character speaks."""
+    if card.pose is not None:
+        return card.pose
+    if card.voice is not None:
+        return card.voice.asset
+    if card.screen == "error_review":
+        if card.voice_event in {"error_review_solved", "error_review_corrected"}:
+            return "phone-happy"
+        if card.voice_event == "error_review_solution_viewed":
+            return "tablet-focused"
+    if card.screen == "training_result":
+        counts = card.breakdown
+        if counts is not None and counts.independent > 0:
+            if counts.independent == counts.total:
+                return "phone-happy"
+            return "tablet-focused"
+        return "thinking"
+    return _SCREEN_POSES.get(card.screen, "")

@@ -238,8 +238,8 @@ def test_profile_accent_and_score_panels_survive_the_mobile_layout():
     for number, correct, answered in ((2, 1, 1), (3, 5, 5), (4, 0, 5)):
         sample["numbers"][number].update(correct=correct, answered_tasks=answered)
     image = render_overview(sample)
-    assert image.getpixel((PAD + 29, 49)) == ImageColor.getrgb(PALETTE["ink"])
-    assert image.getpixel((PAD + 60, 200)) == ImageColor.getrgb("#EDAA39")
+    assert image.getpixel((PAD + 9, 48)) == ImageColor.getrgb(PALETTE["ink"])
+    assert image.getpixel((PAD + 60, 179)) == ImageColor.getrgb("#EDAA39")
     panels = [
         image.getpixel((PAD + col * (TILE_WIDTH + TILE_GAP_X) + 120, GRID_TOP + 20))
         for col in range(4)

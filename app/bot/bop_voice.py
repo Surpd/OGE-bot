@@ -42,13 +42,20 @@ _PHRASES = {
     "BOP-012": _Phrase("Ты сегодня в ударе.", _GOOD),
     "BOP-013": _Phrase("Так, неплохо. Даже очень.", _GOOD),
     "BOP-016": _Phrase("Неплохой камбэк.", _GOOD),
-    "BOP-021": _Phrase("Сегодня было тяжеловато.", _CALM),
+    "BOP-021": _Phrase("Сегодня было тяжеловато.", (*_CALM, "hands-on-head-confused")),
     "BOP-022": _Phrase("Ладно, меняем тактику.", _CALM),
-    "BOP-026": _Phrase("Тут ещё есть над чем поработать.", _CALM),
+    "BOP-026": _Phrase("Тут ещё есть над чем поработать.", (*_CALM, "shrug-skeptical")),
     "BOP-031": _Phrase("GG WP.", _GOOD),
     "BOP-057": _Phrase("Вот сюда стоит вернуться.", ("thinking",)),
     "BOP-077": _Phrase("Я бы пока остался на этом номере.", ("point-left",)),
     "BOP-085": _Phrase("Я бы сегодня добил неравенства.", ("point-left",)),
+    "BOP-114": _Phrase("Продолжим с того места, где остановились.",
+                       ("peek-right-horizontal", "coffee-left")),
+    "BOP-116": _Phrase("Продолжаем?", ("peek-right-horizontal", "coffee-left")),
+    "BOP-120": _Phrase("Ну что, погнали?", ("peek-bottom-up",)),
+    "BOP-146": _Phrase("А вот теперь сошлось.", _GOOD),
+    "BOP-147": _Phrase("Ага, теперь верно.", _GOOD),
+    "BOP-148": _Phrase("Вот, теперь порядок.", _GOOD),
     "BOP-231": _Phrase("Так, кто тут вышел в прайм?", _PERFECT),
     "BOP-232": _Phrase("Имба.", _PERFECT),
     "BOP-233": _Phrase("Плюс аура.", _PERFECT),
@@ -88,6 +95,13 @@ def _recommendations(card: VisualCard) -> tuple[str, ...]:
 def _phrases_for(card: VisualCard, *, allow_rare: bool) -> tuple[str, ...]:
     if card.screen == "number_progress" and card.voice_event == "progress_repeat_error":
         return ("BOP-057",)
+    if card.screen == "personal_choice" and card.voice_event == "personal_review":
+        return ("BOP-057",)
+    if (card.screen == "menu" and card.voice_event == "resume_training"
+            and card.recommendation_action == "nav:resume"):
+        return ("BOP-114", "BOP-116")
+    if card.screen == "error_review" and card.voice_event == "error_review_corrected":
+        return ("BOP-146", "BOP-147", "BOP-148")
     recommendations = _recommendations(card)
     if card.screen != "training_result" or not card.result_id.endswith(":final"):
         return recommendations

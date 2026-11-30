@@ -301,7 +301,7 @@ async def test_progress_photo_edit_retains_summary_reply_and_revises_keyboard(
 
 
 @pytest.mark.parametrize("allowlist", ["", "43", "42,broken", "42,43", "42"])
-def test_progress_route_requires_explicit_viewer_without_affecting_other_cards(flags, allowlist):
+def test_progress_accepts_all_private_viewers_or_a_configured_allowlist(flags, allowlist):
     current_settings.set(Settings(
         _env_file=None, oge_visual_number_progress_enabled=True,
         oge_visual_progress_journal_enabled=True, oge_visual_numbers_enabled=True,
@@ -309,8 +309,8 @@ def test_progress_route_requires_explicit_viewer_without_affecting_other_cards(f
     ))
     message = source(None)
     for screen in ("progress_numbers", "number_progress", "progress_journal"):
-        assert delivery.visual_enabled(screen, message) == (allowlist == "42")
-        assert not delivery.visual_enabled(screen, message, 44)
+        assert delivery.visual_enabled(screen, message) == (allowlist in {"", "42", "42,43"})
+        assert delivery.visual_enabled(screen, message, 44) == (not allowlist)
     for screen in ("numbers", "training_result"):
         assert delivery.visual_enabled(screen, message) == (allowlist in {"", "42", "42,43"})
 

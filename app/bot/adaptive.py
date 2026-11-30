@@ -4,7 +4,7 @@ import logging
 import secrets
 from dataclasses import replace
 from datetime import UTC, datetime
-from functools import lru_cache
+from functools import lru_cache, partial
 from random import Random
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -28,7 +28,13 @@ from app.adaptive.store import overview
 from app.bot.bop_copy import LABELS, reply
 from app.bot.callbacks import answer_callback
 from app.bot.math_layout import Role, TrainingMessage, solution_message
-from app.bot.menu import main_menu, picker_title, trainings_hub
+from app.bot.menu import (
+    main_menu,
+    main_menu_visual,
+    picker_title,
+    trainings_hub,
+    trainings_hub_card,
+)
 from app.bot.mixed_training import _is_correct, _scenario_question, _send_problem
 from app.bot.presentation import hint_message, send_text
 from app.bot.result_cards import result_caption, result_card, result_fallback
@@ -274,6 +280,18 @@ def _recommendation_text(item: SelectionReason) -> str:
     return f"{title(item.family)} · {item.reason}."
 
 
+def personal_choice_card(item: SelectionReason) -> VisualCard:
+    return VisualCard(
+        screen="personal_choice", title="Персональная тренировка",
+        subtitle="Первое задание",
+        sections=(VisualSection("", (VisualEntry(
+            title(item.family), key=str(item.number), detail=item.reason.capitalize(),
+        ),)),),
+        personalized=True,
+        voice_event="personal_review" if item.reason == "актуальное затруднение" else "",
+    )
+
+
 def _scope(row: Any) -> dict[str, Any]:
     value = row["scope"]
     return cast(dict[str, Any], json.loads(value) if isinstance(value, str) else value or {})
@@ -421,6 +439,7 @@ async def _issue_task(
         attempts = sum(map(len, story_families(story_number).values())) + 1
     for _ in range(attempts):  # Search the selected number's available families on mixed retries.
         updated = skills
+        reasons: tuple[SelectionReason, ...] = ()
         if mixed_options is not None:
             if repeat:
                 if skills[position] not in mixed_options:
@@ -436,11 +455,13 @@ async def _issue_task(
             )
             updated = [*skills[:position], *rotated]
         elif not exact and not repeat and (strategy == "personal" or skills[position] in excluded):
-            updated = list(_select(
+            selection = _select(
                 strategy, store.learner, history, insights, prefix=skills[:position],
                 excluded=excluded, number=scope.get("number"), size=len(skills),
                 seed=str(scope.get("plan_seed", store.learner)),
-            ).slots)
+            )
+            updated = list(selection.slots)
+            reasons = selection.reasons
         if len(updated) <= position:
             break
         if updated != skills and not await store.refresh(row, updated):
@@ -480,6 +501,19 @@ async def _issue_task(
                 continue
             current = await store.current()
             if current and str(current["problem"]) == candidate["problem_id"]:
+                if (strategy == "personal" and position == 0 and reasons
+                        and visual_enabled("personal_choice", message, store.learner)):
+                    selected = reasons[0]
+                    card = build_visual(
+                        "personal_choice", partial(personal_choice_card, selected),
+                    )
+                    await send_text(
+                        message, repository,
+                        f"Персональная тренировка · первое задание\n"
+                        f"№{selected.number} · {title(selected.family)}\n"
+                        f"{selected.reason.capitalize()}.",
+                        user_id_override=store.learner, visual=card,
+                    )
                 return current
             return None
         if exact or repeat:
@@ -668,6 +702,8 @@ async def trainings(
             has_session=has_session,
         ),
         user_id_override=learner,
+        visual=(build_visual("trainings", trainings_hub_card)
+                if visual_enabled("trainings", message, learner) else None),
     )
 
 
@@ -1549,6 +1585,8 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
             "Тренировка сохранена.",
             reply_markup=main_menu(has_session=True),
             user_id_override=learner,
+            visual=main_menu_visual(cb.message, has_session=True, user_id=learner),
+            visual_caption="Тренировка сохранена.",
         )
     elif action == "similar":
         result = await store.choose_similar(

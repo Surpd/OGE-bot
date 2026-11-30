@@ -17,6 +17,7 @@ from app.bot.math_layout import question_message, solution_message
 from app.bot.menu import (
     MAIN_MENU,
     main_menu,
+    main_menu_visual,
     number_page,
     saved_training_menu,
     task6_menu,
@@ -324,7 +325,7 @@ async def start(
         repository,
         "Выберите раздел в меню.",
         reply_markup=main_menu(has_session=has_session),
-        visual=(build_visual("welcome", welcome_card)
+        visual=(build_visual("welcome", lambda: welcome_card(has_session=has_session))
                 if visual_enabled("welcome", message) else None),
     )
 
@@ -345,6 +346,8 @@ async def cancel(
         repository,
         "Текущий раздел закрыт.",
         reply_markup=main_menu(has_session=has_session),
+        visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
+        visual_caption="Текущий раздел закрыт.",
     )
 
 
@@ -420,7 +423,10 @@ async def continue_session(
             return
     await repository.save_user_state(user_id, "main_menu")
     await send_text(
-        message, repository, "Нет незавершённых заданий. Выберите номер.", reply_markup=main_menu()
+        message, repository, "Нет незавершённых заданий. Выберите номер.",
+        reply_markup=main_menu(), user_id_override=user_id,
+        visual=main_menu_visual(message, user_id=user_id),
+        visual_caption="Нет незавершённых заданий. Выберите номер.",
     )
 
 
@@ -906,12 +912,14 @@ async def task11_callback(callback: CallbackQuery, repository: Repository) -> No
         if not changed:
             await answer_callback(callback, "Тренировка приостановлена или задание уже сменилось.")
             return
+        has_session = await _has_resumable_session(repository, user_id)
         await send_text(
             message,
             repository,
             "Главное меню.",
             user_id_override=user_id,
-            reply_markup=main_menu(has_session=await _has_resumable_session(repository, user_id)),
+            reply_markup=main_menu(has_session=has_session),
+            visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
         )
         await answer_callback(callback)
         return
@@ -1589,12 +1597,14 @@ async def task7_callback(callback: CallbackQuery, repository: Repository) -> Non
         if not changed:
             await answer_callback(callback, "Тренировка приостановлена или задание уже сменилось.")
             return
+        has_session = await _has_resumable_session(repository, user_id)
         await send_text(
             message,
             repository,
             "Главное меню.",
             user_id_override=user_id,
-            reply_markup=main_menu(has_session=await _has_resumable_session(repository, user_id)),
+            reply_markup=main_menu(has_session=has_session),
+            visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
         )
         await answer_callback(callback)
         return
@@ -1929,12 +1939,14 @@ async def task13_callback(callback: CallbackQuery, repository: Repository) -> No
         if not changed:
             await answer_callback(callback, "Тренировка приостановлена или задание уже сменилось.")
             return
+        has_session = await _has_resumable_session(repository, user_id)
         await send_text(
             message,
             repository,
             "Главное меню.",
             user_id_override=user_id,
-            reply_markup=main_menu(has_session=await _has_resumable_session(repository, user_id)),
+            reply_markup=main_menu(has_session=has_session),
+            visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
         )
         await answer_callback(callback)
         return
@@ -2182,6 +2194,7 @@ async def task6_callback(callback: CallbackQuery, repository: Repository) -> Non
             "Главное меню.",
             user_id_override=user_id,
             reply_markup=main_menu(has_session=has_session),
+            visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
         )
         await answer_callback(callback)
         return
@@ -2441,12 +2454,14 @@ async def task9_callback(callback: CallbackQuery, repository: Repository) -> Non
         if not transitioned:
             await answer_callback(callback, "Тренировка приостановлена или задание уже сменилось.")
             return
+        has_session = await _has_resumable_session(repository, user_id)
         await send_text(
             message,
             repository,
             "Главное меню.",
             user_id_override=user_id,
-            reply_markup=main_menu(has_session=await _has_resumable_session(repository, user_id)),
+            reply_markup=main_menu(has_session=has_session),
+            visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
         )
         await answer_callback(callback)
         return
@@ -2624,11 +2639,14 @@ async def menu_section(
         await _pause_oge15_foreground(user_id, oge15_repository)
         await repository.save_user_state(user_id, "main_menu")
         has_session = await _has_resumable_session(repository, user_id)
+    notice = "Этот раздел пока не включён: сначала для него требуется отдельная проверка качества."
     await send_text(
         message,
         repository,
-        "Этот раздел пока не включён: сначала для него требуется отдельная проверка качества.",
+        notice,
         reply_markup=main_menu(has_session=has_session),
+        visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
+        visual_caption=notice,
     )
 
 
@@ -2650,6 +2668,7 @@ async def return_to_menu(
         "Главное меню.",
         user_id_override=user_id,
         reply_markup=main_menu(has_session=has_session),
+        visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
     )
 
 
@@ -2704,7 +2723,7 @@ async def show_progress_details(
     repository: Repository,
     oge15_repository: ScenarioPostgresRepository | None = None,
 ) -> None:
-    from app.bot.progress import progress_keyboard, render_progress
+    from app.bot.progress import _numbers_card, progress_keyboard, render_progress
     from app.persistence.training_insights import training_insights
 
     user_id = _user_id(message)
@@ -2718,6 +2737,8 @@ async def show_progress_details(
         repository,
         render_progress(insights, "details"),
         reply_markup=progress_keyboard("details"),
+        visual=(build_visual("progress_numbers", _numbers_card)
+                if visual_enabled("progress_numbers", message, user_id) else None),
     )
 
 
@@ -2754,6 +2775,8 @@ async def unknown_message(message: Message, repository: Repository) -> None:
         repository,
         "Используйте кнопки меню или команду /start.",
         reply_markup=main_menu(has_session=has_session),
+        visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
+        visual_caption="Используйте кнопки меню или команду /start.",
     )
 
 

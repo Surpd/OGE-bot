@@ -4,11 +4,12 @@ import argparse
 import sys
 from collections.abc import Iterator
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageChops  # noqa: E402
 
 from app.bot import adaptive, menu, scenario_training  # noqa: E402
 from app.bot.progress import _numbers_card  # noqa: E402
@@ -22,15 +23,23 @@ WELCOME_SOURCE = (Path(__file__).resolve().parents[1] /
 
 
 def static_cards() -> Iterator[VisualCard]:
+    yield menu.main_menu_card()
+    yield menu.trainings_hub_card()
     for written in (False, True):
         token = test_settings.set(Settings(_env_file=None, oge_part2_enabled=written))
         try:
             yield menu.welcome_card()
             yield _numbers_card()
+            yield adaptive.area_card()[0]
+            for include_task7 in (False, True):
+                for include_task11 in (False, True):
+                    for include_task13 in (False, True):
+                        yield menu.number_card(
+                            include_task7=include_task7, include_task11=include_task11,
+                            include_task13=include_task13,
+                        )[0]
             if written:
-                yield menu.number_card(
-                    include_task7=True, include_task11=True, include_task13=True,
-                )[0]
+                yield adaptive.area_card(1)[0]
                 yield menu.number_card(page=99)[0]
         finally:
             test_settings.reset(token)
@@ -70,9 +79,12 @@ def main() -> None:
                 if image.format != "PNG":
                     raise SystemExit(f"Expected PNG: {path}")
                 image.verify()
+            with Image.open(path) as image, Image.open(BytesIO(render_card(card))) as expected:
+                if (image.mode != expected.mode or image.size != expected.size
+                        or ImageChops.difference(image, expected).getbbox() is not None):
+                    raise SystemExit(f"Artwork differs from current renderer: {path}")
+                key = (image.size, sha256(image.tobytes()).digest())
             if card.screen == "progress_numbers":
-                with Image.open(path) as image:
-                    key = (image.size, sha256(image.convert("RGBA").tobytes()).digest())
                 if key in seen:
                     raise SystemExit(f"Duplicate artwork: {seen[key]} and {path}")
                 seen[key] = path

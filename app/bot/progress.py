@@ -432,11 +432,12 @@ def _journal_card(insights: dict[str, Any], page: str) -> VisualCard:
         if story_code in _STORY_NAMES and topic.casefold() != _STORY_NAMES[story_code].casefold():
             topic = f"{_STORY_NAMES[story_code]} · {topic}"
         outcome, tone = _journal_outcome(record)
+        explicit_retry = record.get("outcome") == "solved" and _correct_attempt(record)[0] == 2
+        had_error = record.get("outcome") != "failed" and _record_has_error(record)
         entries.append(VisualEntry(
             topic, key="№" + str(record.get("number", "?")).removeprefix("№"),
             detail=_date_label(record.get("issued_at")), value=outcome, tone=tone,
-            icon=("had_error" if record.get("outcome") != "failed" and _record_has_error(record)
-                  else ""), index=str(index),
+            icon="retry" if explicit_retry else "had_error" if had_error else "", index=str(index),
         ))
     total = int(insights.get("page_total", len(records)))
     return VisualCard(

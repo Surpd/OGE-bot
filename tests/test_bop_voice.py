@@ -63,10 +63,11 @@ def test_ideal_exact_five_and_rare_use_only_verified_facts() -> None:
 
 
 @pytest.mark.parametrize(("facts", "allowed", "poses"), [
-    (("mixed_verified",), {"BOP-026"}, {"tablet-focused", "thinking"}),
+    (("mixed_verified",), {"BOP-026"}, {"tablet-focused", "thinking", "shrug-skeptical"}),
     (("mixed_verified", "significant_help"), {"BOP-021", "BOP-022"},
-     {"tablet-focused", "thinking"}),
-    (("hard_verified",), {"BOP-021", "BOP-022"}, {"tablet-focused", "thinking"}),
+     {"tablet-focused", "thinking", "hands-on-head-confused"}),
+    (("hard_verified",), {"BOP-021", "BOP-022"},
+     {"tablet-focused", "thinking", "hands-on-head-confused"}),
     (("hard_verified", "recovery_verified"), {"BOP-016"},
      {"phone-happy", "arms-crossed-confident", "coffee-left", "coffee-right"}),
 ])
@@ -107,7 +108,8 @@ def test_small_pool_cycles_and_pinned_silence_stays_silent() -> None:
         assert line is not None and line.id == "BOP-026"
         choices.append(line.asset)
         history.record(42, card, line)
-    assert choices[0] != choices[1] and choices[::2] == [choices[0]] * 4
+    assert all(first != second for first, second in pairwise(choices))
+    assert len(set(choices)) == 3
     silent = _result(VisualBreakdown(5, 0, 0, 0), "silent:final")
     history.record(42, silent, None)
     assert history.choose(42, replace(silent, voice_facts=("strong_verified",))) is None
@@ -149,3 +151,14 @@ def test_inequality_recommendation_and_progress_require_facts() -> None:
     assert (choice := select_voice(recommendation)) is not None and choice.id == "BOP-085"
     assert select_voice(replace(recommendation, voice_facts=())) is None
     assert select_voice(replace(recommendation, recommendation_action="")) is None
+
+def test_visual_menu_and_corrected_replay_require_current_facts() -> None:
+    menu = VisualCard("menu", "Главное меню", voice_event="resume_training")
+    assert select_voice(menu) is None
+    assert select_voice(replace(menu, recommendation_action="nav:resume")).id in {
+        "BOP-114", "BOP-116",
+    }
+    review = VisualCard("error_review", "Итог повтора", voice_event="error_review_solved")
+    assert select_voice(review) is None
+    corrected = replace(review, voice_event="error_review_corrected")
+    assert select_voice(corrected).id in {"BOP-146", "BOP-147", "BOP-148"}
