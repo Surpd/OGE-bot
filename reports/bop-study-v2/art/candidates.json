@@ -1,0 +1,138 @@
+{
+  "A1": {
+    "original_size": [
+      1536,
+      1024
+    ],
+    "interface_size": [
+      664,
+      641
+    ],
+    "status": "candidate",
+    "prompt": "Original project mascot Bop Math, one distinct waist-up candidate for a Telegram menu. Keep the same young stylized adult male humanoid/android, identical swept platinum-peach hair, full opaque black curved face visor with small warm amber digital features and pale lower rim, orange/black plus-mark headphones, cream hoodie under black jacket with orange stripes. Accurate smooth cel-painted shading and warm light from the reference. Head facing the viewer with relaxed attentive eyes and very small welcoming smile. Open relaxed near hand, palm up at lower left in a human-scale understated invitation, fingers anatomically natural; the other arm relaxed. His waist meets the bottom margin, shoulders remain readable, head and open fingers comfortably within the frame. A right-aligned cutout for a cream editorial card where text sits to his left. One image, one pose. Genuine transparent alpha, no floor, cast shadow, white sticker edging, panels, speech bubble, new lettering, prop, extra accessories, decorative marks or logo overlays. Keep the character’s original garment branding only if visible naturally. Art role A1, no candidate ID drawn in the image.",
+    "reference_poses": [
+      "phone-happy",
+      "point-left"
+    ],
+    "sha256": "69ea56b30d3b45909a1c89bc20484146c591a7b94895bdc0daab2a4e28a0f05a"
+  },
+  "A2": {
+    "original_size": [
+      1254,
+      1254
+    ],
+    "interface_size": [
+      476,
+      664
+    ],
+    "status": "candidate",
+    "prompt": "Use case: stylized-concept, one separate candidate illustration of the exact same original Bop Math mascot as image references. Match platinum-peach swept hair, single opaque glossy black visor with small warm amber digital features and pale rim, black-and-orange plus-mark headphones, cream hoodie and orange-striped black jacket, youthful adult proportions, and smooth warm cel-painted finish. Never mirror the character or replace costume details. One subject only. Genuine completely empty transparent RGBA outside a clean organic silhouette. No floor, studio environment, colored glow, aura, cast shadow, background lighting, checkerboard drawn into artwork, white sticker border, cards, captions, bubbles, digits, diagrams, or added lettering. Preserve natural garment markings. Center the cutout in the source, leave clear margin around hair and hands. An understated chest-up welcome with viewer-left gaze toward a title only implied outside the cutout. Head softly inclines inward, tiny confident amber smile, one relaxed open hand near the shoulder in a small sidelong wave with an anatomically coherent five fingers; no hand extending wider than the torso by much. Bottom waist crop only. Designed for a compact greeting beside a short speech line. Candidate A2; do not draw the identifier.",
+    "reference_poses": [
+      "phone-happy",
+      "point-left"
+    ],
+    "sha256": "34f4d76d02fe2670bb6c8cd494764a97be9789165e8b4d9aa181731df977dfc1"
+  },
+  "B1": {
+    "original_size": [
+      1312,
+      1199
+    ],
+    "interface_size": [
+      568,
+      664
+    ],
+    "status": "candidate",
+    "prompt": "Use case: stylized-concept, one separate candidate illustration of the exact same original Bop Math mascot as image references. Match platinum-peach swept hair, single opaque glossy black visor with small warm amber digital features and pale rim, black-and-orange plus-mark headphones, cream hoodie and orange-striped black jacket, youthful adult proportions, and smooth warm cel-painted finish. Never mirror the character or replace costume details. One subject only. Genuine completely empty transparent RGBA outside a clean organic silhouette. No floor, studio environment, colored glow, aura, cast shadow, background lighting, checkerboard drawn into artwork, white sticker border, cards, captions, bubbles, digits, diagrams, or added lettering. Preserve natural garment markings. Center the cutout in the source, leave clear margin around hair and hands. Small navigation helper. Compact chest-up silhouette (not chibi), turn body and visor clearly toward viewer-left and down-left, slender pointer hand with one straight finger directed down toward the actual grid implied below-left. Keep the fingertip near the shoulder and within compact bounds. Two calm focused amber eyes with slight curiosity. Separate hair, visor, finger, shoulder even at 46 display pixels. Show jacket shoulders, very little torso, keep right outline intact. Candidate B1; do not draw the identifier.",
+    "reference_poses": [
+      "point-left",
+      "thinking"
+    ],
+    "sha256": "2d3348932cd3d3a2ab08b9a2a31bbd469f54fbe9e253edc371aac6a16d3af857"
+  },
+  "B2": {
+    "original_size": [
+      1199,
+      1312
+    ],
+    "interface_size": [
+      465,
+      664
+    ],
+    "status": "candidate",
+    "prompt": "Use case: stylized-concept, one separate candidate illustration of the exact same original Bop Math mascot as image references. Match platinum-peach swept hair, single opaque glossy black visor with small warm amber digital features and pale rim, black-and-orange plus-mark headphones, cream hoodie and orange-striped black jacket, youthful adult proportions, and smooth warm cel-painted finish. Never mirror the character or replace costume details. One subject only. Genuine completely empty transparent RGBA outside a clean organic silhouette. No floor, studio environment, colored glow, aura, cast shadow, background lighting, checkerboard drawn into artwork, white sticker border, cards, captions, bubbles, digits, diagrams, or added lettering. Preserve natural garment markings. Center the cutout in the source, leave clear margin around hair and hands. Compact inviting edge-peek from the right side, clearly looking viewer-left and slightly down toward a real list implied outside illustration. Show head, one shoulder, and one hand wrapping four relaxed fingers around an implied IN-VISIBLE narrow vertical panel edge on the far right. The arm and torso naturally disappear off the right crop, small crop only on hand support side; the face remains whole. Do not draw a wall, frame, sign, beam, panels or any surface. The relaxed gaze and visible finger placement work when the host screen provides the vertical rule. No extra arms. Candidate B2; do not draw the identifier.",
+    "reference_poses": [
+      "point-left",
+      "phone-happy"
+    ],
+    "sha256": "58c6dfdce747290fb92a9381de9c91c9e8ff7b84aa4acc515b40fe1b39b4f85c"
+  },
+  "C1": {
+    "original_size": [
+      1312,
+      1199
+    ],
+    "interface_size": [
+      537,
+      664
+    ],
+    "status": "candidate",
+    "prompt": "Use case: stylized-concept, one separate candidate illustration of the exact same original Bop Math mascot as image references. Match platinum-peach swept hair, single opaque glossy black visor with small warm amber digital features and pale rim, black-and-orange plus-mark headphones, cream hoodie and orange-striped black jacket, youthful adult proportions, and smooth warm cel-painted finish. Never mirror the character or replace costume details. One subject only. Genuine completely empty transparent RGBA outside a clean organic silhouette. No floor, studio environment, colored glow, aura, cast shadow, background lighting, checkerboard drawn into artwork, white sticker border, cards, captions, bubbles, digits, diagrams, or added lettering. Preserve natural garment markings. Center the cutout in the source, leave clear margin around hair and hands. Compact analyst, shoulder/chest profile three-quarter facing viewer-left. Looks down at a single small matte dark tablet inclined diagonally upright close to the chest, with a simple stylus held close to its top edge. Eyes calm small rounded rather than slanted in irritation. Tablet and gaze remain distinguishable at 52 px. Bottom crop at chest just below tablet, keep hands and head comfortably inside. No bright content printed on tablet. Candidate C1; do not draw the identifier.",
+    "reference_poses": [
+      "tablet-focused",
+      "thinking"
+    ],
+    "sha256": "fdf533895a67832abf28fd59d5df479089746c49251f9f01a40c641e722b0a6f"
+  },
+  "C2": {
+    "original_size": [
+      1312,
+      1199
+    ],
+    "interface_size": [
+      538,
+      664
+    ],
+    "status": "candidate",
+    "prompt": "Use case: stylized-concept, one separate candidate illustration of the exact same original Bop Math mascot as image references. Match platinum-peach swept hair, single opaque glossy black visor with small warm amber digital features and pale rim, black-and-orange plus-mark headphones, cream hoodie and orange-striped black jacket, youthful adult proportions, and smooth warm cel-painted finish. Never mirror the character or replace costume details. One subject only. Genuine completely empty transparent RGBA outside a clean organic silhouette. No floor, studio environment, colored glow, aura, cast shadow, background lighting, checkerboard drawn into artwork, white sticker border, cards, captions, bubbles, digits, diagrams, or added lettering. Preserve natural garment markings. Center the cutout in the source, leave clear margin around hair and hands. Compact reviewer, shoulders and head facing viewer-left, looking toward a single small blank light notepad held angled under the visor. A simple dark pencil rests against the lower edge of the notepad, no fingers at face. Calm intent and neutral mouth. Paper and head separated enough to read as two shapes in a 52 px crop. Hands and notepad completely inside canvas, blank sheet with no writing, graph or numbers. Candidate C2; do not draw the identifier.",
+    "reference_poses": [
+      "tablet-focused",
+      "thinking"
+    ],
+    "sha256": "bf8abfdcc04e80c5f413bc1a5d6441d52c3b58d30f7334fd6723e4df0e35b1e9"
+  },
+  "D1": {
+    "original_size": [
+      1254,
+      1254
+    ],
+    "interface_size": [
+      472,
+      664
+    ],
+    "status": "candidate",
+    "prompt": "Use case: stylized-concept, one separate candidate illustration of the exact same original Bop Math mascot as image references. Match platinum-peach swept hair, single opaque glossy black visor with small warm amber digital features and pale rim, black-and-orange plus-mark headphones, cream hoodie and orange-striped black jacket, youthful adult proportions, and smooth warm cel-painted finish. Never mirror the character or replace costume details. One subject only. Genuine completely empty transparent RGBA outside a clean organic silhouette. No floor, studio environment, colored glow, aura, cast shadow, background lighting, checkerboard drawn into artwork, white sticker border, cards, captions, bubbles, digits, diagrams, or added lettering. Preserve natural garment markings. Center the cutout in the source, leave clear margin around hair and hands. Calm support for a low-scoring pupil. Chest-up three-quarter toward viewer-left, amber visor eyes open softly and attentive, neutral mouth or a thin gentle smile, no grimace or scrutiny. Slight head tilt and one modest palm-up hand near the chest offering to continue with a small step, gesture distinct from a broad welcome. Other arm rests below crop, shoulders lowered, hands never near head. Candidate D1; do not draw the identifier.",
+    "reference_poses": [
+      "phone-happy",
+      "thinking"
+    ],
+    "sha256": "2e9a32317af277106d369786c03e66db1b902d8736dd0426e7641ee229ffbbec"
+  },
+  "D2": {
+    "original_size": [
+      1312,
+      1199
+    ],
+    "interface_size": [
+      463,
+      664
+    ],
+    "status": "candidate",
+    "prompt": "Use case: stylized-concept, one separate candidate illustration of the exact same original Bop Math mascot as image references. Match platinum-peach swept hair, single opaque glossy black visor with small warm amber digital features and pale rim, black-and-orange plus-mark headphones, cream hoodie and orange-striped black jacket, youthful adult proportions, and smooth warm cel-painted finish. Never mirror the character or replace costume details. One subject only. Genuine completely empty transparent RGBA outside a clean organic silhouette. No floor, studio environment, colored glow, aura, cast shadow, background lighting, checkerboard drawn into artwork, white sticker border, cards, captions, bubbles, digits, diagrams, or added lettering. Preserve natural garment markings. Center the cutout in the source, leave clear margin around hair and hands. A quiet supportive listening pose for mixed results and error review. Upper torso turned toward viewer-left, relaxed shoulders, small thoughtful tilt, soft open amber eyes, tiny neutral mouth, one forearm loosely resting across the body, lightly holding a short pencil angled downward near the bottom; the other hand relaxed and away from face. Silhouette remains compact, exact mascot identity, no thumbs up, fist, arms on head, skeptical brows, bright grin, or props apart from pencil. Candidate D2; do not draw the identifier.",
+    "reference_poses": [
+      "thinking",
+      "tablet-focused"
+    ],
+    "sha256": "91a8e3f6f4a02ca58a49db204f6325380e8c85a2cdc197ee076f2f72ac6ae186"
+  }
+}
