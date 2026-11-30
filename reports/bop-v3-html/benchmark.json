@@ -1,0 +1,71 @@
+{
+  "benchmark": "BOP V3 HTML renderer vs existing PNG cache",
+  "generated_at": "2026-11-30T21:01:12.844Z",
+  "fixtures": [
+    {
+      "id": "N1",
+      "filename": "catalogue.html",
+      "html_bytes": 1400601
+    },
+    {
+      "id": "P1",
+      "filename": "progress.html",
+      "html_bytes": 1280908
+    },
+    {
+      "id": "H1",
+      "filename": "result-hard.html",
+      "html_bytes": 1279405
+    }
+  ],
+  "settings": {
+    "repeats": 15,
+    "concurrency": 2
+  },
+  "renderer": {
+    "cold_start_ms": 178.34,
+    "browser_version": "156.0.8078.4",
+    "idle_browser_working_set_bytes": 100794368,
+    "first_render": {
+      "samples": 3,
+      "p50_ms": 377.63,
+      "max_ms": 388.47,
+      "by_fixture_ms": {
+        "N1": 377.63,
+        "P1": 388.47,
+        "H1": 361.19
+      }
+    },
+    "warm_sequential": {
+      "samples": 15,
+      "p50_ms": 460.32,
+      "max_ms": 549.09
+    },
+    "concurrent_batch": {
+      "samples": 15,
+      "p50_ms": 651.56,
+      "max_ms": 826.56
+    },
+    "png_bytes": {
+      "N1": 397326,
+      "P1": 511241,
+      "H1": 403124
+    },
+    "peak_aggregate_browser_tree_rss_bytes": 274313216,
+    "rss_load_samples": 5,
+    "node_rss_bytes_after_load": 138072064,
+    "rss_method": "250ms PowerShell Win32_Process WorkingSetSize sum for processes matching the configured Chromium executable path; short-lived peaks may be missed."
+  },
+  "disk": {
+    "chromium_executable_bytes": 216950272,
+    "chromium_distribution_bytes": 290935725,
+    "playwright_package_bytes": 0,
+    "playwright_core_package_bytes": 13656167,
+    "browser_cache_bytes": 934234861
+  },
+  "limitations": [
+    "Local single-run timings; they are not Telegram delivery or device-visible latency.",
+    "Browser-tree RSS uses periodic Windows process working-set samples and may miss brief peaks.",
+    "Disk totals describe installed local dependencies and browser cache, not download transfer size."
+  ]
+}

@@ -16,6 +16,7 @@ from app.bot.bop_voice import DeliveryHistory, restore_voice
 from app.bot.menu import welcome_card
 from app.bot.presentation import MathDeliveryUncertain
 from app.bot.visual_models import VisualCard, VisualEntry, VisualSection
+from app.bot.visual_static import static_path
 from app.config import Settings
 from app.config import test_settings as current_settings
 from app.persistence.repository import MemoryRepository
@@ -73,7 +74,7 @@ async def test_static_uses_packaged_png_then_file_id(navigation_pool, monkeypatc
     session = CardSession()
     assert (await show(repository, session, welcome_card())), reads
     assert isinstance(session.calls[-1].photo, BufferedInputFile)
-    assert session.calls[-1].photo.data == visual_delivery.static_path(welcome_card()).read_bytes()
+    assert session.calls[-1].photo.data == static_path(welcome_card()).read_bytes()
     card_media.png_cache.clear()
     assert await show(type(repository)(navigation_pool), session, welcome_card())
     assert session.calls[-1].photo == "photo-100"
