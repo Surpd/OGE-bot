@@ -16,7 +16,8 @@ STATIC_SCREENS = frozenset({
 
 
 def is_static(card: VisualCard) -> bool:
-    return card.screen in STATIC_SCREENS and not card.personalized and card.pose is None
+    return (not card.v3 and card.screen in STATIC_SCREENS and not card.personalized
+            and card.pose is None)
 
 
 def static_path(card: VisualCard) -> Path:
@@ -25,10 +26,29 @@ def static_path(card: VisualCard) -> Path:
     payload = asdict(card)
     payload["artwork_version"] = STATIC_ARTWORK_VERSION
     payload["pose"] = pose_for_card(card)
+    if not card.v3:
+        payload.pop("v3")
+    else:
+        payload["artwork_version"] = 1
+        payload.pop("personalized")
+        payload.pop("voice_event")
+        payload.pop("recommendation_action")
+        payload.pop("voice_facts")
     for field in ("result_id", "result_scope", "recommendation_action", "voice",
                   "voice_event", "voice_facts"):
         if not payload.get(field):
             payload.pop(field, None)
     content = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     fingerprint = sha256(content.encode("utf-8")).hexdigest()[:20]
-    return STATIC_DIRECTORY / f"{card.screen.replace('_', '-')}-{fingerprint}.png"
+    directory = STATIC_DIRECTORY / "v3" if card.v3 else STATIC_DIRECTORY
+    return directory / f"{card.screen.replace('_', '-')}-{fingerprint}.png"
+
+
+def prebuilt_path(card: VisualCard) -> Path | None:
+    if is_static(card):
+        return static_path(card)
+    if card.v3 and card.screen in {"menu", "numbers"} and card.voice is not None:
+        path = static_path(card)
+        if path.is_file():
+            return path
+    return None

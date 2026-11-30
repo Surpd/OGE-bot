@@ -71,10 +71,26 @@ _LEGACY_POSES = {
 }
 _RECENT_WINDOW = 5
 _RECOMMENDATION_SCREENS = {"training_result", "numbers", "types", "progress_numbers"}
+_V3_SILENT = {
+    "numbers": ("point-left", "coffee-right"),
+    "number_progress": _CALM,
+    "training_result": _CALM,
+}
+_V3_PAIRS = {
+    "BOP-114": "peek-right-horizontal",
+    "BOP-116": "coffee-left",
+    "BOP-057": "thinking",
+    "BOP-001": "victory-fist",
+    "BOP-007": "arms-crossed-confident",
+    "BOP-021": "tablet-focused",
+    "BOP-022": "thinking",
+}
 
 
 def restore_voice(phrase_id: str, pose_id: str | None = None) -> VoiceSelection | None:
     """Resolve a stored pair or an old phrase-only choice."""
+    if not phrase_id and pose_id and any(pose_id in pool for pool in _V3_SILENT.values()):
+        return VoiceSelection("", "", pose_id)
     phrase = _PHRASES.get(phrase_id)
     pose = _LEGACY_POSES.get(phrase_id) if pose_id is None else pose_id
     if phrase is None or pose is None or pose not in phrase.poses:
@@ -128,7 +144,30 @@ def voice_for_card(card: VisualCard, selection: VoiceSelection | None) -> VoiceS
     """Keep accepted outcome pairs stable; hide pointers whose target is no longer shown."""
     if selection is not None and selection.is_recommendation:
         return selection if selection.id in _recommendations(card) else None
+    if card.v3 and card.screen == "menu" and selection and selection.id in {"BOP-114", "BOP-116"}:
+        return selection if selection.id in _phrases_for(card, allow_rare=False) else None
     return selection
+
+
+def voice_candidates(card: VisualCard, *, allow_rare: bool = False) -> tuple[VoiceSelection, ...]:
+    phrases = _phrases_for(card, allow_rare=allow_rare)
+    spoken = tuple(
+        VoiceSelection(phrase_id, _PHRASES[phrase_id].text, pose)
+        for phrase_id in phrases
+        for pose in _PHRASES[phrase_id].poses
+    )
+    if not card.v3:
+        return spoken
+    if card.screen == "menu" and card.voice_event != "resume_training" and card.voice:
+        return (card.voice,)
+    curated = tuple(line for line in spoken if _V3_PAIRS.get(line.id) == line.asset
+                    and (line.id != "BOP-007" or "BOP-001" in phrases))
+    silent = (() if spoken and card.screen == "training_result"
+              else _V3_SILENT.get(card.screen, ()))
+    return (*(curated or spoken), *(
+        VoiceSelection("", "", pose) for pose in silent
+        if not any(line.asset == pose for line in curated)
+    ))
 
 
 def select_voice(
@@ -138,11 +177,7 @@ def select_voice(
     allow_rare: bool = False,
 ) -> VoiceSelection | None:
     """Pick a compatible pair; history is ordered from oldest to newest."""
-    candidates = tuple(
-        VoiceSelection(phrase_id, _PHRASES[phrase_id].text, pose)
-        for phrase_id in _phrases_for(card, allow_rare=allow_rare)
-        for pose in _PHRASES[phrase_id].poses
-    )
+    candidates = voice_candidates(card, allow_rare=allow_rare)
     if not candidates:
         return None
 
@@ -160,7 +195,7 @@ def select_voice(
     def priority(line: VoiceSelection) -> tuple[int, int, int, int, int, int]:
         phrase_rank = phrases.get(line.id, 0)
         pose_rank = poses.get(line.asset, 0)
-        repeats_phrase = int(latest is not None and line.id == latest.id)
+        repeats_phrase = int(bool(line.id) and latest is not None and line.id == latest.id)
         repeats_pose = int(latest is not None and line.asset == latest.asset)
         return (
             repeats_phrase + repeats_pose, repeats_phrase,
@@ -179,16 +214,29 @@ class DeliveryHistory:
     def __init__(self) -> None:
         self._recent: OrderedDict[int, deque[VoiceSelection]] = OrderedDict()
         self._shown_result: OrderedDict[tuple[int, str], VoiceSelection | None] = OrderedDict()
+        self._pending_visits: OrderedDict[tuple[int, str], VoiceSelection | None] = OrderedDict()
 
-    def choose(self, user_id: int, card: VisualCard) -> VoiceSelection | None:
-        key = (user_id, card.result_id)
-        if card.result_id and key in self._shown_result:
+    def choose(self, user_id: int, card: VisualCard, visit: str = "") -> VoiceSelection | None:
+        event = card.result_id or visit
+        key = (user_id, event)
+        if event and key in self._shown_result:
             return voice_for_card(card, self._shown_result[key])
-        return select_voice(card, tuple(self._recent.get(user_id, ())))
+        if visit and key in self._pending_visits:
+            return voice_for_card(card, self._pending_visits[key])
+        selected = select_voice(card, tuple(self._recent.get(user_id, ())))
+        if visit:
+            self._pending_visits[key] = selected
+            if len(self._pending_visits) > 1024:
+                self._pending_visits.popitem(last=False)
+        return selected
 
-    def record(self, user_id: int, card: VisualCard, line: VoiceSelection | None) -> None:
-        if card.result_id:
-            key = (user_id, card.result_id)
+    def record(
+        self, user_id: int, card: VisualCard, line: VoiceSelection | None, visit: str = "",
+    ) -> None:
+        event = card.result_id or visit
+        if event:
+            key = (user_id, event)
+            self._pending_visits.pop(key, None)
             if key in self._shown_result:
                 return
             self._shown_result[key] = line

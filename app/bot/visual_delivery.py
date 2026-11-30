@@ -37,7 +37,7 @@ from app.bot.card_media import (
 )
 from app.bot.presentation import MathDeliveryUncertain
 from app.bot.visual_models import VisualCard, pose_for_card
-from app.bot.visual_static import is_static, static_path
+from app.bot.visual_static import is_static, prebuilt_path
 from app.config import get_settings
 from app.persistence.repository import Repository
 
@@ -119,14 +119,13 @@ def _read_static_png(path: Path) -> bytes:
 
 
 def _card_png(card: VisualCard) -> bytes:
-    if is_static(card):
-        return _read_static_png(static_path(card))
-    return _render_png(card)
+    path = prebuilt_path(card)
+    return _read_static_png(path) if path is not None else _render_png(card)
 
 
 def card_image_key(card: VisualCard, owner: int | None = None) -> str:
-    if is_static(card):
-        return image_key("static-card", static_path(card).name)
+    if (path := prebuilt_path(card)) is not None:
+        return image_key("v3-static-card" if card.v3 else "static-card", path.name)
     result = card.screen == "training_result" and card.breakdown is not None
     visible = replace(
         card, result_id="", result_scope="", voice_facts=(), pose=pose_for_card(card),
@@ -141,7 +140,8 @@ def card_image_key(card: VisualCard, owner: int | None = None) -> str:
             else ""
         ),
     )
-    return image_key("student-card", (owner, visible, len(card.practice) if result else 0))
+    return image_key("v3-student-card" if card.v3 else "student-card",
+                     (owner, visible, len(card.practice) if result else 0))
 
 
 async def _bind_visual(
@@ -172,7 +172,7 @@ async def try_send_visual(
     if not visual_enabled(card.screen, message, user_id_override):
         return None
     user_id = _viewer_id(message, user_id_override)
-    from app.bot.navigation import prepare_navigation_markup
+    from app.bot.navigation import NavigationMessage, prepare_navigation_markup
 
     prepared = cast(InlineKeyboardMarkup | None, prepare_navigation_markup(markup))
     rows = prepared.inline_keyboard if prepared is not None else ()
@@ -223,8 +223,13 @@ async def try_send_visual(
                 raise
             logger.warning("visual_voice_storage_failed type=%s", type(error).__name__)
     else:
+        visit = ""
+        if card.v3:
+            source = (message.visual_visit_id if isinstance(message, NavigationMessage)
+                      else f"message:{message.chat.id}:{message.message_id}")
+            visit = f"{source}:{card.screen}"
         voice = card.voice if is_static(card) else (
-            delivery_history.choose(user_id, card) if user_id is not None else None
+            delivery_history.choose(user_id, card, visit) if user_id is not None else None
         )
         sent, displayed = await _send_card(
             message, replace(card, voice=voice), prepared, reply_parameters, caption,
@@ -236,7 +241,7 @@ async def try_send_visual(
             ) else None,
         )
         if sent is not None and user_id is not None:
-            delivery_history.record(user_id, card, displayed)
+            delivery_history.record(user_id, card, displayed, visit)
     if sent is not None:
         # Once Telegram accepted the photo, a DB failure cannot trigger the fallback transport.
         try:

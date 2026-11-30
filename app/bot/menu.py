@@ -144,7 +144,7 @@ def picker_title(number: int, title: str) -> str:
 
 def number_card(
     *, include_task7: bool = False, include_task11: bool = False,
-    include_task13: bool = False, page: int = 0,
+    include_task13: bool = False, page: int = 0, v3: bool = False,
 ) -> tuple[VisualCard, InlineKeyboardMarkup]:
     """Visual grouping uses existing routes; old numeric pages remain valid fallback."""
     from app.bot.trainings import PART2_TRAININGS, TRAININGS
@@ -174,7 +174,7 @@ def number_card(
                 VisualEntry("Сюжеты", key=str(n)) for n in practical
             ), layout="practical"),
             *(VisualSection(label, tuple(
-                VisualEntry(picker_title(t.number, t.title), key=str(t.number))
+                VisualEntry(t.title if v3 else picker_title(t.number, t.title), key=str(t.number))
                 for t in trainings if t.number in group
             ), layout="tiles")
               for label, group in (("Алгебра и вероятность", range(6, 15)),
@@ -193,6 +193,7 @@ def number_card(
         screen="part2" if written else "numbers", title="Выбери номер",
         subtitle="Вторая часть · №20–25" if written else "Первая часть · №1–19",
         sections=sections,
+        v3=v3 and not written,
     ), InlineKeyboardMarkup(inline_keyboard=rows)
 
 

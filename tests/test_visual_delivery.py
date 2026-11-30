@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from io import BytesIO
 from typing import cast
@@ -17,6 +18,7 @@ from aiogram.types import (
 from PIL import Image
 from test_inline_dispatcher_postgres import TelegramSession
 
+from app.bot import menu
 from app.bot import visual_delivery as delivery
 from app.bot.bop_voice import DeliveryHistory
 from app.bot.card_media import png_cache
@@ -95,6 +97,35 @@ def synthetic_png(monkeypatch):
 def source(bot, viewer=VIEWER):
     return Message(message_id=10, date=datetime.now(UTC), chat=Chat(id=42, type="private"),
                    from_user=viewer).as_(bot)
+
+
+async def test_v3_menu_uses_prebuilt_reply_only_with_real_resume_button(monkeypatch):
+    token = current_settings.set(Settings(_env_file=None, oge_visual_learner_enabled=True))
+    monkeypatch.setattr(delivery, "delivery_history", DeliveryHistory())
+    captured = []
+    png = delivery._card_png
+
+    def capture(card):
+        captured.append(card)
+        return png(card)
+
+    monkeypatch.setattr(delivery, "_card_png", capture)
+    transport = CardSession()
+    bot = Bot("123456:TEST", session=transport)
+    repository = MemoryRepository()
+    card = replace(menu.main_menu_card(has_session=True), v3=True)
+    try:
+        assert await delivery.try_send_visual(source(bot), repository, card,
+                                              menu.main_menu(has_session=True))
+        assert captured[-1].voice.id in {"BOP-114", "BOP-116"}
+        assert delivery.prebuilt_path(captured[-1]) is not None
+        photo = next(call for call in transport.calls if call.__api_method__ == "sendPhoto")
+        assert any(button.callback_data.partition("~")[0] == "nav:resume"
+                   for row in photo.reply_markup.inline_keyboard for button in row)
+        assert await delivery.try_send_visual(source(bot), repository, card, menu.main_menu())
+        assert captured[-1].voice is None
+    finally:
+        current_settings.reset(token)
 
 
 async def test_voice_records_only_accepted_photo_and_missing_asset_retries_without_voice(

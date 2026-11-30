@@ -135,6 +135,7 @@ class NavigationMessage:
         self._message = message
         self._edit_navigation = edit_navigation
         self._repository = repository
+        self.visual_visit_id = f"callback:{callback.id}"
         self.from_user = callback.from_user
         self.text = ""
 

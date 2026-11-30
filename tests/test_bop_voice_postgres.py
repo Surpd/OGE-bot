@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from dataclasses import replace
 from uuid import uuid4
 
 import asyncpg
@@ -56,6 +57,29 @@ async def ledger(pool, learner):
     return json.loads(await pool.fetchval(
         "SELECT preferences->'bop_result_history' FROM users WHERE telegram_user_id=$1", learner,
     ) or "[]")
+
+
+async def test_postgres_v3_keeps_dynamic_reaction_on_reopen(
+    navigation_pool, visual_results, sent_views,  # noqa: F811
+):
+    repository, learner = await register(navigation_pool)
+
+    async def hard_result():
+        _, card = await result(navigation_pool, learner, strong=False)
+        return replace(card, v3=True, breakdown=VisualBreakdown(1, 1, 2, 1),
+                       voice_facts=("hard_verified",))
+
+    first, second = await hard_result(), await hard_result()
+    accepted = CardSession()
+    assert await send(repository, learner, first, accepted)
+    assert await send(repository, learner, second)
+    assert sent_views[0].voice != sent_views[1].voice
+    assert await send(repository, learner, first)
+    assert sent_views[0].voice == sent_views[2].voice
+    assert visual_delivery.card_image_key(sent_views[0]) == (
+        visual_delivery.card_image_key(sent_views[2])
+    )
+    assert len(await ledger(navigation_pool, learner)) == 2
 
 
 @pytest.fixture
