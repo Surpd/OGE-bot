@@ -1,6 +1,12 @@
 """Immutable display data for optional PNG cards."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.bot.bop_voice import VoiceSelection
 
 
 @dataclass(frozen=True)
@@ -46,9 +52,12 @@ class VisualPractice:
     count: int
     target: int
     confirmed: bool = False
+    status_override: str = ""
 
     @property
     def status(self) -> str:
+        if self.status_override:
+            return self.status_override
         if self.confirmed:
             return "Тип закреплён"
         remaining = self.target - self.count
@@ -73,3 +82,9 @@ class VisualCard:
     breakdown: VisualBreakdown | None = None
     practice: tuple[VisualPractice, ...] = ()
     personalized: bool = False
+    result_id: str = ""
+    result_scope: str = ""
+    recommendation_action: str = ""
+    voice: VoiceSelection | None = None
+    voice_event: str = ""
+    voice_facts: tuple[str, ...] = ()

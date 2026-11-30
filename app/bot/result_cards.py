@@ -14,7 +14,9 @@ from app.bot.visual_models import (
 def result_card(
     heading: str, issued: int, solved: int, independent: int, skipped: int, *, subtitle: str = "",
     practice: tuple[VisualPractice, ...] = (), recommendation: str = "", note: str = "",
-    hint: str = "",
+    hint: str = "", result_id: str = "", result_scope: str = "",
+    recommendation_action: str = "", voice_event: str = "",
+    voice_facts: tuple[str, ...] = (),
 ) -> VisualCard:
     breakdown = VisualBreakdown(
         independent, solved - independent, issued - solved - skipped, skipped,
@@ -32,10 +34,14 @@ def result_card(
         note=note, hint=hint,
         breakdown=breakdown,
         practice=practice,
+        result_id=result_id, result_scope=result_scope,
+        recommendation_action=recommendation_action,
+        voice_event=voice_event,
+        voice_facts=voice_facts,
     )
 
 
-def result_fallback(card: VisualCard) -> TrainingMessage:
+def result_fallback(card: VisualCard, *, summarize_types: bool = False) -> TrainingMessage:
     breakdown = card.breakdown
     assert breakdown is not None
     blocks: list[tuple[Role, str]] = [("title", card.title)]
@@ -50,11 +56,20 @@ def result_fallback(card: VisualCard) -> TrainingMessage:
     if card.note:
         blocks.append(("stats", card.note))
     if card.practice:
-        blocks.append(("section", "Закрепление типа"))
-        blocks.extend(("stats", f"{item.label}\n{item.status}.") for item in card.practice)
+        blocks.append(("section", "Изменения типов в этой тренировке"))
+        if summarize_types:
+            count = len(card.practice)
+            blocks.append(("stats", f"Изменилось типов: {count}. Подробнее — «Все типы»."))
+        else:
+            blocks.extend(("stats", f"{item.label}\n{item.status}.") for item in card.practice)
     for section in card.sections:
         blocks.append(("section", section.title))
         blocks.extend(("recommendation", entry.label) for entry in section.entries)
     if card.hint:
         blocks.append(("instruction", card.hint))
     return TrainingMessage(*blocks)
+
+
+def result_caption(card: VisualCard, intro: str = "") -> tuple[str | None, bool]:
+    """Keep the media caption short and expose every remaining type via its action."""
+    return intro or None, len(card.practice) > 3

@@ -11,3 +11,6 @@ atlas/part2/cards/
 !atlas/oge*_reference_structures.json
 specs
 .github
+docs/design/bop-character
+reports/bop-assets
+reports/bop-character-gallery

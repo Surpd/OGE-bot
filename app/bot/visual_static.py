@@ -8,6 +8,7 @@ from pathlib import Path
 from app.bot.visual_models import VisualCard
 
 STATIC_DIRECTORY = Path(__file__).with_name("visual_assets") / "static"
+WELCOME_COVER = STATIC_DIRECTORY / "welcome.png"
 STATIC_SCREENS = frozenset({"welcome", "numbers", "part2", "stories", "types", "progress_numbers"})
 
 
@@ -16,6 +17,15 @@ def is_static(card: VisualCard) -> bool:
 
 
 def static_path(card: VisualCard) -> Path:
-    content = json.dumps(asdict(card), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    if card.screen == "welcome":
+        return WELCOME_COVER
+    payload = asdict(card)
+    # Empty bop metadata was added after the static catalogue was packaged.
+    # Preserve existing fingerprints until the new fields affect a card's artwork.
+    for field in ("result_id", "result_scope", "recommendation_action", "voice",
+                  "voice_event", "voice_facts"):
+        if not payload.get(field):
+            payload.pop(field, None)
+    content = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     fingerprint = sha256(content.encode("utf-8")).hexdigest()[:20]
     return STATIC_DIRECTORY / f"{card.screen.replace('_', '-')}-{fingerprint}.png"

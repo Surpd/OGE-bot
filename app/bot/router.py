@@ -314,9 +314,9 @@ async def start(
     await send_text(
         message,
         repository,
-        ("Привет! Здесь можно тренировать задания ОГЭ по математике №1–25."
+        ("Привет! В bop Math можно тренировать задания ОГЭ по математике №1–25."
          if get_settings().oge_part2_enabled
-         else "Привет! Это OGE Trainer — тренажёр первой части ОГЭ по математике."),
+         else "Привет! Это bop Math. Здесь можно тренировать первую часть ОГЭ по математике."),
         reply_markup=ReplyKeyboardRemove(),
     )
     await send_text(

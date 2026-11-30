@@ -18,9 +18,11 @@ from PIL import Image
 from test_inline_dispatcher_postgres import TelegramSession
 
 from app.bot import visual_delivery as delivery
+from app.bot.bop_voice import DeliveryHistory
+from app.bot.card_media import png_cache
 from app.bot.navigation import NavigationMessage, navigation_revision, navigation_screen
-from app.bot.presentation import send_text
-from app.bot.visual_models import VisualCard
+from app.bot.presentation import MathDeliveryUncertain, send_text
+from app.bot.visual_models import VisualBreakdown, VisualCard
 from app.config import Settings
 from app.config import test_settings as current_settings
 from app.persistence.repository import MemoryRepository
@@ -69,6 +71,13 @@ def flags():
         delivery._read_static_png.cache_clear()
 
 
+@pytest.fixture(autouse=True)
+def isolated_card_cache():
+    png_cache.clear()
+    yield
+    png_cache.clear()
+
+
 @pytest.fixture
 def synthetic_png(monkeypatch):
     buffer = BytesIO()
@@ -86,6 +95,49 @@ def synthetic_png(monkeypatch):
 def source(bot, viewer=VIEWER):
     return Message(message_id=10, date=datetime.now(UTC), chat=Chat(id=42, type="private"),
                    from_user=viewer).as_(bot)
+
+
+async def test_voice_records_only_accepted_photo_and_missing_asset_retries_without_voice(
+    monkeypatch,
+):
+    token = current_settings.set(Settings(_env_file=None, oge_visual_training_result_enabled=True))
+    history = DeliveryHistory()
+    monkeypatch.setattr(delivery, "delivery_history", history)
+    buffer = BytesIO()
+    Image.new("RGB", (8, 8), color="white").save(buffer, "PNG")
+    rendered = []
+
+    def render(card):
+        rendered.append(card.voice)
+        if card.voice is not None and card.result_id == "missing:final":
+            raise OSError("missing prepared pose")
+        return buffer.getvalue()
+
+    monkeypatch.setattr(delivery, "_card_png", render)
+    try:
+        card = VisualCard(
+            "training_result", "Итог", result_id="accepted:final",
+            breakdown=VisualBreakdown(5, 0, 0, 0), voice_facts=("strong_verified",),
+        )
+        repository = MemoryRepository()
+        failed_session = CardSession()
+        failed_session.photo_error = TelegramBadRequest
+        failed = await delivery.try_send_visual(source(Bot("123456:TEST", session=failed_session)),
+                                                 repository, card)
+        assert failed is None and not history._recent
+        accepted = await delivery.try_send_visual(source(Bot("123456:TEST", session=CardSession())),
+                                                   repository, card)
+        assert accepted is not None and tuple(history._recent[42])
+        missing = VisualCard(
+            "training_result", "Итог", result_id="missing:final", subtitle="Новая карточка",
+            breakdown=VisualBreakdown(5, 0, 0, 0), voice_facts=("strong_verified",),
+        )
+        assert await delivery.try_send_visual(source(Bot("123456:TEST", session=CardSession())),
+                                              repository, missing) is not None
+        assert rendered[-2] is not None and rendered[-1] is None
+        assert history.choose(42, missing) is None  # Accepted silence remains stable.
+    finally:
+        current_settings.reset(token)
 
 
 async def test_photo_reuses_message_and_binds_new_keyboard(flags, synthetic_png):
@@ -108,7 +160,7 @@ async def test_photo_reuses_message_and_binds_new_keyboard(flags, synthetic_png)
     assert [method.__api_method__ for method in transport.calls] == [
         "sendPhoto", "editMessageMedia",
     ]
-    assert synthetic_png == [CARD, CARD]
+    assert synthetic_png == [CARD]
     assert first.photo and second.photo and first.message_id == second.message_id
     assert first.reply_markup.inline_keyboard[0][0].text == "Кнопка PNG"
     revision = navigation_revision(second.reply_markup)
@@ -160,10 +212,11 @@ async def test_ambiguous_delivery_does_not_publish_duplicate(flags, synthetic_pn
     transport.photo_error = TelegramNetworkError
     bot = Bot("123456:TEST", session=transport)
 
-    with pytest.raises(TelegramNetworkError):
+    with pytest.raises(MathDeliveryUncertain) as error:
         await send_text(source(bot), MemoryRepository(), "Прежний каталог", visual=CARD,
                         reply_markup=keyboard("Меню"))
 
+    assert isinstance(error.value.__cause__, TelegramNetworkError)
     assert [method.__api_method__ for method in transport.calls] == ["sendPhoto"]
 
 
@@ -341,8 +394,9 @@ async def test_ambiguous_finish_edit_does_not_retry(flags, synthetic_png):
     first = await send_text(source(bot), repository, "Результат тренировки", visual=CHECKPOINT)
     transport.media_error = TelegramNetworkError
 
-    with pytest.raises(TelegramNetworkError):
+    with pytest.raises(MathDeliveryUncertain) as error:
         await send_text(first, repository, "Тренировка завершена", visual=FINISHED,
                         edit_existing=True, user_id_override=42)
 
+    assert isinstance(error.value.__cause__, TelegramNetworkError)
     assert [call.__api_method__ for call in transport.calls] == ["sendPhoto", "editMessageMedia"]

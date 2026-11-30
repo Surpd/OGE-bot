@@ -1,8 +1,10 @@
+from dataclasses import replace
 from io import BytesIO
 
 import pytest
 from PIL import Image
 
+from app.bot.bop_voice import restore_voice
 from app.bot.visual_cards import CardLayoutError, _Canvas, render_card
 from app.bot.visual_models import (
     VisualBreakdown,
@@ -12,6 +14,7 @@ from app.bot.visual_models import (
     VisualPractice,
     VisualSection,
 )
+from app.bot.visual_static import WELCOME_COVER
 
 
 def _png(card: VisualCard) -> Image.Image:
@@ -40,14 +43,12 @@ def transcript(monkeypatch):
 
 def test_welcome_matches_brand_and_hero_palette():
     card = VisualCard("welcome", "Математика для ОГЭ", "Тренажёр первой части")
-    image = _png(card)
-
-    assert image.size == (1200, 579)
-    points = ((0, 0), (25, 38), (33, 62), (349, 113), (356, 158))
-    assert [image.getpixel((x * 3, y * 3)) for x, y in points] == [
-        (248, 244, 233), (241, 94, 69), (230, 235, 223), (217, 226, 208), (230, 235, 223),
-    ]
-    assert render_card(card) == render_card(card)
+    data = render_card(card)
+    assert data == WELCOME_COVER.read_bytes()
+    with Image.open(BytesIO(data)) as image:
+        assert image.format == "PNG"
+        assert image.mode == "RGB"
+        assert image.size == (640, 360)
 
 
 def test_number_tiles_fit_complete_geometry_names_in_approved_columns(transcript):
@@ -157,14 +158,15 @@ def test_aggregate_summary_examples_at_mobile_widths(
     image = _png(card)
 
     positions = {text: (x, y) for x, y, text in transcript}
-    assert positions["Решено верно"] == (25, 163)
-    assert positions["Самостоятельно"] == (209, 163)
-    assert f"{breakdown.independent + breakdown.assisted} из 5" in positions
-    assert f"{breakdown.independent} из 5" in positions
+    label_x, label_y = positions["Решено верно"]
+    assert label_x == positions[str(breakdown.independent + breakdown.assisted)][0]
+    assert positions["/ 5"][0] > label_x
+    assert positions["/ 5"][1] < label_y
+    assert f"{breakdown.independent} · Самостоятельно" in positions
     assert f"{breakdown.skipped} · Пропущено" in positions
     assert f"{breakdown.assisted} · Другие верные" in positions
     assert "По заданиям" not in positions
-    assert ("Закрепление типа" in positions) == bool(practice)
+    assert ("Изменения по типам" in positions) == bool(practice)
     assert ("Что повторить" in positions) == bool(recommendation)
     assert not {"Продолжить", "Мой прогресс", "В меню"} & positions.keys()
     painted = " ".join(text for _, _, text in transcript)
@@ -175,17 +177,17 @@ def test_aggregate_summary_examples_at_mobile_widths(
         display = image.resize((display_width, display_height), Image.Resampling.LANCZOS)
         assert display.height < 500
         for logical_x, color in colors:
-            pixel = display.getpixel((round(logical_x * ratio), round(198 * ratio)))
+            bar_y = positions[f"{breakdown.independent} · Самостоятельно"][1] - 14
+            pixel = display.getpixel((round(logical_x * ratio), round(bar_y * ratio)))
             assert all(abs(actual - expected) < 6
                        for actual, expected in zip(pixel, color, strict=True))
         if practice:
             skill = practice[0]
             assert skill.status in painted
-            dot_y = positions[skill.label][1] + 28
-            active = display.getpixel((round(22 * ratio), round(dot_y * ratio)))
-            empty = display.getpixel((round(58 * ratio), round(dot_y * ratio)))
-            assert active[0] < 50
-            assert empty[0] > 230
+            count_x, count_y = positions[f"{skill.count}/{skill.target}"]
+            assert skill.label in painted
+            assert any(y == count_y and x < count_x and skill.label.startswith(text)
+                       for x, y, text in transcript)
 
 
 @pytest.mark.parametrize("breakdown", (
@@ -200,12 +202,13 @@ def test_aggregate_only_summary_never_infers_an_outcome_order(transcript, breakd
     _png(VisualCard("training_result", "Итог тренировки", breakdown=breakdown))
 
     painted = {text for _, _, text in transcript}
-    assert f"{breakdown.independent} из {breakdown.total}" in painted
+    assert f"/ {breakdown.total}" in painted
+    assert str(breakdown.independent + breakdown.assisted) in painted
     assert all(f"{count} · {label}" in painted for count, label in (
         (breakdown.independent, "Самостоятельно"), (breakdown.assisted, "Другие верные"),
         (breakdown.unsolved, "Не решено"), (breakdown.skipped, "Пропущено"),
     ))
-    assert not {"По заданиям", "1", "№1", "Закрепление типа"} & painted
+    assert not {"По заданиям", "№1", "Изменения по типам"} & painted
 
 
 def test_practice_marks_only_a_confirmed_type_as_finished(transcript):
@@ -215,3 +218,22 @@ def test_practice_marks_only_a_confirmed_type_as_finished(transcript):
 
     assert "Тип закреплён" in {text for _, _, text in transcript}
     assert all("Ещё 0" not in text for _, _, text in transcript)
+
+@pytest.mark.parametrize(("phrase", "pose"), (
+    ("BOP-236", "arms-crossed-confident"), ("BOP-026", "tablet-focused"),
+    ("BOP-001", "victory-fist"), ("BOP-031", "coffee-left"),
+))
+def test_speech_wraps_without_covering_the_score_or_adding_a_row(transcript, phrase, pose):
+    base = VisualCard("training_result", "Итог", breakdown=VisualBreakdown(5, 0, 0, 0))
+    plain = _png(base)
+    label_x, label_y = next((x, y) for x, y, t in transcript if t == "Решено верно")
+    transcript.clear()
+    speaker = restore_voice(phrase, pose)
+    assert speaker is not None
+    image = _png(replace(base, voice=speaker))
+    painted = " ".join(text for _, _, text in transcript)
+    assert speaker.text in painted
+    label_box = (int(label_x * 3), int(label_y * 3), int((label_x + 118) * 3),
+                 int((label_y + 18) * 3))
+    assert image.crop(label_box).tobytes() == plain.crop(label_box).tobytes()
+    assert image.height - plain.height <= 38 * 3

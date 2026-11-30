@@ -17,6 +17,9 @@ from app.bot.visual_models import VisualCard  # noqa: E402
 from app.bot.visual_static import STATIC_DIRECTORY, static_path  # noqa: E402
 from app.config import Settings, test_settings  # noqa: E402
 
+WELCOME_SOURCE = (Path(__file__).resolve().parents[1] /
+                  "docs/design/bop-character/references/telegram/welcome-640x360.png")
+
 
 def static_cards() -> Iterator[VisualCard]:
     for written in (False, True):
@@ -61,11 +64,13 @@ def main() -> None:
             raise SystemExit(f"Missing: {sorted(missing)}\nObsolete: {sorted(obsolete)}")
         seen = {}
         for path, card in cards.items():
+            if card.screen == "welcome" and path.read_bytes() != WELCOME_SOURCE.read_bytes():
+                raise SystemExit(f"Welcome cover differs from approved source: {path}")
             with Image.open(path) as image:
                 if image.format != "PNG":
                     raise SystemExit(f"Expected PNG: {path}")
                 image.verify()
-            if card.screen in {"welcome", "progress_numbers"}:
+            if card.screen == "progress_numbers":
                 with Image.open(path) as image:
                     key = (image.size, sha256(image.convert("RGBA").tobytes()).digest())
                 if key in seen:
@@ -74,7 +79,8 @@ def main() -> None:
     else:
         STATIC_DIRECTORY.mkdir(parents=True, exist_ok=True)
         for path, card in cards.items():
-            path.write_bytes(render_card(card))
+            path.write_bytes(WELCOME_SOURCE.read_bytes() if card.screen == "welcome"
+                             else render_card(card))
         for path in actual - cards.keys():
             path.unlink()
     print(f"{len(cards)} static PNG cards")

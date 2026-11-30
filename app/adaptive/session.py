@@ -1,6 +1,8 @@
 """Training sessions use ordinary issued problems and attempts."""
 
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from random import Random
 from typing import Any
 from uuid import UUID
@@ -206,6 +208,8 @@ class Session:
             )
             SELECT count(*) issued, count(*) FILTER(WHERE p.outcome<>'issued') completed,
             count(*) FILTER(WHERE EXISTS(SELECT FROM attempts a WHERE a.problem_id=p.id)) attempted,
+            count(DISTINCT p.id) FILTER(WHERE EXISTS(SELECT FROM attempts a WHERE a.problem_id=p.id
+              AND a.is_correct IS FALSE)) wrong_tasks,
             count(*) FILTER(WHERE p.outcome='solved') solved,
             count(*) FILTER(WHERE p.outcome='skipped') skipped,
             count(*) FILTER(WHERE p.hints_used>0) hinted,
@@ -484,6 +488,98 @@ class Session:
                 session_id, from_position,
             )
             return rows
+
+    @asynccontextmanager
+    async def result_voice_lock(self) -> AsyncIterator[asyncpg.Connection]:
+        """Serialize choosing and confirming results for one learner across workers."""
+        async with self.pool.acquire() as conn:
+            await conn.execute("SELECT pg_advisory_lock(74120611, hashtext($1))", str(self.learner))
+            try:
+                yield conn
+            finally:
+                await conn.execute(
+                    "SELECT pg_advisory_unlock(74120611, hashtext($1))", str(self.learner),
+                )
+
+    async def result_voice_data(
+        self, conn: asyncpg.Connection, session_id: UUID, part: str,
+    ) -> Any:
+        return await conn.fetchrow(
+            """SELECT a.scope->'bop_voice'->$3::text AS pin,
+                      u.preferences->'bop_result_history' AS history,
+                      u.preferences->'bop_rare_hold'->>'session' AS rare_hold
+               FROM adaptive_sessions a JOIN users u ON u.id=a.owner
+               WHERE a.id=$1 AND u.telegram_user_id=$2""",
+            session_id, self.learner, part,
+        )
+
+    async def reserve_result_voice(
+        self, conn: asyncpg.Connection, session_id: UUID, part: str, pin: str,
+        rare: bool, gap: int,
+    ) -> None:
+        """Persist the chosen pair before transport. A reservation is not a show."""
+        await conn.execute(
+            """WITH reserved AS (
+                   UPDATE adaptive_sessions a SET scope=jsonb_set(
+                       COALESCE(a.scope, '{}'::jsonb), '{bop_voice}',
+                       COALESCE(a.scope->'bop_voice', '{}'::jsonb) ||
+                       jsonb_build_object($3::text, $4::jsonb), true)
+                   FROM users u WHERE a.id=$1 AND a.owner=u.id AND u.telegram_user_id=$2
+                   AND (a.scope->'bop_voice'->$3::text IS NULL OR
+                        a.scope->'bop_voice'->$3::text->>'confirmed' = 'false')
+                   RETURNING a.owner, a.id
+               )
+               UPDATE users u SET preferences=CASE WHEN $5::boolean THEN
+                   jsonb_set(u.preferences, '{bop_rare_hold}',
+                       jsonb_build_object('session', r.id, 'remaining', $6::int))
+                   ELSE u.preferences-'bop_rare_hold' END
+               FROM reserved r WHERE r.owner=u.id AND $3::text='final' AND ($5 OR
+                   u.preferences->'bop_rare_hold'->>'session'=r.id::text)""",
+            session_id, self.learner, part, pin, rare, gap,
+        )
+
+    async def reject_result_voice(
+        self, conn: asyncpg.Connection, session_id: UUID, part: str,
+    ) -> None:
+        """Release an unused slot and preserve evidence of a definitive rejection."""
+        await conn.execute(
+            """WITH rejected AS (
+                   UPDATE adaptive_sessions a SET scope=jsonb_set(a.scope,
+                       ARRAY['bop_voice', $3::text, 'delivery'], '"rejected"'::jsonb)
+                   FROM users u WHERE a.id=$1 AND a.owner=u.id AND u.telegram_user_id=$2
+                   AND a.scope->'bop_voice'->$3::text->>'confirmed' = 'false'
+                   RETURNING a.owner, a.id
+               )
+               UPDATE users u SET preferences=preferences-'bop_rare_hold'
+               FROM rejected r WHERE r.owner=u.id AND $3::text='final'
+               AND u.preferences->'bop_rare_hold'->>'session'=r.id::text""",
+            session_id, self.learner, part,
+        )
+
+    async def confirm_result_voice(
+        self, conn: asyncpg.Connection, session_id: UUID, part: str, pin: str,
+        history: str | None,
+    ) -> None:
+        """Pin the actual delivered rendering and advance history just once."""
+        await conn.execute(
+            """WITH accepted AS (
+                   UPDATE adaptive_sessions a SET scope=jsonb_set(
+                       a.scope, ARRAY['bop_voice', $3::text], $4::jsonb)
+                   FROM users u WHERE a.id=$1 AND a.owner=u.id AND u.telegram_user_id=$2
+                   AND a.scope->'bop_voice'->$3::text->>'confirmed' = 'false'
+                   RETURNING a.owner, a.id
+               )
+               UPDATE users u SET preferences=jsonb_set(
+                   CASE WHEN NOT (u.preferences ? 'bop_rare_hold') THEN u.preferences
+                        WHEN u.preferences->'bop_rare_hold'->>'session'=a.id::text OR
+                             (u.preferences->'bop_rare_hold'->>'remaining')::int <= 1
+                        THEN u.preferences-'bop_rare_hold'
+                        ELSE jsonb_set(u.preferences, '{bop_rare_hold,remaining}',
+                             to_jsonb((u.preferences->'bop_rare_hold'->>'remaining')::int - 1))
+                   END, '{bop_result_history}', $5::jsonb)
+               FROM accepted a WHERE u.id=a.owner AND $5::jsonb IS NOT NULL""",
+            session_id, self.learner, part, pin, history,
+        )
 
     async def set_prompt(self, user_id: int, problem_id: str, message_id: int) -> bool:
         return bool(

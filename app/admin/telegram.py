@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import secrets
 from collections.abc import Mapping
 from copy import deepcopy
-from typing import Any
+from typing import Any, cast
 
+import asyncpg
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.types import (
     BufferedInputFile,
@@ -17,8 +17,9 @@ from aiogram.types import (
     Message,
 )
 
-from app.admin.presentation import AdminView, render_admin_view
+from app.admin.presentation import AdminCard, prepare_admin_card
 from app.admin.screens import LABELS
+from app.bot.card_media import CardImageUnavailable, invalid_file_id, send_card_photo
 
 PERIODS = {"today", "7", "28"}
 logger = logging.getLogger("oge_trainer")
@@ -204,8 +205,7 @@ async def present_admin(
         next_state["admin_learner_keys"] = [
             str(row.get("user_id", "")) for row in data.get("rows", [])
         ]
-    view = await asyncio.to_thread(
-        render_admin_view,
+    view = prepare_admin_card(
         screen,
         data,
         revision=revision,
@@ -234,26 +234,31 @@ async def present_admin(
             ],
         }
     )
-    if callback is not None and bool(message.photo) == (view.photo is not None):
-        try:
-            if view.photo is not None:
-                media_args: dict[str, Any] = {
-                    "media": BufferedInputFile(view.photo, filename="bop-admin.png"),
-                }
-                if view.caption is not None:
-                    media_args.update(caption=view.caption, parse_mode="HTML")
-                media = InputMediaPhoto(**media_args)
-                edited = await message.edit_media(media=media, reply_markup=markup)
-            else:
-                edited = await message.edit_text(
-                    view.text,
-                    reply_markup=markup,
-                    parse_mode="HTML",
-                    disable_web_page_preview=True,
+    media_pool: asyncpg.Pool | None = getattr(service, "media_pool", None)
+    allow_photo = True
+    if callback is not None and message.photo:
+        stale_photo = False
+
+        async def edit_photo(photo: str | BufferedInputFile) -> Message | bool:
+            nonlocal stale_photo
+            try:
+                return await message.edit_media(
+                    media=InputMediaPhoto(media=photo), reply_markup=markup
                 )
+            except TelegramBadRequest as error:
+                if isinstance(photo, str) and invalid_file_id(error):
+                    stale_photo = True
+                raise
+
+        try:
+            edited = await send_card_photo(
+                message, media_pool, view.image_key, "bop-admin.png", view.render, edit_photo
+            )
+        except CardImageUnavailable:
+            allow_photo = False
         except TelegramBadRequest:
-            # Only a definitive edit rejection permits a replacement send.
-            pass
+            # A stale identifier already triggered its one replacement upload.
+            allow_photo = not stale_photo
         else:
             next_state["admin_menu"] = (
                 edited.message_id if isinstance(edited, Message) else message.message_id
@@ -261,7 +266,10 @@ async def present_admin(
             _replace_state(state, next_state)
             return
     old_message_id = message.message_id if callback is not None else next_state.get("admin_menu")
-    sent = await _send_view(message, view)
+    sent = await _send_view(
+        message, view, media_pool, allow_photo=allow_photo,
+        edit_text_on_render_failure=callback is not None and not message.photo,
+    )
     next_state["admin_menu"] = sent.message_id
     _replace_state(state, next_state)
     await _delete_previous_menu(message, old_message_id, sent.message_id)
@@ -272,15 +280,35 @@ def _replace_state(state: dict[str, Any], next_state: dict[str, Any]) -> None:
     state.update(next_state)
 
 
-async def _send_view(message: Message, view: AdminView) -> Message:
-    if view.photo is not None:
+async def _send_view(
+    message: Message,
+    view: AdminCard,
+    media_pool: asyncpg.Pool | None,
+    *,
+    allow_photo: bool,
+    edit_text_on_render_failure: bool,
+) -> Message:
+    if allow_photo:
+        async def send_photo(photo: str | BufferedInputFile) -> Message:
+            return await message.answer_photo(photo, reply_markup=view.markup)
+
         try:
-            photo_args: dict[str, Any] = {"reply_markup": view.markup}
-            if view.caption is not None:
-                photo_args.update(caption=view.caption, parse_mode="HTML")
-            return await message.answer_photo(
-                BufferedInputFile(view.photo, filename="bop-admin.png"), **photo_args
+            sent = await send_card_photo(
+                message, media_pool, view.image_key, "bop-admin.png", view.render, send_photo
             )
+            return cast(Message, sent)
+        except CardImageUnavailable:
+            if edit_text_on_render_failure:
+                try:
+                    edited = await message.edit_text(
+                        view.text,
+                        reply_markup=view.markup,
+                        parse_mode="HTML",
+                        disable_web_page_preview=True,
+                    )
+                    return edited if isinstance(edited, Message) else message
+                except TelegramBadRequest:
+                    pass
         except TelegramBadRequest as exc:
             logger.warning("admin_photo_rejected type=%s", type(exc).__name__)
     return await message.answer(

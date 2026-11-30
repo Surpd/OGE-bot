@@ -536,12 +536,16 @@ def _number_card(
     family_section = (
         (VisualSection("" if families_only else "Типы задач", entries),) if entries else ()
     )
+    # A single visible gap/reopened row is the diagnosed target of this comment.
+    repeated_gaps = [row for row in visible if row.get("diagnosis_key") in {"gap", "reopened"}]
+    voice_event = "progress_repeat_error" if len(repeated_gaps) == 1 else ""
     if families_only:
         total = len(_number_families(insights, number))
         return VisualCard(
             "number_progress", f"№{number} · Типы задач", _number_title(number),
             sections=family_section,
             note=f"Типы {offset + 1}–{offset + len(visible)} из {total}" if visible else "",
+            voice_event=voice_event,
         )
 
     values = insights["numbers"].get(number, {})
@@ -586,6 +590,7 @@ def _number_card(
         sections=(*sections, *family_section), metrics=tuple(metrics), note=activity,
         hint=(f"Для оценки нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
               if answered < MIN_ANSWERED_SAMPLE else ""),
+        voice_event=voice_event,
     )
 
 
@@ -633,7 +638,7 @@ async def _include_family_states(
         state = states.get(family, State())
         status = family_status(state)
         label = status.label
-        if status.key in {"gap", "reopened", "practice"}:
+        if status.key in {"gap", "reopened", "practice", "confirmed"}:
             label += f", {status.practice}/{status.target}"
         row["diagnosis"] = label
         row["diagnosis_key"] = status.key

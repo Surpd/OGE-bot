@@ -1,0 +1,388 @@
+{
+  "date": "2026-11-26",
+  "repository": "Surpd/OGE-bot",
+  "branch": "design/bop-character-library",
+  "pull_request": 114,
+  "github_binary_status": "active_assets_imported",
+  "assets": [
+    {
+      "filename": "phone-happy.png",
+      "repository_path": "docs/design/bop-character/poses/approved/phone-happy.png",
+      "status": "approved",
+      "note": "Пользователь принял исправленный вариант со смартфоном 26.11.2026.",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "bytes": 1609052,
+      "sha256": "551ca54284737883ac15e57818f38f5a88a0dfae34c6ab6d5785879246bc973d",
+      "git_blob_sha": "fe87b6411aa4438926c2baf3805f308edaea49e2",
+      "github_binary_status": "imported"
+    },
+    {
+      "filename": "headphones-adjust.png",
+      "repository_path": "docs/design/bop-character/poses/approved/headphones-adjust.png",
+      "status": "preferred",
+      "note": "Ранее выбранная удачная поза; оригинал без перерисовки.",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "bytes": 1748956,
+      "sha256": "b1c2820b79d09d0201937620fbb1739da09816896d8bfc2a5bc24fec7ce71109",
+      "git_blob_sha": "e8fb14558bf2748e6345de3b61349ee24ab99adb",
+      "github_binary_status": "imported"
+    },
+    {
+      "filename": "edge-sit.png",
+      "repository_path": "docs/design/bop-character/poses/candidates/edge-sit.png",
+      "status": "preferred_reference",
+      "note": "Ранее выбранная сидячая поза; не финальная техническая приёмка. Принт местами пересекает шнурки.",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "bytes": 898767,
+      "sha256": "e0b33ff9524d4929f9884aed2c0ae8d3d3eaf9832dcca8b3c3f10d0cd9471ff1",
+      "git_blob_sha": "687050ce1b283c687d1e31ee22d9f6d74992ffc8",
+      "github_binary_status": "imported"
+    },
+    {
+      "filename": "avatar-selected.png",
+      "repository_path": "docs/design/bop-character/references/telegram/avatar-414.png",
+      "status": "superseded",
+      "note": "Заменена новой утверждённой аватаркой 26.11.2026; только архив.",
+      "width": 414,
+      "height": 414,
+      "mode": "RGB",
+      "alpha_extrema": null,
+      "bytes": 141933,
+      "sha256": "dade2908317304170d8ddcf6bf444294670248430d605c61830c132f9af344f3",
+      "github_binary_status": "not_imported_superseded"
+    },
+    {
+      "filename": "avatar.png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 1991489,
+      "sha256": "81250e299ad2f66d0494bf8f2c711f3ee9a03e24d5ab13df529cf7e4f8dd81d4",
+      "note": "Новая действующая аватарка Telegram; утверждена пользователем.",
+      "repository_path": "docs/design/bop-character/references/telegram/avatar.png",
+      "status": "approved",
+      "mode": "RGB",
+      "alpha_extrema": null,
+      "github_binary_status": "imported",
+      "git_blob_sha": "1f9c1b1d6a7d2382555ddfbffa0c2ad1feca0ef1"
+    },
+    {
+      "filename": "welcome-original.png",
+      "width": 1672,
+      "height": 941,
+      "bytes": 1910868,
+      "sha256": "c8031008f9b3299b847df691072b90082f1b371e0b02168e39555b8aa89bfe50",
+      "note": "Утверждённая приветственная обложка, оригинал.",
+      "repository_path": "docs/design/bop-character/references/telegram/welcome-original.png",
+      "status": "approved",
+      "mode": "RGB",
+      "alpha_extrema": null,
+      "github_binary_status": "imported",
+      "git_blob_sha": "559d9987b22bddf7bbc9b38085e705cc5cd8f7d4"
+    },
+    {
+      "filename": "welcome-640x360.png",
+      "width": 640,
+      "height": 360,
+      "bytes": 309486,
+      "sha256": "6bba8ea22602ed28457946ca0a8eea6d03e4f224d818db0a1e8715e61c857b69",
+      "note": "Действующая обложка для BotFather Edit Description Picture.",
+      "repository_path": "docs/design/bop-character/references/telegram/welcome-640x360.png",
+      "status": "approved",
+      "mode": "RGB",
+      "alpha_extrema": null,
+      "github_binary_status": "imported",
+      "git_blob_sha": "722627412355da7185d0e9609d3535a71b54586e"
+    },
+    {
+      "filename": "point-left.png",
+      "repository_path": "docs/design/bop-character/poses/approved/point-left.png",
+      "status": "approved",
+      "note": "Пользователь принял позу с указанием и поворотом головы влево, мягким отражением на визоре. Татуировка в этом конкретном ракурсе принята как допустимое отклонение; не дублировать надпись на видимой стороне шеи. Мимика этой позы — дружелюбная улыбка.",
+      "width": 1254,
+      "height": 1254,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "bytes": 1655272,
+      "sha256": "dfd876cfac2cc0ff5928db7f582149a1bb0a14244573a75a556c4a9e74487deb",
+      "github_binary_status": "imported",
+      "git_blob_sha": "fbee4fd4983bf5406ee2ded8984f12f8930c8b33"
+    },
+    {
+      "filename": "tablet-focused.png",
+      "repository_path": "docs/design/bop-character/poses/approved/tablet-focused.png",
+      "status": "approved",
+      "note": "Утверждённая поза с планшетом и стилусом, взгляд влево, сосредоточенные цифровые глаза. В следующих ассетах нижнюю светлую панель визора делать немного тоньше. Для карточек предпочтительны взгляд влево или анфас.",
+      "width": 1312,
+      "height": 1199,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "bytes": 1466616,
+      "sha256": "940e133bdb97d5ad2abf3698cea2f6a9410612bcc235b1b5ecd43c4ffd78e3cf",
+      "github_binary_status": "imported",
+      "git_blob_sha": "2a88082b618584ca104fd165a7a91d1e80d6cb81"
+    },
+    {
+      "filename": "peek-right-down.png",
+      "repository_path": "docs/design/bop-character/poses/approved/peek-right-down.png",
+      "status": "approved",
+      "note": "Выглядывает справа, с любопытством смотрит влево-вниз. Пользователь одобрил сохранение как дополнительного варианта. Основной следующий вариант должен смотреть горизонтально влево; отдельно запланирован вариант выглядывания снизу со взглядом вверх.",
+      "library_file_id": "libfile_89a975677eec81919b6908c1850823e3",
+      "github_binary_status": "imported",
+      "width": 1147,
+      "height": 1371,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "bytes": 1522475,
+      "sha256": "1cac9b5caa19729bc142aa13cae9a5b2ac162e17223dafe25cac46270d15912e",
+      "git_blob_sha": "c3135373690e572e1385631a9f099750a0406e76"
+    },
+    {
+      "filename": "peek-right-horizontal.png",
+      "repository_path": "docs/design/bop-character/poses/approved/peek-right-horizontal.png",
+      "status": "approved",
+      "note": "Выглядывает справа, смотрит горизонтально влево с любопытством. Пользователь перешёл к следующей позе.",
+      "library_file_id": "libfile_1719a4dcb82c8191b90106ed8fea1c3c",
+      "github_binary_status": "imported",
+      "width": 1148,
+      "height": 1371,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "bytes": 1418821,
+      "sha256": "a5c68f53d98d8b5fc6cdb95346cffb2899a2fe0b30c33d2c0c3d699f921067b9",
+      "git_blob_sha": "08ae66266c48dde01552171dff7958972705c7f6"
+    },
+    {
+      "filename": "peek-bottom-up.png",
+      "repository_path": "docs/design/bop-character/poses/approved/peek-bottom-up.png",
+      "status": "approved",
+      "note": "Пользователь принял вариант с сильно поднятой головой, смотрит прямо вверх. Художественная приёмка; для использования в карточках требуется отдельно убрать фон и нарисованную нижнюю планку, сохранив персонажа и кисти. Оригинал хранить без изменений.",
+      "library_file_id": "libfile_b9c45c6be9588191aa073266edd76efe",
+      "github_binary_status": "imported",
+      "runtime_ready": false,
+      "width": 1536,
+      "height": 1024,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        254
+      ],
+      "bytes": 1997277,
+      "sha256": "dec43c952f89655aebb2a54f541575d3e1937501a0214b1295d021ea0016e758",
+      "git_blob_sha": "1f75212ceb8fef611f64c3e9f2d6ee66bf6c4c76"
+    },
+    {
+      "filename": "thinking.png",
+      "repository_path": "docs/design/bop-character/poses/approved/thinking.png",
+      "status": "approved",
+      "note": "Задумчивая поза, рука у подбородка, асимметричная цифровая мимика, взгляд влево-вверх. Пользователь принял изображение. На куртке есть вариация принта bop MATH, не переносить её автоматически в другие позы.",
+      "library_file_id": "libfile_dccb8f38cec081919af72da6d909c60f",
+      "github_binary_status": "imported",
+      "width": 1312,
+      "height": 1199,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "bytes": 1698413,
+      "sha256": "d9e7cbdc400c05ffa820c68094f479983ca04747a176c08f13be957a1e0fcca5",
+      "git_blob_sha": "cf9fe7304d9457010f053a61468f35085dadeef6"
+    },
+    {
+      "filename": "arms-crossed-confident.jpeg",
+      "repository_path": "docs/design/bop-character/poses/approved/arms-crossed-confident.jpeg",
+      "status": "approved",
+      "note": "Ранее принятая поза со скрещёнными руками и уверенной мимикой, исправлен принт MATH. Сохранён оригинальный JPEG, для карточек требуется удалить белый фон.",
+      "library_file_id": "libfile_8f28779869fc8191bd206fe69f964977",
+      "github_binary_status": "imported",
+      "runtime_ready": false,
+      "width": 1087,
+      "height": 1447,
+      "mode": "RGB",
+      "alpha_extrema": null,
+      "bytes": 400199,
+      "sha256": "0ae8fcd22b2a216b8cf975fcfc5bfff45e7dda83fd6025963035abcf2b3d065a",
+      "git_blob_sha": "96d6a8473f27582a5b3371f431f3153e0ccbb6ce"
+    },
+    {
+      "filename": "victory-fist.png",
+      "repository_path": "docs/design/bop-character/poses/approved/victory-fist.png",
+      "status": "approved",
+      "note": "Пользователь принял полноразмерную победную позу с поднятым кулаком и восторженной цифровой мимикой. Художественная приёмка; тёмный фон необходимо удалить для использования в карточках. Оригинал сохранить.",
+      "library_file_id": "libfile_792c40037cb88191ae780a04d5ddf81e",
+      "github_binary_status": "imported",
+      "runtime_ready": false,
+      "width": 1024,
+      "height": 1536,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        254
+      ],
+      "bytes": 1790612,
+      "sha256": "e96af631a3a71f5965c735851bda339f42a627e7d68c86607b95756730ae148d",
+      "git_blob_sha": "24475aa3862f9982373fafb61cdd7f1e9b23e670"
+    },
+    {
+      "filename": "hands-on-head-confused.png",
+      "repository_path": "docs/design/bop-character/poses/approved/hands-on-head-confused.png",
+      "status": "approved",
+      "note": "Пользователь принял позу с руками на голове, недоумением и цифровым вопросительным знаком на визоре. Оригинал сохраняется.",
+      "library_file_id": "libfile_a90cf2e71ff88191a3e5a0ae6732d731",
+      "github_binary_status": "imported",
+      "width": 1385,
+      "height": 1136,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "bytes": 1940690,
+      "sha256": "b92fd0830f9d503b87a2e042a98a112c06032e2d2fc3e70f3d823126739949ac",
+      "git_blob_sha": "ed0cfc9681aa4409f01187ce8a196633213c7223"
+    },
+    {
+      "filename": "shrug-skeptical.jpeg",
+      "repository_path": "docs/design/bop-character/poses/approved/shrug-skeptical.jpeg",
+      "status": "approved",
+      "note": "Выбран пользователем именно присланный фронтальный вариант с ладонями вверх и скептической цифровой мимикой. Оригинал JPEG на белом фоне; для карточек нужна отдельная версия PNG RGBA с удалённым фоном. Не заменять другими генерациями.",
+      "width": 1024,
+      "height": 1536,
+      "mode": "RGB",
+      "alpha_extrema": null,
+      "bytes": 418910,
+      "sha256": "5f833e0517209f7989684c0628f933e050446d49dfd85ea4a284841dcb278b2a",
+      "library_file_id": "libfile_167ef97905dc81919b5f27f753d4cc98",
+      "github_binary_status": "imported",
+      "runtime_ready": false,
+      "git_blob_sha": "4dc8095caae7adef00eeed60b10ac849e37255ac"
+    },
+    {
+      "filename": "fist-bump-confident.png",
+      "repository_path": "docs/design/bop-character/poses/candidates/fist-bump-confident.png",
+      "status": "preferred_candidate",
+      "note": "Второй вариант fist bump, спокойный уверенный прищур вместо детской гримасы. Пользователь продолжил работу, отдельного явного утверждения не было. Сохранён для дальнейшего отбора. Для карточек нужно убрать фон; облачка и реплики рисуются отдельно программно.",
+      "library_file_id": "libfile_ee446fbcf8a881919bab7facb07dc4c0",
+      "github_binary_status": "imported",
+      "runtime_ready": false,
+      "width": 1024,
+      "height": 1536,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        254
+      ],
+      "bytes": 2404816,
+      "sha256": "2ce5af263ffbf6bca9a4de32749d68c43d75c4ad1cc9c6485e2e148f7d1b8f4c",
+      "git_blob_sha": "a0489e21fe9693f6b58f933305c9a8763fc1b39b"
+    },
+    {
+      "filename": "coffee-right.png",
+      "status": "approved",
+      "note": "Первый удачный вариант с кофе, взгляд вправо, расслабленные глаза, рука в кармане. Пользователь принял.",
+      "library_file_id": "libfile_3bbb96cba7fc819195266dc660cf773e",
+      "repository_path": "docs/design/bop-character/poses/approved/coffee-right.png",
+      "github_binary_status": "imported",
+      "width": 1122,
+      "height": 1402,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "bytes": 1734675,
+      "sha256": "f96c4f39691a7edc3b7155d305dc84bf4e18cdc5945f85ab2324cfd1ca4424b9",
+      "git_blob_sha": "d2ac053354c7cbcca0c6286caf8c61df5ddc208d"
+    },
+    {
+      "filename": "coffee-left.png",
+      "status": "approved",
+      "note": "Пользователь принял исправленный ракурс с кофе, взгляд влево, уменьшенный объём волос и более тонкая панель. Для карточек удалить фон отдельно, оригинал не перерисовывать.",
+      "library_file_id": "libfile_78ca520df6408191adb7f134ae9f8cd9",
+      "runtime_ready": false,
+      "repository_path": "docs/design/bop-character/poses/approved/coffee-left.png",
+      "github_binary_status": "imported",
+      "width": 1024,
+      "height": 1536,
+      "mode": "RGBA",
+      "alpha_extrema": [
+        0,
+        254
+      ],
+      "bytes": 2202096,
+      "sha256": "da1b5c674b875ba220e2ee112dafc066601ddcd1c21e580456e7f37a800f5c7e",
+      "git_blob_sha": "fd56ba723e6fd66bb4dc9ed94e786e612e44ff25"
+    }
+  ],
+  "current_telegram": {
+    "avatar": "avatar.png",
+    "description_picture": "welcome-640x360.png",
+    "master": "welcome-original.png"
+  },
+  "generation_guidance": {
+    "expression": "Варьировать цифровые глаза и рот по смыслу сценария; не использовать одну улыбку по умолчанию. Блики зависят от освещения.",
+    "chin": "Светлая нижняя панель немного тоньше, чем на утверждённом tablet-focused; без изменения общего силуэта визора.",
+    "gaze": "Для размещения справа от содержимого карточек чаще выбирать взгляд влево (относительно зрителя), влево-вниз или анфас.",
+    "clothing": "Допустимы осознанные вариации куртки, худи и принта в чёрно-оранжево-кремовой палитре при сохранении узнаваемой головы, визора, причёски, наушников X и художественного стиля. Принт на ткани располагается под шнурками."
+  },
+  "imported_at": "2026-11-29",
+  "imported_image_count": 21,
+  "design_references": [
+    {
+      "filename": "01-editorial.png",
+      "repository_path": "docs/design/bop-character/references/cards/01-editorial.png",
+      "status": "design_reference",
+      "github_binary_status": "imported",
+      "width": 1170,
+      "height": 1800,
+      "mode": "RGB",
+      "alpha_extrema": null,
+      "bytes": 328268,
+      "sha256": "ea1693f394cd63e5b7c0a8158b46563dbe797b48fb38112b7ea8fff67a1c4e28",
+      "git_blob_sha": "2f68be4aaa06ef8505e27bc512484f9b1de8cd1e"
+    },
+    {
+      "filename": "03-sport.png",
+      "repository_path": "docs/design/bop-character/references/cards/03-sport.png",
+      "status": "design_reference",
+      "github_binary_status": "imported",
+      "width": 1170,
+      "height": 1800,
+      "mode": "RGB",
+      "alpha_extrema": null,
+      "bytes": 275002,
+      "sha256": "bd7d5195e6762569439f1aa4a9b4032f79e29e60fdbc8dce361f9ff0f79048fd",
+      "git_blob_sha": "4f247a8bb4a46536d9a2d6c30570869c2b2e9748"
+    }
+  ]
+}

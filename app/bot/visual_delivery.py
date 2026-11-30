@@ -1,29 +1,47 @@
 """Optional presentation transport for the branded menu and progress cards."""
 
-import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 from typing import cast
 
-from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramNotFound
+from aiogram.exceptions import (
+    ClientDecodeError,
+    TelegramAPIError,
+    TelegramBadRequest,
+    TelegramNetworkError,
+    TelegramNotFound,
+    TelegramServerError,
+)
 from aiogram.types import (
-    BufferedInputFile,
     InlineKeyboardMarkup,
     InputMediaPhoto,
     Message,
     ReplyParameters,
 )
 
+from app.adaptive.session import Session
+from app.bot.bop_history import ResultVoice, result_key
+from app.bot.bop_voice import VoiceSelection, delivery_history
+from app.bot.card_media import PHOTO_LIMIT as PHOTO_LIMIT
+from app.bot.card_media import (
+    CardImageUnavailable,
+    Database,
+    Photo,
+    image_key,
+    invalid_file_id,
+    send_card_photo,
+)
+from app.bot.presentation import MathDeliveryUncertain
 from app.bot.visual_models import VisualCard
 from app.bot.visual_static import is_static, static_path
 from app.config import get_settings
 from app.persistence.repository import Repository
 
 logger = logging.getLogger(__name__)
-PHOTO_LIMIT = 10 * 1024 * 1024
 _PROGRESS_CARDS = frozenset({"progress_numbers", "number_progress", "progress_journal"})
 _SCREEN_FLAGS = {
     screen: f"oge_visual_{screen}_enabled"
@@ -98,17 +116,30 @@ def _read_static_png(path: Path) -> bytes:
     return _checked_png(path.read_bytes())
 
 
-@lru_cache(maxsize=48)
-def _render_preference_png(card: VisualCard) -> bytes:
-    return _render_png(card)
-
-
 def _card_png(card: VisualCard) -> bytes:
     if is_static(card):
         return _read_static_png(static_path(card))
-    if card.personalized:
-        return _render_preference_png(card)
     return _render_png(card)
+
+
+def card_image_key(card: VisualCard, owner: int | None = None) -> str:
+    if is_static(card):
+        return image_key("static-card", static_path(card).name)
+    result = card.screen == "training_result" and card.breakdown is not None
+    visible = replace(
+        card, result_id="", result_scope="", voice_facts=(),
+        metrics=() if result else card.metrics,
+        practice=card.practice[:3] if result else card.practice,
+        voice_event=(
+            "progress_repeat_error" if card.voice and card.voice_event == "progress_repeat_error"
+            else ""
+        ),
+        recommendation_action=(
+            "visible" if card.voice and card.voice.is_recommendation and card.recommendation_action
+            else ""
+        ),
+    )
+    return image_key("student-card", (owner, visible, len(card.practice) if result else 0))
 
 
 async def _bind_visual(
@@ -138,60 +169,153 @@ async def try_send_visual(
     """Return None for the legacy path when the card cannot be created or accepted."""
     if not visual_enabled(card.screen, message, user_id_override):
         return None
-    from app.bot.navigation import (
-        NavigationMessage,
-        navigation_screen,
-        prepare_navigation_markup,
-    )
-
-    try:
-        png = await asyncio.to_thread(_card_png, card)
-    except Exception as error:
-        logger.warning(
-            "visual_png_render_failed screen=%s type=%s", card.screen, type(error).__name__
-        )
-        return None
+    user_id = _viewer_id(message, user_id_override)
+    from app.bot.navigation import prepare_navigation_markup
 
     prepared = cast(InlineKeyboardMarkup | None, prepare_navigation_markup(markup))
+    rows = prepared.inline_keyboard if prepared is not None else ()
+    if card.recommendation_action and not any(
+        (button.callback_data or "").partition("~")[0] == card.recommendation_action
+        for row in rows
+        for button in row
+    ):
+        card = replace(card, recommendation_action="")
+
+    key = result_key(card.result_id)
+    pool = getattr(repository, "_pool", None)
+    sent = None
+    if key is not None:
+        if user_id is None or pool is None:
+            return None
+        store = Session(repository, user_id)
+        delivering = False
+        try:
+            async with store.result_voice_lock() as conn:
+                result = await ResultVoice.load(store, conn, key, card)
+                if result is None:
+                    return None
+
+                async def before_send(displayed: VoiceSelection | None) -> None:
+                    nonlocal delivering
+                    delivering = False
+                    await result.prepare(store, conn, key, displayed)
+                    delivering = True
+
+                sent, displayed = await _send_card(
+                    message, replace(card, voice=result.selection), prepared, reply_parameters,
+                    caption, edit_existing=edit_existing, edit_progress=edit_progress,
+                    db=conn, before_send=before_send, owner=user_id,
+                )
+                attempted = delivering
+                delivering = False
+                if sent is None and attempted and result.is_new:
+                    await store.reject_result_voice(conn, *key)
+                if sent is not None:
+                    try:
+                        await result.confirm(store, conn, key, displayed)
+                    except Exception:
+                        # An idempotent retry also covers a lost database acknowledgement.
+                        await result.confirm(store, conn, key, displayed)
+        except Exception as error:
+            if delivering:
+                raise
+            logger.warning("visual_voice_storage_failed type=%s", type(error).__name__)
+    else:
+        voice = delivery_history.choose(user_id, card) if user_id is not None else None
+        sent, displayed = await _send_card(
+            message, replace(card, voice=voice), prepared, reply_parameters, caption,
+            edit_existing=edit_existing, edit_progress=edit_progress,
+            db=pool,
+            owner=user_id if (
+                card.personalized or card.screen in _PROGRESS_CARDS
+                or card.screen == "training_result"
+            ) else None,
+        )
+        if sent is not None and user_id is not None:
+            delivery_history.record(user_id, card, displayed)
+    if sent is not None:
+        # Once Telegram accepted the photo, a DB failure cannot trigger the fallback transport.
+        try:
+            await _bind_visual(message, repository, sent, prepared, user_id_override)
+        except Exception as error:
+            logger.warning("visual_bind_failed type=%s", type(error).__name__)
+    return sent
+
+
+async def _send_card(
+    message: Message,
+    card: VisualCard,
+    prepared: InlineKeyboardMarkup | None,
+    reply_parameters: ReplyParameters | None,
+    caption: str | None,
+    *,
+    edit_existing: bool,
+    edit_progress: bool,
+    db: Database | None = None,
+    before_send: Callable[[VoiceSelection | None], Awaitable[None]] | None = None,
+    owner: int | None = None,
+) -> tuple[Message | None, VoiceSelection | None]:
+    from app.bot.navigation import NavigationMessage, navigation_screen
+
     screen = navigation_screen(prepared)
-    photo = BufferedInputFile(png, filename=f"bop-{card.screen.replace('_', '-')}.png")
     edit_progress = edit_progress and card.screen in _PROGRESS_CARDS
     edit_target = message if edit_existing else (
         message.visual_edit_target(progress=edit_progress)
         if isinstance(message, NavigationMessage) else None
     )
-    sent = None
-    if edit_target is not None and (
-        edit_existing or (screen and (reply_parameters is None or edit_progress))
-    ):
-        try:
-            edited = await edit_target.edit_media(
-                InputMediaPhoto(media=photo, caption=caption, parse_mode=None),
-                reply_markup=prepared,
-            )
-            sent = edited if isinstance(edited, Message) else edit_target
-        except (TelegramBadRequest, TelegramNotFound) as error:
-            if edit_existing:
-                logger.warning(
-                    "visual_png_edit_rejected screen=%s type=%s", card.screen, type(error).__name__
+    filename = f"bop-{card.screen.replace('_', '-')}.png"
+
+    retrying_invalid_id = False
+
+    async def send(photo: Photo) -> Message | bool:
+        nonlocal retrying_invalid_id
+        if before_send is not None:
+            await before_send(card.voice)
+        if edit_target is not None and (
+            edit_existing or (screen and (reply_parameters is None or edit_progress))
+        ):
+            try:
+                return await edit_target.edit_media(
+                    InputMediaPhoto(media=photo, caption=caption, parse_mode=None),
+                    reply_markup=prepared,
                 )
-                return None
-            # A rejected edit has no delivery side effect. Try a fresh photo once.
-    if sent is None:
+            except (TelegramBadRequest, TelegramNotFound) as error:
+                if isinstance(photo, str) and isinstance(error, TelegramBadRequest):
+                    if invalid_file_id(error):
+                        retrying_invalid_id = True
+                        raise
+                if edit_existing or retrying_invalid_id:
+                    raise
+                # A rejected navigation edit can be replaced by one fresh photo.
+        return await message.answer_photo(
+            photo, caption=caption, parse_mode=None, reply_markup=prepared,
+            reply_parameters=reply_parameters,
+        )
+
+    async def deliver() -> Message | bool:
+        return await send_card_photo(
+            message, db, card_image_key(card, owner), filename, lambda: _card_png(card), send,
+        )
+
+    try:
         try:
-            sent = await message.answer_photo(
-                photo, caption=caption, parse_mode=None, reply_markup=prepared,
-                reply_parameters=reply_parameters,
-            )
-        except (TelegramBadRequest, TelegramNotFound) as error:
-            logger.warning(
-                "visual_png_delivery_rejected screen=%s type=%s", card.screen, type(error).__name__
-            )
-            return None
-    # Network errors are ambiguous. Never issue a second message or bind a menu
-    # until Telegram returns the actual message ID.
-    await _bind_visual(message, repository, sent, prepared, user_id_override)
-    return sent
+            sent = await deliver()
+        except CardImageUnavailable as error:
+            if card.voice is None or not isinstance(error.__cause__, OSError):
+                raise
+            card = replace(card, voice=None)
+            sent = await deliver()
+    except CardImageUnavailable as error:
+        logger.warning("visual_png_render_failed screen=%s type=%s",
+                       card.screen, type(error.__cause__).__name__)
+        return None, None
+    except (TelegramBadRequest, TelegramNotFound) as error:
+        logger.warning("visual_png_delivery_rejected screen=%s type=%s",
+                       card.screen, type(error).__name__)
+        return None, None
+    except (TelegramNetworkError, TelegramServerError, ClientDecodeError, TimeoutError) as error:
+        raise MathDeliveryUncertain from error
+    return (sent if isinstance(sent, Message) else edit_target or message), card.voice
 
 
 @lru_cache(maxsize=1)
@@ -213,12 +337,18 @@ async def edit_visual_fallback(
             # The caption carries the complete cumulative result. A prebuilt cover
             # removes the old block's figures even when the renderer is unavailable.
             try:
-                cover = BufferedInputFile(_finished_cover(), filename="bop-finished-result.png")
-                edited = await message.edit_media(
-                    InputMediaPhoto(media=cover, caption=text_html, parse_mode="HTML"),
-                    reply_markup=prepared,
+                async def send(cover: Photo) -> Message | bool:
+                    return await message.edit_media(
+                        InputMediaPhoto(media=cover, caption=text_html, parse_mode="HTML"),
+                        reply_markup=prepared,
+                    )
+
+                edited = await send_card_photo(
+                    message, getattr(repository, "_pool", None),
+                    image_key("static-card", "finished-result.png"),
+                    "bop-finished-result.png", _finished_cover, send,
                 )
-            except (OSError, TelegramBadRequest, TelegramNotFound):
+            except (CardImageUnavailable, TelegramBadRequest, TelegramNotFound):
                 edited = await message.edit_caption(
                     caption=text_html, parse_mode="HTML", show_caption_above_media=True,
                     reply_markup=prepared,
@@ -230,6 +360,8 @@ async def edit_visual_fallback(
         with suppress(TelegramAPIError, OSError):
             await message.edit_reply_markup(reply_markup=None)
         return message
+    except (TelegramNetworkError, TelegramServerError, ClientDecodeError, TimeoutError) as error:
+        raise MathDeliveryUncertain from error
 
     sent = edited if isinstance(edited, Message) else message
     await _bind_visual(message, repository, sent, prepared, user_id_override)
