@@ -225,8 +225,8 @@ async def try_send_visual(
     else:
         visit = ""
         if card.v3:
-            source = (message.visual_visit_id if isinstance(message, NavigationMessage)
-                      else f"message:{message.chat.id}:{message.message_id}")
+            source = message.visual_visit_id if isinstance(message, NavigationMessage) else ""
+            source = source or f"message:{message.chat.id}:{message.message_id}"
             visit = f"{source}:{card.screen}"
         voice = card.voice if is_static(card) else (
             delivery_history.choose(user_id, card, visit) if user_id is not None else None
