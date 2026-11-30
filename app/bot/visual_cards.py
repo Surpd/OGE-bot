@@ -570,8 +570,6 @@ def _learner_heading(canvas: _Canvas, card: VisualCard, asset: str) -> int:
         return _editorial_heading(canvas, card)
     if card.voice:
         y = _editorial_heading(canvas, card)
-        if card.voice.id == "BOP-120" and card.screen == "menu":
-            return max(y, _speaker(canvas, 190, 48, _RIGHT, card, target=True)[0])
         return _speaker(canvas, _PAD, y + 3, _RIGHT, card, target=True)[0]
     progress = card.screen in {"number_progress", "progress_journal", "error_review"}
     portrait_width = 80 if progress else 106

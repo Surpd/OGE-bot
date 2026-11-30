@@ -2,10 +2,11 @@ from dataclasses import replace
 from io import BytesIO
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
+from app.bot import menu
 from app.bot.bop_voice import restore_voice
-from app.bot.visual_cards import CardLayoutError, _Canvas, render_card
+from app.bot.visual_cards import CardLayoutError, _Canvas, _font, render_card
 from app.bot.visual_models import (
     VisualBreakdown,
     VisualCard,
@@ -49,6 +50,39 @@ def test_welcome_matches_brand_and_hero_palette():
         assert image.format == "PNG"
         assert image.mode == "RGB"
         assert image.size == (640, 360)
+
+
+def test_main_menu_speech_bubble_starts_below_the_title_and_subtitle(monkeypatch, transcript):
+    bubble_bounds = []
+    original_rect = _Canvas.rect
+
+    def record_bubble(canvas, box, fill, radius=0, *, outline=None):
+        if fill == "warm":
+            bubble_bounds.append(box)
+        original_rect(canvas, box, fill, radius, outline=outline)
+
+    monkeypatch.setattr(_Canvas, "rect", record_bubble)
+    card = menu.main_menu_card()
+    rendered = _png(card)
+
+    assert len(bubble_bounds) == 1
+    bubble_left, bubble_top, bubble_right, bubble_bottom = bubble_bounds[0]
+    draw = ImageDraw.Draw(Image.new("RGB", rendered.size))
+    title_boxes = []
+    for x, y, text in transcript:
+        if text not in {card.title, card.subtitle}:
+            continue
+        size, bold = (25, True) if text == card.title else (14, False)
+        font = _font(size, bold)
+        ascent, _ = font.getmetrics()
+        position = (round(x * 3), round(y * 3) + int(ascent * 0.82))
+        left, top, right, bottom = draw.textbbox(position, text, font=font, anchor="ls")
+        title_boxes.append((left / 3, top / 3, right / 3, bottom / 3))
+
+    assert len(title_boxes) == 2
+    assert all(right <= bubble_left or bubble_right <= left or
+               bottom <= bubble_top or bubble_bottom <= top
+               for left, top, right, bottom in title_boxes)
 
 
 def test_number_tiles_fit_complete_geometry_names_in_approved_columns(transcript):
