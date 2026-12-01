@@ -268,12 +268,6 @@ async def workload(lab, meter, option):
                 first = await lab.graph_ready(answer_owner)
                 await lab.webhook("setup", answer_owner, first)
                 mixed_answer = await lab.graph_answer(answer_owner)
-            begun = []
-            if option.runtime == "pilot" and size == 14:
-                begun.append(asyncio.create_task(lab.webhook(
-                    meter.phase, batch.pop(0), payloads.pop(0), fault="v3-overflow",
-                )))
-                assert (await lab.http("/lab/armed-faults/v3-overflow"))["armed"]
             jobs = [lab.webhook(meter.phase, owner, payload)
                     for owner, payload in zip(batch, payloads, strict=True)]
             if mixed:
@@ -281,10 +275,7 @@ async def workload(lab, meter, option):
                          lab.webhook("mixed-written", written_owner, written)]
                 if option.comparison:
                     jobs.append(lab.webhook("mixed-answer", answer_owner, mixed_answer))
-            outcomes = await asyncio.gather(*begun, *jobs)
-            if begun:
-                assert any(sample["outcome"] == "queue_full" for outcome in outcomes
-                           for sample in outcome["renders"]), outcomes
+            outcomes = await asyncio.gather(*jobs)
             if mixed:
                 graph_result, written_result = outcomes[size:size+2]
                 if option.comparison:
@@ -323,6 +314,17 @@ async def workload(lab, meter, option):
 
         if option.runtime == "pilot":
             owner = owners[-1]
+            await lab.http(f"/lab/seed/{owner}/3599/1", method="POST")
+            overflow = await lab.progress_ready(owner)
+            meter.phase = "overflow"
+            try:
+                head = await lab.http("/lab/hold-queue", method="POST")
+                assert head["admitted"] == head["capacity"] == 10, head
+                denied = await lab.webhook("overflow", owner, overflow)
+                assert [render["outcome"] for render in denied["renders"]] == ["queue_full"]
+                assert any("Решено правильно:" in event["text"] for event in denied["events"])
+            finally:
+                await lab.http("/lab/hold-queue", method="DELETE")
             await lab.http(f"/lab/seed/{owner}/3600/1", method="POST")
             failed = await lab.webhook(
                 "render-error", owner, await lab.progress_ready(owner), fault="v3-render-error",

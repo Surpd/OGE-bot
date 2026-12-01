@@ -216,7 +216,7 @@ if V3_RUNTIME == "pilot":
     async def hold_first_slot():
         if FAULT.get() == "v3-overflow":
             armed_faults["v3-overflow"].set()
-            await asyncio.sleep(6)
+            await asyncio.Future()
         await real_priority()
 
     v3_service.prefer_learning = hold_first_slot
@@ -244,6 +244,36 @@ async def get_armed_faults(mode: str):
     async with asyncio.timeout(12):
         await armed_faults[mode].wait()
     return {"armed": True}
+
+
+held_slots: list[asyncio.Task] = []
+
+
+@app.post("/lab/hold-queue")
+async def hold_queue():
+    from app.bot.bop_v3.scene import project
+    from app.bot.bop_v3.service import render_queue
+
+    queue = render_queue()
+    scene = project(menu.main_menu_card())
+    token = FAULT.set("v3-overflow")
+    try:
+        held_slots.extend(asyncio.create_task(queue.render(scene))
+                          for _ in range(queue.capacity))
+    finally:
+        FAULT.reset(token)
+    async with asyncio.timeout(5):
+        await armed_faults["v3-overflow"].wait()
+    return {"admitted": queue.admitted, "capacity": queue.capacity}
+
+
+@app.delete("/lab/hold-queue")
+async def release_queue():
+    for item in held_slots:
+        item.cancel()
+    await asyncio.gather(*held_slots, return_exceptions=True)
+    held_slots.clear()
+    return {"released": True}
 
 
 renderer = create_renderer(
