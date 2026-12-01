@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     oge_visual_number_progress_enabled: bool = False
     oge_visual_progress_journal_enabled: bool = False
     oge_visual_training_result_enabled: bool = False
+    oge_visual_progress_overview_enabled: bool = True
     oge_visual_companion_only: bool = False
     # Optional audience restriction for both the full UI and legacy screen flags.
     oge_visual_user_ids: str = ""

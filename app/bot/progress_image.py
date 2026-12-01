@@ -375,6 +375,11 @@ async def send_progress_image(
     viewer: Any = None,
 ) -> bool:
     """Render off-loop and send/edit one revision-guarded dashboard photo."""
+    from app.config import get_settings
+
+    if not get_settings().oge_visual_progress_overview_enabled:
+        return False
+
     from app.bot.navigation import (
         bind_navigation,
         navigation_revision,

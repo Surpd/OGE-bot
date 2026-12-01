@@ -29,14 +29,17 @@ if [[ -n "${BOP_COMPARE:-}" ]]; then
 fi
 legacy_visual=true
 pilot_ids=
+overview=true
 if [[ -n "${BOP_RUNTIME:-}" ]]; then
   image=oge-current
   module=lab
   comparison=(--runtime "$BOP_RUNTIME")
-  legacy_visual=false
+  if [[ "$BOP_RUNTIME" != legacy ]]; then legacy_visual=false; fi
   if [[ "$BOP_RUNTIME" == pilot ]]; then
     pilot_ids=$(seq -s, 100 130),$(seq -s, 500 550)
+    if [[ -n "${BOP_LESSON:-}" ]]; then pilot_ids=$(seq -s, 10000 10149); fi
   fi
+  if [[ "$BOP_RUNTIME" == control && -n "${BOP_LESSON:-}" ]]; then overview=false; fi
 fi
 channel=
 if [[ "$browser" == full ]]; then channel=chromium; fi
@@ -100,7 +103,8 @@ docker create --init --name "$app" --network "$network" "${publish[@]}" \
   -e "BOP_COMPARE=${BOP_COMPARE:-}" -e TELEGRAM_WEBHOOK_SECRET=synthetic-secret \
   -e OGE_PART2_ENABLED=true -e OGE_GRADING_ENABLED=true -e OPENAI_API_KEY=synthetic \
   -e "OGE_VISUAL_LEARNER_ENABLED=$legacy_visual" -e "OGE_VISUAL_V3_USER_IDS=$pilot_ids" \
-  -e "BOP_RUNTIME=${BOP_RUNTIME:-}" -e BOP_CHANNEL="$channel" \
+  -e "OGE_VISUAL_PROGRESS_OVERVIEW_ENABLED=$overview" \
+  -e "BOP_RUNTIME=${BOP_RUNTIME:-}" -e "BOP_LESSON=${BOP_LESSON:-}" -e BOP_CHANNEL="$channel" \
   -e BOP_MODE="$mode" -e BOP_WIDTH="$width" -e BOP_SLOTS="$slots" -e BOP_IDLE="$idle" \
   -e "BOP_CAPACITY=${BOP_CAPACITY:-4}" -e "BOP_QUEUE_TIMEOUT=${BOP_QUEUE_TIMEOUT:-12}" \
   -e "BOP_SINGLE_PROCESS=${BOP_SINGLE_PROCESS:-0}" \
@@ -113,6 +117,14 @@ docker image inspect "$image" --format '{"id":"{{.Id}}","bytes":{{.Size}}}' > "$
 started_at=$(date +%s.%N)
 docker start "$app"
 test_flags=("${comparison[@]}")
+if [[ -n "${BOP_LESSON:-}" ]]; then
+  test_flags+=(--lesson "$BOP_LESSON" --time-scale "${BOP_LESSON_TIME_SCALE:-1}"
+              --seed "${BOP_LESSON_SEED:-126}")
+  for opt in STUDENTS MINUTES ADMISSION WRITTEN ROLES; do
+    name=BOP_LESSON_$opt
+    if [[ -n "${!name:-}" ]]; then test_flags+=("--${opt,,}" "${!name}"); fi
+  done
+fi
 if [[ "${BOP_FAULTS:-0}" == 1 ]]; then test_flags+=(--faults); fi
 if [[ "$local_smoke" == 1 ]]; then
   port=$(docker port "$app" 8000/tcp)

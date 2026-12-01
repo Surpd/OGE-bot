@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
 
+from lessons import SCENARIOS, TUNING, Classroom
+
 
 class Meter:
     def __init__(self, path, output):
@@ -403,8 +405,30 @@ def main():
     parser.add_argument("--faults", action="store_true")
     parser.add_argument("--local-smoke", action="store_true")
     parser.add_argument("--comparison", action="store_true")
-    parser.add_argument("--runtime", choices=("pilot", "control"))
+    parser.add_argument("--runtime", choices=("pilot", "control", "legacy"))
+    parser.add_argument("--lesson", choices=SCENARIOS)
+    parser.add_argument("--time-scale", type=float, default=1)
+    parser.add_argument("--seed", type=int, default=126)
+    parser.add_argument("--minutes", type=float)
+    parser.add_argument("--students", type=int)
+    parser.add_argument("--admission", type=int)
+    parser.add_argument("--roles")
+    parser.add_argument("--written", type=float)
     option = parser.parse_args()
+    if option.lesson and not option.runtime:
+        parser.error("--lesson requires --runtime")
+    if not 0 < option.time_scale <= 1:
+        parser.error("--time-scale must be in (0, 1]")
+    if option.students is not None and not 1 <= option.students <= 150:
+        parser.error("--students must be in [1, 150]")
+    if option.roles and not set(option.roles.split(",")).issubset(TUNING):
+        parser.error("--roles must list fast, regular, struggling or browse")
+    if option.written is not None and not 0 <= option.written <= 1:
+        parser.error("--written must be in [0, 1]")
+    if option.minutes is not None and option.minutes <= 0 or (
+        option.admission is not None and option.admission < 0
+    ):
+        parser.error("duration must be positive and admission window nonnegative")
     if option.runtime:
         option.comparison = True
     option.out.mkdir(parents=True, exist_ok=True)
@@ -438,7 +462,10 @@ def main():
         if option.comparison:
             metadata = await lab.http("/lab/engine")
             (option.out / "engine.json").write_text(json.dumps(metadata, indent=2))
-        await workload(lab, meter, option)
+        if option.lesson:
+            await Classroom(lab, meter, option).run()
+        else:
+            await workload(lab, meter, option)
 
     try:
         with (option.out / "requests.jsonl").open("w") as raw:

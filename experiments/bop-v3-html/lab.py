@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from random import Random
 from time import perf_counter
 from types import SimpleNamespace
 from uuid import UUID
@@ -22,6 +23,8 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import Chat, File, InlineKeyboardMarkup, Message, PhotoSize, User
 from components import HERE, LINKED_ASSETS, catalogue, catalogue_v3, progress_card, result_card
 from fastapi import Request
+from fastapi.responses import JSONResponse
+from lesson_trace import ENTROPY, TRACE, install, monitor_loop, span
 from PIL import Image
 from runtime import SAMPLES, create_renderer, fingerprint, html_document
 
@@ -44,6 +47,7 @@ from app.persistence.part2_training import Part2Training
 from app.persistence.rotation_history import enabled
 
 MODE = os.environ.get("BOP_MODE", "baseline")
+LESSON = bool(os.environ.get("BOP_LESSON"))
 STATIC = Path(os.environ.get("BOP_STATIC", "/tmp/bop-static"))
 ARTIFACTS = Path(os.environ.get("BOP_ARTIFACTS", "/tmp/bop-artifacts"))
 ARTIFACTS.mkdir(parents=True, exist_ok=True)
@@ -56,6 +60,7 @@ BOT_USER = User(id=123456, is_bot=True, first_name="Bot", username="BopLabBot")
 image = BytesIO()
 Image.new("RGB", (1920, 1440), "#faf8ef").save(image, format="JPEG")
 JPEG = image.getvalue()
+LOOP_LAG: list[float] = []
 
 
 class Telegram(BaseSession):
@@ -71,6 +76,7 @@ class Telegram(BaseSession):
         yield JPEG
 
     async def make_request(self, bot, method, timeout=None):  # noqa: ASYNC109
+        arrived = perf_counter()
         name = method.__api_method__
         if name == "getMe":
             return BOT_USER
@@ -79,6 +85,9 @@ class Telegram(BaseSession):
             return File(file_id=SYNTHETIC_PHOTO, file_unique_id=SYNTHETIC_PHOTO,
                         file_size=len(JPEG), file_path="synthetic.jpg")
         if name == "answerCallbackQuery":
+            if LESSON and (events := EVENTS.get()) is not None:
+                events.append({"method": name, "at": arrived, "text": method.text or "",
+                               "media": "", "bytes": 0, "filename": ""})
             return True
         if name == "sendChatAction":
             return True
@@ -92,6 +101,9 @@ class Telegram(BaseSession):
         previous = messages.get(message_id)
         if name == "deleteMessage":
             messages.pop(message_id, None)
+            if LESSON and (events := EVENTS.get()) is not None:
+                events.append({"method": name, "deleted": message_id, "at": arrived,
+                               "media": "", "bytes": 0, "filename": "", "text": ""})
             return True
         if name == "editMessageText" and previous and previous.photo:
             raise TelegramBadRequest(
@@ -147,19 +159,33 @@ class Telegram(BaseSession):
         if len(messages) > 24:
             messages.popitem(last=False)
         if (events := EVENTS.get()) is not None:
-            events.append({"method": name, "media": source, "bytes": size, "filename": filename,
-                           "text": text or caption or ""})
+            event = {"method": name, "media": source, "bytes": size, "filename": filename,
+                     "text": text or caption or ""}
+            if LESSON:
+                event.update(
+                    at=arrived, media_id=file_id if media is not None else "",
+                    message=message.model_dump(
+                        mode="json", exclude={"entities", "caption_entities"}, exclude_none=True,
+                    ),
+                )
+            events.append(event)
         return message
 
 
 async def fake_tokens(**request):
+    start = perf_counter()
     assert request["input"][-1]["content"][-1]["image_url"].startswith("data:image/jpeg;base64,")
     await asyncio.sleep(.075)
+    if (record := TRACE.get()) is not None:
+        span(record, "stub_ai_tokens", start)
     return SimpleNamespace(input_tokens=4000)
 
 
 async def fake_assessment(**request):
+    start = perf_counter()
     await asyncio.sleep(.4)
+    if (record := TRACE.get()) is not None:
+        span(record, "stub_ai_model", start)
     context = json.loads(request["input"][0]["content"][0]["text"])
     evidence = [{"criterion": context["rubric"]["levels"]["1"]["rule"],
                  "student_evidence": "Преобразование уравнения на учебном образце."}]
@@ -198,7 +224,7 @@ diagnostics.model_status = model_status
 telegram = Telegram()
 app = create_app(bot=Bot("123456:SYNTHETIC", session=telegram))
 V3_RUNTIME = os.environ.get("BOP_RUNTIME")
-if V3_RUNTIME == "control":
+if V3_RUNTIME == "control" and not LESSON:
     from app.bot import progress_image
 
     async def no_overview(*args, **kwargs):
@@ -207,7 +233,7 @@ if V3_RUNTIME == "control":
     progress_image.send_progress_image = no_overview
 
 armed_faults: defaultdict[str, asyncio.Event] = defaultdict(asyncio.Event)
-if V3_RUNTIME == "pilot":
+if V3_RUNTIME == "pilot" and not LESSON:
     from app.bot.bop_v3 import service as v3_service
 
     real_prepare = v3_service.prepare
@@ -389,12 +415,16 @@ async def lifespan(application):
     if threads := int(os.environ.get("BOP_WORKER_THREADS", 0)):
         asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=threads))
     async with real_lifespan(application):
+        watcher = asyncio.create_task(monitor_loop(LOOP_LAG)) if LESSON else None
         try:
             if MODE == "eager":
                 reply = await renderer.control("start")
                 assert "error" not in reply, reply
             yield
         finally:
+            if watcher is not None:
+                watcher.cancel()
+                await asyncio.gather(watcher, return_exceptions=True)
             if renderer is not None:
                 await renderer.close()
             await telegram.close()
@@ -408,6 +438,8 @@ app.router.lifespan_context = lifespan
 async def instrument(request: Request, call_next):
     if request.url.path != "/telegram/webhook":
         return await call_next(request)
+    if LESSON:
+        return await trace_lesson(request, call_next)
     events, samples = [], []
     from app.bot.bop_v3.service import measurements
 
@@ -425,6 +457,27 @@ async def instrument(request: Request, call_next):
         SAMPLES.reset(b)
         FAULT.reset(c)
         measurements.reset(v3)
+
+
+async def trace_lesson(request, call_next):
+    from app.bot.bop_v3.service import measurements
+
+    record = {
+        "backend_started": perf_counter(), "events": [], "renders": [], "stages": {},
+        "media_lookup_hits": 0, "cache": [], "session_actions": [],
+    }
+    trace_token = TRACE.set(record)
+    events_token = EVENTS.set(record["events"])
+    render_token = measurements.set(record["renders"] if V3_RUNTIME == "pilot" else None)
+    seed_token = ENTROPY.set(Random(int(request.headers["X-Lab-Seed"])))
+    try:
+        response = await call_next(request)
+        return JSONResponse(record, status_code=response.status_code)
+    finally:
+        ENTROPY.reset(seed_token)
+        measurements.reset(render_token)
+        EVENTS.reset(events_token)
+        TRACE.reset(trace_token)
 
 
 @app.get("/lab/trace/{update}")
@@ -462,6 +515,38 @@ if V3_RUNTIME:
     @app.get("/lab/engine")
     async def engine_configuration():
         return {"engine": V3_RUNTIME, "width": 1000, "slots": 1, "capacity": 10}
+
+
+if LESSON:
+    install()
+
+    @app.get("/lab/lesson/resources")
+    async def lesson_resources():
+        from app.bot.bop_v3.service import render_queue
+
+        current = await resources()
+        current.update(queue=render_queue().admitted if V3_RUNTIME == "pilot" else 0,
+                       loop_ms=LOOP_LAG[:])
+        LOOP_LAG.clear()
+        return current
+
+    @app.get("/lab/lesson/audit")
+    async def lesson_audit():
+        pool = app.state.repository._pool
+        rows = await pool.fetch("""
+            SELECT u.telegram_user_id owner,
+                   (SELECT count(*) FROM attempts a WHERE a.user_id=u.id) attempts,
+                   (SELECT count(*) FROM issued_problems p WHERE p.user_id=u.id
+                      AND p.outcome='solved') solved,
+                   (SELECT count(*) FROM adaptive_sessions s WHERE s.owner=u.id) sessions,
+                   (SELECT count(*) FROM part2_work w JOIN part2_issues i ON w.issue_id=i.id
+                      WHERE i.owner=u.telegram_user_id AND NOT w.superseded) written_uploads,
+                   (SELECT count(*) FROM part2_grades g JOIN part2_issues i ON g.issue_id=i.id
+                      WHERE i.owner=u.telegram_user_id AND g.score IS NOT NULL) grades
+            FROM users u WHERE u.telegram_user_id BETWEEN 10000 AND 10149
+            ORDER BY u.telegram_user_id
+        """)
+        return [dict(row) for row in rows]
 
 
 @app.delete("/lab/file-cache")
