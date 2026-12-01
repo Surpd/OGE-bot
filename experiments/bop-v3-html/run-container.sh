@@ -20,6 +20,13 @@ app=${network}-backend
 offline=${network}-offline
 driver=${network}-driver
 image=oge-bop-$browser
+module=lab
+comparison=()
+if [[ -n "${BOP_COMPARE:-}" ]]; then
+  image=oge-compare-$BOP_COMPARE
+  module=compare_lab
+  comparison=(--comparison)
+fi
 channel=
 if [[ "$browser" == full ]]; then channel=chromium; fi
 
@@ -34,7 +41,7 @@ cleanup() {
 trap cleanup EXIT
 
 # Offline build of all shipped variants. No runtime page is needed for the catalogue.
-if [[ "$mode" != baseline ]]; then
+if [[ "$mode" != baseline && -z "${BOP_COMPARE:-}" ]]; then
   if [[ "$browser" == direct ]]; then
     docker image inspect "$image" --format '{{range .Config.Env}}{{println .}}{{end}}' |
       grep -Fx 'BOP_DIRECT=1'
@@ -45,7 +52,7 @@ if [[ "$mode" != baseline ]]; then
     .venv/bin/python "$src/offline.py" /tmp/bop-static
   docker cp "$offline:/tmp/bop-static/." "$out/static"
   chmod -R a+rX "$out/static"
-else
+elif [[ -z "${BOP_COMPARE:-}" ]]; then
   image=oge-current
 fi
 
@@ -67,7 +74,9 @@ if [[ "${BOP_ALLOCATOR:-0}" == 1 ]]; then
 fi
 python_path=/srv/oge-trainer/$src:/srv/oge-trainer
 if [[ "$mode" == baseline ]]; then
-  runtime_mount=(-v "$root/$src:/srv/oge-trainer/$src:ro")
+  if [[ -z "${BOP_COMPARE:-}" ]]; then
+    runtime_mount=(-v "$root/$src:/srv/oge-trainer/$src:ro")
+  fi
 fi
 # Retain a container cgroup and raw logs until after sampling even if the application dies.
 publish=()
@@ -76,21 +85,22 @@ docker create --init --name "$app" --network "$network" "${publish[@]}" \
   --memory 512m --memory-swap 512m --cpus .1 \
   "${runtime_mount[@]}" \
   -e "DATABASE_URL=postgresql://postgres:postgres@$pg:5432/bop" \
-  -e "PYTHONPATH=$python_path" -e TELEGRAM_WEBHOOK_SECRET=synthetic-secret \
+  -e "PYTHONPATH=${BOP_COMPARE:+/srv/oge-trainer/experiments/bop-v3-compare:}$python_path" \
+  -e "BOP_COMPARE=${BOP_COMPARE:-}" -e TELEGRAM_WEBHOOK_SECRET=synthetic-secret \
   -e OGE_PART2_ENABLED=true -e OGE_GRADING_ENABLED=true -e OPENAI_API_KEY=synthetic \
   -e OGE_VISUAL_LEARNER_ENABLED=true -e BOP_CHANNEL="$channel" \
   -e BOP_MODE="$mode" -e BOP_WIDTH="$width" -e BOP_SLOTS="$slots" -e BOP_IDLE="$idle" \
   -e "BOP_CAPACITY=${BOP_CAPACITY:-4}" -e "BOP_QUEUE_TIMEOUT=${BOP_QUEUE_TIMEOUT:-12}" \
   -e "BOP_SINGLE_PROCESS=${BOP_SINGLE_PROCESS:-0}" \
   -e "BOP_WORKER_THREADS=${BOP_WORKER_THREADS:-0}" "${allocator[@]}" \
-  "$image" .venv/bin/uvicorn lab:app --host 0.0.0.0 --port 8000 --no-access-log
+  "$image" .venv/bin/uvicorn "$module:app" --host 0.0.0.0 --port 8000 --no-access-log
 if [[ "$mode" != baseline ]]; then
-  docker cp "$out/static" "$app:/tmp/bop-static"
+  docker cp "${BOP_SHARED_STATIC:-$out/static}" "$app:/tmp/bop-static"
 fi
 docker image inspect "$image" --format '{"id":"{{.Id}}","bytes":{{.Size}}}' > "$out/image.json"
 started_at=$(date +%s.%N)
 docker start "$app"
-test_flags=()
+test_flags=("${comparison[@]}")
 if [[ "${BOP_FAULTS:-0}" == 1 ]]; then test_flags+=(--faults); fi
 if [[ "$local_smoke" == 1 ]]; then
   port=$(docker port "$app" 8000/tcp)

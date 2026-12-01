@@ -159,3 +159,25 @@ header p { color: var(--muted); font-size: 14.5px; margin-top: 8px; }
 .next .icon { width: 27px; height: 27px; color: var(--accent-ink); stroke: currentColor; stroke-width: 4; }
 .next p { margin-top: 4px; }
 .footnote { color: var(--muted); font-size: 13px; margin-top: 10px; }
+
+/* V3 rendering comparison extensions. Existing pilot selectors keep their values. */
+.editorial .hero { border-bottom: 2px solid var(--accent); min-height: 112px; }
+.editorial .hero header { padding-bottom: 9px; }
+.editorial .hero img { max-height: 161px; }
+.editorial.compact-art .hero img { max-height: 112px; }
+.editorial.invitation .hero { grid-template-columns: minmax(0,1fr) 171px; }
+.editorial.invitation header { align-self: start; padding-top: 12px; }
+.editorial .summary-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; margin-top: 11px; }
+.summary-metrics li { background: var(--warm); border-radius: 8px; padding: 8px; }
+.summary-metrics b { display: block; font: 650 30px/1.1 var(--display); }
+.summary-metrics span { display: block; color: var(--muted); font-size: 12.5px; }
+.editorial .entry { display: grid; grid-template-columns: 26px minmax(0,1fr) 83px; gap: 6px; align-items: start; padding: 6px 0; }
+.editorial .entry + .entry { border-top: 1px solid var(--line); }
+.editorial .entry p { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.editorial .entry p:empty, .editorial section h2:empty { display: none; }
+.editorial .entry aside { text-align: right; overflow-wrap: anywhere; }
+.editorial .index, .editorial .status { font-size: 12px; color: var(--muted); }
+.editorial .index, .editorial .status.good { color: var(--accent-ink); }
+.editorial .status.warn { color: var(--unsolved); }
+.editorial .meter { display: block; height: 6px; background: var(--skip); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+.editorial .meter i { display: block; height: 100%; background: var(--accent); }

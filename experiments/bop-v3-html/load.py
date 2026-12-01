@@ -146,9 +146,24 @@ class BotLab:
 
     async def graph_ready(self, owner):
         await self.http(f"/lab/ordinary/{owner}", method="POST")
-        await self.click(owner, "nav:task:11")
+        try:
+            task = await self.payload(owner, "nav:task:11")
+        except AssertionError:
+            await self.click(owner, "nav:numbers:1")
+            task = await self.payload(owner, "nav:task:11")
+        await self.webhook("setup", owner, task)
         await self.click(owner, "nav:family:11:0")
         return await self.payload(owner, "nav:begin:11")
+
+    async def graph_answer(self, owner):
+        task = (await self.http(f"/lab/records/{owner}"))["task11"]
+        prompt = task["state"]["problem_prompt_message_id"]
+        messages = await self.http(f"/lab/messages/{owner}")
+        condition = next(msg for msg in messages if msg["message_id"] == prompt)
+        return {"message": self.message(
+            owner, message_id=40000, text=str(task["problem"]["correct_answer"]),
+            reply_to_message=condition,
+        )}
 
     async def result(self, owner):
         await self.command(owner)
@@ -200,6 +215,10 @@ async def workload(lab, meter, option):
         await lab.click(static_owner, "nav:trainings")
         await lab.click(static_owner, "train:areas", "static")
         graph = await lab.graph_ready(502)
+        if option.comparison:
+            answer_graph = await lab.graph_ready(504)
+            await lab.webhook("setup", 504, answer_graph)
+            mixed_answer = await lab.graph_answer(504)
         meter.phase = "idle-before"
         await asyncio.sleep(option.idle + 2 if option.idle else 3)
         meter.phase = "cold"
@@ -235,9 +254,13 @@ async def workload(lab, meter, option):
             if size == 10:
                 jobs += [lab.webhook("mixed-graph", 502, graph),
                          lab.webhook("mixed-written", 500, written)]
+                if option.comparison:
+                    jobs.append(lab.webhook("mixed-answer", 504, mixed_answer))
             outcomes = await asyncio.gather(*jobs)
             if size == 10:
-                graph_result, written_result = outcomes[-2:]
+                graph_result, written_result = outcomes[size:size+2]
+                if option.comparison:
+                    assert (await lab.http("/lab/records/504"))["attempts"] == 1
                 assert any(event["filename"] == "oge11.png"
                            for event in graph_result["events"]), graph_result
                 assert (await lab.http("/lab/records/500"))["grade_count"] == 1, written_result
@@ -245,14 +268,7 @@ async def workload(lab, meter, option):
                 await lab.webhook("duplicate-written", 500, written,
                                   update_id=written_result["update"])
                 assert (await lab.http("/lab/records/500"))["grade_count"] == 1
-                task = (await lab.http("/lab/records/502"))["task11"]
-                prompt = task["state"]["problem_prompt_message_id"]
-                messages = await lab.http("/lab/messages/502")
-                condition = next(msg for msg in messages if msg["message_id"] == prompt)
-                answer = {"message": lab.message(
-                    502, message_id=40000, text=str(task["problem"]["correct_answer"]),
-                    reply_to_message=condition,
-                )}
+                answer = await lab.graph_answer(502)
                 answered = await lab.webhook("math-answer", 502, answer)
                 await lab.webhook("duplicate-answer", 502, answer, update_id=answered["update"])
                 # Also redeliver the same student message under a fresh update id.
@@ -309,6 +325,7 @@ def main():
     parser.add_argument("--soak", type=int, default=12)
     parser.add_argument("--faults", action="store_true")
     parser.add_argument("--local-smoke", action="store_true")
+    parser.add_argument("--comparison", action="store_true")
     option = parser.parse_args()
     option.out.mkdir(parents=True, exist_ok=True)
     path = option.cgroup
@@ -338,6 +355,9 @@ def main():
         elapsed_ms = (time.time() - option.started_at) * 1000
         print(json.dumps({"phase": "startup", "elapsed_ms": elapsed_ms}), file=lab.raw, flush=True)
         meter.phase = "setup"
+        if option.comparison:
+            metadata = await lab.http("/lab/engine")
+            (option.out / "engine.json").write_text(json.dumps(metadata, indent=2))
         await workload(lab, meter, option)
 
     try:

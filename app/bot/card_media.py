@@ -187,7 +187,7 @@ def invalid_file_id(error: TelegramBadRequest) -> bool:
 async def send_card_photo(
     message: Message, db: Database | None, key: str, filename: str,
     render: RenderPng, send: Callable[[Photo], Awaitable[Message | bool]],
-    *, cache: PngCache = png_cache,
+    *, cache: PngCache | None = None,
 ) -> Message | bool:
     """Reuse by bot and image key, tolerating cache outages and definitive stale IDs."""
     bot = getattr(message, "bot", None) if db is not None else None
@@ -209,7 +209,7 @@ async def send_card_photo(
                 except Exception as forget_error:
                     logger.warning("card_file_delete_failed type=%s", type(forget_error).__name__)
 
-    png = await cache.get(key, render)
+    png = await (png_cache if cache is None else cache).get(key, render)
     sent = await send(BufferedInputFile(png, filename=filename))
     if db is not None and bot_id is not None and isinstance(sent, Message) and sent.photo:
         try:

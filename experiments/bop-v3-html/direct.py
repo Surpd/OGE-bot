@@ -136,6 +136,7 @@ class DirectRenderer(Renderer):
                 await self._close_locked()
 
     async def capture(self, html):
+        started = perf_counter()
         self.document = (f"/card/{next(self.counter)}", html)
         url = self.origin + self.document[0]
         try:
@@ -159,10 +160,16 @@ class DirectRenderer(Renderer):
             clip = box.pop("box")
             if clip["width"] != 400 or not 0 < clip["height"] <= 1600 or any(box.values()):
                 raise ValueError(f"Invalid card layout: {clip}, {box}")
+            prepared = perf_counter()
             result = await self.cdp("Page.captureScreenshot", {
                 "format": "png", "fromSurface": True, "captureBeyondViewport": True,
                 "clip": {**clip, "width": 400, "height": math.ceil(clip["height"]), "scale": 1},
             })
+            captured = perf_counter()
+            self.capture_timing = {
+                "page_ms": 1000*(prepared-started),
+                "capture_and_encode_ms": 1000*(captured-prepared),
+            }
             # Drop the previous DOM and offscreen surfaces. HTTP assets stay in the profile.
             await self.cdp("Page.navigate", {"url": "about:blank"})
             return result["data"]
