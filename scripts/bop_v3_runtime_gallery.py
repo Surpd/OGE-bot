@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from html import escape
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -21,6 +23,7 @@ from app.adaptive.planner import SelectionReason  # noqa: E402
 from app.bot import (  # noqa: E402
     adaptive,
     error_replay,
+    menu,
     part2,
     part2_progress,
     progress,
@@ -30,7 +33,7 @@ from app.bot.bop_v3.layout import render  # noqa: E402
 from app.bot.bop_v3.scene import project  # noqa: E402
 from app.bot.bop_v3.tokens import ASSETS  # noqa: E402
 from app.bot.bop_voice import restore_voice  # noqa: E402
-from app.bot.visual_models import VisualEntry  # noqa: E402
+from app.bot.visual_models import VisualCard, VisualEntry  # noqa: E402
 from app.config import Settings, test_settings  # noqa: E402
 from scripts.bop_v3_pilot import gallery as pilot_source  # noqa: E402
 from scripts.bop_v3_pilot import progress_snapshot, scenes, variants  # noqa: E402
@@ -93,7 +96,7 @@ def image_uri(path: Path) -> str:
     return "data:image/webp;base64," + b64encode(output.getvalue()).decode()
 
 
-def add(records, key, label, data, controls, *, method="scene_fixture"):
+def add(records, key, label, data, controls, *, method="scene_fixture", caption=""):
     path = OUT / "png" / f"{key}.png"
     path.write_bytes(data)
     with Image.open(path) as image:
@@ -102,7 +105,7 @@ def add(records, key, label, data, controls, *, method="scene_fixture"):
         image.verify()
     records.append({
         "key": key, "title": label, "png": str(path.relative_to(OUT)), "source": method,
-        "keyboard": controls,
+        "keyboard": controls, "caption": caption,
     })
 
 
@@ -133,10 +136,12 @@ def gallery(records, *, progress_only=False):
             for row in record["keyboard"]
         )
         title = styles[key.rpartition("-")[2]] if progress_only else record["title"]
+        caption = f'<p class="caption">{escape(record["caption"])}</p>' if record["caption"] else ""
         sections.append(
             f'<figure><figcaption>{escape(title)}</figcaption>'
             f'<div class="window"><div class="top">bop Math</div><div class="chat">'
-            f'<img src="{media}" alt="{escape(title)}"><div class="controls">{buttons}</div>'
+            f'<img src="{media}" alt="{escape(title)}">{caption}'
+            f'<div class="controls">{buttons}</div>'
             '</div><div class="input">Сообщение</div></div></figure>'
         )
     sections.append("</section>")
@@ -152,8 +157,9 @@ def gallery(records, *, progress_only=False):
         'border-radius:11px;overflow:hidden}'
         '.chat{height:min(68vh,680px);overflow:auto;padding:12px 0 22px;scrollbar-width:none}'
         '.top,.input{padding:12px 18px;background:#fff}'
-        '.input{color:#56555f}.chat img,.controls{width:calc(var(--screen,390px) - 44px);'
+        '.input{color:#56555f}.chat img,.controls,.caption{width:calc(var(--screen,390px) - 44px);'
         'max-width:440px;margin:auto;display:block}'
+        '.caption{background:#fffefa;padding:9px;white-space:pre-line}'
         '.row{display:flex;gap:4px;margin-top:4px}.row span{background:#fbfaf6;'
         'text-align:center;flex:1;padding:8px 3px;border-radius:4px;'
         'font-size:12px;overflow-wrap:anywhere}'
@@ -168,6 +174,8 @@ def gallery(records, *, progress_only=False):
         'document.body.style.setProperty("--screen",v.value+"px");'
         'history.replaceState(null,"","#"+s.value)}'
         'if(document.getElementById(location.hash.slice(1)))s.value=location.hash.slice(1);'
+        'const w=new URLSearchParams(location.search).get("width");'
+        'if([...v.options].some(o=>o.value===w))v.value=w;'
         's.addEventListener("change",show);v.addEventListener("change",show);show()</script></html>'
     )
 
@@ -197,7 +205,7 @@ async def main(capture: Path):
     evidence = json.loads((capture / "dispatcher.json").read_text())
     for key, proof in evidence.items():
         add(records, key, CAPTURE_LABELS.get(key, key), (capture / f"{key}.png").read_bytes(),
-            proof["keyboard"], method="aiogram+Bot API")
+            proof["keyboard"], method="aiogram+Bot API", caption=proof["caption"])
     token = test_settings.set(Settings(_env_file=None, oge_part2_enabled=True,
                                        oge_adaptive_enabled=True))
     try:
@@ -253,6 +261,57 @@ async def main(capture: Path):
                      [("История письменных работ", "progress:works:0")],
                      [("Мой прогресс", "progress:summary")],
                  ]))
+        issues = [
+            {"title": long_type, "number": 20, "outcome": status,
+             "repeat_kind": i == 2, "issued_at": datetime(2026, 11, i, tzinfo=UTC)}
+            for i, status in enumerate(("Проверено", "Черновик", "Пропущено"), 1)
+        ]
+        add_card(records, "written-works-dense", "Письменные работы · несколько записей",
+                 project(part2_progress._works_card(issues, 0)), part2.keyboard([
+                     [(str(i), f"progress:work:{i}:1:0") for i in range(1, 4)],
+                     [("Мой прогресс", "progress:summary")],
+                 ]))
+        detail = progress_snapshot()
+        for key, value in detail["numbers"][18].items():
+            if isinstance(value, int):
+                detail["numbers"][18][key] = value * 681
+        add_card(records, "progress-large", "Прогресс №18 · большие значения",
+                 project(progress._number_card(detail, 18)),
+                 progress.progress_keyboard("number:18", number=18, family_total=3))
+        for score in (None, 0, 1, 2):
+            label = "без балла" if score is None else f"{score} из 2"
+            controls = part2.controls({
+                "id": 42, "number": 20, "revision": 1, "solution_viewed_at": None,
+                "scored": score is not None, "draft": True,
+            })
+            caption = ("Балл не выставлен. Работа сохранена." if score is None else
+                       "Проверка сохранена в «Письменных работах».")
+            add(records, f"written-grade-{score}", f"Предварительная проверка · {label}",
+                render(project(part2_progress.written_result_card(score))), keyboard(controls),
+                caption=caption)
+        drafts = [
+            {"id": 41, "title": long_type, "draft": True, "solution_viewed_at": None,
+             "statement": "Решите уравнение и запишите обоснование."},
+            {"id": 42, "title": "Уравнение с квадратным корнем", "draft": False,
+             "solution_viewed_at": datetime(2026, 11, 5, tzinfo=UTC),
+             "statement": "Найдите все решения и выполните проверку."},
+        ]
+        sent = AsyncMock()
+        with patch.object(part2, "send_text", sent):
+            await part2.show_drafts(SimpleNamespace(), SimpleNamespace(save_user_state=AsyncMock()),
+                                    SimpleNamespace(unfinished=AsyncMock(return_value=drafts)),
+                                    42, 20, 0)
+        draft_view = sent.await_args.kwargs
+        add_card(records, "written-drafts", "Сохранённые письменные работы",
+                 project(draft_view["visual"]), draft_view["reply_markup"])
+        saved = VisualCard(
+            "saved_training", "Сохранена практика", "№18 · Фигуры на клетчатой сетке",
+            note="Можно продолжить её или начать заново.", personalized=True, pose="tablet-focused",
+        )
+        add_card(records, "saved-practice", "Сохранённая практика", project(saved),
+                 menu.saved_training_menu(18, UUID(int=42).hex))
+        add_card(records, "welcome-resume", "Приветствие с незавершённой тренировкой",
+                 project(menu.welcome_card(has_session=True)), menu.main_menu(has_session=True))
         family = next(skill for skill, number in adaptive.catalog().items() if number == 18)
         reason = SelectionReason(0, family, 18, "Стоит повторить", .8)
         chosen = adaptive.personal_choice_card(reason)
@@ -272,6 +331,14 @@ async def main(capture: Path):
         )
         add_card(records, "result-mixed", "Смешанный результат",
                  project(replace(mixed, voice=restore_voice("BOP-026", "thinking"))), keys)
+        for mode, title in (("mixed", "Итог смешанной тренировки"),
+                            ("personal", "Итог персональной тренировки")):
+            card, controls, caption = await pilot_source.handler_result(
+                issued=5, solved=4, independent=3, hinted=1, skipped=1,
+                wrong_positions=(1,), strategy=mode,
+            )
+            add(records, f"result-mode-{mode}", title, render(project(card)), keyboard(controls),
+                caption=caption)
     finally:
         test_settings.reset(token)
     (OUT / "dispatcher.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n")
