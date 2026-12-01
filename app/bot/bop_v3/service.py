@@ -16,7 +16,6 @@ from app.bot.bop_v3.layout import render
 from app.bot.bop_v3.raster import layers
 from app.bot.bop_v3.scene import Scene, project
 from app.bot.bop_v3.tokens import ASSETS, WIDTH
-from app.bot.bop_voice import restore_voice
 from app.bot.card_media import PngCache, RenderPng
 from app.bot.visual_models import VisualCard
 
@@ -114,10 +113,9 @@ def is_static(card: VisualCard) -> bool:
 
 
 def static_variants(card: VisualCard) -> tuple[VisualCard, ...]:
-    if card.screen == "menu" and not card.personalized:
-        second = restore_voice("BOP-120", "peek-right-horizontal")
-        if second and second != card.voice:
-            return card, replace(card, voice=second)
+    if (card.screen == "menu" and not card.personalized and card.voice
+            and card.voice.id == "BOP-120"):
+        return card, replace(card, pose="coffee-right", voice=None)
     poses = {"welcome": "coffee-left", "numbers": "point-left", "trainings": "coffee-right"}
     if (pose := poses.get(card.screen)) and not card.personalized and card.pose is None:
         return card, replace(card, pose=pose)

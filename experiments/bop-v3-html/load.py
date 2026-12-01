@@ -312,6 +312,26 @@ async def workload(lab, meter, option):
                 assert any(e["media"] == "upload" and e["filename"] == "bop-number-progress.png"
                            for e in recovered["events"]), recovered
 
+        if option.runtime == "pilot":
+            owner = owners[-1]
+            await lab.http(f"/lab/seed/{owner}/3600/1", method="POST")
+            failed = await lab.webhook(
+                "render-error", owner, await lab.progress_ready(owner), fault="v3-render-error",
+            )
+            assert any("Решено правильно:" in event["text"] for event in failed["events"]), failed
+            ready = await lab.progress_ready(owner)
+            recovered = await lab.webhook("render-recovery", owner, ready)
+            assert any(sample["outcome"] == "png" for sample in recovered["renders"]), recovered
+            await lab.http(f"/lab/seed/{owner}/3601/1", method="POST")
+            pending = await lab.progress_ready(owner)
+            previous = asyncio.create_task(lab.webhook(
+                "stale-navigation", owner, pending, fault="v3-hold",
+            ))
+            assert (await lab.http("/lab/armed-faults/v3-hold"))["armed"]
+            await lab.command(owner)
+            stale = await previous
+            assert not any(event["media"] or event["text"] for event in stale["events"]), stale
+
         ensure_new = option.soak >= 250 and option.comparison and (
             option.mode != "baseline" or option.runtime == "pilot"
         )

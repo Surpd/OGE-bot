@@ -1,0 +1,143 @@
+"""Protect the production scene projection, static route and render admission."""
+
+import asyncio
+from dataclasses import replace
+from datetime import UTC, datetime
+from io import BytesIO
+from threading import Event
+
+import pytest
+from aiogram.types import Chat, Message, Update, User
+from PIL import Image
+
+from app.bot.bop_v3 import service, visits
+from app.bot.bop_v3.layout import render, wrap
+from app.bot.bop_v3.scene import Bands, Grid, project
+from app.bot.menu import main_menu_card
+from app.bot.progress import _number_card
+from app.bot.progress_image import overview_card
+from app.bot.result_cards import result_card
+from app.config import Settings
+from app.config import test_settings as current_settings
+
+pytestmark = pytest.mark.asyncio
+
+
+async def test_progress_grid_keeps_written_counters_and_missing_data_separate():
+    model = overview_card({
+        "total": {"correct": 5, "answered_tasks": 6, "skipped": 1},
+        "numbers": {6: {"correct": 5, "answered_tasks": 6}},
+        "written": {21: {"first_full": 1, "first_graded": 3, "first_points": 4}},
+    })
+    for name in ("bars", "marks", "map"):
+        scene = project(model, grid_style=name)
+        grid = next(block for block in scene.blocks if isinstance(block, Grid))
+        assert grid.tiles[5].correct == 5
+        assert grid.tiles[19].answered == 0
+        assert (grid.tiles[20].correct, grid.tiles[20].answered) == (1, 3)
+        assert not grid.tiles[20].enough
+        with Image.open(BytesIO(render(scene))) as image:
+            assert image.width == 1000 and image.height < 2100
+            image.verify()
+
+
+async def test_text_wrap_and_outcome_partitions_preserve_visible_content():
+    long = "Сравнениеугловмногоугольниковсдополнительнымипостроениями"
+    assert wrap("Верно\nПродолжаем?", 180, 15, 500, False) == ["Верно", "Продолжаем?"]
+    assert "".join(wrap(long, 48, 15, 500, False)) == long
+    model = result_card("Тренировка завершена", 5, 2, 1, 1)
+    scene = project(model)
+    band = next(block for block in scene.blocks if isinstance(block, Bands))
+    assert tuple(value for _, value, _ in band.values) == (1, 1, 2, 1)
+    number = project(_number_card({"numbers": {18: {"answered_tasks": 0}}}, 18))
+    assert number.score and number.score.total == 0
+
+
+async def test_packed_menu_reads_no_worker_and_dynamic_key_uses_only_visible_data(monkeypatch):
+    def never():
+        pytest.fail("A packaged card must not enter the render queue")
+
+    monkeypatch.setattr(service, "render_queue", never)
+    key, read, cache = service.prepare(main_menu_card(), 79)
+    assert len(key) == 64 and cache is service.static_cache
+    assert (await cache.get(key, read)).startswith(b"\x89PNG\r\n\x1a\n")
+    card = result_card("Тренировка завершена", 5, 2, 1, 1, result_id="old")
+    new_key, _, _ = service.prepare(card, 79)
+    assert service.prepare(replace(card, result_id="new"), 79)[0] == new_key
+    assert service.prepare(card, 80)[0] != new_key
+
+
+async def test_queue_rejects_excess_and_keeps_single_worker_after_cancellation(monkeypatch):
+    entered = Event()
+    release = Event()
+
+    def blocked(scene):
+        entered.set()
+        if not release.wait(5):
+            raise TimeoutError("Test did not release render worker")
+        return b"PNG"
+
+    monkeypatch.setattr(service, "render", blocked)
+    queue = service.RenderQueue(capacity=1)
+    scene = project(main_menu_card())
+    old = asyncio.create_task(queue.render(scene))
+    try:
+        assert await asyncio.to_thread(entered.wait, 2)
+        old.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await old
+        with pytest.raises(service.RenderBusy, match="full"):
+            await queue.render(scene)
+    finally:
+        release.set()
+        queue.worker.shutdown()
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert not queue.admitted
+
+
+async def test_new_navigation_cancels_waiter_without_cancelling_shared_png():
+    settings = current_settings.set(Settings(_env_file=None, oge_visual_v3_user_ids="41"))
+    cache = service.PngCache(max_bytes=8 * 1024, cancel_unused=True)
+    ready = asyncio.Event()
+    entered = asyncio.Event()
+    expected = b"\x89PNG\r\n\x1a\n"
+    renders = 0
+
+    async def create():
+        nonlocal renders
+        renders += 1
+        entered.set()
+        await ready.wait()
+        return expected
+
+    def update(n):
+        return Update(update_id=n, message=Message(
+            message_id=n, date=datetime.now(UTC), chat=Chat(id=41, type="private"),
+            from_user=User(id=41, first_name="Тест", is_bot=False), text="/start",
+        ))
+
+    async def predecessor():
+        with visits.track(update(1), bot_id=10):
+            return await visits.wait_png(cache.get("same", create))
+
+    try:
+        before = asyncio.create_task(predecessor())
+        done, _ = await asyncio.wait(
+            (before, asyncio.create_task(entered.wait())), timeout=3,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if before in done:
+            before.result()
+        assert entered.is_set()
+        same = asyncio.create_task(cache.get("same", create))
+        await asyncio.sleep(0)
+        with visits.track(update(2), bot_id=10):
+            visits.ensure_current()
+        with pytest.raises(visits.StaleView):
+            await before
+        ready.set()
+        assert await same == expected
+        assert renders == 1
+    finally:
+        current_settings.reset(settings)

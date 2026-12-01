@@ -206,6 +206,37 @@ if V3_RUNTIME == "control":
 
     progress_image.send_progress_image = no_overview
 
+armed_faults: defaultdict[str, asyncio.Event] = defaultdict(asyncio.Event)
+if V3_RUNTIME == "pilot":
+    from app.bot.bop_v3 import service as v3_service
+
+    real_prepare = v3_service.prepare
+
+    def v3_fault_adapter(card, owner):
+        key, renderer, cache = real_prepare(card, owner)
+        mode = FAULT.get()
+        if not mode or card.screen != "number_progress":
+            return key, renderer, cache
+
+        async def injected():
+            armed_faults[mode].set()
+            if mode == "v3-render-error":
+                raise ValueError("Synthetic V3 rendering failure")
+            await asyncio.sleep(6)
+            return await renderer()
+
+        return key, injected, cache
+
+    v3_service.prepare = v3_fault_adapter
+
+
+@app.get("/lab/armed-faults/{mode}")
+async def get_armed_faults(mode: str):
+    async with asyncio.timeout(12):
+        await armed_faults[mode].wait()
+    return {"armed": True}
+
+
 renderer = create_renderer(
     slots=int(os.environ.get("BOP_SLOTS", 1)), capacity=int(os.environ.get("BOP_CAPACITY", 4)),
     width=int(os.environ.get("BOP_WIDTH", 1200)), idle=float(os.environ.get("BOP_IDLE", 0)),

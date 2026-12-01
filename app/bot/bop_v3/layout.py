@@ -116,8 +116,8 @@ class Layout:
 
     def hero(self, scene: Scene, y: float) -> float:
         actor = scene.portrait if scene.hero not in {"lower", "inline"} else None
-        art_width = 132 if scene.hero in {"compact", "left"} else 150
-        left = scene.hero == "left" and actor is not None
+        art_width = 132 if scene.hero in {"compact", "left", "overview"} else 150
+        left = scene.hero in {"left", "overview"} and actor is not None
         x = PAD + art_width + 12 if left else PAD
         width = BODY - art_width - 12 if actor else BODY
         side_score = scene.score is not None and not actor and scene.score.arc
@@ -133,7 +133,7 @@ class Layout:
                 t = self.highlight(scene.score, x, t + 9, width)
         if actor:
             art_x = PAD if left else PAD + BODY - art_width
-            max_height = 120 if scene.hero == "compact" else 164
+            max_height = 120 if scene.hero in {"compact", "overview"} else 164
             t = max(t, self.actor(actor, art_x, y, art_width, max_height))
         self.rule(t + 6, accent=True)
         return t + 12
@@ -281,7 +281,12 @@ class Layout:
             tiles = tuple(tile for tile in block.tiles if (tile.number > 19) == part)
             if not tiles:
                 continue
+            section_start = y
             y = self.text(label, PAD, y, BODY, 22, weight=650, display=True) + 10
+            if part and block.written_points:
+                y = max(y, self.text(f"Баллы первых работ: {block.written_points}",
+                                     PAD + 188, section_start + 6, BODY - 188,
+                                     13, tone="muted", right=True) + 9)
             for index in range(0, len(tiles), columns):
                 self.rule(y - 5)
                 y = max(self.tile(tile, block.design, PAD + i * cell, y, cell)
@@ -316,7 +321,10 @@ class Layout:
                 y = self.text(block.text, x, top, width, 14, weight=590 if block.accent else 500,
                               tone="ink" if block.label else "muted") + 3
                 if lower and scene.portrait:
-                    y = max(y, self.actor(scene.portrait, PAD + BODY - 145, top - 28, 145, 127))
+                    y = max(y, self.actor(
+                        scene.portrait, PAD + BODY - 145, top - 28, 145,
+                        100 if any(isinstance(item, Grid) for item in scene.blocks) else 127,
+                    ))
         if scene.hero == "lower" and scene.portrait and not any(
             isinstance(block, Copy) and block.label for block in scene.blocks
         ):

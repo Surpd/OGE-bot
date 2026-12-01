@@ -6,7 +6,7 @@ from typing import Literal
 from app.bot.visual_models import VisualCard, VisualEntry, VisualMetric, VisualTile, pose_for_card
 
 type GridStyle = Literal["bars", "marks", "map"]
-type Hero = Literal["right", "left", "compact", "lower", "inline"]
+type Hero = Literal["right", "left", "compact", "overview", "lower", "inline"]
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,7 @@ class Bands:
 class Grid:
     tiles: tuple[VisualTile, ...]
     design: GridStyle
+    written_points: str = ""
 
 
 type Block = Copy | Rows | Stats | Bands | Grid
@@ -81,7 +82,7 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
     if pose in {"coffee-left", "point-left"}:
         hero = "left"
     if card.screen == "progress_summary" and card.tiles:
-        hero = "lower" if grid_style == "map" else "left"
+        hero = "lower" if grid_style == "map" else "overview"
     deferred_note = card.note
     if card.breakdown is not None:
         result = card.breakdown
@@ -113,10 +114,11 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
         if card.metrics[2:]:
             blocks.append(Stats(card.metrics[2:]))
     elif card.metrics:
-        blocks.append(Stats(card.metrics))
+        blocks.append(Stats(card.metrics[:3] if card.tiles else card.metrics))
 
     if card.tiles:
-        blocks.append(Grid(card.tiles, grid_style))
+        written = card.metrics[3].value if len(card.metrics) > 3 else ""
+        blocks.append(Grid(card.tiles, grid_style, written))
         if grid_style == "bars":
             blocks.append(Copy("— нет данных · Шкала появляется при достаточной выборке."))
         elif grid_style == "marks":

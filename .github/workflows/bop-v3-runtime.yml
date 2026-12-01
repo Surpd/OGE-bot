@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bop-v3-application-${{ github.ref }}
+  group: bop-v3-application-checked-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,6 +32,12 @@ jobs:
           git rev-parse HEAD > raw/commit.txt
           lscpu > raw/cpu.txt
           uname -a > raw/kernel.txt
+      - name: Verify the packaged V3 PNGs in the deployment image
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,src=$PWD/scripts,dst=/srv/oge-trainer/scripts,readonly" \
+            -e MPLCONFIGDIR=/tmp/matplotlib oge-current \
+            .venv/bin/python scripts/build_bop_v3_static.py --check
       - name: Benchmark control and layered V3 on the same runner
         shell: bash
         run: |

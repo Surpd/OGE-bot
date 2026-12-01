@@ -27,7 +27,7 @@ from app.persistence.scenario_repository import ScenarioPostgresRepository
 USER_ID = 42
 
 
-async def capture_routes(repository, scenario_repository=None):
+async def capture_routes(repository, scenario_repository=None, *, layered=False):
     class CaptureTelegram(TelegramSession):
         def __init__(self):
             super().__init__()
@@ -111,6 +111,10 @@ async def capture_routes(repository, scenario_repository=None):
 
     await start()
     capture("welcome")
+    if layered:
+        await click("nav:display")
+        capture("settings")
+        await click("nav:main")
     await click("nav:trainings")
     capture("trainings")
     await click("train:areas")
@@ -120,7 +124,14 @@ async def capture_routes(repository, scenario_repository=None):
     await click("train:areas")
     await click("train:areas:1")
     capture("adaptive-written-picker")
-    await click("train:areas:0")
+    if layered:
+        await click("p2:menu:20")
+        capture("written-catalogue")
+        await start()
+        await click("nav:trainings")
+        await click("train:areas")
+    else:
+        await click("train:areas:0")
     await click("nav:linked")
     capture("story-linked")
     await start()
@@ -195,3 +206,39 @@ async def test_gallery_routes_emit_the_card_images_in_bot_api(navigation_pool): 
         (out / "dispatcher.json").write_text(
             json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
         )
+
+
+async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(navigation_pool):  # noqa: F811
+    from io import BytesIO
+
+    from PIL import Image
+
+    from app.bot.bop_v3.service import STATIC
+
+    token = test_settings.set(Settings(
+        _env_file=None, oge_adaptive_enabled=True, oge_part2_enabled=True,
+        oge_visual_v3_user_ids=str(USER_ID),
+    ))
+    try:
+        captures = await capture_routes(
+            PostgresRepository(navigation_pool), ScenarioPostgresRepository(navigation_pool),
+            layered=True,
+        )
+    finally:
+        test_settings.reset(token)
+    for name, (data, proof) in captures.items():
+        with Image.open(BytesIO(data)) as image:
+            assert image.width == 1000, name
+        assert proof["callback_data"]
+    packaged = {sha256(path.read_bytes()).hexdigest() for path in STATIC.glob("*.png")}
+    for name in ("welcome", "trainings", "adaptive-number-picker", "adaptive-written-picker"):
+        assert captures[name][1]["sha256"] in packaged
+    target = os.getenv("BOP_V3_GALLERY_CAPTURE")
+    if target:
+        out = Path(target)
+        out.mkdir(parents=True, exist_ok=True)
+        for name, (media, _) in captures.items():
+            (out / f"{name}.png").write_bytes(media)
+        (out / "dispatcher.json").write_text(json.dumps(
+            {name: proof for name, (_, proof) in captures.items()}, ensure_ascii=False, indent=2,
+        ) + "\n")

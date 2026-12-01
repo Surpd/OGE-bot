@@ -25,8 +25,9 @@ def enabled(screen: str, user_id: int | None) -> bool:
     return (user_id is not None
             and user_id in allowed_ids(settings.oge_visual_v3_user_ids)
             and not settings.oge_visual_companion_only
-            and screen not in {part.strip() for part in settings.oge_visual_v3_disabled_screens
-                               .split(",")})
+            and (not screen or screen not in {
+                part.strip() for part in settings.oge_visual_v3_disabled_screens.split(",")
+            }))
 
 
 class StaleView(Exception):
