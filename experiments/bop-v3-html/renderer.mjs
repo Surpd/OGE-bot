@@ -4,14 +4,20 @@ const timeout = 8_000;
 
 /** One local browser, isolated pages and a bounded waiting room. */
 export class PngRenderer {
-  constructor({ concurrency = 2, capacity = 8, executablePath = process.env.BOP_CHROMIUM } = {}) {
+  constructor({
+    concurrency = 2, capacity = 8, executablePath = process.env.BOP_CHROMIUM,
+    width = 1200, origin,
+  } = {}) {
     if (!Number.isInteger(concurrency) || concurrency < 1 ||
         !Number.isInteger(capacity) || capacity < concurrency) {
       throw new RangeError("Capacity must cover at least one render slot");
     }
     this.concurrency = concurrency;
     this.capacity = capacity;
+    if (![800, 1000, 1200].includes(width)) throw new RangeError("Invalid PNG width");
     this.executablePath = executablePath;
+    this.width = width;
+    this.origin = origin;
     this.pending = [];
     this.active = 0;
     this.closed = false;
@@ -19,23 +25,30 @@ export class PngRenderer {
 
   start() {
     if (this.closed) throw new Error("Renderer closed");
-    this.launching ??= this.launch();
+    this.launching ??= this.launch().catch(error => {
+      this.launching = undefined;
+      throw error;
+    });
     return this.launching;
   }
 
   async launch() {
     this.browser = await chromium.launch({
       executablePath: this.executablePath,
+      channel: process.env.BOP_CHANNEL || undefined,
       headless: true,
       timeout: 15_000,
       args: ["--disable-background-networking", "--no-pings"],
     });
+    this.browser.on("disconnected", () => {
+      this.launching = undefined;
+    });
     try {
       this.context = await this.browser.newContext({
-        viewport: { width: 400, height: 900 }, deviceScaleFactor: 3,
-        offline: true, javaScriptEnabled: false, serviceWorkers: "block", locale: "ru-RU",
+        viewport: { width: 400, height: 900 }, deviceScaleFactor: this.width / 400,
+        offline: !this.origin, javaScriptEnabled: false, serviceWorkers: "block", locale: "ru-RU",
       });
-      await this.context.route("**/*", route => route.abort());
+      if (!this.origin) await this.context.route("**/*", route => route.abort());
       this.context.setDefaultTimeout(timeout);
     } catch (error) {
       await this.browser.close();
@@ -69,7 +82,12 @@ export class PngRenderer {
     await this.start();
     const page = await this.context.newPage();
     try {
-      await page.setContent(html, { waitUntil: "domcontentloaded", timeout });
+      if (this.origin) {
+        if (new URL(html).origin !== this.origin) throw new Error("Invalid card origin");
+        await page.goto(html, { waitUntil: "domcontentloaded", timeout });
+      } else {
+        await page.setContent(html, { waitUntil: "domcontentloaded", timeout });
+      }
       await page.waitForFunction(() => document.fonts.status === "loaded" &&
         [...document.images].every(image => image.complete), null, { timeout });
       const card = page.locator("article.card");

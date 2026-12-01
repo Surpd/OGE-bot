@@ -1,0 +1,327 @@
+"""External Docker workload driver. The measured cgroup contains only the backend."""
+
+import argparse
+import asyncio
+import json
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import UTC, datetime
+from itertools import count
+from pathlib import Path
+
+
+def docker(*args):
+    return subprocess.check_output(["docker", *args], text=True).strip()
+
+
+class Meter:
+    def __init__(self, path, output):
+        self.path = path
+        self.output = output
+        self.phase = "startup"
+        self.done = threading.Event()
+        self.thread = threading.Thread(target=self.sample, daemon=True)
+
+    def counters(self, name):
+        return {key: int(value) for key, value in
+                (row.split() for row in (self.path / name).read_text().splitlines())}
+
+    def integer(self, name):
+        return int((self.path / name).read_text())
+
+    def row(self):
+        return {
+            "t": time.monotonic(),
+            "phase": self.phase,
+            "memory_current": self.integer("memory.current"),
+            "memory_peak": self.integer("memory.peak"),
+            "memory_stat": {k: v for k, v in self.counters("memory.stat").items()
+                            if k in {"anon", "file", "shmem", "kernel", "slab"}},
+            "memory_events": self.counters("memory.events"),
+            "cpu_stat": self.counters("cpu.stat"),
+            "pids": self.integer("pids.current"),
+        }
+
+    def sample(self):
+        with self.output.open("w") as stream:
+            while not self.done.is_set():
+                try:
+                    row = self.row()
+                except OSError:
+                    break
+                print(json.dumps(row), file=stream, flush=True)
+                self.done.wait(.2)
+            try:
+                print(json.dumps(self.row()), file=stream, flush=True)
+            except OSError:
+                pass
+
+
+class BotLab:
+    def __init__(self, base, raw):
+        self.base = base
+        self.ids = count(1000)
+        self.raw = raw
+
+    async def http(self, path, *, data=None, method=None, extra=None):
+        def send():
+            headers = {"X-Telegram-Bot-Api-Secret-Token": "synthetic-secret",
+                       "Content-Type": "application/json", **(extra or {})}
+            body = json.dumps(data).encode() if data is not None else None
+            request = urllib.request.Request(self.base+path, body, headers, method=method)
+            with urllib.request.urlopen(request, timeout=100) as response:
+                return json.loads(content) if (content := response.read()) else None
+
+        return await asyncio.to_thread(send)
+
+    async def webhook(self, phase, owner, payload, *, fault="", update_id=None):
+        update_id = next(self.ids) if update_id is None else update_id
+        body = {"update_id": update_id, **payload}
+        started = time.monotonic()
+        status = 200
+        try:
+            await self.http("/telegram/webhook", data=body, extra={"X-Lab-Fault": fault})
+        except urllib.error.HTTPError as error:
+            status = error.code
+        latency_ms = (time.monotonic() - started) * 1000
+        trace = await self.http(f"/lab/trace/{update_id}")
+        row = dict(phase=phase, owner=owner, update=update_id, status=status,
+                   started=started, elapsed_ms=latency_ms, fault=fault, **trace)
+        print(json.dumps(row, ensure_ascii=False), file=self.raw, flush=True)
+        assert status == 200, row
+        return row
+
+    @staticmethod
+    def user(owner):
+        return {"id": owner, "is_bot": False, "first_name": "Синтетический ученик"}
+
+    def message(self, owner, **args):
+        return {"date": int(datetime.now(UTC).timestamp()), "from": self.user(owner),
+                "chat": {"id": owner, "type": "private"}, **args}
+
+    async def command(self, owner):
+        await self.webhook("setup", owner, {"message": self.message(
+            owner, message_id=1, text="/start",
+            entities=[{"type": "bot_command", "offset": 0, "length": 6}],
+        )})
+
+    async def payload(self, owner, action):
+        messages = await self.http(f"/lab/messages/{owner}")
+        for msg in reversed(messages):
+            for row in msg.get("reply_markup", {}).get("inline_keyboard", []):
+                for button in row:
+                    code = button.get("callback_data", "")
+                    if ((action.endswith("*") and code.startswith(action[:-1]))
+                            or code.partition("~")[0] == action):
+                        return {"callback_query": {
+                            "id": f"lab-{next(self.ids)}", "from": self.user(owner),
+                            "chat_instance": f"lab-{owner}", "message": msg, "data": code,
+                        }}
+        actions = [b.get("callback_data") for msg in messages
+                   for row in msg.get("reply_markup", {}).get("inline_keyboard", []) for b in row]
+        raise AssertionError((action, actions))
+
+    async def click(self, owner, action, phase="setup"):
+        return await self.webhook(phase, owner, await self.payload(owner, action))
+
+    async def progress_ready(self, owner):
+        await self.click(owner, "progress:details")
+        return await self.payload(owner, "progress:number:6")
+
+    async def initial_progress(self, owner, count):
+        await self.http(f"/lab/seed/{owner}/0/{count}", method="POST")
+        await self.command(owner)
+        await self.click(owner, "nav:progress")
+
+    async def written_ready(self, owner):
+        issue = await self.http(f"/lab/written/{owner}", method="POST")
+        bot_from = {"id": 123456, "is_bot": True, "first_name": "Bot"}
+        prompt = {"message_id": 1, "date": 1760000000, "from": bot_from,
+                  "chat": {"id": owner, "type": "private"}, "text": "Задание"}
+        await self.webhook("setup-written", owner, {"message": self.message(
+            owner, message_id=2, reply_to_message=prompt,
+            photo=[{"file_id": "synthetic-work", "file_unique_id": "synthetic-work",
+                    "file_size": 30000, "width": 1920, "height": 1440}],
+        )})
+        return await self.payload(owner, f"p2:check:{issue['issue']}:*")
+
+    async def graph_ready(self, owner):
+        await self.command(owner)
+        await self.click(owner, "nav:display")
+        await self.click(owner, "nav:math:png")
+        await self.click(owner, "nav:main")
+        await self.click(owner, "nav:numbers", "static")
+        await self.click(owner, "nav:task:11")
+        await self.click(owner, "nav:family:11:0")
+        return await self.payload(owner, "nav:begin:11")
+
+    async def health_under_load(self, meter, stop):
+        while not stop.is_set():
+            start = time.monotonic()
+            await self.http("/health")
+            print(json.dumps({
+                "phase": "health", "under": meter.phase, "started": start,
+                "elapsed_ms": (time.monotonic() - start) * 1000,
+            }), file=self.raw, flush=True)
+            try:
+                await asyncio.wait_for(stop.wait(), 1)
+            except TimeoutError:
+                pass
+
+
+async def workload(lab, meter, option):
+    stop = asyncio.Event()
+    health = asyncio.create_task(lab.health_under_load(meter, stop))
+    try:
+        # Distinct counters for each member of each burst, and across bursts.
+        owners = list(range(100, 110))
+        for index, owner in enumerate(owners):
+            await lab.initial_progress(owner, 5 + index)
+        written = await lab.written_ready(500)
+        static_owner = 501
+        await lab.command(static_owner)
+        await lab.click(static_owner, "nav:numbers", "static")
+        graph = await lab.graph_ready(502)
+        meter.phase = "idle-before"
+        await asyncio.sleep(option.idle + 2 if option.idle else 3)
+        meter.phase = "cold"
+        cold = await lab.webhook("cold", owners[0], await lab.progress_ready(owners[0]))
+        if option.mode != "baseline":
+            assert cold["renders"], cold
+
+        meter.phase = "cache"
+        for _ in range(5):
+            await lab.webhook("cache", owners[0], await lab.progress_ready(owners[0]))
+        meter.phase = "sequential"
+        for owner in owners[1:5]:
+            await lab.webhook("sequential", owner, await lab.progress_ready(owner))
+
+        for sequence, size in enumerate((3, 5, 10), 1):
+            batch = owners[:size]
+            payloads = []
+            for owner in batch:
+                await lab.http(f"/lab/seed/{owner}/{sequence*30}/{sequence*13}", method="POST")
+                payloads.append(await lab.progress_ready(owner))
+            meter.phase = f"burst-{size}"
+            jobs = [lab.webhook(meter.phase, owner, payload)
+                    for owner, payload in zip(batch, payloads, strict=True)]
+            if size == 10:
+                jobs += [lab.webhook("mixed-graph", 502, graph),
+                         lab.webhook("mixed-written", 500, written)]
+            outcomes = await asyncio.gather(*jobs)
+            if size == 10:
+                graph_result, written_result = outcomes[-2:]
+                assert any(event["filename"] == "oge11.png"
+                           for event in graph_result["events"]), graph_result
+                assert (await lab.http("/lab/records/500"))["grade_count"] == 1, written_result
+                assert (await lab.http("/lab/records/500"))["work_count"] == 1
+                await lab.webhook("duplicate-written", 500, written,
+                                  update_id=written_result["update"])
+                assert (await lab.http("/lab/records/500"))["grade_count"] == 1
+                task = (await lab.http("/lab/records/502"))["task11"]
+                prompt = task["state"]["problem_prompt_message_id"]
+                messages = await lab.http("/lab/messages/502")
+                condition = next(msg for msg in messages if msg["message_id"] == prompt)
+                answer = {"message": lab.message(
+                    502, message_id=40000, text=str(task["problem"]["correct_answer"]),
+                    reply_to_message=condition,
+                )}
+                answered = await lab.webhook("math-answer", 502, answer)
+                await lab.webhook("duplicate-answer", 502, answer, update_id=answered["update"])
+                # Also redeliver the same student message under a fresh update id.
+                await lab.webhook("duplicate-message", 502, answer)
+                assert (await lab.http("/lab/records/502"))["attempts"] == 1
+
+        if option.mode != "baseline" and option.faults:
+            for index, fault in enumerate(("disconnect", "timeout")):
+                meter.phase = fault
+                owner = owners[index]
+                await lab.http(f"/lab/seed/{owner}/{130 + index}/1", method="POST")
+                failed = await lab.webhook(fault, owner, await lab.progress_ready(owner),
+                                           fault=fault)
+                assert any("Прогресс" in e["text"] for e in failed["events"]), failed
+                recovered = await lab.webhook(f"{fault}-recovery", owner,
+                                              await lab.progress_ready(owner))
+                assert any(e["media"] == "upload" and e["filename"] == "bop-number-progress.png"
+                           for e in recovered["events"]), recovered
+
+        meter.phase = "soak"
+        for index in range(option.soak):
+            owner = owners[index % len(owners)]
+            await lab.http(f"/lab/seed/{owner}/{250 + index}/{1 + index % 2}", method="POST")
+            await lab.webhook("soak", owner, await lab.progress_ready(owner))
+            if index % 10 == 0:
+                print(json.dumps({"phase": "soak-cache", "index": index,
+                                  **await lab.http("/lab/resources")}), file=lab.raw, flush=True)
+        meter.phase = "idle-after"
+        for wait in (0, option.idle + 3 if option.idle else 4):
+            await asyncio.sleep(wait)
+            print(json.dumps({"phase": "resources", "wait": wait,
+                              **await lab.http("/lab/resources")}), file=lab.raw, flush=True)
+        if option.idle:
+            assert (await lab.http("/lab/resources"))["worker"] is None
+            meter.phase = "cold-after-idle"
+            await lab.http(f"/lab/seed/{owners[0]}/700/1", method="POST")
+            await lab.webhook("cold-after-idle", owners[0], await lab.progress_ready(owners[0]))
+    finally:
+        stop.set()
+        await health
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--container", required=True)
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--mode", required=True)
+    parser.add_argument("--idle", type=float, default=0)
+    parser.add_argument("--soak", type=int, default=12)
+    parser.add_argument("--faults", action="store_true")
+    parser.add_argument("--local-smoke", action="store_true")
+    option = parser.parse_args()
+    option.out.mkdir(parents=True, exist_ok=True)
+    pid = docker("inspect", "-f", "{{.State.Pid}}", option.container)
+    member = Path(f"/proc/{pid}/cgroup").read_text().strip().split("::", 1)[1]
+    path = Path("/sys/fs/cgroup") / member.lstrip("/")
+    if option.local_smoke:
+        # Local rootless Docker may not delegate controllers. Leave local numbers unqualified.
+        path = Path("/sys/fs/cgroup")
+    limit = (path / "memory.max").read_text().strip()
+    swap = (path / "memory.swap.max").read_text().strip()
+    cpu = (path / "cpu.max").read_text().strip()
+    meta = {"memory_max": limit, "swap_max": swap, "cpu_max": cpu, "cgroup": member,
+            "qualified": not option.local_smoke, "mode": option.mode}
+    (option.out / "cgroup-config.json").write_text(json.dumps(meta, indent=2))
+    if not option.local_smoke:
+        assert (limit, swap, cpu) == ("536870912", "0", "10000 100000"), meta
+    meter = Meter(path, option.out / "cgroup.jsonl")
+    meter.thread.start()
+    start = time.monotonic()
+
+    async def run(lab):
+        while True:
+            try:
+                await lab.http("/health")
+                break
+            except OSError:
+                if time.monotonic() - start > 240:
+                    raise
+                await asyncio.sleep(.2)
+        print(json.dumps({"phase": "startup", "elapsed_ms": (time.monotonic() - start) * 1000}),
+              file=lab.raw, flush=True)
+        meter.phase = "setup"
+        await workload(lab, meter, option)
+
+    try:
+        with (option.out / "requests.jsonl").open("w") as raw:
+            asyncio.run(run(BotLab(option.url, raw)))
+    finally:
+        meter.done.set()
+        meter.thread.join()
+
+
+if __name__ == "__main__":
+    main()

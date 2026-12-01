@@ -1,0 +1,75 @@
+name: Bop Chromium container lab
+
+on:
+  push:
+    branches: [codex/bop-student-cards]
+    paths:
+      - '.github/workflows/bop-chromium-lab.yml'
+      - 'experiments/bop-v3-html/**'
+      - 'app/bot/card_media.py'
+      - 'app/bot/visual_delivery.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bop-chromium-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: baseline, mode: baseline, browser: shell, slots: 1, width: 1200, idle: 0, soak: 60}
+          - {name: eager-shell, mode: eager, browser: shell, slots: 1, width: 1200, idle: 0, soak: 30}
+          - {name: lazy-shell-1200, mode: lazy, browser: shell, slots: 1, width: 1200, idle: 12, soak: 80}
+          - {name: lazy-shell-1000, mode: lazy, browser: shell, slots: 1, width: 1000, idle: 12, soak: 80, faults: 1}
+          - {name: lazy-shell-800, mode: lazy, browser: shell, slots: 1, width: 800, idle: 12, soak: 80}
+          - {name: parallel-shell-1000, mode: lazy, browser: shell, slots: 2, width: 1000, idle: 12, soak: 30}
+          - {name: lazy-full-1000, mode: lazy, browser: full, slots: 1, width: 1000, idle: 12, soak: 30}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record build and runner context
+        env:
+          PROFILE: ${{ matrix.name }}
+        run: |
+          mkdir -p raw
+          git rev-parse HEAD > raw/commit.txt
+          uname -a > raw/kernel.txt
+          lscpu > raw/cpu.txt
+          docker version > raw/docker.txt
+          echo "$PROFILE" > raw/profile.txt
+          docker pull postgres:17
+          docker image inspect postgres:17 --format '{{json .RepoDigests}}' > raw/postgres.json
+      - name: Build current backend
+        run: docker build --progress plain -t oge-current . 2>&1 | tee raw/build-current.log
+      - name: Build browser image
+        if: matrix.mode != 'baseline'
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          options=--only-shell
+          if [[ "$BROWSER" == full ]]; then options=--no-shell; fi
+          docker build --progress plain --build-arg "BROWSER_OPTIONS=$options"             -t "oge-bop-$BROWSER" -f experiments/bop-v3-html/Dockerfile .             2>&1 | tee raw/build-browser.log
+      - name: Load standard backend within Render limits
+        env:
+          MODE: ${{ matrix.mode }}
+          BROWSER: ${{ matrix.browser }}
+          SLOTS: ${{ matrix.slots }}
+          WIDTH: ${{ matrix.width }}
+          IDLE: ${{ matrix.idle }}
+          SOAK: ${{ matrix.soak }}
+          BOP_FAULTS: ${{ matrix.faults || 0 }}
+        run: |
+          bash experiments/bop-v3-html/run-container.sh             "$MODE" "$SLOTS" "$WIDTH" "$IDLE" "$SOAK" raw "$BROWSER"             2>&1 | tee raw/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bop-${{ matrix.name }}
+          path: raw/
+          retention-days: 30

@@ -31,6 +31,8 @@ from app.bot.card_media import (
     CardImageUnavailable,
     Database,
     Photo,
+    PngCache,
+    RenderPng,
     image_key,
     invalid_file_id,
     send_card_photo,
@@ -42,6 +44,8 @@ from app.config import get_settings
 from app.persistence.repository import Repository
 
 logger = logging.getLogger(__name__)
+# Optional process-local adapter for the rendering experiment.
+card_backend: Callable[[VisualCard], tuple[str, RenderPng, PngCache] | None] | None = None
 _PROGRESS_CARDS = frozenset({"progress_numbers", "number_progress", "progress_journal"})
 _SCREEN_FLAGS = {
     screen: f"oge_visual_{screen}_enabled"
@@ -302,6 +306,9 @@ async def _send_card(
         )
 
     async def deliver() -> Message | bool:
+        if card_backend is not None and (backend := card_backend(card)) is not None:
+            key, render, cache = backend
+            return await send_card_photo(message, db, key, filename, render, send, cache=cache)
         return await send_card_photo(
             message, db, card_image_key(card, owner), filename, lambda: _card_png(card), send,
         )

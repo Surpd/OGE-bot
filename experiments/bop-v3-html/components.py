@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from base64 import b64encode
+from contextvars import ContextVar
 from functools import lru_cache
 from html import escape as e
 from io import BytesIO
@@ -17,6 +18,8 @@ HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
 POSES = ROOT / "app/bot/visual_assets/bop"
 FONTS = {"Oswald": (200, 700), "Onest": (100, 900), "GolosText": (400, 900)}
+LINKED_ASSETS: ContextVar[bool] = ContextVar("linked_assets", default=False)
+
 OUTCOMES = (
     ("self", "Самостоятельно"), ("other", "Другие верные"),
     ("unsolved", "Не решено"), ("skip", "Пропущено"),
@@ -50,11 +53,12 @@ def portrait(pose: str) -> str:
         return "data:image/png;base64," + b64encode(data.getvalue()).decode("ascii")
 
 
-@lru_cache(maxsize=1)
-def stylesheet() -> str:
+@lru_cache(maxsize=2)
+def stylesheet(linked: bool = False) -> str:
     fonts = []
     for family, (low, high) in FONTS.items():
-        src = data_url(HERE / "fonts" / f"{family}.ttf", "font/ttf")
+        src = (f"/fonts/{family}.ttf" if linked else
+               data_url(HERE / "fonts" / f"{family}.ttf", "font/ttf"))
         fonts.append(f'@font-face{{font-family:{family};src:url("{src}");'
                      f'font-weight:{low} {high};font-display:block}}')
     return "".join(fonts) + (HERE / "cards.css").read_text(encoding="utf-8")
@@ -90,7 +94,7 @@ def figure(card: VisualCard, *, speech: bool = True) -> str:
     pose = pose_for_card(card)
     if not pose:
         return ""
-    art = portrait(pose)
+    art = f"/art/{e(pose)}.png" if LINKED_ASSETS.get() else portrait(pose)
     quote = card.voice.text if speech and card.voice else ""
     bubble = f'<blockquote>{e(quote)}</blockquote>' if quote else ""
     return (f'<figure class="bop" data-pose="{e(pose)}"><img alt="" src="{art}">'

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Run from the repository root. Postgres and the driver run outside the backend cgroup.
+set -euo pipefail
+
+mode=${1:?mode}
+slots=${2:?slots}
+width=${3:?width}
+idle=${4:?idle seconds}
+soak=${5:?soak count}
+out=${6:?artifact directory}
+browser=${7:-shell}
+local_smoke=${BOP_LOCAL_SMOKE:-0}
+root=$(pwd)
+src=experiments/bop-v3-html
+mkdir -p "$out"
+out=$(realpath "$out")
+network=bop-lab-${BASHPID}
+pg=${network}-postgres
+app=${network}-backend
+offline=${network}-offline
+image=oge-bop-$browser
+channel=
+if [[ "$browser" == full ]]; then channel=chromium; fi
+
+cleanup() {
+  set +e
+  docker inspect "$app" --format '{{json .State}}' > "$out/container-state.json" 2>/dev/null
+  docker logs "$app" > "$out/backend.log" 2>&1
+  docker cp "$app:/tmp/bop-artifacts/." "$out" >/dev/null 2>&1
+  docker rm -f "$app" "$pg" "$offline" >/dev/null 2>&1
+  docker network rm "$network" >/dev/null 2>&1
+}
+trap cleanup EXIT
+
+# Offline build of all shipped variants. No runtime page is needed for the catalogue.
+if [[ "$mode" != baseline ]]; then
+  mkdir -p "$out/static"
+  docker run --init --name "$offline" --network none \
+    -e PYTHONPATH=. -e BOP_CHANNEL="$channel" "$image" \
+    .venv/bin/python "$src/offline.py" /tmp/bop-static
+  docker cp "$offline:/tmp/bop-static/." "$out/static"
+  chmod -R a+rX "$out/static"
+else
+  image=oge-current
+fi
+
+if [[ "$local_smoke" == 1 ]]; then
+  docker network create "$network"
+else
+  docker network create --internal "$network"
+fi
+docker run -d --name "$pg" --network "$network" \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=bop postgres:17
+for _ in {1..30}; do
+  if docker exec "$pg" pg_isready -h 127.0.0.1 -U postgres -d bop; then break; fi
+  sleep 1
+done
+runtime_mount=()
+python_path=/srv/oge-trainer/$src:/srv/oge-trainer
+if [[ "$mode" == baseline ]]; then
+  runtime_mount=(-v "$root/$src:/lab:ro")
+  python_path=/lab:/srv/oge-trainer
+fi
+# Retain a container cgroup and raw logs until after sampling even if the application dies.
+docker create --init --name "$app" --network "$network" --publish 127.0.0.1::8000 \
+  --memory 512m --memory-swap 512m --cpus .1 \
+  "${runtime_mount[@]}" \
+  -e "DATABASE_URL=postgresql://postgres:postgres@$pg:5432/bop" \
+  -e "PYTHONPATH=$python_path" -e TELEGRAM_WEBHOOK_SECRET=synthetic-secret \
+  -e OGE_PART2_ENABLED=true -e OGE_GRADING_ENABLED=true -e OPENAI_API_KEY=synthetic \
+  -e OGE_VISUAL_LEARNER_ENABLED=true -e BOP_CHANNEL="$channel" \
+  -e BOP_MODE="$mode" -e BOP_WIDTH="$width" -e BOP_SLOTS="$slots" -e BOP_IDLE="$idle" \
+  -e "BOP_CAPACITY=${BOP_CAPACITY:-4}" -e "BOP_QUEUE_TIMEOUT=${BOP_QUEUE_TIMEOUT:-12}" \
+  "$image" .venv/bin/uvicorn lab:app --host 0.0.0.0 --port 8000 --no-access-log
+if [[ "$mode" != baseline ]]; then
+  docker cp "$out/static" "$app:/tmp/bop-static"
+fi
+docker image inspect "$image" --format '{"id":"{{.Id}}","bytes":{{.Size}}}' > "$out/image.json"
+docker start "$app"
+test_flags=()
+if [[ "$local_smoke" == 1 ]]; then
+  port=$(docker port "$app" 8000/tcp)
+  test_flags+=(--local-smoke)
+else
+  # The host can reach the private bridge directly. No egress route is needed.
+  port=$(docker inspect "$app" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'):8000
+fi
+if [[ "${BOP_FAULTS:-0}" == 1 ]]; then test_flags+=(--faults); fi
+python3 "$src/load.py" --container "$app" --url "http://$port" --out "$out" \
+  --mode "$mode" --idle "$idle" --soak "$soak" "${test_flags[@]}"
