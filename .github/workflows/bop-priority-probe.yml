@@ -1,0 +1,57 @@
+name: Bop learner priority diagnostic
+
+on:
+  push:
+    branches: [codex/bop-student-cards]
+    paths:
+      - '.github/workflows/bop-priority-probe.yml'
+      - 'experiments/bop-v3-html/probe-priority.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  priority:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [126, 672]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker pull postgres:17
+          docker build -t oge-current .
+      - name: Compare worker priorities and learning-route recognition
+        env:
+          BOP_LESSON_SEED: ${{ matrix.seed }}
+        run: bash experiments/bop-v3-html/probe-priority.sh raw
+      - name: Certify the outputs
+        if: always()
+        env:
+          PYTHONPATH: reports/bop-realistic-load
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from summarize import profile
+
+          root = Path('raw')
+          modes = ('current', 'nice0', 'learning_routes')
+          results = {mode: profile(root / mode, 'pilot') for mode in modes}
+          (root / 'summary.json').write_text(json.dumps(results, ensure_ascii=False))
+          assert all(x['qualified'] and x['complete'] and x['errors'] == 0
+                     for x in results.values())
+          assert {m: x['worker_nice'] for m, x in results.items()} == {
+              'current': [5], 'nice0': [0], 'learning_routes': [5],
+          }
+          assert all(x['task_fingerprints'] == results['current']['task_fingerprints']
+                     for x in results.values())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bop-realistic-priority-${{ matrix.seed }}
+          path: raw/

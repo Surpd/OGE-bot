@@ -69,6 +69,10 @@ if [[ "$mode" != baseline && -z "${BOP_COMPARE:-}" ]]; then
 elif [[ -z "${BOP_COMPARE:-}" ]]; then
   image=oge-current
 fi
+if [[ -n "${BOP_BACKEND_IMAGE:-}" ]]; then
+  [[ "$mode" == baseline && -n "${BOP_LESSON:-}" ]]
+  image=$BOP_BACKEND_IMAGE
+fi
 
 if [[ "$local_smoke" == 1 ]]; then
   docker network create "$network"
