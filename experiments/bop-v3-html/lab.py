@@ -357,7 +357,8 @@ async def messages(owner: int):
 
 @app.get("/lab/resources")
 async def resources():
-    current = cache if renderer else png_cache
+    native_comparison = os.environ.get("BOP_COMPARE") in {"svg", "layers"}
+    current = cache if renderer or native_comparison else png_cache
     return {
         "worker": renderer.process.pid if renderer and renderer.process else None,
         "launches": renderer.launches if renderer else 0,
