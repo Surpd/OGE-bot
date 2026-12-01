@@ -35,6 +35,10 @@ trap cleanup EXIT
 
 # Offline build of all shipped variants. No runtime page is needed for the catalogue.
 if [[ "$mode" != baseline ]]; then
+  if [[ "$browser" == direct ]]; then
+    docker image inspect "$image" --format '{{range .Config.Env}}{{println .}}{{end}}' |
+      rg -x 'BOP_DIRECT=1'
+  fi
   mkdir -p "$out/static"
   docker run --init --name "$offline" --network none \
     -e PYTHONPATH=. -e BOP_CHANNEL="$channel" "$image" \
@@ -57,6 +61,10 @@ for _ in {1..30}; do
   sleep 1
 done
 runtime_mount=()
+allocator=()
+if [[ "${BOP_ALLOCATOR:-0}" == 1 ]]; then
+  allocator=(-e MALLOC_ARENA_MAX=2 -e MALLOC_TRIM_THRESHOLD_=262144)
+fi
 python_path=/srv/oge-trainer/$src:/srv/oge-trainer
 if [[ "$mode" == baseline ]]; then
   runtime_mount=(-v "$root/$src:/srv/oge-trainer/$src:ro")
@@ -74,7 +82,7 @@ docker create --init --name "$app" --network "$network" "${publish[@]}" \
   -e BOP_MODE="$mode" -e BOP_WIDTH="$width" -e BOP_SLOTS="$slots" -e BOP_IDLE="$idle" \
   -e "BOP_CAPACITY=${BOP_CAPACITY:-4}" -e "BOP_QUEUE_TIMEOUT=${BOP_QUEUE_TIMEOUT:-12}" \
   -e "BOP_SINGLE_PROCESS=${BOP_SINGLE_PROCESS:-0}" \
-  ${BOP_ALLOCATOR:+-e MALLOC_ARENA_MAX=2 -e MALLOC_TRIM_THRESHOLD_=262144} \
+  -e "BOP_WORKER_THREADS=${BOP_WORKER_THREADS:-0}" "${allocator[@]}" \
   "$image" .venv/bin/uvicorn lab:app --host 0.0.0.0 --port 8000 --no-access-log
 if [[ "$mode" != baseline ]]; then
   docker cp "$out/static" "$app:/tmp/bop-static"

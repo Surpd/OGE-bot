@@ -90,7 +90,7 @@ export class PngRenderer {
         await page.setContent(html, { waitUntil: "domcontentloaded", timeout });
       }
       await page.waitForFunction(() => document.fonts.status === "loaded" &&
-        [...document.images].every(image => image.complete), null, { timeout });
+        [...document.images].every(image => image.complete), null, { timeout, polling: 100 });
       const card = page.locator("article.card");
       const box = await card.boundingBox({ timeout });
       const { box: layoutBox, ...layout } = await card.evaluate(validateLayout);

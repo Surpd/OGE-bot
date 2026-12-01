@@ -41,6 +41,7 @@ jobs:
           - {name: direct-1000, mode: lazy, browser: direct, slots: 1, width: 1000, idle: 12, soak: 80, capacity: 3, faults: 1}
           - {name: direct-800, mode: lazy, browser: direct, slots: 1, width: 800, idle: 12, soak: 50, capacity: 3}
           - {name: direct-single-1000, mode: lazy, browser: direct, slots: 1, width: 1000, idle: 12, soak: 80, capacity: 3, single: 1, faults: 1}
+          - {name: direct-bounded-1000, mode: lazy, browser: direct, slots: 1, width: 1000, idle: 12, soak: 80, capacity: 3, threads: 2, faults: 1}
     steps:
       - uses: actions/checkout@v4
       - name: Record build and runner context
@@ -62,9 +63,13 @@ jobs:
         env:
           BROWSER: ${{ matrix.browser }}
         run: |
-          options=--only-shell
-          if [[ "$BROWSER" == full ]]; then options=--no-shell; fi
-          docker build --progress plain --build-arg "BROWSER_OPTIONS=$options"             -t "oge-bop-$BROWSER" -f experiments/bop-v3-html/Dockerfile .             2>&1 | tee raw/build-browser.log
+          file=experiments/bop-v3-html/Dockerfile
+          args=()
+          case "$BROWSER" in
+            full) args=(--build-arg BROWSER_OPTIONS=--no-shell) ;;
+            direct) file+=.direct ;;
+          esac
+          docker build --progress plain "${args[@]}" -t "oge-bop-$BROWSER" -f "$file" . 2>&1 | tee raw/build-browser.log
       - name: Load standard backend within Render limits
         env:
           MODE: ${{ matrix.mode }}
@@ -77,6 +82,7 @@ jobs:
           BOP_CAPACITY: ${{ matrix.capacity || 4 }}
           BOP_SINGLE_PROCESS: ${{ matrix.single || 0 }}
           BOP_ALLOCATOR: ${{ matrix.allocator && '1' || '' }}
+          BOP_WORKER_THREADS: ${{ matrix.threads || 0 }}
         run: |
           bash experiments/bop-v3-html/run-container.sh             "$MODE" "$SLOTS" "$WIDTH" "$IDLE" "$SOAK" raw "$BROWSER"             2>&1 | tee raw/run.log
       - uses: actions/upload-artifact@v4

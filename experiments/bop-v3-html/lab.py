@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 from collections import OrderedDict, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import replace
@@ -229,14 +230,19 @@ def prepare_backend(card: VisualCard):
     async def render():
         if static:
             return await asyncio.to_thread((STATIC / f"{markup_key}.png").read_bytes)
-        fault = FAULT.get()
-        if fault == "timeout":
-            # Use a real blocked request and the same hard deadline/cleanup as rendering.
-            await renderer.control("stall")
-        elif fault == "disconnect":
-            await renderer.control("disconnect")
-            raise RuntimeError("injected browser disconnect")
-        return await renderer.render(html)
+        try:
+            fault = FAULT.get()
+            if fault == "timeout":
+                # Block a real request and use the standard hard deadline and cleanup.
+                await renderer.control("stall")
+            elif fault == "disconnect":
+                await renderer.control("disconnect")
+                raise RuntimeError("injected browser disconnect")
+            return await renderer.render(html)
+        except OSError as error:
+            # Timeouts are OSError subclasses. The legacy transport retries missing artwork
+            # with a reduced composition. A browser outage should cause immediate text fallback.
+            raise RuntimeError("browser request failed") from error
 
     return key, render, cache
 
@@ -301,6 +307,8 @@ else:
 
 @asynccontextmanager
 async def lifespan(application):
+    if threads := int(os.environ.get("BOP_WORKER_THREADS", 0)):
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=threads))
     async with real_lifespan(application):
         try:
             if MODE == "eager":

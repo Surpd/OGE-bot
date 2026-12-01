@@ -14,6 +14,8 @@ RUN --mount=type=secret,id=proxy_ca \
     && cd /opt/bop \
     && node /usr/local/lib/node_modules/npm/bin/npm-cli.js ci --omit=dev \
     && node node_modules/playwright-core/cli.js install --with-deps ${BROWSER_OPTIONS} "${BROWSER}" \
+    && groupadd --gid 10001 bop \
+    && useradd --uid 10001 --gid 10001 --create-home bop \
     && chmod -R a+rX /ms-playwright \
     && rm -rf /root/.npm /var/lib/apt/lists/*
 COPY experiments/bop-v3-html/*.mjs experiments/bop-v3-html/*.py experiments/bop-v3-html/layout.cjs experiments/bop-v3-html/cards.css ./experiments/bop-v3-html/
