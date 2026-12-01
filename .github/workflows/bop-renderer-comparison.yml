@@ -8,6 +8,10 @@ on:
       - 'experiments/bop-v3-compare/**'
   workflow_dispatch:
 
+concurrency:
+  group: bop-renderer-comparison-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

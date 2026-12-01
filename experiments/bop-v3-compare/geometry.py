@@ -3,6 +3,7 @@
 import re
 from functools import lru_cache
 from math import ceil
+from threading import get_ident
 from xml.etree import ElementTree as ET
 
 from components import HERE, stylesheet
@@ -19,8 +20,12 @@ def color(name):
     return TOKENS.get(name, name)
 
 
-@lru_cache(maxsize=96)
 def font(family, size, weight):
+    return thread_font(family, size, weight, get_ident())
+
+
+@lru_cache(maxsize=96)
+def thread_font(family, size, weight, _thread_id):
     face = ImageFont.truetype(HERE / "fonts" / f"{family}.ttf", size)
     face.set_variation_by_axes([weight])
     return face
@@ -154,7 +159,10 @@ class Layout:
             if x+length > P+width:
                 x, y = P, y+19
             if icon is not None:
-                self.shape("segment", x, y+4, 9, 9, TONES.get(mark, "skip"), False)
+                if mark in {"gap", "working", "mastered"}:
+                    self.shape("indicator", x, y+4, mark)
+                else:
+                    self.shape("segment", x, y+4, 9, 9, TONES.get(mark, "skip"), False)
                 x += 14
             self.text(value, x, y, min(P+width-x, length+1), 12.5, tone="muted")
             x += length-(14 if icon is not None else 0)+12

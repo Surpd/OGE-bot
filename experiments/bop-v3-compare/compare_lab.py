@@ -82,7 +82,7 @@ def backend(card):
     html = html_document(markup)
     markup_key = sha256(html.encode()).hexdigest()
     static = card.screen == "numbers"
-    key = f"compare-v1:{METHOD}:{width}:{markup_key}"
+    key = sha256(f"compare-v1:{METHOD}:{width}:{markup_key}".encode()).hexdigest()
 
     async def render():
         if static:

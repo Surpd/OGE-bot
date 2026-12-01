@@ -70,6 +70,13 @@ def bubble_box(x, y, w, h):
     return rounded(x+.5, y+.5, w-1, h-1, 11, "paper", f'stroke="{color("bubble")}"')
 
 
+def indicator(x, y, mark):
+    palette = {"gap": "accent-ink", "working": "other", "mastered": "ink"}
+    fill = "paper" if mark == "gap" else palette[mark]
+    stroke = f'stroke="{color(palette[mark])}" stroke-width="2"' if mark == "gap" else ""
+    return f'<circle cx="{x+5}" cy="{y+5}" r="4.3" fill="{color(fill)}" {stroke}/>'
+
+
 PATTERN = (f'<defs><pattern id="skip" width="8" height="8" patternTransform="rotate(40)" '
            f'patternUnits="userSpaceOnUse">{rounded(0, 0, 8, 8, 0, "hatch_base")}'
            f'{rounded(0, 0, 4, 8, 0, "hatch")}</pattern></defs>')
@@ -142,6 +149,8 @@ class Engine:
             elif kind == "icon":
                 name, x, y, size = a
                 parts.append(f'<g transform="translate({x} {y}) scale({size/58})">{icon(name)}</g>')
+            elif kind == "indicator":
+                parts.append(indicator(*a))
             elif kind == "segment":
                 x, y, w, h, tone, skew = a
                 extra = f'transform="translate({y*.19} 0) skewX(-11)"' if skew else ""
@@ -188,8 +197,11 @@ class Engine:
         for kind, a in commands:
             if kind == "text":
                 x, y, text, family, size, weight, tone = a
-                draw.text((px(x), px(y)), text, font=font(family, px(size), weight),
-                          anchor="ls", fill=color(tone))
+                if text == "bop Math":
+                    place(self.layer("wordmark"), x, y-19)
+                else:
+                    draw.text((px(x), px(y)), text, font=font(family, px(size), weight),
+                              anchor="ls", fill=color(tone))
             elif kind == "rect":
                 x, y, w, h, r, tone = a
                 if px(w) and px(h):
@@ -209,6 +221,9 @@ class Engine:
                 name, x, y, size = a
                 resized = self.layer(name).resize((px(size), px(size)), Image.Resampling.LANCZOS)
                 place(resized, x, y)
+            elif kind == "indicator":
+                x, y, mark = a
+                place(self.layer(f"indicator-{mark}"), x, y)
             elif kind == "segment":
                 self.segment(image, *a)
             elif kind == "arc":
@@ -285,6 +300,10 @@ def bake_layers(directory, width):
     raster = rasterizer(HERE / "fonts")
     definitions = {
         "frame": (W, 42, frame(42)),
+        "wordmark": (105, 27, '<text x="0" y="19" font-family="Onest" font-size="19" '
+                     'font-weight="720" font-style="italic" fill="#9f3600">bop Math</text>'),
+        **{f"indicator-{name}": (11, 11, indicator(0, 0, name))
+           for name in ("gap", "working", "mastered")},
         "bubble": (32, 32, bubble_box(0, 0, 32, 32)),
         "tail-left": (7, 11, bubble_tail(True)),
         "tail-bottom": (11, 10, bubble_tail(False)),

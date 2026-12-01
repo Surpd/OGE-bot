@@ -57,6 +57,12 @@ async def sample_scenes() -> list[Scene]:
         ("menu-coffee", "menu", "Меню с Бопом у заголовка", second),
         ("menu-quiet", "menu", "Меню без реплики", replace(second, voice=None, pose="coffee-left")),
         ("overview", "overview", "Общий прогресс", overview),
+        ("overview-dense", "overview", "Общий прогресс по 19 номерам",
+         summary_card((("42", "Верно"), ("63", "С ответом"), ("9", "В работе")), [
+             next((row for row in numbers if row.index == str(number)), VisualEntry(
+                 f"Задание №{number}", index=str(number), detail="Нет данных", value="0/0",
+             )) for number in range(1, 20)
+         ])),
         ("overview-empty", "overview", "Общий прогресс без данных",
          summary_card((("—", "Верно"), ("0", "С ответом"), ("0", "В работе")), ())),
         ("journal", "journal", "История с шестью строками", journal),
