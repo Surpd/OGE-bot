@@ -44,7 +44,9 @@ def px(size: float) -> int:
 @lru_cache(maxsize=48)
 def font(display: bool, size: int, weight: int) -> ImageFont.FreeTypeFont:
     name = "Oswald" if display else "Onest"
-    face = ImageFont.truetype(str(ASSETS / "fonts" / f"{name}.ttf"), size)
+    face = ImageFont.truetype(
+        str(ASSETS / "fonts" / f"{name}.ttf"), size, layout_engine=ImageFont.Layout.BASIC,
+    )
     face.set_variation_by_axes([weight])
     return face
 

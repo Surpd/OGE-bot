@@ -6,9 +6,12 @@ import sys
 from collections.abc import Iterator
 from dataclasses import replace
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from PIL import Image, ImageChops  # noqa: E402
 
 from app.bot.bop_v3.layout import render  # noqa: E402
 from app.bot.bop_v3.scene import project  # noqa: E402
@@ -51,13 +54,17 @@ def main() -> None:
             scenes[static_path(variant, scene)] = scene
     for path, scene in scenes.items():
         data = render(scene)
-        records[path.name] = sha256(data).hexdigest()
         if args.check:
-            if not path.is_file() or path.read_bytes() != data:
-                raise SystemExit(f"Out of date V3 static PNG: {path.name}")
+            if not path.is_file():
+                raise SystemExit(f"Missing V3 static PNG: {path.name}")
+            with Image.open(path) as old, Image.open(BytesIO(data)) as fresh:
+                if (old.size != fresh.size or old.mode != fresh.mode
+                        or ImageChops.difference(old, fresh).getbbox() is not None):
+                    raise SystemExit(f"Out of date V3 static PNG: {path.name}")
         else:
             path.write_bytes(data)
             path.chmod(0o644)
+        records[path.name] = sha256(path.read_bytes()).hexdigest()
     manifest = STATIC / "manifest.json"
     payload = json.dumps(records, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
     old = set(STATIC.glob("*.png")) - scenes.keys()

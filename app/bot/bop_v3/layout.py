@@ -123,7 +123,11 @@ class Layout:
         side_score = scene.score is not None and not actor and scene.score.arc
         if side_score:
             width = BODY - 169
-        t = self.text(scene.title, x, y + 6, width, 40, weight=660, display=True)
+        size = 40
+        words = scene.title.split()
+        while words and size > 30 and max(measure(word, size, 660, True) for word in words) > width:
+            size -= 2
+        t = self.text(scene.title, x, y + 6, width, size, weight=660, display=True)
         if scene.subtitle:
             t = self.text(scene.subtitle, x, t + 6, width, 15, tone="muted")
         if scene.score:

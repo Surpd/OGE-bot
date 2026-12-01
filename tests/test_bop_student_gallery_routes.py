@@ -45,9 +45,16 @@ async def capture_routes(repository, scenario_repository=None, *, layered=False)
                 )
                 if isinstance(photo, BufferedInputFile):
                     data = photo.data
-                    self.media[result.photo[-1].file_id] = data
+                    file_id = "asset-" + sha256(data).hexdigest()
+                    self.media[file_id] = data
                 else:
                     data = self.media.get(photo)
+                    file_id = photo
+                if data and result.photo:
+                    # Telegram IDs name media bytes, even when editMessageMedia reuses an ID.
+                    sizes = [size.model_copy(update={"file_id": file_id}) for size in result.photo]
+                    result = result.model_copy(update={"photo": sizes}).as_(bot)
+                    self.messages[result.message_id] = result
                 self.latest = result
                 self.response = (api, data, result)
             return result
@@ -230,6 +237,7 @@ async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(n
         with Image.open(BytesIO(data)) as image:
             assert image.width == 1000, name
         assert proof["callback_data"]
+    assert captures["main-menu"][1]["sha256"] != captures["trainings"][1]["sha256"]
     packaged = {sha256(path.read_bytes()).hexdigest() for path in STATIC.glob("*.png")}
     for name in ("welcome", "trainings", "adaptive-number-picker", "adaptive-written-picker"):
         assert captures[name][1]["sha256"] in packaged
