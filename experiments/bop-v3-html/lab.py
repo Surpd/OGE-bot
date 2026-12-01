@@ -519,6 +519,10 @@ if V3_RUNTIME:
 
 if LESSON:
     install()
+    if os.environ.get("BOP_MATH_LOCK_TRACE") == "1":
+        from math_lock_trace import install as observe_math_lock
+
+        observe_math_lock()
 
     @app.get("/lab/lesson/resources")
     async def lesson_resources():

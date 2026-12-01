@@ -109,6 +109,7 @@ docker create --init --name "$app" --network "$network" "${publish[@]}" \
   -e "OGE_VISUAL_LEARNER_ENABLED=$legacy_visual" -e "OGE_VISUAL_V3_USER_IDS=$pilot_ids" \
   -e "OGE_VISUAL_PROGRESS_OVERVIEW_ENABLED=$overview" \
   -e "BOP_RUNTIME=${BOP_RUNTIME:-}" -e "BOP_LESSON=${BOP_LESSON:-}" -e BOP_CHANNEL="$channel" \
+  -e "BOP_MATH_LOCK_TRACE=${BOP_MATH_LOCK_TRACE:-0}" \
   -e BOP_MODE="$mode" -e BOP_WIDTH="$width" -e BOP_SLOTS="$slots" -e BOP_IDLE="$idle" \
   -e "BOP_CAPACITY=${BOP_CAPACITY:-4}" -e "BOP_QUEUE_TIMEOUT=${BOP_QUEUE_TIMEOUT:-12}" \
   -e "BOP_SINGLE_PROCESS=${BOP_SINGLE_PROCESS:-0}" \

@@ -1,0 +1,41 @@
+name: Bop mathematical PNG lock diagnostic
+
+on:
+  push:
+    branches: [codex/bop-student-cards]
+    paths:
+      - '.github/workflows/bop-math-lock-probe.yml'
+      - 'experiments/bop-v3-html/math_lock_trace.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  locked:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [collision_png, limit50]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker pull postgres:17
+          docker build -t oge-current .
+      - name: Record actual wait for the math PNG lock
+        env:
+          BOP_LESSON: ${{ matrix.scenario }}
+          BOP_MATH_LOCK_TRACE: 1
+        run: |
+          if [[ "$BOP_LESSON" == limit50 ]]; then export BOP_LESSON_MINUTES=3; fi
+          bash experiments/bop-v3-html/pair-lesson.sh raw
+      - name: Summarize measured lock spans
+        if: always()
+        run: python3 reports/bop-realistic-load/summarize.py raw
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bop-realistic-lock-${{ matrix.scenario }}
+          path: raw/
