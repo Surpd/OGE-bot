@@ -6,10 +6,11 @@ on:
     paths:
       - '.github/workflows/bop-renderer-comparison.yml'
       - 'experiments/bop-v3-compare/**'
+      - 'experiments/bop-v3-html/load.py'
   workflow_dispatch:
 
 concurrency:
-  group: bop-renderer-comparison-${{ github.ref }}
+  group: bop-renderer-comparison-load-waves-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -65,10 +66,22 @@ jobs:
           for family in menu catalogue overview progress result journal; do
             docker run --rm --init --network none --cpus 1               -e BOP_SINGLE_PROCESS=1 --mount "type=bind,src=$PWD/raw,dst=/out"               "oge-compare-$ENGINE" .venv/bin/python experiments/bop-v3-compare/compare.py               --engine "$ENGINE" --out /out --family "$family" --repeat 50 --dedicated-cgroup
           done
+          for family in progress result journal; do
+            docker run --rm --init --network none --cpus 1 \
+              -e BOP_SINGLE_PROCESS=1 --mount "type=bind,src=$PWD/raw,dst=/out" \
+              "oge-compare-$ENGINE" .venv/bin/python experiments/bop-v3-compare/compare.py \
+              --engine "$ENGINE" --out /out --family "$family" --repeat 50 --width 800 --dedicated-cgroup
+          done
           for width in 1000 800; do
             docker run --rm --init --network none --cpus 1               -e BOP_SINGLE_PROCESS=1 --mount "type=bind,src=$PWD/raw,dst=/out"               "oge-compare-$ENGINE" .venv/bin/python experiments/bop-v3-compare/compare.py               --engine "$ENGINE" --out /out --width "$width" --preview
           done
           docker image inspect "oge-compare-$ENGINE" --format '{{.Size}}' > raw/image-bytes.txt
+          docker run --rm --network none "oge-compare-$ENGINE" sh -c '
+            for path in /ms-playwright /opt/bop/assets /opt/bop/layers; do
+              if [ -e "$path" ]; then du -sb "$path"; fi
+            done
+            dpkg-query -W -f="\${Package}\t\${Version}\t\${Installed-Size}\n" | sort
+          ' > raw/dependencies.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

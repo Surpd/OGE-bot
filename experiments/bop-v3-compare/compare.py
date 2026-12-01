@@ -41,18 +41,19 @@ async def capture(option):
     samples = []
 
     async def create(scene, phase):
+        cpu = cpu_usage() if option.dedicated_cgroup else None
         start = perf_counter()
         if renderer:
-            cpu = cpu_usage() if option.dedicated_cgroup else None
             html = html_document(scene.markup)
             prepared = perf_counter()
             png = await renderer.render(html)
             timing = {**renderer.capture_timing, "prepare_ms": (prepared-start)*1000,
                       "render_ms": (perf_counter()-start)*1000, "png_bytes": len(png)}
-            if cpu is not None:
-                timing["cpu_ms"] = (cpu_usage()-cpu)/1000
         else:
             png, timing = engine.render(scene.markup)
+            timing["thread_cpu_ms"] = timing.pop("cpu_ms")
+        if cpu is not None:
+            timing["cpu_ms"] = (cpu_usage()-cpu)/1000
         if phase:
             samples.append({"phase": phase, "family": scene.family, "scene": scene.name, **timing})
         return png
@@ -83,7 +84,7 @@ async def capture(option):
         if renderer:
             await renderer.close()
     if samples:
-        path = option.out / f"micro-{option.engine}-{option.family or 'all'}.json"
+        path = option.out / f"micro-{option.engine}-{option.family or 'all'}-{option.width}.json"
         cpu_limit = Path("/sys/fs/cgroup/cpu.max")
         path.write_text(json.dumps({
             "engine": option.engine, "width": option.width, "samples": samples,

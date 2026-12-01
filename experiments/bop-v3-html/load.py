@@ -241,23 +241,28 @@ async def workload(lab, meter, option):
         for owner in owners[1:5]:
             await lab.webhook("sequential", owner, await lab.progress_ready(owner))
 
-        for sequence, size in enumerate((3, 5, 10), 1):
-            meter.phase = f"prepare-{size}"
+        waves = [(3, False), (5, False)]
+        if option.comparison:
+            waves.append((10, False))
+        waves.append((10, True))
+        for sequence, (size, mixed) in enumerate(waves, 1):
+            meter.phase = f"prepare-{sequence}"
             batch = owners[:size]
             payloads = []
+            offset = 800 if option.comparison and mixed else sequence*30
             for owner in batch:
-                await lab.http(f"/lab/seed/{owner}/{sequence*30}/{sequence*13}", method="POST")
+                await lab.http(f"/lab/seed/{owner}/{offset}/{sequence*13}", method="POST")
                 payloads.append(await lab.progress_ready(owner))
-            meter.phase = f"burst-{size}"
+            meter.phase = "burst-10-only" if size == 10 and not mixed else f"burst-{size}"
             jobs = [lab.webhook(meter.phase, owner, payload)
                     for owner, payload in zip(batch, payloads, strict=True)]
-            if size == 10:
+            if mixed:
                 jobs += [lab.webhook("mixed-graph", 502, graph),
                          lab.webhook("mixed-written", 500, written)]
                 if option.comparison:
                     jobs.append(lab.webhook("mixed-answer", 504, mixed_answer))
             outcomes = await asyncio.gather(*jobs)
-            if size == 10:
+            if mixed:
                 graph_result, written_result = outcomes[size:size+2]
                 if option.comparison:
                     assert (await lab.http("/lab/records/504"))["attempts"] == 1
