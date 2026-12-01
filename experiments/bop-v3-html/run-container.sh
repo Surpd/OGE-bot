@@ -18,6 +18,7 @@ network=bop-lab-${BASHPID}
 pg=${network}-postgres
 app=${network}-backend
 offline=${network}-offline
+driver=${network}-driver
 image=oge-bop-$browser
 channel=
 if [[ "$browser" == full ]]; then channel=chromium; fi
@@ -27,7 +28,7 @@ cleanup() {
   docker inspect "$app" --format '{{json .State}}' > "$out/container-state.json" 2>/dev/null
   docker logs "$app" > "$out/backend.log" 2>&1
   docker cp "$app:/tmp/bop-artifacts/." "$out" >/dev/null 2>&1
-  docker rm -f "$app" "$pg" "$offline" >/dev/null 2>&1
+  docker rm -f "$app" "$pg" "$offline" "$driver" >/dev/null 2>&1
   docker network rm "$network" >/dev/null 2>&1
 }
 trap cleanup EXIT
@@ -58,11 +59,12 @@ done
 runtime_mount=()
 python_path=/srv/oge-trainer/$src:/srv/oge-trainer
 if [[ "$mode" == baseline ]]; then
-  runtime_mount=(-v "$root/$src:/lab:ro")
-  python_path=/lab:/srv/oge-trainer
+  runtime_mount=(-v "$root/$src:/srv/oge-trainer/$src:ro")
 fi
 # Retain a container cgroup and raw logs until after sampling even if the application dies.
-docker create --init --name "$app" --network "$network" --publish 127.0.0.1::8000 \
+publish=()
+if [[ "$local_smoke" == 1 ]]; then publish=(--publish 127.0.0.1::8000); fi
+docker create --init --name "$app" --network "$network" "${publish[@]}" \
   --memory 512m --memory-swap 512m --cpus .1 \
   "${runtime_mount[@]}" \
   -e "DATABASE_URL=postgresql://postgres:postgres@$pg:5432/bop" \
@@ -76,15 +78,24 @@ if [[ "$mode" != baseline ]]; then
   docker cp "$out/static" "$app:/tmp/bop-static"
 fi
 docker image inspect "$image" --format '{"id":"{{.Id}}","bytes":{{.Size}}}' > "$out/image.json"
+started_at=$(date +%s.%N)
 docker start "$app"
 test_flags=()
+if [[ "${BOP_FAULTS:-0}" == 1 ]]; then test_flags+=(--faults); fi
 if [[ "$local_smoke" == 1 ]]; then
   port=$(docker port "$app" 8000/tcp)
-  test_flags+=(--local-smoke)
+  python3 "$src/load.py" --cgroup /sys/fs/cgroup --url "http://$port" --out "$out" \
+    --started-at "$started_at" --mode "$mode" --idle "$idle" --soak "$soak" \
+    --local-smoke "${test_flags[@]}"
 else
-  # The host can reach the private bridge directly. No egress route is needed.
-  port=$(docker inspect "$app" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'):8000
+  pid=$(docker inspect -f '{{.State.Pid}}' "$app")
+  cg=/sys/fs/cgroup$(sed -n 's/^0:://p' "/proc/$pid/cgroup")
+  printf '%s\n' "$cg" > "$out/cgroup-path.txt"
+  docker run --init --name "$driver" --network "$network" --user "$(id -u):$(id -g)" \
+    --mount "type=bind,src=$cg,dst=/meter,readonly" \
+    --mount "type=bind,src=$root/$src,dst=/lab,readonly" \
+    --mount "type=bind,src=$out,dst=/out" \
+    oge-current .venv/bin/python /lab/load.py --cgroup /meter --url "http://$app:8000" \
+    --started-at "$started_at" --out /out --mode "$mode" --idle "$idle" --soak "$soak" \
+    "${test_flags[@]}"
 fi
-if [[ "${BOP_FAULTS:-0}" == 1 ]]; then test_flags+=(--faults); fi
-python3 "$src/load.py" --container "$app" --url "http://$port" --out "$out" \
-  --mode "$mode" --idle "$idle" --soak "$soak" "${test_flags[@]}"

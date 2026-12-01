@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from time import perf_counter
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -18,12 +19,21 @@ from aiogram import Bot
 from aiogram.client.session.base import BaseSession
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import Chat, File, InlineKeyboardMarkup, Message, PhotoSize, User
-from components import HERE, LINKED_ASSETS, catalogue, progress_card, result_card
+from components import HERE, LINKED_ASSETS, catalogue, catalogue_v3, progress_card, result_card
 from fastapi import Request
 from PIL import Image
 from runtime import SAMPLES, Renderer, fingerprint, html_document
 
-from app.bot import menu, part2_check, progress, scenario_training, visual_delivery
+from app.adaptive.session import Session
+from app.bot import (
+    adaptive,
+    menu,
+    part2_check,
+    progress,
+    router,
+    scenario_training,
+    visual_delivery,
+)
 from app.bot.card_media import PngCache
 from app.bot.visual_models import VisualCard
 from app.main import create_app
@@ -107,9 +117,13 @@ class Telegram(BaseSession):
                 filename = media.filename
                 file_id, source = "photo-" + sha256(media.data).hexdigest(), "upload"
                 size = len(media.data)
-                if EVENTS.get() is not None and filename == "bop-number-progress.png":
-                    # One image per configured PNG width for the display comparison.
-                    target = ARTIFACTS / "progress.png"
+                if EVENTS.get() is not None and filename in {
+                    "bop-number-progress.png", "bop-training-result.png",
+                }:
+                    # One image per screen at each width for the display comparison.
+                    target = ARTIFACTS / (
+                        "progress.png" if filename == "bop-number-progress.png" else "result.png"
+                    )
                     if not target.exists():
                         target.write_bytes(media.data)
                 assert media.data[:8] == b"\x89PNG\r\n\x1a\n", filename
@@ -239,7 +253,25 @@ def progress_builder(insights, number, *, families_only=False, offset=0, limit=p
 
 original_progress = progress._number_card
 original_numbers = menu.number_card
+original_areas = adaptive.area_card
 original_delivery = visual_delivery.try_send_visual
+original_png = visual_delivery._card_png
+
+
+def v3_areas(page=0):
+    card, keyboard = original_areas(page)
+    return catalogue_v3(card), keyboard
+
+
+def timed_pillow(card):
+    samples = SAMPLES.get()
+    if card.screen not in {"number_progress", "training_result"} or samples is None:
+        return original_png(card)
+    start = perf_counter()
+    png = original_png(card)
+    samples.append({"outcome": "png", "render_ms": (perf_counter() - start) * 1000,
+                    "png_bytes": len(png), "renderer": "pillow"})
+    return png
 
 
 async def deliver(message, repository, card, *args, **kwargs):
@@ -254,10 +286,13 @@ if renderer is not None:
         *assets.rglob("*.png"), *assets.rglob("*.ttf"), assets / "cards.css",
     )
     progress._number_card = progress_builder
+    adaptive.area_card = v3_areas
     menu.number_card = lambda **kwargs: original_numbers(**(kwargs | {"v3": True}))
     visual_delivery.try_send_visual = deliver
     scenario_training.try_send_visual = deliver
     visual_delivery.card_backend = prepare_backend
+else:
+    visual_delivery._card_png = timed_pillow
 
 
 @asynccontextmanager
@@ -318,6 +353,17 @@ async def resources():
     }
 
 
+@app.delete("/lab/file-cache/{owner}")
+async def evict_file(owner: int):
+    messages = telegram.messages[owner]
+    photo = next(message.photo[0] for message in reversed(messages.values()) if message.photo)
+    pool = app.state.repository._pool
+    return {"deleted": await pool.execute(
+        "DELETE FROM telegram_card_files WHERE bot_id=$1 AND file_id=$2",
+        BOT_USER.id, photo.file_id,
+    )}
+
+
 @app.post("/lab/seed/{owner}/{start}/{count}")
 async def seed(owner: int, start: int, count: int):
     repo = app.state.repository
@@ -368,6 +414,29 @@ async def open_written(owner: int):
     await repo.save_user_state(owner, "part2")
     await bank.bind_prompt(owner, issue, 1)
     return {"issue": issue}
+
+
+@app.post("/lab/ordinary/{owner}")
+async def open_ordinary(owner: int):
+    repo = app.state.repository
+    await repo.register_user(owner)
+    await repo.set_math_display(owner, "png")
+    source = Message(
+        message_id=1, date=datetime.now(UTC), chat=Chat(id=owner, type="private"),
+        from_user=User(id=owner, is_bot=False, first_name="Synthetic"),
+    ).as_(app.state.bot)
+    await router.choose_number(source, repo, app.state.oge15_repository)
+    return {"ok": True}
+
+
+@app.get("/lab/adaptive/{owner}")
+async def current_adaptive(owner: int):
+    store = Session(app.state.repository, owner)
+    row = await store.current()
+    if row is None:
+        return None
+    return {"problem": str(row["problem"]), "position": row["position"],
+            "answer": json.loads(row["snapshot"])["correct_answer"]}
 
 
 @app.get("/lab/records/{owner}")

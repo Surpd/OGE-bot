@@ -10,6 +10,10 @@ on:
       - 'app/bot/visual_delivery.py'
   workflow_dispatch:
 
+defaults:
+  run:
+    shell: bash
+
 permissions:
   contents: read
 

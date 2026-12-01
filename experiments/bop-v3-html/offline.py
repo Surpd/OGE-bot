@@ -8,9 +8,10 @@ from hashlib import sha256
 from itertools import product
 from pathlib import Path
 
-from components import LINKED_ASSETS, catalogue
+from components import LINKED_ASSETS, catalogue, catalogue_v3, document
 from runtime import Renderer, html_document
 
+from app.bot.adaptive import area_card
 from app.bot.bop_voice import voice_candidates
 from app.bot.menu import number_card
 from app.config import Settings, test_settings
@@ -23,17 +24,30 @@ async def build(directory: Path) -> None:
     linked = LINKED_ASSETS.set(True)
     manifests = {}
     try:
-        for flags in product((False, True), repeat=3):
-            seven, eleven, thirteen = flags
-            card, _ = number_card(
+        cards = {"adaptive": catalogue_v3(area_card()[0])}
+        for seven, eleven, thirteen in product((False, True), repeat=3):
+            values = (seven, eleven, thirteen)
+            name = "legacy-" + "".join(str(int(flag)) for flag in values)
+            cards[name] = number_card(
                 include_task7=seven, include_task11=eleven, include_task13=thirteen, v3=True,
-            )
+            )[0]
+        for name, card in cards.items():
             for voice in voice_candidates(card):
-                html = html_document(catalogue(replace(card, voice=voice)))
+                variant = replace(card, voice=voice)
+                html = html_document(catalogue(variant))
+                inline = LINKED_ASSETS.set(False)
+                try:
+                    inline_bytes = len(document(card.title, catalogue(variant)).encode())
+                finally:
+                    LINKED_ASSETS.reset(inline)
                 key = sha256(html.encode()).hexdigest()
                 png = await renderer.render(html)
                 (directory / f"{key}.png").write_bytes(png)
-                manifests[key] = {"flags": flags, "pose": voice.asset, "bytes": len(png)}
+                entry = manifests.setdefault(key, {
+                    "routes": [], "pose": voice.asset, "bytes": len(png),
+                    "html_bytes": len(html.encode()), "inline_bytes": inline_bytes,
+                })
+                entry["routes"].append(name)
         if not manifests:
             raise RuntimeError("No prebuilt catalogues")
         (directory / "manifest.json").write_text(json.dumps(manifests, indent=2) + "\n")

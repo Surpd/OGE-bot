@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from base64 import b64encode
 from contextvars import ContextVar
+from dataclasses import replace
 from functools import lru_cache
 from html import escape as e
 from io import BytesIO
@@ -192,6 +193,20 @@ def recommendation(title: str, entries: tuple[VisualEntry, ...]) -> str:
     content = "".join(f'<p>{e(entry.label)}</p>' for entry in entries)
     return (f'<section class="next">{icon("next")}<div><h2>{e(title)}</h2>'
             f'{content}</div></section>')
+
+
+def catalogue_v3(card: VisualCard) -> VisualCard:
+    from app.bot.trainings import TRAININGS
+
+    if card.screen != "numbers":
+        return card
+    names = {str(training.number): training.title for training in TRAININGS}
+    return replace(card, v3=True, sections=tuple(
+        replace(section, entries=tuple(replace(entry, label=names[entry.key])
+                                      for entry in section.entries))
+        if section.layout != "practical" else section
+        for section in card.sections
+    ))
 
 
 def catalogue(card: VisualCard) -> str:

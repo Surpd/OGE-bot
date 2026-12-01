@@ -3,7 +3,6 @@
 import argparse
 import asyncio
 import json
-import subprocess
 import threading
 import time
 import urllib.error
@@ -11,10 +10,6 @@ import urllib.request
 from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
-
-
-def docker(*args):
-    return subprocess.check_output(["docker", *args], text=True).strip()
 
 
 class Meter:
@@ -72,7 +67,8 @@ class BotLab:
                        "Content-Type": "application/json", **(extra or {})}
             body = json.dumps(data).encode() if data is not None else None
             request = urllib.request.Request(self.base+path, body, headers, method=method)
-            with urllib.request.urlopen(request, timeout=100) as response:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(request, timeout=100) as response:
                 return json.loads(content) if (content := response.read()) else None
 
         return await asyncio.to_thread(send)
@@ -149,14 +145,32 @@ class BotLab:
         return await self.payload(owner, f"p2:check:{issue['issue']}:*")
 
     async def graph_ready(self, owner):
-        await self.command(owner)
-        await self.click(owner, "nav:display")
-        await self.click(owner, "nav:math:png")
-        await self.click(owner, "nav:main")
-        await self.click(owner, "nav:numbers", "static")
+        await self.http(f"/lab/ordinary/{owner}", method="POST")
         await self.click(owner, "nav:task:11")
         await self.click(owner, "nav:family:11:0")
         return await self.payload(owner, "nav:begin:11")
+
+    async def result(self, owner):
+        await self.command(owner)
+        await self.click(owner, "nav:trainings")
+        await self.click(owner, "train:areas", "static")
+        await self.click(owner, "train:area:6")
+        await self.click(owner, "train:number:6")
+        for position in range(5):
+            row = await self.http(f"/lab/adaptive/{owner}")
+            assert row["position"] == position, row
+            problem = row["problem"]
+            phase = "checkpoint" if position == 4 else "setup"
+            await self.click(owner, f"ad:skip:{problem}", phase)
+            if position < 4:
+                await self.click(owner, f"ad:next:{problem}")
+        finish = await self.payload(owner, f"ad:finish:{problem}")
+        complete = await self.webhook("result", owner, finish)
+        assert any(e["media"] or "Тренировка" in e["text"] for e in complete["events"]), complete
+        duplicate = await self.webhook("duplicate-result", owner, finish,
+                                       update_id=complete["update"])
+        assert not duplicate["events"], duplicate
+        assert await self.http(f"/lab/adaptive/{owner}") is None
 
     async def health_under_load(self, meter, stop):
         while not stop.is_set():
@@ -183,7 +197,8 @@ async def workload(lab, meter, option):
         written = await lab.written_ready(500)
         static_owner = 501
         await lab.command(static_owner)
-        await lab.click(static_owner, "nav:numbers", "static")
+        await lab.click(static_owner, "nav:trainings")
+        await lab.click(static_owner, "train:areas", "static")
         graph = await lab.graph_ready(502)
         meter.phase = "idle-before"
         await asyncio.sleep(option.idle + 2 if option.idle else 3)
@@ -195,6 +210,9 @@ async def workload(lab, meter, option):
         meter.phase = "cache"
         for _ in range(5):
             await lab.webhook("cache", owners[0], await lab.progress_ready(owners[0]))
+        # Simulate eviction of only the Telegram ID while retaining ready PNG bytes.
+        await lab.http(f"/lab/file-cache/{owners[0]}", method="DELETE")
+        await lab.webhook("png-cache", owners[0], await lab.progress_ready(owners[0]))
         meter.phase = "sequential"
         for owner in owners[1:5]:
             await lab.webhook("sequential", owner, await lab.progress_ready(owner))
@@ -235,6 +253,9 @@ async def workload(lab, meter, option):
                 await lab.webhook("duplicate-message", 502, answer)
                 assert (await lab.http("/lab/records/502"))["attempts"] == 1
 
+        meter.phase = "result"
+        await lab.result(503)
+
         if option.mode != "baseline" and option.faults:
             for index, fault in enumerate(("disconnect", "timeout")):
                 meter.phase = fault
@@ -273,7 +294,8 @@ async def workload(lab, meter, option):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--container", required=True)
+    parser.add_argument("--cgroup", type=Path, required=True)
+    parser.add_argument("--started-at", type=float, required=True)
     parser.add_argument("--url", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--mode", required=True)
@@ -283,16 +305,11 @@ def main():
     parser.add_argument("--local-smoke", action="store_true")
     option = parser.parse_args()
     option.out.mkdir(parents=True, exist_ok=True)
-    pid = docker("inspect", "-f", "{{.State.Pid}}", option.container)
-    member = Path(f"/proc/{pid}/cgroup").read_text().strip().split("::", 1)[1]
-    path = Path("/sys/fs/cgroup") / member.lstrip("/")
-    if option.local_smoke:
-        # Local rootless Docker may not delegate controllers. Leave local numbers unqualified.
-        path = Path("/sys/fs/cgroup")
+    path = option.cgroup
     limit = (path / "memory.max").read_text().strip()
     swap = (path / "memory.swap.max").read_text().strip()
     cpu = (path / "cpu.max").read_text().strip()
-    meta = {"memory_max": limit, "swap_max": swap, "cpu_max": cpu, "cgroup": member,
+    meta = {"memory_max": limit, "swap_max": swap, "cpu_max": cpu,
             "qualified": not option.local_smoke, "mode": option.mode}
     (option.out / "cgroup-config.json").write_text(json.dumps(meta, indent=2))
     if not option.local_smoke:
@@ -307,11 +324,13 @@ def main():
                 await lab.http("/health")
                 break
             except OSError:
-                if time.monotonic() - start > 240:
+                elapsed = time.monotonic() - start
+                populated = (path / "cgroup.events").read_text().splitlines()[0]
+                if elapsed > 120 or populated == "populated 0":
                     raise
-                await asyncio.sleep(.2)
-        print(json.dumps({"phase": "startup", "elapsed_ms": (time.monotonic() - start) * 1000}),
-              file=lab.raw, flush=True)
+                await asyncio.sleep(.25)
+        elapsed_ms = (time.time() - option.started_at) * 1000
+        print(json.dumps({"phase": "startup", "elapsed_ms": elapsed_ms}), file=lab.raw, flush=True)
         meter.phase = "setup"
         await workload(lab, meter, option)
 

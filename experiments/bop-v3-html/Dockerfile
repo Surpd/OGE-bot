@@ -16,9 +16,10 @@ RUN --mount=type=secret,id=proxy_ca \
     && node node_modules/playwright-core/cli.js install --with-deps ${BROWSER_OPTIONS} "${BROWSER}" \
     && chmod -R a+rX /ms-playwright \
     && rm -rf /root/.npm /var/lib/apt/lists/*
-COPY --chmod=644 experiments/bop-v3-html/*.mjs experiments/bop-v3-html/*.py experiments/bop-v3-html/cards.css ./experiments/bop-v3-html/
-COPY --chmod=755 experiments/bop-v3-html/fonts ./experiments/bop-v3-html/fonts
-RUN ln -s /opt/bop/node_modules experiments/bop-v3-html/node_modules \
+COPY experiments/bop-v3-html/*.mjs experiments/bop-v3-html/*.py experiments/bop-v3-html/cards.css ./experiments/bop-v3-html/
+COPY experiments/bop-v3-html/fonts ./experiments/bop-v3-html/fonts
+RUN chmod -R a+rX experiments \
+    && ln -s /opt/bop/node_modules experiments/bop-v3-html/node_modules \
     && PYTHONPATH=. .venv/bin/python experiments/bop-v3-html/assets.py /opt/bop/assets \
     && chmod -R a+rX /opt/bop/assets
 USER 10001:10001

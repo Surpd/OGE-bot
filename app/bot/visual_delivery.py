@@ -306,7 +306,11 @@ async def _send_card(
         )
 
     async def deliver() -> Message | bool:
-        if card_backend is not None and (backend := card_backend(card)) is not None:
+        try:
+            backend = card_backend(card) if card_backend is not None else None
+        except Exception as error:
+            raise CardImageUnavailable from error
+        if backend is not None:
             key, render, cache = backend
             return await send_card_photo(message, db, key, filename, render, send, cache=cache)
         return await send_card_photo(

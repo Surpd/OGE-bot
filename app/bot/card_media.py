@@ -74,8 +74,8 @@ def image_key(kind: str, data: object) -> str:
 
 
 class PngCache:
-    def __init__(self, *, max_bytes: int = PNG_BYTES) -> None:
-        self.max_bytes = max_bytes
+    def __init__(self, *, max_bytes: int | None = None) -> None:
+        self.max_bytes = PNG_BYTES if max_bytes is None else max_bytes
         self._ready: OrderedDict[str, bytes] = OrderedDict()
         self._pending: dict[str, asyncio.Task[bytes]] = {}
         self._bytes = 0
