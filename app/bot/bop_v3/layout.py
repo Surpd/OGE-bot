@@ -248,7 +248,7 @@ class Layout:
         for tone, count, label in block.values:
             if not count and not block.results:
                 continue
-            item = f"{count} {label}"
+            item = f"{label.capitalize()} · {count}" if block.results else f"{count} {label}"
             width = measure(item, 12.5, 550) + 16
             if x + width > PAD + BODY:
                 x, y = PAD, y + 17
@@ -279,9 +279,9 @@ class Layout:
         return bar_y + 3
 
     def grid(self, block: Grid, y: float) -> float:
-        columns = 5 if block.design == "bars" else 6
-        cell = BODY / columns
         for part, label in ((False, "Первая часть"), (True, "Письменная часть")):
+            columns = 5 if block.design == "bars" and not part else 6
+            cell = BODY / columns
             tiles = tuple(tile for tile in block.tiles if (tile.number > 19) == part)
             if not tiles:
                 continue
