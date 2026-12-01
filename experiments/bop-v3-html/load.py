@@ -211,8 +211,13 @@ async def workload(lab, meter, option):
         for _ in range(5):
             await lab.webhook("cache", owners[0], await lab.progress_ready(owners[0]))
         # Simulate eviction of only the Telegram ID while retaining ready PNG bytes.
-        await lab.http(f"/lab/file-cache/{owners[0]}", method="DELETE")
-        await lab.webhook("png-cache", owners[0], await lab.progress_ready(owners[0]))
+        await lab.http("/lab/file-cache", method="DELETE")
+        png_cache = await lab.webhook("png-cache", owners[0], await lab.progress_ready(owners[0]))
+        if cold["renders"] and cold["renders"][0]["outcome"] == "png":
+            assert not png_cache["renders"] and any(
+                event["media"] == "upload" and event["filename"] == "bop-number-progress.png"
+                for event in png_cache["events"]
+            ), png_cache
         meter.phase = "sequential"
         for owner in owners[1:5]:
             await lab.webhook("sequential", owner, await lab.progress_ready(owner))

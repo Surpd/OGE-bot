@@ -366,14 +366,13 @@ async def resources():
     }
 
 
-@app.delete("/lab/file-cache/{owner}")
-async def evict_file(owner: int):
-    messages = telegram.messages[owner]
-    photo = next(message.photo[0] for message in reversed(messages.values()) if message.photo)
+@app.delete("/lab/file-cache")
+async def evict_files():
+    # This database is private to the lab. Clear all synthetic bot references so
+    # either pose chosen by the next real callback must use the in-memory PNG cache.
     pool = app.state.repository._pool
     return {"deleted": await pool.execute(
-        "DELETE FROM telegram_card_files WHERE bot_id=$1 AND file_id=$2",
-        BOT_USER.id, photo.file_id,
+        "DELETE FROM telegram_card_files WHERE bot_id=$1", BOT_USER.id,
     )}
 
 
