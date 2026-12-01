@@ -218,6 +218,7 @@ async def workload(lab, meter, option):
             await lab.webhook("sequential", owner, await lab.progress_ready(owner))
 
         for sequence, size in enumerate((3, 5, 10), 1):
+            meter.phase = f"prepare-{size}"
             batch = owners[:size]
             payloads = []
             for owner in batch:

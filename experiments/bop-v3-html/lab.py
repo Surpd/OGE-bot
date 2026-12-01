@@ -34,7 +34,7 @@ from app.bot import (
     scenario_training,
     visual_delivery,
 )
-from app.bot.card_media import PngCache
+from app.bot.card_media import PngCache, png_cache
 from app.bot.visual_models import VisualCard
 from app.main import create_app
 from app.math.generator import generate
@@ -159,8 +159,11 @@ async def fake_tokens(**request):
 
 async def fake_assessment(**request):
     await asyncio.sleep(.4)
+    context = json.loads(request["input"][0]["content"][0]["text"])
+    evidence = [{"criterion": context["rubric"]["levels"]["1"]["rule"],
+                 "student_evidence": "Преобразование уравнения на учебном образце."}]
     assessment = Assessment(
-        status="graded", score=1, max_score=2, criterion_evidence=[],
+        status="graded", score=1, max_score=2, criterion_evidence=evidence,
         correct_steps=[r"Верно получено \(x=2\)."], errors=["Нет проверки корня."],
         feedback="Промежуточный результат верен.", next_step="Проверьте корень.",
         needs_review=False, confidence=.9,
@@ -345,11 +348,12 @@ async def messages(owner: int):
 
 @app.get("/lab/resources")
 async def resources():
+    current = cache if renderer else png_cache
     return {
         "worker": renderer.process.pid if renderer and renderer.process else None,
         "launches": renderer.launches if renderer else 0,
-        "png_cache_bytes": cache._bytes,
-        "png_cache_items": len(cache._ready),
+        "png_cache_bytes": current._bytes,
+        "png_cache_items": len(current._ready),
     }
 
 

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { PngRenderer } from "./renderer.mjs";
 
 const documents = new Map();
+const assets = { css: 0, fonts: 0, art: 0 };
 const server = createServer(async (req, res) => {
   const path = req.url;
   if (documents.has(path)) {
@@ -19,7 +20,9 @@ const server = createServer(async (req, res) => {
     try {
       const css = path === "/cards.css";
       const data = await readFile(join("/opt/bop/assets", path));
-      const type = css ? "text/css" : path.endsWith(".png") ? "image/png" : "font/ttf";
+      const isArt = path.endsWith(".png");
+      assets[css ? "css" : isArt ? "art" : "fonts"]++;
+      const type = css ? "text/css" : isArt ? "image/png" : "font/ttf";
       res.writeHead(200, {
         "Content-Type": type,
         "Cache-Control": "public, max-age=31536000, immutable",
@@ -62,7 +65,7 @@ async function handle({ id, action, html }) {
       documents.set(url, html);
       png = await renderer.render(origin + url);
     }
-    send({ id, ms: performance.now() - start, png: png?.toString("base64") });
+    send({ id, ms: performance.now() - start, assets, png: png?.toString("base64") });
   } catch (error) {
     send({ id, error: error.name, ms: performance.now() - start });
   } finally {

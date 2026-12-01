@@ -23,6 +23,25 @@ def html_document(markup: str) -> str:
             f'<body class="oswald">{markup}</body></html>')
 
 
+def kill_worker(pid: int) -> None:
+    """Kill Chromium's detached descendants as well as the Node process group."""
+    children: dict[int, list[int]] = {}
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            parent = int(stat.read_text().rsplit(")", 1)[1].split()[1])
+            children.setdefault(parent, []).append(int(stat.parent.name))
+        except (OSError, ValueError, IndexError):
+            continue
+    tree = [pid]
+    for process in tree:
+        tree.extend(children.get(process, ()))
+    for process in reversed(tree[1:]):
+        with suppress(ProcessLookupError):
+            os.kill(process, signal.SIGKILL)
+    with suppress(ProcessLookupError):
+        os.killpg(pid, signal.SIGKILL)
+
+
 class Renderer:
     def __init__(
         self, *, slots: int = 1, capacity: int = 4, width: int = 1200, idle: float = 0,
@@ -52,9 +71,7 @@ class Renderer:
                 if future is not None and not future.done():
                     future.set_result(data)
         finally:
-            # Worker and browser share a group. Clean up children even if Node exited first.
-            with suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
+            kill_worker(process.pid)
             for future in self.requests.values():
                 if not future.done():
                     future.set_exception(RuntimeError("renderer exited"))
@@ -82,8 +99,7 @@ class Renderer:
             try:
                 await asyncio.wait_for(worker.wait(), 3)
             except TimeoutError:
-                with suppress(ProcessLookupError):
-                    os.killpg(worker.pid, signal.SIGKILL)
+                kill_worker(worker.pid)
                 await worker.wait()
             await self.reader
             self.process = None
@@ -114,8 +130,7 @@ class Renderer:
             if process is not None:
                 async with self.lock:
                     if process is self.process:
-                        with suppress(ProcessLookupError):
-                            os.killpg(process.pid, signal.SIGKILL)
+                        kill_worker(process.pid)
                         await process.wait()
                         await self.reader
                         self.process = None
@@ -153,7 +168,8 @@ class Renderer:
                 if "error" in reply:
                     raise RuntimeError(reply["error"])
                 png = base64.b64decode(reply["png"], validate=True)
-                sample.update(outcome="png", worker_ms=reply["ms"], png_bytes=len(png))
+                sample.update(outcome="png", worker_ms=reply["ms"], png_bytes=len(png),
+                              assets=reply["assets"])
                 return png
             finally:
                 self.limit.release()
