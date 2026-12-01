@@ -67,7 +67,9 @@ _V3_SCREENS = _LEARNER_SCREENS | {
 
 
 def v3_enabled(screen: str, message: Message, user_id_override: int | None = None) -> bool:
-    return (screen in _V3_SCREENS and message.chat.type == "private"
+    if screen not in _V3_SCREENS or not get_settings().oge_visual_v3_user_ids:
+        return False
+    return (message.chat.type == "private"
             and visits.enabled(screen, _viewer_id(message, user_id_override)))
 
 
