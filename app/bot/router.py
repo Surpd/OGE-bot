@@ -497,11 +497,17 @@ async def _show_saved_training_choice(
     title = next((item.title for item in TRAININGS if item.number == number), f"№{number}")
     problem_id = str(problem.get("problem_id", ""))
     await repository.save_user_state(user_id, "number_selection")
+    from app.bot.visual_models import VisualCard
+
+    note = "Можно продолжить её или начать заново."
     await send_text(
         message,
         repository,
-        f"Сохранена практика: №{number} · {title}.\nМожно продолжить её или начать заново.",
+        f"Сохранена практика: №{number} · {title}.\n{note}",
         reply_markup=saved_training_menu(number, problem_id),
+        user_id_override=user_id,
+        visual=VisualCard("saved_training", "Сохранена практика", f"№{number} · {title}",
+                          note=note, personalized=True, pose="tablet-focused"),
     )
     return True
 

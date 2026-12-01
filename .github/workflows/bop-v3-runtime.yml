@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bop-v3-application-checked-${{ github.ref }}
+  group: bop-v3-application-release-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

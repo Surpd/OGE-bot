@@ -79,7 +79,7 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
     blocks: list[Block] = []
     if card.screen in {"numbers", "types", "progress_numbers", "progress_journal", "part2"}:
         hero = "compact"
-    if pose in {"coffee-left", "point-left"}:
+    if pose == "coffee-left":
         hero = "left"
     if card.screen == "progress_summary" and card.tiles:
         hero = "lower" if grid_style == "map" else "overview"

@@ -23,6 +23,7 @@ from app.bot.visual_models import VisualCard
 STATIC = ASSETS / "cards"
 STATIC_SCREENS = frozenset({
     "welcome", "menu", "trainings", "numbers", "part2", "stories", "types", "progress_numbers",
+    "written_result",
 })
 DESIGN_VERSION = "arc-v3.1"
 logger = logging.getLogger("uvicorn.error.bop_v3")
@@ -122,7 +123,7 @@ def static_variants(card: VisualCard) -> tuple[VisualCard, ...]:
     if (card.screen == "menu" and not card.personalized and card.voice
             and card.voice.id == "BOP-120"):
         return card, replace(card, pose="coffee-right", voice=None)
-    poses = {"welcome": "coffee-left", "numbers": "point-left", "trainings": "coffee-right"}
+    poses = {"welcome": "coffee-left", "numbers": "coffee-left", "trainings": "coffee-right"}
     if (pose := poses.get(card.screen)) and not card.personalized and card.pose is None:
         return card, replace(card, pose=pose)
     return (card,)

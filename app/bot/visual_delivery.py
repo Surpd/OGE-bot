@@ -61,7 +61,9 @@ _SCREEN_FLAGS["progress_numbers"] = _SCREEN_FLAGS["number_progress"]
 _LEARNER_SCREENS = frozenset(_SCREEN_FLAGS) | {
     "menu", "trainings", "personal_choice", "error_review",
 }
-_V3_SCREENS = _LEARNER_SCREENS | {"progress_summary", "written_state", "settings"}
+_V3_SCREENS = _LEARNER_SCREENS | {
+    "progress_summary", "written_state", "written_result", "saved_training", "settings",
+}
 
 
 def v3_enabled(screen: str, message: Message, user_id_override: int | None = None) -> bool:

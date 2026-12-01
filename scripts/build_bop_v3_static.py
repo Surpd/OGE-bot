@@ -18,6 +18,7 @@ from app.bot.bop_v3.scene import project  # noqa: E402
 from app.bot.bop_v3.service import STATIC, static_path, static_variants  # noqa: E402
 from app.bot.bop_voice import restore_voice  # noqa: E402
 from app.bot.menu import main_menu_card, welcome_card  # noqa: E402
+from app.bot.part2_progress import written_result_card  # noqa: E402
 from app.bot.progress import _numbers_card  # noqa: E402
 from app.bot.visual_models import VisualCard  # noqa: E402
 from app.config import Settings, test_settings  # noqa: E402
@@ -26,6 +27,8 @@ from scripts.build_static_visual_cards import static_cards  # noqa: E402
 
 def cards() -> Iterator[VisualCard]:
     yield from static_cards()
+    for score in (None, 0, 1, 2):
+        yield written_result_card(score)
     for written in (False, True):
         token = test_settings.set(Settings(_env_file=None, oge_part2_enabled=written))
         try:

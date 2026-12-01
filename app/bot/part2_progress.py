@@ -17,6 +17,15 @@ from app.persistence.part2_insights import history, revision, summary
 from app.persistence.repository import Repository
 
 
+def written_result_card(score: int | None) -> VisualCard:
+    return VisualCard(
+        "written_result", "Проверка работы", "Письменное задание",
+        metrics=(VisualMetric(str(score), "из 2 · предварительная оценка"),)
+        if score is not None else (),
+        note="Балл не выставлен." if score is None else "", pose="tablet-focused",
+    )
+
+
 def _written_number_card(
     number: int, values: dict[str, Any], states: tuple[VisualEntry, ...],
 ) -> VisualCard:

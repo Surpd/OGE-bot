@@ -119,6 +119,14 @@ async def check(
             "\nОтправьте одно чёткое фото решения ответом на сообщение с заданием. "
             "Затем нажмите «Проверить решение»."
         )
+    math_feedback = has_mathematics(reply)
+    visual = None
+    if not math_feedback and len(reply) <= 1024:
+        from app.bot.part2_progress import written_result_card
+        from app.bot.visual_delivery import v3_enabled
+
+        if v3_enabled("written_result", message, owner):
+            visual = written_result_card(result.assessment.score if result else None)
     await send_text(
         message,
         repo,
@@ -127,7 +135,8 @@ async def check(
         user_id_override=owner,
         rich_with_navigation=True,
         text_on_photo_rejection=result is not None,
-        math_family="written-feedback" if has_mathematics(reply) else None,
+        math_family="written-feedback" if math_feedback else None,
+        visual=visual, visual_caption=reply if visual else None,
     )
 
 
