@@ -206,7 +206,7 @@ async def workload(lab, meter, option):
     health = asyncio.create_task(lab.health_under_load(meter, stop))
     try:
         # Distinct counters for each member of each burst, and across bursts.
-        owners = list(range(100, 110))
+        owners = list(range(100, 114 if option.runtime else 110))
         for index, owner in enumerate(owners):
             await lab.initial_progress(owner, 5 + index)
         written = await lab.written_ready(500)
@@ -223,7 +223,7 @@ async def workload(lab, meter, option):
         await asyncio.sleep(option.idle + 2 if option.idle else 3)
         meter.phase = "cold"
         cold = await lab.webhook("cold", owners[0], await lab.progress_ready(owners[0]))
-        if option.mode != "baseline":
+        if option.mode != "baseline" or option.runtime == "pilot":
             assert cold["renders"], cold
 
         meter.phase = "cache"
@@ -245,40 +245,56 @@ async def workload(lab, meter, option):
         if option.comparison:
             waves.append((10, False))
         waves.append((10, True))
+        if option.runtime:
+            waves += [(10, True), (10, True), (14, False)]
         for sequence, (size, mixed) in enumerate(waves, 1):
             meter.phase = f"prepare-{sequence}"
             batch = owners[:size]
             payloads = []
-            offset = 800 if option.comparison and mixed else sequence*30
+            offset = (1700 + 100 * sequence if option.runtime else
+                      800 if option.comparison and mixed else sequence * 30)
             for owner in batch:
                 await lab.http(f"/lab/seed/{owner}/{offset}/{sequence*13}", method="POST")
                 payloads.append(await lab.progress_ready(owner))
             meter.phase = "burst-10-only" if size == 10 and not mixed else f"burst-{size}"
+            graph_owner, written_owner, answer_owner = 502, 500, 504
+            if mixed and option.runtime and sequence > 4:
+                meter.phase += f"-repeat-{sequence - 4}"
+                graph_owner, written_owner, answer_owner = (
+                    510 + sequence * 3, 511 + sequence * 3, 512 + sequence * 3
+                )
+                written = await lab.written_ready(written_owner)
+                graph = await lab.graph_ready(graph_owner)
+                first = await lab.graph_ready(answer_owner)
+                await lab.webhook("setup", answer_owner, first)
+                mixed_answer = await lab.graph_answer(answer_owner)
             jobs = [lab.webhook(meter.phase, owner, payload)
                     for owner, payload in zip(batch, payloads, strict=True)]
             if mixed:
-                jobs += [lab.webhook("mixed-graph", 502, graph),
-                         lab.webhook("mixed-written", 500, written)]
+                jobs += [lab.webhook("mixed-graph", graph_owner, graph),
+                         lab.webhook("mixed-written", written_owner, written)]
                 if option.comparison:
-                    jobs.append(lab.webhook("mixed-answer", 504, mixed_answer))
+                    jobs.append(lab.webhook("mixed-answer", answer_owner, mixed_answer))
             outcomes = await asyncio.gather(*jobs)
             if mixed:
                 graph_result, written_result = outcomes[size:size+2]
                 if option.comparison:
-                    assert (await lab.http("/lab/records/504"))["attempts"] == 1
+                    assert (await lab.http(f"/lab/records/{answer_owner}"))["attempts"] == 1
                 assert any(event["filename"] == "oge11.png"
                            for event in graph_result["events"]), graph_result
-                assert (await lab.http("/lab/records/500"))["grade_count"] == 1, written_result
-                assert (await lab.http("/lab/records/500"))["work_count"] == 1
-                await lab.webhook("duplicate-written", 500, written,
+                written_data = await lab.http(f"/lab/records/{written_owner}")
+                assert written_data["grade_count"] == 1, written_result
+                assert written_data["work_count"] == 1
+                await lab.webhook("duplicate-written", written_owner, written,
                                   update_id=written_result["update"])
-                assert (await lab.http("/lab/records/500"))["grade_count"] == 1
-                answer = await lab.graph_answer(502)
-                answered = await lab.webhook("math-answer", 502, answer)
-                await lab.webhook("duplicate-answer", 502, answer, update_id=answered["update"])
+                assert (await lab.http(f"/lab/records/{written_owner}"))["grade_count"] == 1
+                answer = await lab.graph_answer(graph_owner)
+                answered = await lab.webhook("math-answer", graph_owner, answer)
+                await lab.webhook("duplicate-answer", graph_owner, answer,
+                                  update_id=answered["update"])
                 # Also redeliver the same student message under a fresh update id.
-                await lab.webhook("duplicate-message", 502, answer)
-                assert (await lab.http("/lab/records/502"))["attempts"] == 1
+                await lab.webhook("duplicate-message", graph_owner, answer)
+                assert (await lab.http(f"/lab/records/{graph_owner}"))["attempts"] == 1
 
         meter.phase = "result"
         await lab.result(503)
@@ -296,7 +312,9 @@ async def workload(lab, meter, option):
                 assert any(e["media"] == "upload" and e["filename"] == "bop-number-progress.png"
                            for e in recovered["events"]), recovered
 
-        ensure_new = option.comparison and option.mode != "baseline" and option.soak >= 250
+        ensure_new = option.soak >= 250 and option.comparison and (
+            option.mode != "baseline" or option.runtime == "pilot"
+        )
         if ensure_new:
             # Start above all previous visible totals, then increase the issued count
             # on every request. Round-robin users can produce equal visual data.
@@ -305,10 +323,23 @@ async def workload(lab, meter, option):
         meter.phase = "soak"
         for index in range(option.soak):
             owner = owners[0] if ensure_new else owners[index % len(owners)]
-            start = 1200 + index if ensure_new else 250 + index
+            start = (4200 if option.runtime else 1200) + index if ensure_new else 250 + index
             count = 1 if ensure_new else 1 + index % 2
             await lab.http(f"/lab/seed/{owner}/{start}/{count}", method="POST")
-            row = await lab.webhook("soak", owner, await lab.progress_ready(owner))
+            if option.runtime and index % 3:
+                # The menu provides a fresh valid revision without asking any other dynamic card.
+                await lab.command(owner)
+                dashboard = await lab.payload(owner, "nav:progress")
+                if index % 3 == 2:
+                    await lab.webhook("soak-preparation", owner, dashboard)
+                    dashboard = await lab.payload(owner, "progress:history:0")
+                row = await lab.webhook("soak", owner, dashboard)
+            else:
+                if option.runtime:
+                    # Restore the overview keyboard after a preceding history visit.
+                    await lab.command(owner)
+                    await lab.click(owner, "nav:progress")
+                row = await lab.webhook("soak", owner, await lab.progress_ready(owner))
             if ensure_new:
                 assert [render["outcome"] for render in row["renders"]] == ["png"], row
             if index % 10 == 0:
@@ -341,7 +372,10 @@ def main():
     parser.add_argument("--faults", action="store_true")
     parser.add_argument("--local-smoke", action="store_true")
     parser.add_argument("--comparison", action="store_true")
+    parser.add_argument("--runtime", choices=("pilot", "control"))
     option = parser.parse_args()
+    if option.runtime:
+        option.comparison = True
     option.out.mkdir(parents=True, exist_ok=True)
     path = option.cgroup
     limit = (path / "memory.max").read_text().strip()

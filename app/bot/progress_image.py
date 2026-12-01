@@ -25,6 +25,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 from app.bot.card_media import PHOTO_LIMIT, Photo, image_key, send_card_photo
 from app.bot.presentation import MathDeliveryUncertain
+from app.bot.visual_models import VisualCard, VisualEntry, VisualMetric, VisualSection, VisualTile
 from app.persistence.training_insights import (
     MIN_ANSWERED_SAMPLE,
     has_recommendation_sample,
@@ -340,6 +341,30 @@ async def load_progress_page(
     return insights
 
 
+def overview_card(insights: dict[str, Any]) -> VisualCard:
+    total = insights["total"]
+    count = 25 if "written" in insights else 19
+    identity = " · ".join(filter(None, (insights.get("display_identity"),
+                                       insights.get("display_handle"))))
+    metrics = tuple(VisualMetric(str(total.get(field, 0)), label) for field, label in (
+        ("correct", "Верно"), ("answered_tasks", "С ответом"), ("skipped", "Пропущено"),
+    ))
+    if count == 25:
+        metrics += (VisualMetric(
+            str(sum(row.get("first_points", 0) for row in insights["written"].values())),
+            "Баллы первых письменных работ",
+        ),)
+    tip = _recommendation(insights)
+    tiles = tuple(VisualTile(*tile) for tile in dashboard_tile_values(insights, count))
+    pose = "tablet-focused" if total.get("answered_tasks") else "peek-bottom-up"
+    return VisualCard(
+        "progress_summary", "Мой прогресс", identity or "Математика для ОГЭ",
+        metrics=metrics, tiles=tiles,
+        sections=(VisualSection("Следующий шаг", (VisualEntry(tip),)),) if tip else (),
+        personalized=True, pose=pose,
+    )
+
+
 async def send_progress_image(
     message: Any,
     repository: Any,
@@ -361,8 +386,13 @@ async def send_progress_image(
     if viewer and viewer.id == user_id and not viewer.is_bot:
         handle = f"@{viewer.username}" if viewer.username else ""
         insights = {**insights, "display_identity": viewer.full_name, "display_handle": handle}
-    from app.bot.visual_delivery import visual_enabled
+    from app.bot.visual_delivery import try_send_visual, v3_enabled, visual_enabled
 
+    if getattr(message, "chat", None) and v3_enabled("progress_summary", message, user_id):
+        return await try_send_visual(
+            message, repository, overview_card(insights), progress_image_keyboard(insights),
+            user_id_override=user_id, edit_existing=edit_existing, edit_progress=edit_existing,
+        ) is not None
     if getattr(message, "chat", None) and visual_enabled("number_progress", message, user_id):
         insights = {**insights, "show_character": True}
     total = insights["total"]

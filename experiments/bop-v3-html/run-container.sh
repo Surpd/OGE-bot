@@ -27,6 +27,17 @@ if [[ -n "${BOP_COMPARE:-}" ]]; then
   module=compare_lab
   comparison=(--comparison)
 fi
+legacy_visual=true
+pilot_ids=
+if [[ -n "${BOP_RUNTIME:-}" ]]; then
+  image=oge-current
+  module=lab
+  comparison=(--runtime "$BOP_RUNTIME")
+  legacy_visual=false
+  if [[ "$BOP_RUNTIME" == pilot ]]; then
+    pilot_ids=$(seq -s, 100 130),$(seq -s, 500 550)
+  fi
+fi
 channel=
 if [[ "$browser" == full ]]; then channel=chromium; fi
 
@@ -88,7 +99,8 @@ docker create --init --name "$app" --network "$network" "${publish[@]}" \
   -e "PYTHONPATH=${BOP_COMPARE:+/srv/oge-trainer/experiments/bop-v3-compare:}$python_path" \
   -e "BOP_COMPARE=${BOP_COMPARE:-}" -e TELEGRAM_WEBHOOK_SECRET=synthetic-secret \
   -e OGE_PART2_ENABLED=true -e OGE_GRADING_ENABLED=true -e OPENAI_API_KEY=synthetic \
-  -e OGE_VISUAL_LEARNER_ENABLED=true -e BOP_CHANNEL="$channel" \
+  -e "OGE_VISUAL_LEARNER_ENABLED=$legacy_visual" -e "OGE_VISUAL_V3_USER_IDS=$pilot_ids" \
+  -e "BOP_RUNTIME=${BOP_RUNTIME:-}" -e BOP_CHANNEL="$channel" \
   -e BOP_MODE="$mode" -e BOP_WIDTH="$width" -e BOP_SLOTS="$slots" -e BOP_IDLE="$idle" \
   -e "BOP_CAPACITY=${BOP_CAPACITY:-4}" -e "BOP_QUEUE_TIMEOUT=${BOP_QUEUE_TIMEOUT:-12}" \
   -e "BOP_SINGLE_PROCESS=${BOP_SINGLE_PROCESS:-0}" \

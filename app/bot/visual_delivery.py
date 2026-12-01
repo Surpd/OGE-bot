@@ -25,6 +25,7 @@ from aiogram.types import (
 
 from app.adaptive.session import Session
 from app.bot.bop_history import ResultVoice, result_key
+from app.bot.bop_v3 import visits
 from app.bot.bop_voice import VoiceSelection, delivery_history
 from app.bot.card_media import PHOTO_LIMIT as PHOTO_LIMIT
 from app.bot.card_media import (
@@ -46,7 +47,9 @@ from app.persistence.repository import Repository
 logger = logging.getLogger(__name__)
 # Optional process-local adapter for the rendering experiment.
 card_backend: Callable[[VisualCard], tuple[str, RenderPng, PngCache] | None] | None = None
-_PROGRESS_CARDS = frozenset({"progress_numbers", "number_progress", "progress_journal"})
+_PROGRESS_CARDS = frozenset({
+    "progress_numbers", "number_progress", "progress_journal", "progress_summary",
+})
 _SCREEN_FLAGS = {
     screen: f"oge_visual_{screen}_enabled"
     for screen in (
@@ -58,6 +61,12 @@ _SCREEN_FLAGS["progress_numbers"] = _SCREEN_FLAGS["number_progress"]
 _LEARNER_SCREENS = frozenset(_SCREEN_FLAGS) | {
     "menu", "trainings", "personal_choice", "error_review",
 }
+_V3_SCREENS = _LEARNER_SCREENS | {"progress_summary", "written_state", "settings"}
+
+
+def v3_enabled(screen: str, message: Message, user_id_override: int | None = None) -> bool:
+    return (screen in _V3_SCREENS and message.chat.type == "private"
+            and visits.enabled(screen, _viewer_id(message, user_id_override)))
 
 
 def _viewer_id(message: Message, override: int | None) -> int | None:
@@ -77,6 +86,8 @@ def _allowed_users(value: str) -> frozenset[int]:
 
 def visual_enabled(screen: str, message: Message, user_id_override: int | None = None) -> bool:
     settings = get_settings()
+    if v3_enabled(screen, message, user_id_override):
+        return screen != "part2" or settings.oge_part2_enabled
     flag = _SCREEN_FLAGS.get(screen)
     if (
         screen not in _LEARNER_SCREENS
@@ -176,6 +187,13 @@ async def try_send_visual(
     if not visual_enabled(card.screen, message, user_id_override):
         return None
     user_id = _viewer_id(message, user_id_override)
+    use_layers = v3_enabled(card.screen, message, user_id)
+    if use_layers:
+        from app.bot.bop_v3.service import static_variants
+
+        card = replace(card, v3=True)
+        variants = static_variants(card)
+        card = variants[(user_id or 0) % len(variants)]
     from app.bot.navigation import NavigationMessage, prepare_navigation_markup
 
     prepared = cast(InlineKeyboardMarkup | None, prepare_navigation_markup(markup))
@@ -187,6 +205,11 @@ async def try_send_visual(
     ):
         card = replace(card, recommendation_action="")
 
+    try:
+        if use_layers:
+            visits.ensure_current()
+    except visits.StaleView:
+        return message
     key = result_key(card.result_id)
     pool = getattr(repository, "_pool", None)
     sent = None
@@ -210,7 +233,7 @@ async def try_send_visual(
                 sent, displayed = await _send_card(
                     message, replace(card, voice=result.selection), prepared, reply_parameters,
                     caption, edit_existing=edit_existing, edit_progress=edit_progress,
-                    db=conn, before_send=before_send, owner=user_id,
+                    db=conn, before_send=before_send, owner=user_id, use_layers=use_layers,
                 )
                 attempted = delivering
                 delivering = False
@@ -222,28 +245,43 @@ async def try_send_visual(
                     except Exception:
                         # An idempotent retry also covers a lost database acknowledgement.
                         await result.confirm(store, conn, key, displayed)
+        except visits.StaleView:
+            return message
         except Exception as error:
             if delivering:
                 raise
             logger.warning("visual_voice_storage_failed type=%s", type(error).__name__)
     else:
         visit = ""
-        if card.v3:
+        packed = is_static(card)
+        if use_layers:
+            from app.bot.bop_v3.service import is_static as v3_static
+
+            packed = v3_static(card) and not card.personalized
+        if use_layers and card.voice_event and not card.result_id and not packed:
+            from app.bot.bop_v3.scene import project
+            from app.bot.bop_v3.service import scene_hash
+
+            visit = f"{card.screen}:{scene_hash(project(card))}"
+        elif card.v3:
             source = message.visual_visit_id if isinstance(message, NavigationMessage) else ""
             source = source or f"message:{message.chat.id}:{message.message_id}"
             visit = f"{source}:{card.screen}"
-        voice = card.voice if is_static(card) else (
+        voice = card.voice if packed else (
             delivery_history.choose(user_id, card, visit) if user_id is not None else None
         )
-        sent, displayed = await _send_card(
-            message, replace(card, voice=voice), prepared, reply_parameters, caption,
-            edit_existing=edit_existing, edit_progress=edit_progress,
-            db=pool,
-            owner=user_id if (
-                card.personalized or card.screen in _PROGRESS_CARDS
-                or card.screen == "training_result"
-            ) else None,
-        )
+        try:
+            sent, displayed = await _send_card(
+                message, replace(card, voice=voice), prepared, reply_parameters, caption,
+                edit_existing=edit_existing, edit_progress=edit_progress,
+                db=pool, use_layers=use_layers,
+                owner=user_id if (
+                    card.personalized or card.screen in _PROGRESS_CARDS
+                    or card.screen == "training_result"
+                ) else None,
+            )
+        except visits.StaleView:
+            return message
         if sent is not None and user_id is not None:
             delivery_history.record(user_id, card, displayed, visit)
     if sent is not None:
@@ -267,6 +305,7 @@ async def _send_card(
     db: Database | None = None,
     before_send: Callable[[VoiceSelection | None], Awaitable[None]] | None = None,
     owner: int | None = None,
+    use_layers: bool = False,
 ) -> tuple[Message | None, VoiceSelection | None]:
     from app.bot.navigation import NavigationMessage, navigation_screen
 
@@ -282,6 +321,8 @@ async def _send_card(
 
     async def send(photo: Photo) -> Message | bool:
         nonlocal retrying_invalid_id
+        if use_layers:
+            visits.ensure_current()
         if before_send is not None:
             await before_send(card.voice)
         if edit_target is not None and (
@@ -306,13 +347,22 @@ async def _send_card(
         )
 
     async def deliver() -> Message | bool:
+        backend: tuple[str, RenderPng, PngCache] | None
         try:
-            backend = card_backend(card) if card_backend is not None else None
+            if use_layers:
+                from app.bot.bop_v3.service import prepare
+
+                backend = prepare(card, owner)
+            else:
+                backend = card_backend(card) if card_backend is not None else None
         except Exception as error:
             raise CardImageUnavailable from error
         if backend is not None:
             key, render, cache = backend
-            return await send_card_photo(message, db, key, filename, render, send, cache=cache)
+            return await send_card_photo(
+                message, db, key, filename, render, send, cache=cache,
+                wait_png=visits.wait_png if use_layers else None,
+            )
         return await send_card_photo(
             message, db, card_image_key(card, owner), filename, lambda: _card_png(card), send,
         )
@@ -337,6 +387,8 @@ async def _send_card(
                 card = replace(card, voice=None, pose="")
                 sent = await deliver()
     except CardImageUnavailable as error:
+        if use_layers:
+            visits.ensure_current()
         logger.warning("visual_png_render_failed screen=%s type=%s",
                        card.screen, type(error.__cause__).__name__)
         return None, None

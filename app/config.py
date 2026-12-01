@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     oge_visual_companion_only: bool = False
     # Optional audience restriction for both the full UI and legacy screen flags.
     oge_visual_user_ids: str = ""
+    # V3 uses a separate, mandatory pilot allowlist.
+    oge_visual_v3_user_ids: str = ""
+    oge_visual_v3_disabled_screens: str = ""
     oge_grading_max_images: int = Field(default=1, ge=1, le=1)
     oge_grading_enabled: bool = False
     oge_grading_model: str = GRADING_MODEL

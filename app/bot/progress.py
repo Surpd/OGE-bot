@@ -13,7 +13,13 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, R
 from aiogram.utils.formatting import Bold, Text, as_list
 
 from app.bot.visual_delivery import build_visual, visual_enabled
-from app.bot.visual_models import VisualCard, VisualEntry, VisualMetric, VisualSection
+from app.bot.visual_models import (
+    VisualCard,
+    VisualEntry,
+    VisualMetric,
+    VisualProgress,
+    VisualSection,
+)
 from app.persistence.training_insights import (
     _STORY_NAMES,
     MIN_ANSWERED_SAMPLE,
@@ -523,6 +529,7 @@ def _number_card(
         VisualEntry(
             label=str(row["name"]),
             key=str(index),
+            meter=(row["correct"], row["answered_tasks"]) if row.get("answered_tasks") else None,
             detail=" · ".join(part for part in (
                 f"{row['correct']}/{row['answered_tasks']} верно"
                 if row.get("answered_tasks") else "",
@@ -592,6 +599,12 @@ def _number_card(
         hint=(f"Для оценки нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
               if answered < MIN_ANSWERED_SAMPLE else ""),
         voice_event=voice_event,
+        progress=VisualProgress(
+            values.get("correct", 0), answered, success_label(values),
+            values.get("first_correct", 0), values.get("second_correct", 0),
+            values.get("unknown_correct_attempt", 0), values.get("unassisted_correct", 0),
+            values.get("assisted_correct", 0), values.get("unknown_assistance", 0),
+        ),
     )
 
 
@@ -869,9 +882,13 @@ async def progress_navigation(
     ) else None
     is_overview = _is_overview(old_message)
     if section in {"summary", "refresh"}:
+        from app.bot.bop_v3.visits import is_current
+
         if overview is not None and await send_progress_image(
             overview, repository, user_id, "summary", edit_existing=True, viewer=message.from_user
         ):
+            if not is_current():
+                return
             try:
                 await old_message.delete()
             except (TelegramBadRequest, TelegramNotFound):
@@ -880,7 +897,7 @@ async def progress_navigation(
         if await send_progress_image(
             message, repository, user_id, "summary", edit_existing=is_overview
         ):
-            if not is_overview:
+            if not is_overview and is_current():
                 try:
                     await old_message.delete()
                 except (TelegramBadRequest, TelegramNotFound):

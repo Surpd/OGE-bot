@@ -197,6 +197,15 @@ async def model_status(_settings):
 diagnostics.model_status = model_status
 telegram = Telegram()
 app = create_app(bot=Bot("123456:SYNTHETIC", session=telegram))
+V3_RUNTIME = os.environ.get("BOP_RUNTIME")
+if V3_RUNTIME == "control":
+    from app.bot import progress_image
+
+    async def no_overview(*args, **kwargs):
+        return False
+
+    progress_image.send_progress_image = no_overview
+
 renderer = create_renderer(
     slots=int(os.environ.get("BOP_SLOTS", 1)), capacity=int(os.environ.get("BOP_CAPACITY", 4)),
     width=int(os.environ.get("BOP_WIDTH", 1200)), idle=float(os.environ.get("BOP_IDLE", 0)),
@@ -330,7 +339,10 @@ async def instrument(request: Request, call_next):
     if request.url.path != "/telegram/webhook":
         return await call_next(request)
     events, samples = [], []
+    from app.bot.bop_v3.service import measurements
+
     a, b = EVENTS.set(events), SAMPLES.set(samples)
+    v3 = measurements.set(samples if V3_RUNTIME == "pilot" else None)
     c = FAULT.set(request.headers.get("X-Lab-Fault", ""))
     update = await request.json()
     try:
@@ -342,6 +354,7 @@ async def instrument(request: Request, call_next):
         EVENTS.reset(a)
         SAMPLES.reset(b)
         FAULT.reset(c)
+        measurements.reset(v3)
 
 
 @app.get("/lab/trace/{update}")
@@ -357,6 +370,14 @@ async def messages(owner: int):
 
 @app.get("/lab/resources")
 async def resources():
+    if V3_RUNTIME == "pilot":
+        from app.bot.bop_v3.raster import layers
+        from app.bot.bop_v3.service import png_cache as v3_png_cache
+
+        return {
+            "worker": None, "launches": 0, "png_cache_bytes": v3_png_cache.size_bytes,
+            "decoded_cache_bytes": layers.bytes,
+        }
     native_comparison = os.environ.get("BOP_COMPARE") in {"svg", "layers"}
     current = cache if renderer or native_comparison else png_cache
     return {
@@ -365,6 +386,12 @@ async def resources():
         "png_cache_bytes": current._bytes,
         "png_cache_items": len(current._ready),
     }
+
+
+if V3_RUNTIME:
+    @app.get("/lab/engine")
+    async def engine_configuration():
+        return {"engine": V3_RUNTIME, "width": 1000, "slots": 1, "capacity": 10}
 
 
 @app.delete("/lab/file-cache")
@@ -391,7 +418,10 @@ async def seed(owner: int, start: int, count: int):
             snapshot = problem.to_snapshot()
             pid = UUID(problem.problem_id)
             ok = index % 4 != 3
-            date = timestamp + timedelta(minutes=index)
+            date = timestamp + (
+                timedelta(days=index - 4195) if V3_RUNTIME and index >= 4200
+                else timedelta(minutes=index)
+            )
             await connection.execute(
                 """INSERT INTO issued_problems
                    (id,user_id,family_id,generator_version,seed,fingerprint,snapshot,outcome,

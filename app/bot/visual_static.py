@@ -24,6 +24,11 @@ def static_path(card: VisualCard) -> Path:
     if card.screen == "welcome":
         return WELCOME_COVER
     payload = asdict(card)
+    payload.pop("progress")
+    payload.pop("tiles")
+    for section in payload["sections"]:
+        for entry in section["entries"]:
+            entry.pop("meter")
     payload["artwork_version"] = STATIC_ARTWORK_VERSION
     payload["pose"] = pose_for_card(card)
     if not card.v3:

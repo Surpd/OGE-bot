@@ -18,6 +18,7 @@ class VisualEntry:
     tone: str = "neutral"
     icon: str = ""
     index: str = ""
+    meter: tuple[int, int] | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,28 @@ class VisualPractice:
 
 
 @dataclass(frozen=True)
+class VisualProgress:
+    correct: int
+    answered: int
+    rate: str
+    first: int = 0
+    second: int = 0
+    unknown_attempt: int = 0
+    unassisted: int = 0
+    assisted: int = 0
+    unknown_assistance: int = 0
+
+
+@dataclass(frozen=True)
+class VisualTile:
+    number: int
+    correct: int
+    answered: int
+    rate: str
+    enough: bool
+
+
+@dataclass(frozen=True)
 class VisualCard:
     screen: str
     title: str
@@ -91,6 +114,8 @@ class VisualCard:
 
     pose: str | None = None
     v3: bool = field(default=False, repr=False)
+    progress: VisualProgress | None = field(default=None, repr=False)
+    tiles: tuple[VisualTile, ...] = field(default=(), repr=False)
 
 
 _SCREEN_POSES = {
