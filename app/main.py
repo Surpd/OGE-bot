@@ -328,9 +328,10 @@ def create_app(
                 return Response(status_code=200)
             update = Update.model_validate(payload)
             dispatcher: Dispatcher = request.app.state.dispatcher
+            from app.bot.bop_v3.priority import observe
             from app.bot.bop_v3.visits import track
 
-            with track(update, bot_id):
+            with observe(update), track(update, bot_id):
                 await dispatcher.feed_update(
                     telegram_bot,
                     update,

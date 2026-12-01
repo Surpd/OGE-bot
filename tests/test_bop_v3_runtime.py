@@ -141,3 +141,32 @@ async def test_new_navigation_cancels_waiter_without_cancelling_shared_png():
         assert renders == 1
     finally:
         current_settings.reset(settings)
+
+
+async def test_learning_scope_defers_optional_queue_until_the_answer_finishes():
+    from app.bot.bop_v3 import priority
+
+    token = current_settings.set(Settings(_env_file=None, oge_visual_v3_user_ids="41"))
+    response = Update(update_id=88, message=Message(
+        message_id=88, date=datetime.now(UTC), chat=Chat(id=41, type="private"),
+        from_user=User(id=41, first_name="Тест", is_bot=False), text="42",
+    ))
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def accept_answer():
+        with priority.observe(response):
+            entered.set()
+            await release.wait()
+
+    try:
+        lesson = asyncio.create_task(accept_answer())
+        await entered.wait()
+        optional = asyncio.create_task(priority.prefer_learning())
+        await asyncio.sleep(0)
+        assert not optional.done()
+        release.set()
+        await asyncio.wait_for(optional, 2)
+        await lesson
+    finally:
+        current_settings.reset(token)

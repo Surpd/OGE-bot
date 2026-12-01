@@ -211,11 +211,20 @@ if V3_RUNTIME == "pilot":
     from app.bot.bop_v3 import service as v3_service
 
     real_prepare = v3_service.prepare
+    real_priority = v3_service.prefer_learning
+
+    async def hold_first_slot():
+        if FAULT.get() == "v3-overflow":
+            armed_faults["v3-overflow"].set()
+            await asyncio.sleep(6)
+        await real_priority()
+
+    v3_service.prefer_learning = hold_first_slot
 
     def v3_fault_adapter(card, owner):
         key, renderer, cache = real_prepare(card, owner)
         mode = FAULT.get()
-        if not mode or card.screen != "number_progress":
+        if mode not in {"v3-render-error", "v3-hold"} or card.screen != "number_progress":
             return key, renderer, cache
 
         async def injected():

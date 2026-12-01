@@ -2,6 +2,8 @@ FROM ghcr.io/astral-sh/uv:0.8.11-python3.12-bookworm-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    MALLOC_ARENA_MAX=2 \
+    MALLOC_TRIM_THRESHOLD_=262144 \
     OGE_ADAPTIVE_ENABLED=true
 RUN apt-get update \
     && apt-get install -y --no-install-recommends fonts-dejavu-core \

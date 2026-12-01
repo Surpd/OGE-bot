@@ -13,6 +13,7 @@ from pathlib import Path
 from time import perf_counter
 
 from app.bot.bop_v3.layout import render
+from app.bot.bop_v3.priority import prefer_learning
 from app.bot.bop_v3.raster import layers
 from app.bot.bop_v3.scene import Scene, project
 from app.bot.bop_v3.tokens import ASSETS, WIDTH
@@ -24,7 +25,7 @@ STATIC_SCREENS = frozenset({
     "welcome", "menu", "trainings", "numbers", "part2", "stories", "types", "progress_numbers",
 })
 DESIGN_VERSION = "arc-v3.1"
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error.bop_v3")
 png_cache = PngCache(max_bytes=8 * 1024 * 1024, cancel_unused=True)
 static_cache = PngCache(max_bytes=0)
 measurements: ContextVar[list[dict[str, object]] | None] = ContextVar(
@@ -45,7 +46,7 @@ def _background_priority() -> None:
 
 
 class RenderQueue:
-    def __init__(self, capacity: int = 10, timeout: float = 12) -> None:
+    def __init__(self, capacity: int = 10, timeout: float = 14) -> None:
         self.capacity = capacity
         self.timeout = timeout
         self.admitted = 0
@@ -63,16 +64,21 @@ class RenderQueue:
             raise RenderBusy("Learner card queue is full")
         self.admitted += 1
         queued = perf_counter()
+        acquired = False
         try:
             try:
                 async with asyncio.timeout(self.timeout):
                     await self.slot.acquire()
+                    acquired = True
+                    await prefer_learning()
             except TimeoutError:
                 sample["outcome"] = "queue_timeout"
                 logger.info("bop_v3_dropped reason=queue_deadline")
                 raise RenderBusy("Learner card queue deadline") from None
         except BaseException:
             sample.setdefault("outcome", "cancelled")
+            if acquired:
+                self.slot.release()
             self.admitted -= 1
             raise
         started = perf_counter()
