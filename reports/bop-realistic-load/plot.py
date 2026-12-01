@@ -32,11 +32,27 @@ def timeline(folder, profiles, title):
     for key, data in profiles.items():
         series = data["timeline"]
         x = [r["t"] / 60 for r in series]
-        for axis, field in zip(axes, ("active", "requests", "memory"), strict=True):
+        for axis, field in zip(axes[:2], ("active", "requests"), strict=True):
             axis.plot(x, [r[field] for r in series], color=COLORS[key], label=LABELS[key], lw=1.5)
-        axes[2].plot(x, [r["anon"] for r in series], color=COLORS[key], lw=.9, ls=":")
+        for field, style, width in (("memory", "-", 1.5), ("anon", ":", .9)):
+            axes[2].plot(x, [r[field] if r["memory"] else float("nan") for r in series],
+                         color=COLORS[key], lw=width, ls=style)
+    scenario = next(iter(profiles.values()))["scenario"]
+    if scenario["config"]["teacher"] and scenario["time_scale"] == 1:
+        minutes = scenario["seconds"] / 60
+        windows = (
+            (0, 95 / 60, "Вход", "#46a1aa"),
+            (.44 * minutes, .56 * minutes, "Середина", "#46a1aa"),
+            (minutes - .75, minutes, "Общий прогресс", "#c35b25"),
+        )
+        for left, right, label, color in windows:
+            for axis in axes:
+                axis.axvspan(left, right, color=color, alpha=.1, zorder=-1)
+            axes[1].text((left + right) / 2, .92, label, transform=axes[1].get_xaxis_transform(),
+                         clip_on=False, fontsize=8, ha="center",
+                         bbox={"facecolor": "white", "edgecolor": "none", "alpha": .85})
     decorate(axes[0], unit="Активные ученики")
-    decorate(axes[1], unit="Действия за 10 секунд", lines=False)
+    decorate(axes[1], unit="Запросы за 10 секунд", lines=False)
     decorate(axes[2], unit="Память cgroup, МиБ", lines=False)
     axes[2].axhline(512, color="#363536", ls="--", lw=.9)
     axes[2].set_xlabel("Минуты с начала сценария")

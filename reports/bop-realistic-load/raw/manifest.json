@@ -1,0 +1,121 @@
+{
+  "class15-1.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15549794191,
+    "artifact_name": "bop-realistic-class15-1",
+    "sha256": "ad826cd374699e7171d11d94407115ec52e2b504ffa69bed865c133e69236cfb",
+    "bytes": 3953983
+  },
+  "class15-2.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15550364199,
+    "artifact_name": "bop-realistic-class15-2",
+    "sha256": "11d298d693af2478b1fc7a8f54b9ead3eeab9ffa8e35bd4191c2df8f6dbb0d45",
+    "bytes": 4038844
+  },
+  "class30-1.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15548414466,
+    "artifact_name": "bop-realistic-class30-1",
+    "sha256": "7ccd26f47b22ca5b27cdf7a78e5af9f0b80307ad216707c478c202710c4d0ee7",
+    "bytes": 5163420
+  },
+  "class30-2.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15549463255,
+    "artifact_name": "bop-realistic-class30-2",
+    "sha256": "1911e25cc31f94d5098145fae9e883dcbee696d91bbb1f4392a98dde4b5bb3d5",
+    "bytes": 5262545
+  },
+  "collision-1.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15546852257,
+    "artifact_name": "bop-realistic-collision-1",
+    "sha256": "69b8a6c2e24b20e17eef7f9c5ab71320df38b27454a850bbafe05560a9605119",
+    "bytes": 1515639
+  },
+  "collision_png-1.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15546381728,
+    "artifact_name": "bop-realistic-collision_png-1",
+    "sha256": "fc865a983558b0c46c71c389cea0d8190d45c84d2853f402b7951ec6d00a3ef9",
+    "bytes": 901793
+  },
+  "group-1.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15546614335,
+    "artifact_name": "bop-realistic-group-1",
+    "sha256": "7d35aef950d263cde88a627bd90ed0bec9e16ed1edbcb3b3d28fee7ea4e70343",
+    "bytes": 2303683
+  },
+  "individual-1.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15547582868,
+    "artifact_name": "bop-realistic-individual-1",
+    "sha256": "a4a41663e8d1042ca85df862edbeae1a3813738ed36a191349579f52ecd8adb4",
+    "bytes": 1911206
+  },
+  "initial-limited-driver.zip": {
+    "workflow_run": 46756068711,
+    "artifact_id": 15544238985,
+    "artifact_name": "bop-realistic-collision-1",
+    "sha256": "c755dc70ea39feba6d37aef1a6c71800f5295d38f077b6c90c6f4f3619d72be9",
+    "bytes": 796422
+  },
+  "limit50-1.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15549035942,
+    "artifact_name": "bop-realistic-limit50-1",
+    "sha256": "7d83a6fde432c8f7b60a89c02e39d4ebae6cad984ebb8cbe02ea804db346948a",
+    "bytes": 5339413
+  },
+  "lock-collision_png.zip": {
+    "workflow_run": 46765148231,
+    "artifact_id": 15550651930,
+    "artifact_name": "bop-realistic-lock-collision_png",
+    "sha256": "142503ee00cf2f8a1f03f044be92eca106e2cb0f1341bb5e75a9d88b51f53b92",
+    "bytes": 605785
+  },
+  "lock-limit50.zip": {
+    "workflow_run": 46765148231,
+    "artifact_id": 15549462188,
+    "artifact_name": "bop-realistic-lock-limit50",
+    "sha256": "3024a7118f214f6c8aff589dc0718cb59c81e24ada072f9403b1755d27cab230",
+    "bytes": 970510
+  },
+  "priority-126.zip": {
+    "workflow_run": 46760126612,
+    "artifact_id": 15548345311,
+    "artifact_name": "bop-realistic-priority-126",
+    "sha256": "662a62e0757b471e44686596abbd80159098a196bbd53b96282c32a3918d749c",
+    "bytes": 971438
+  },
+  "priority-672.zip": {
+    "workflow_run": 46760126612,
+    "artifact_id": 15548300473,
+    "artifact_name": "bop-realistic-priority-672",
+    "sha256": "623bbe5b76a932755c6d018fc34cc1b39aac592f5abf016d0db077e12900d563",
+    "bytes": 978609
+  },
+  "public-1.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15551352279,
+    "artifact_name": "bop-realistic-public-1",
+    "sha256": "ecf33701ce6baf93cefdc414facb0bcf15bbcbc96bdb4325fd29014d9cbbd819",
+    "bytes": 5666660
+  },
+  "smoke.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15545752459,
+    "artifact_name": "bop-realistic-smoke",
+    "sha256": "6a5c846a202fc40ec3f567bced4e29475cd980cb2191606013261d86c2a88b0d",
+    "bytes": 1331781
+  },
+  "written-1.zip": {
+    "workflow_run": 46758264208,
+    "artifact_id": 15549635037,
+    "artifact_name": "bop-realistic-written-1",
+    "sha256": "a01763b9ed775da1b74c3f0f0bb2d1c8af94acb84fbf02c6ae90867c48708825",
+    "bytes": 3149854
+  }
+}
