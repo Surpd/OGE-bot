@@ -219,3 +219,33 @@ async def test_same_image_renders_once_with_bounded_memory(monkeypatch):
     await cache.get("b", render)
     await cache.get("a", render)
     assert calls == ["render"] * 3
+
+
+async def test_async_card_render_is_shared_across_waiters():
+    data = b"\x89PNG\r\n\x1a\nrender"
+    cache = card_media.PngCache(max_bytes=len(data))
+    started = asyncio.Event()
+    ready = asyncio.Event()
+    calls = 0
+
+    async def render():
+        nonlocal calls
+        calls += 1
+        started.set()
+        await ready.wait()
+        return data
+
+    cancelled = asyncio.create_task(cache.get("same pixels", render))
+    await started.wait()
+    waiting = asyncio.create_task(cache.get("same pixels", render))
+    cancelled.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled
+    ready.set()
+    assert await waiting == data
+    assert await cache.get("same pixels", render) == data
+    assert calls == 1
+
+    assert await cache.get("different pixels", render) == data
+    assert await cache.get("same pixels", render) == data
+    assert calls == 3

@@ -1,0 +1,55 @@
+name: Bop Chromium extended soak
+
+on:
+  push:
+    branches: [codex/bop-student-cards]
+    paths: ['.github/workflows/bop-chromium-soak.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: direct-bounded, single: 0}
+          - {name: direct-single-bounded, single: 1}
+    env:
+      BOP_CAPACITY: 3
+      BOP_FAULTS: 1
+      BOP_WORKER_THREADS: 2
+      BOP_SINGLE_PROCESS: ${{ matrix.single }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record context and build images
+        env:
+          PROFILE: ${{ matrix.name }}
+        run: |
+          mkdir -p raw
+          git rev-parse HEAD > raw/commit.txt
+          uname -a > raw/kernel.txt
+          lscpu > raw/cpu.txt
+          docker version > raw/docker.txt
+          echo "$PROFILE-1000-extended" > raw/profile.txt
+          docker pull postgres:17
+          docker image inspect postgres:17 --format '{{json .RepoDigests}}' > raw/postgres.json
+          docker build --progress plain -t oge-current . 2>&1 | tee raw/build-current.log
+          docker build --progress plain -f experiments/bop-v3-html/Dockerfile.direct -t oge-bop-direct . 2>&1 | tee raw/build-browser.log
+      - name: Run 250 repeated renders with 512 MiB and 0.1 CPU
+        run: |
+          bash experiments/bop-v3-html/run-container.sh lazy 1 1000 12 250 raw direct 2>&1 | tee raw/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bop-${{ matrix.name }}-extended
+          path: raw/
+          retention-days: 30
