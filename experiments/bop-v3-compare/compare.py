@@ -5,6 +5,7 @@ import asyncio
 import json
 from base64 import b64encode
 from dataclasses import asdict, replace
+from hashlib import sha256
 from html import escape
 from io import BytesIO
 from pathlib import Path
@@ -75,11 +76,15 @@ async def capture(option):
                     continue
                 case = next(scene for scene in cases if scene.name == name)
                 await create(case, "first")
+                seen = set()
                 for index in range(option.repeat):
-                    # Vary visible copy without changing the body or underlying score relationships.
-                    revision = f"<p>Снимок {index+1:02}</p></header>"
-                    markup = case.markup.replace("</header>", revision, 1)
-                    await create(replace(case, markup=markup), "warm")
+                    # The first paragraph is the subtitle in all six representative scenes.
+                    markup = case.markup.replace("</p>", f" · {index+1:02}</p>", 1)
+                    png = await create(replace(case, markup=markup), "warm")
+                    digest = sha256(png).hexdigest()
+                    assert digest not in seen, (family, option.engine, index)
+                    seen.add(digest)
+                    samples[-1]["png_sha256"] = digest
     finally:
         if renderer:
             await renderer.close()
