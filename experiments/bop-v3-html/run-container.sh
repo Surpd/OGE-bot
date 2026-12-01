@@ -73,6 +73,8 @@ docker create --init --name "$app" --network "$network" "${publish[@]}" \
   -e OGE_VISUAL_LEARNER_ENABLED=true -e BOP_CHANNEL="$channel" \
   -e BOP_MODE="$mode" -e BOP_WIDTH="$width" -e BOP_SLOTS="$slots" -e BOP_IDLE="$idle" \
   -e "BOP_CAPACITY=${BOP_CAPACITY:-4}" -e "BOP_QUEUE_TIMEOUT=${BOP_QUEUE_TIMEOUT:-12}" \
+  -e "BOP_SINGLE_PROCESS=${BOP_SINGLE_PROCESS:-0}" \
+  ${BOP_ALLOCATOR:+-e MALLOC_ARENA_MAX=2 -e MALLOC_TRIM_THRESHOLD_=262144} \
   "$image" .venv/bin/uvicorn lab:app --host 0.0.0.0 --port 8000 --no-access-log
 if [[ "$mode" != baseline ]]; then
   docker cp "$out/static" "$app:/tmp/bop-static"

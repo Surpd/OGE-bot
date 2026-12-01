@@ -1,6 +1,7 @@
+import validateLayout from "./layout.cjs";
 import { chromium } from "playwright-core";
 
-const timeout = 8_000;
+const timeout = 12_000;
 
 /** One local browser, isolated pages and a bounded waiting room. */
 export class PngRenderer {
@@ -92,23 +93,9 @@ export class PngRenderer {
         [...document.images].every(image => image.complete), null, { timeout });
       const card = page.locator("article.card");
       const box = await card.boundingBox({ timeout });
-      const layout = await card.evaluate(element => {
-        const outer = element.getBoundingClientRect();
-        return {
-          failedAssets: [...document.images].some(image => !image.naturalWidth) ||
-            [...document.fonts].some(font => font.status === "error") ||
-            ![...document.fonts].some(font => font.status === "loaded"),
-          overflow: element.scrollWidth > element.clientWidth + 1,
-          clippedArt: [...element.querySelectorAll(".bop img, .bop blockquote")].some(child => {
-            const r = child.getBoundingClientRect();
-            return r.x < outer.x + 8 || r.y < outer.y + 8 ||
-              r.right > outer.right - 8 || r.bottom > outer.bottom - 8;
-          }),
-          controls: element.querySelectorAll("button, a, input").length,
-        };
-      });
+      const { box: layoutBox, ...layout } = await card.evaluate(validateLayout);
       if (!box || box.width !== 400 || box.height > 1600 || Object.values(layout).some(Boolean)) {
-        throw new Error("Invalid card layout: " + JSON.stringify({ box, ...layout }));
+        throw new Error("Invalid card layout: " + JSON.stringify({ box: layoutBox, ...layout }));
       }
       return await card.screenshot({ animations: "disabled", caret: "hide", timeout });
     } finally {

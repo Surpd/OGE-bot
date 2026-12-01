@@ -9,7 +9,7 @@ from itertools import product
 from pathlib import Path
 
 from components import LINKED_ASSETS, catalogue, catalogue_v3, document
-from runtime import Renderer, html_document
+from runtime import create_renderer, html_document
 
 from app.bot.adaptive import area_card
 from app.bot.bop_voice import voice_candidates
@@ -19,7 +19,7 @@ from app.config import Settings, test_settings
 
 async def build(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
-    renderer = Renderer()
+    renderer = create_renderer(render_timeout=50)
     settings = test_settings.set(Settings(_env_file=None, oge_part2_enabled=True))
     linked = LINKED_ASSETS.set(True)
     manifests = {}
@@ -35,12 +35,15 @@ async def build(directory: Path) -> None:
             for voice in voice_candidates(card):
                 variant = replace(card, voice=voice)
                 html = html_document(catalogue(variant))
+                key = sha256(html.encode()).hexdigest()
+                if key in manifests:
+                    manifests[key]["routes"].append(name)
+                    continue
                 inline = LINKED_ASSETS.set(False)
                 try:
                     inline_bytes = len(document(card.title, catalogue(variant)).encode())
                 finally:
                     LINKED_ASSETS.reset(inline)
-                key = sha256(html.encode()).hexdigest()
                 png = await renderer.render(html)
                 (directory / f"{key}.png").write_bytes(png)
                 entry = manifests.setdefault(key, {

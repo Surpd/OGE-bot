@@ -30,12 +30,17 @@ jobs:
       matrix:
         include:
           - {name: baseline, mode: baseline, browser: shell, slots: 1, width: 1200, idle: 0, soak: 60}
+          - {name: baseline-allocator, mode: baseline, browser: shell, slots: 1, width: 1200, idle: 0, soak: 80, allocator: 1}
           - {name: eager-shell, mode: eager, browser: shell, slots: 1, width: 1200, idle: 0, soak: 30}
           - {name: lazy-shell-1200, mode: lazy, browser: shell, slots: 1, width: 1200, idle: 12, soak: 80}
-          - {name: lazy-shell-1000, mode: lazy, browser: shell, slots: 1, width: 1000, idle: 12, soak: 80, faults: 1}
-          - {name: lazy-shell-800, mode: lazy, browser: shell, slots: 1, width: 800, idle: 12, soak: 80}
+          - {name: lazy-shell-1000, mode: lazy, browser: shell, slots: 1, width: 1000, idle: 12, soak: 80}
+          - {name: lazy-shell-800, mode: lazy, browser: shell, slots: 1, width: 800, idle: 12, soak: 30}
           - {name: parallel-shell-1000, mode: lazy, browser: shell, slots: 2, width: 1000, idle: 12, soak: 30}
           - {name: lazy-full-1000, mode: lazy, browser: full, slots: 1, width: 1000, idle: 12, soak: 30}
+          - {name: direct-1200, mode: lazy, browser: direct, slots: 1, width: 1200, idle: 12, soak: 50, capacity: 3}
+          - {name: direct-1000, mode: lazy, browser: direct, slots: 1, width: 1000, idle: 12, soak: 80, capacity: 3, faults: 1}
+          - {name: direct-800, mode: lazy, browser: direct, slots: 1, width: 800, idle: 12, soak: 50, capacity: 3}
+          - {name: direct-single-1000, mode: lazy, browser: direct, slots: 1, width: 1000, idle: 12, soak: 80, capacity: 3, single: 1, faults: 1}
     steps:
       - uses: actions/checkout@v4
       - name: Record build and runner context
@@ -69,6 +74,9 @@ jobs:
           IDLE: ${{ matrix.idle }}
           SOAK: ${{ matrix.soak }}
           BOP_FAULTS: ${{ matrix.faults || 0 }}
+          BOP_CAPACITY: ${{ matrix.capacity || 4 }}
+          BOP_SINGLE_PROCESS: ${{ matrix.single || 0 }}
+          BOP_ALLOCATOR: ${{ matrix.allocator && '1' || '' }}
         run: |
           bash experiments/bop-v3-html/run-container.sh             "$MODE" "$SLOTS" "$WIDTH" "$IDLE" "$SOAK" raw "$BROWSER"             2>&1 | tee raw/run.log
       - uses: actions/upload-artifact@v4

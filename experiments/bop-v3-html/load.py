@@ -264,7 +264,7 @@ async def workload(lab, meter, option):
                 await lab.http(f"/lab/seed/{owner}/{130 + index}/1", method="POST")
                 failed = await lab.webhook(fault, owner, await lab.progress_ready(owner),
                                            fault=fault)
-                assert any("Прогресс" in e["text"] for e in failed["events"]), failed
+                assert any("Решено правильно:" in e["text"] for e in failed["events"]), failed
                 recovered = await lab.webhook(f"{fault}-recovery", owner,
                                               await lab.progress_ready(owner))
                 assert any(e["media"] == "upload" and e["filename"] == "bop-number-progress.png"

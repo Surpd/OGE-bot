@@ -16,7 +16,7 @@ RUN --mount=type=secret,id=proxy_ca \
     && node node_modules/playwright-core/cli.js install --with-deps ${BROWSER_OPTIONS} "${BROWSER}" \
     && chmod -R a+rX /ms-playwright \
     && rm -rf /root/.npm /var/lib/apt/lists/*
-COPY experiments/bop-v3-html/*.mjs experiments/bop-v3-html/*.py experiments/bop-v3-html/cards.css ./experiments/bop-v3-html/
+COPY experiments/bop-v3-html/*.mjs experiments/bop-v3-html/*.py experiments/bop-v3-html/layout.cjs experiments/bop-v3-html/cards.css ./experiments/bop-v3-html/
 COPY experiments/bop-v3-html/fonts ./experiments/bop-v3-html/fonts
 RUN chmod -R a+rX experiments \
     && ln -s /opt/bop/node_modules experiments/bop-v3-html/node_modules \

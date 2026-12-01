@@ -192,6 +192,14 @@ class Renderer:
         await self._stop()
 
 
+def create_renderer(**options):
+    if os.environ.get("BOP_DIRECT") == "1":
+        from direct import DirectRenderer
+
+        return DirectRenderer(**options)
+    return Renderer(**options)
+
+
 def fingerprint(*paths: Path) -> str:
     key = hashlib.sha256()
     for path in sorted(paths):

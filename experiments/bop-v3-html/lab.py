@@ -22,7 +22,7 @@ from aiogram.types import Chat, File, InlineKeyboardMarkup, Message, PhotoSize, 
 from components import HERE, LINKED_ASSETS, catalogue, catalogue_v3, progress_card, result_card
 from fastapi import Request
 from PIL import Image
-from runtime import SAMPLES, Renderer, fingerprint, html_document
+from runtime import SAMPLES, create_renderer, fingerprint, html_document
 
 from app.adaptive.session import Session
 from app.bot import (
@@ -196,7 +196,7 @@ async def model_status(_settings):
 diagnostics.model_status = model_status
 telegram = Telegram()
 app = create_app(bot=Bot("123456:SYNTHETIC", session=telegram))
-renderer = Renderer(
+renderer = create_renderer(
     slots=int(os.environ.get("BOP_SLOTS", 1)), capacity=int(os.environ.get("BOP_CAPACITY", 4)),
     width=int(os.environ.get("BOP_WIDTH", 1200)), idle=float(os.environ.get("BOP_IDLE", 0)),
     queue_timeout=float(os.environ.get("BOP_QUEUE_TIMEOUT", 12)),
@@ -285,7 +285,8 @@ async def deliver(message, repository, card, *args, **kwargs):
 
 if renderer is not None:
     ART_VERSION = fingerprint(
-        HERE / "components.py", HERE / "renderer.mjs", HERE / "worker.mjs",
+        HERE / "components.py", HERE / "layout.cjs",
+        *(HERE.glob("*.mjs") if os.environ.get("BOP_DIRECT") != "1" else [HERE / "direct.py"]),
         *assets.rglob("*.png"), *assets.rglob("*.ttf"), assets / "cards.css",
     )
     progress._number_card = progress_builder

@@ -67,6 +67,7 @@ async function handle({ id, action, html }) {
     }
     send({ id, ms: performance.now() - start, assets, png: png?.toString("base64") });
   } catch (error) {
+    console.error(error.message);
     send({ id, error: error.name, ms: performance.now() - start });
   } finally {
     documents.delete(url);
