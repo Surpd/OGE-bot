@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: bop-renderer-comparison-load-waves-${{ github.ref }}
+  group: bop-renderer-comparison-v3-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -105,6 +105,7 @@ jobs:
           - {name: svg-queue10, engine: svg, slots: 1, capacity: 10, soak: 250}
           - {name: layers-queue10, engine: layers, slots: 1, capacity: 10, soak: 250}
           - {name: layers-two, engine: layers, slots: 2, capacity: 10, soak: 40}
+          - {name: layers-800, engine: layers, slots: 1, capacity: 10, soak: 40, width: 800}
     env:
       BOP_COMPARE: ${{ matrix.engine }}
       BOP_CAPACITY: ${{ matrix.capacity }}
@@ -114,6 +115,7 @@ jobs:
       SLOTS: ${{ matrix.slots }}
       SOAK: ${{ matrix.soak }}
       PROFILE: ${{ matrix.name }}
+      WIDTH: ${{ matrix.width || 1000 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -137,7 +139,8 @@ jobs:
         run: |
           mode=compare
           if [[ "$BOP_COMPARE" == control || "$BOP_COMPARE" == pillow ]]; then mode=baseline; fi
-          BOP_SHARED_STATIC="$PWD/static" bash experiments/bop-v3-html/run-container.sh             "$mode" "$SLOTS" 1000 12 "$SOAK" raw 2>&1 | tee raw/run.log
+          BOP_SHARED_STATIC="$PWD/static" bash experiments/bop-v3-html/run-container.sh \
+            "$mode" "$SLOTS" "$WIDTH" 12 "$SOAK" raw 2>&1 | tee raw/run.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -296,11 +296,21 @@ async def workload(lab, meter, option):
                 assert any(e["media"] == "upload" and e["filename"] == "bop-number-progress.png"
                            for e in recovered["events"]), recovered
 
+        ensure_new = option.comparison and option.mode != "baseline" and option.soak >= 250
+        if ensure_new:
+            # Start above all previous visible totals, then increase the issued count
+            # on every request. Round-robin users can produce equal visual data.
+            meter.phase = "prepare-soak"
+            await lab.http(f"/lab/seed/{owners[0]}/950/200", method="POST")
         meter.phase = "soak"
         for index in range(option.soak):
-            owner = owners[index % len(owners)]
-            await lab.http(f"/lab/seed/{owner}/{250 + index}/{1 + index % 2}", method="POST")
-            await lab.webhook("soak", owner, await lab.progress_ready(owner))
+            owner = owners[0] if ensure_new else owners[index % len(owners)]
+            start = 1200 + index if ensure_new else 250 + index
+            count = 1 if ensure_new else 1 + index % 2
+            await lab.http(f"/lab/seed/{owner}/{start}/{count}", method="POST")
+            row = await lab.webhook("soak", owner, await lab.progress_ready(owner))
+            if ensure_new:
+                assert [render["outcome"] for render in row["renders"]] == ["png"], row
             if index % 10 == 0:
                 print(json.dumps({"phase": "soak-cache", "index": index,
                                   **await lab.http("/lab/resources")}), file=lab.raw, flush=True)
