@@ -37,7 +37,7 @@ trap cleanup EXIT
 if [[ "$mode" != baseline ]]; then
   if [[ "$browser" == direct ]]; then
     docker image inspect "$image" --format '{{range .Config.Env}}{{println .}}{{end}}' |
-      rg -x 'BOP_DIRECT=1'
+      grep -Fx 'BOP_DIRECT=1'
   fi
   mkdir -p "$out/static"
   docker run --init --name "$offline" --network none \
