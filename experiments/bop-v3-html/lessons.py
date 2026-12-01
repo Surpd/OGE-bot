@@ -39,6 +39,7 @@ SCENARIOS = {
     "written": Scenario(15, 26, 22, ("fast", "regular", "struggling", "regular"), .4,
                         teacher=True),
     "collision": Scenario(13, 2.5, 0, ("regular",)),
+    "collision_png": Scenario(13, 2.5, 0, ("regular",)),
 }
 NUMBERS = (6, 9, 10, 11, 16, 18, 8, 12, 14, 15, 17)
 THINK = {6: (10, 40), 11: (60, 180), 15: (60, 180), 16: (60, 180), 18: (60, 180)}
@@ -77,6 +78,7 @@ class Classroom:
         )
         self.scale = option.time_scale
         self.fast = option.lesson == "smoke"
+        self.collision = option.lesson in {"collision", "collision_png"}
         self.ids = count(1000)
         self.active = set()
         self.pending = set()
@@ -129,7 +131,7 @@ class Classroom:
             roles = self.config.roles
             role = "written" if index in written else roles[index % len(roles)]
             number = NUMBERS[index % len(NUMBERS)]
-            if self.option.lesson == "collision":
+            if self.collision:
                 role = ("regular", "regular", "written")[index] if index < 3 else "browse"
                 number = (6, 11, 20)[index] if index < 3 else number
             if self.config.public:
@@ -184,6 +186,7 @@ class Classroom:
                     "duration_model_s": self.advertised})
         metadata = {"scenario": self.option.lesson, "profile": self.option.runtime,
                     "seed": self.option.seed, "time_scale": self.scale, "learners": entries,
+                    "driver_workers": self.option.driver_workers,
                     "seconds": self.advertised, "config":vars(self.config)}
         (Path(self.option.out) / "scenario.json").write_text(json.dumps(metadata, indent=2))
         watcher = asyncio.create_task(self.resource_watch())
@@ -267,7 +270,8 @@ class Student:
         try:
             trace = await self.lab.http("/telegram/webhook", data={"update_id": update, **payload},
                                         extra={"X-Lab-Seed": str(self.owner * 10_000_000
-                                               + self.room.option.seed * 1000 + logical)})
+                                               + self.room.option.seed * 1000 + logical)},
+                                        timing=row)
             row.update(status=200, **trace)
         except (URLError, OSError, TimeoutError) as error:
             row.update(
@@ -308,6 +312,11 @@ class Student:
             self.owner, message_id=next(self.input_ids), text="/start",
             entities=[{"type": "bot_command", "offset": 0, "length": 6}],
         )})
+
+    async def use_math_png(self):
+        await self.click("display_settings", "nav:display")
+        await self.click("display_settings", "nav:math:png")
+        await self.menu()
 
     async def menu(self):
         if self.button("ad:menu:*") and self.task is not None:
@@ -497,21 +506,21 @@ class Student:
             prompt, _ = self.required("p2:check:*")
             if self.room.option.lesson == "written" and n == 0:
                 await self.room.until(360 + (self.index % 5) * 1.5)
-            elif self.room.option.lesson != "collision" and not await self.think(180, 600):
+            elif not self.room.collision and not await self.think(180, 600):
                 break
             await self.action("written_upload", {"message": self.lab.message(
                 self.owner, message_id=next(self.input_ids), reply_to_message=prompt,
                 photo=[{"file_id": "synthetic-work", "file_unique_id": "synthetic-work",
                         "file_size": 30000, "width": 1920, "height": 1440}],
             )})
-            if self.room.option.lesson == "collision":
+            if self.room.collision:
                 await self.room.until(90)
             checked = await self.click("written_check", "p2:check:*")
             if "written_commit" in checked.get("stages", {}):
                 self.graded += 1
             if self.button("p2:finish:*"):
                 await self.click("written_finish", "p2:finish:*")
-            if self.room.option.lesson == "collision":
+            if self.room.collision:
                 return
             await self.start()
             await self.click("progress_overview", "nav:progress")
@@ -546,7 +555,10 @@ class Student:
                          "role": self.role})
         try:
             await self.start()
-            if self.room.option.lesson == "collision":
+            if (self.room.option.lesson == "collision_png" and self.index < 3
+                    or not self.room.collision and self.index % 10 == 3):
+                await self.use_math_png()
+            if self.room.collision:
                 await self.collision()
             elif self.role == "written":
                 await self.written()

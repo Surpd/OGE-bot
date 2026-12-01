@@ -120,9 +120,10 @@ test_flags=("${comparison[@]}")
 if [[ -n "${BOP_LESSON:-}" ]]; then
   test_flags+=(--lesson "$BOP_LESSON" --time-scale "${BOP_LESSON_TIME_SCALE:-1}"
               --seed "${BOP_LESSON_SEED:-126}")
-  for opt in STUDENTS MINUTES ADMISSION WRITTEN ROLES; do
+  for opt in STUDENTS MINUTES ADMISSION WRITTEN ROLES DRIVER_WORKERS; do
     name=BOP_LESSON_$opt
-    if [[ -n "${!name:-}" ]]; then test_flags+=("--${opt,,}" "${!name}"); fi
+    flag=${opt,,}
+    if [[ -n "${!name:-}" ]]; then test_flags+=("--${flag//_/-}" "${!name}"); fi
   done
 fi
 if [[ "${BOP_FAULTS:-0}" == 1 ]]; then test_flags+=(--faults); fi

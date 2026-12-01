@@ -57,7 +57,7 @@ def has_control(event, prefix):
 def measure_request(row, profile):
     events = [event for event in row.get("events", []) if event["method"] in VISIBLE]
     op = "checkpoint" if any(has_control(event, "ad:continue:") for event in events) else row["op"]
-    begins = row["started"]
+    begins = row.get("wire_started", row["started"])
     stages = row.get("stages", {})
     uploads = [event for event in events if event["media"] == "upload"]
     interface = [event for event in uploads
@@ -101,6 +101,8 @@ def measure_request(row, profile):
         "static_png": packed, "file_id": prior, "png_cache_hits": row.get("cache", []),
         "names": names, "stages": stages, "renders": row.get("renders", []),
         "server_entry_delay_ms": round(1000 * (row.get("backend_started", begins) - begins), 3),
+        "driver_queue_ms": round(1000 * (begins - row["started"]), 3)
+        if "wire_started" in row else None,
         "worker_nice": row.get("worker_nice"), "session_actions": row.get("session_actions", []),
         "diagram_ms": round(1000 * (graph["at"] - begins), 3) if graph else None,
         "diagram_bytes": row.get("diagram_bytes"),
@@ -118,6 +120,9 @@ def category(rows):
         "last_delivery_ms": distribution(row["last_ms"] for row in rows
                                          if row["last_ms"] is not None),
         "webhook_ms": distribution(row["webhook_ms"] for row in rows),
+        "driver_queue_ms": distribution(row["driver_queue_ms"] for row in rows
+                                        if row["driver_queue_ms"] is not None),
+        "server_entry_delay_ms": distribution(row["server_entry_delay_ms"] for row in rows),
         "ack_ms": distribution(row["ack_ms"] for row in rows if row["ack_ms"] is not None),
         "stage_ms": {
             name: {"elapsed": distribution(row["stages"][name][1] for row in rows
@@ -137,6 +142,8 @@ def divide(rows):
             ops["ordinary_answer"].append(row)
         if row["op"] in {"next_task", "continue_training"}:
             ops["next_task_combined"].append(row)
+            if not row["diagram_bytes"]:
+                ops["next_task_plain"].append(row)
         if row["op"] in {"first_task", "next_task", "continue_training"} and row["diagram_bytes"]:
             domain = "graph" if row["number"] == 11 else (
                 "geometry" if row["number"] in {15, 16, 17, 18, 19} else "other_diagram"
@@ -147,6 +154,13 @@ def divide(rows):
 
 def delta(samples, key):
     return {name: last - samples[0][key].get(name, 0) for name, last in samples[-1][key].items()}
+
+
+def cpu_by_phase(samples):
+    partitions = defaultdict(Counter)
+    for before, after in zip(samples, samples[1:], strict=False):
+        partitions[after["phase"]].update(delta((before, after), "cpu_stat"))
+    return partitions
 
 
 def time_series(samples, resources, actions, start, duration):
@@ -170,18 +184,56 @@ def time_series(samples, resources, actions, start, duration):
     return [dict(t=i, **buckets[i]) for i in range(0, max(10, ceil(duration/10)*10) + 10, 10)]
 
 
+def occupancy(edges, start, end):
+    """Time-weighted occupancy from actual arrivals and completions, without polling bias."""
+    at = start
+    active = maximum = 0
+    duration = Counter()
+    for when, change in sorted(edges):
+        if when > end:
+            break
+        duration[active] += max(when - at, 0)
+        active += change
+        maximum = max(maximum, active)
+        at = max(at, when)
+    if end > at:
+        duration[active] += end - at
+    total = sum(duration.values())
+    cumulative = 0
+    p50 = p95 = maximum
+    found_median = False
+    for key, seconds in sorted(duration.items()):
+        cumulative += seconds
+        if not found_median and cumulative >= total * .5:
+            p50 = key
+            found_median = True
+        if cumulative >= total * .95:
+            p95 = key
+            break
+    return {"p50": p50, "p95": p95, "max": maximum,
+            "seconds_by_count": {k: round(v, 2) for k, v in sorted(duration.items())}}
+
+
 def profile(folder, name):
     config = read_json(folder / "cgroup-config.json")
     scenario = read_json(folder / "scenario.json")
     raw = read_rows(folder / "requests.jsonl")
     cgroup = read_rows(folder / "cgroup.jsonl")
-    audit = read_json(folder / "audit.json")
+    audit_file = folder / "audit.json"
+    audit = read_json(audit_file) if audit_file.exists() else None
     resources = [row for row in raw if row.get("kind") == "resources"]
     operations = [measure_request(row, name) for row in raw if row.get("kind") == "action"]
-    finish = next(row for row in raw if row.get("kind") == "complete")
+    finish = next((row for row in raw if row.get("kind") == "complete"), None)
     clock = next(row for row in raw if row.get("kind") == "clock")
-    seconds = round(finish["t"] - clock["start"], 2)
-    lesson_seconds = min(seconds, scenario["seconds"] * scenario["time_scale"])
+    planned_seconds = scenario["seconds"] * scenario["time_scale"]
+    completed = {row["owner"]: row for row in raw if row.get("kind") == "learner_finish"}
+    last_user_second = max((row["t"] - clock["start"] for row in completed.values()),
+                           default=cgroup[-1]["t"] - clock["start"])
+    seconds = round((finish or cgroup[-1])["t"] - clock["start"], 2)
+    if not finish or finish.get("early_stop") or scenario["scenario"] == "smoke":
+        lesson_seconds = max(last_user_second, 0.001)
+    else:
+        lesson_seconds = max(planned_seconds, last_user_second)
     state = read_json(folder / "container-state.json")
     valid = tuple(config[k] for k in ("memory_max", "swap_max", "cpu_max")) == LIMITS
     counts = Counter(action["kind"] for row in operations for action in row["session_actions"]
@@ -190,9 +242,9 @@ def profile(folder, name):
                            for row in operations if row["owner"] == owner
                            for action in row["session_actions"])
                 for owner in {row["owner"] for row in operations}}
-    audits = {r["owner"]: r["attempts"] for r in audit}
-    missed = {owner: [n, audits.get(owner)] for owner, n in accepted.items()
-              if n != audits.get(owner, 0)}
+    audits = {r["owner"]: r["attempts"] for r in audit} if audit is not None else None
+    missed = ({owner: [n, audits.get(owner)] for owner, n in accepted.items()
+               if n != audits.get(owner, 0)} if audits is not None else None)
     by_phase = {stage: divide([row for row in operations if row["phase"] == stage])
                 for stage in sorted({row["phase"] for row in operations})}
     deltas = delta(cgroup, "cpu_stat")
@@ -201,38 +253,56 @@ def profile(folder, name):
     phases = defaultdict(list)
     for row in cgroup:
         phases[row["phase"]].append(row["memory_current"] / MIB)
-    completed = {row["owner"]: row for row in raw if row.get("kind") == "learner_finish"}
     cache = Counter(key for row in operations for key in row["png_cache_hits"])
     samples = [sample for row in operations for sample in row["renders"]]
     throttled = 100 * deltas["nr_throttled"] / max(1, deltas["nr_periods"])
-    active = sorted(row["active"] for row in resources)
     slow = sorted(operations, key=lambda row: row["latency_ms"] or 0, reverse=True)
+    sign = {"learner_start": 1, "learner_return": 1, "learner_pause": -1, "learner_finish": -1}
+    activity = [(row["t"], sign[row["kind"]]) for row in raw if row.get("kind") in sign]
+    request_intervals = [
+        edge for row in operations for edge in (
+            (row["t"], 1), (row["t"] + row["webhook_ms"]/1000, -1),
+        )
+    ]
+    timeline = time_series(cgroup, resources, operations, clock["start"], seconds)
+    buckets = sorted(row["requests"]/10 for row in timeline if row["t"] < lesson_seconds)
     return {
         "profile": name, "scenario": scenario, "qualified": config["qualified"] and valid,
+        "complete": finish is not None and audit is not None,
         "wall_seconds": seconds, "lesson_seconds": lesson_seconds,
         "startup_ms": next(row["elapsed_ms"] for row in raw if row.get("phase") == "startup"),
         "user_actions": len(user_actions), "load_rps": len(user_actions) / lesson_seconds,
-        "active_users": {
-            "p50": median(active), "p95": active[ceil(.95 * len(active)) - 1], "max": max(active),
-            "samples": dict(sorted(Counter(active).items())),
-        } if active else None,
-        "max_outstanding": max((r["in_flight"] for r in resources), default=0),
+        "active_users": occupancy(activity, clock["start"], clock["start"] + lesson_seconds),
+        "max_outstanding": occupancy(request_intervals, 0, seconds)["max"],
+        "rps_10s": {
+            "p50": median(buckets), "p95": buckets[ceil(.95 * len(buckets)) - 1],
+            "max": max(buckets),
+        },
         "duration_model_s": scenario["seconds"], "memory_peak_mib": peak,
         "memory_headroom_mib": round(512-peak, 2), "memory_per_phase_mib": {
             key: {"median": round(median(values), 2), "max": round(max(values), 2)}
             for key, values in phases.items()},
         "peak_anon_mib": round(max(row["memory_stat"]["anon"] for row in cgroup) / MIB, 2),
         "cgroup_oom": delta(cgroup, "memory_events"), "cgroup_cpu": deltas,
+        "cgroup_cpu_by_phase": cpu_by_phase(cgroup),
         "throttled_period_pct": round(throttled, 2),
         "container_running": state["Running"], "oom_killed": state["OOMKilled"],
         "startup_flags": read_json(folder / "engine.json"), "any_delay_ms": category(user_actions),
-        "database_attempt_differences": missed, "solved": sum(row["solved"] for row in audit),
-        "checked_written_db": sum(row["grades"] for row in audit),
-        "uploaded_written_db": sum(row["written_uploads"] for row in audit),
-        "attempt_count": sum(audits.values()), "session_actions": counts,
-        "errors": finish["errors"],
+        "database_attempt_differences": missed,
+        "solved": sum(row["solved"] for row in audit) if audit is not None else None,
+        "checked_written_db": sum(row["grades"] for row in audit) if audit is not None else None,
+        "uploaded_written_db": (sum(row["written_uploads"] for row in audit)
+                              if audit is not None else None),
+        "attempt_count": sum(audits.values()) if audits is not None else None,
+        "session_actions": counts, "errors": finish["errors"] if finish else None,
         "learner_errors": [row for row in raw if row.get("kind") == "learner_error"],
-        "learner_finished": len(completed), "early_stop": finish.get("early_stop", ""),
+        "learner_finished": len(completed), "early_stop": (finish or {}).get("early_stop", ""),
+        "written_safety_deltas": {
+            "gradings_in_db_minus_acknowledged": sum(r["grades"] for r in audit)
+            - sum(r["grades_received"] for r in completed.values()),
+            "uploads_in_db_minus_webhook_calls": sum(r["written_uploads"] for r in audit)
+            - sum(r["op"] == "written_upload" and not r["failure"] for r in operations),
+        } if audit is not None else None,
         "recovery": [row for row in raw if row.get("kind") == "recovery"],
         "loop_lag_ms": distribution(ms for row in resources for ms in row["loop_ms"]),
         "resource_probe_ms": distribution(row["probe_ms"] for row in resources),
@@ -249,7 +319,7 @@ def profile(folder, name):
         "worker_nice": sorted({row["worker_nice"] for row in operations
                                if row["worker_nice"] is not None}),
         "slow_examples": slow[:12],
-        "timeline": time_series(cgroup, resources, operations, clock["start"], seconds),
+        "timeline": timeline,
         "per_operation": divide(operations), "per_phase": by_phase,
         "task_fingerprints": {f"{r['owner']}:{r['step']}": r["task"].get("fingerprint")
                               for r in operations if r["task"].get("fingerprint")},
@@ -269,6 +339,7 @@ def same_inputs(results):
 def assert_smoke(results):
     for name in PROFILES:
         item = results[name]
+        assert item["complete"], name
         assert item["learner_finished"] == item["scenario"]["config"]["students"], item
         assert not item["errors"], item["learner_errors"]
         assert item["solved"] and item["checked_written_db"] >= 1, (name, item["session_actions"])

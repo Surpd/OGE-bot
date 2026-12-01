@@ -13,7 +13,8 @@ on:
         description: Scenario or full experiment
         type: choice
         default: all
-        options: [all, individual, group, class15, class30, public, limit50, written, collision]
+        options: [all, individual, group, class15, class30, public, limit50, written, collision,
+                  collision_png]
       seed:
         description: Reproducible task and behavior seed
         type: string
@@ -49,7 +50,7 @@ jobs:
     needs: smoke
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 12
       matrix:
         include:
           - {scenario: individual, repeat: 1}
@@ -62,6 +63,7 @@ jobs:
           - {scenario: limit50, repeat: 1}
           - {scenario: written, repeat: 1}
           - {scenario: collision, repeat: 1}
+          - {scenario: collision_png, repeat: 1}
     runs-on: ubuntu-latest
     timeout-minutes: 83
     steps:
@@ -83,10 +85,16 @@ jobs:
           if [[ ! "$BASE_SEED" =~ ^[0-9]{1,6}$ ]]; then exit 2; fi
           export BOP_LESSON_SEED=$((10#$BASE_SEED + (REPEAT - 1) * 546))
           bash experiments/bop-v3-html/pair-lesson.sh raw
+          if [[ "$BOP_LESSON" == collision ]]; then
+            BOP_LESSON_DRIVER_WORKERS=8 bash experiments/bop-v3-html/pair-lesson.sh raw/driver8
+          fi
       - name: Aggregate and plot
         if: always() && (inputs.scenario == '' || inputs.scenario == 'all' || inputs.scenario == matrix.scenario)
         run: |
           python3 reports/bop-realistic-load/summarize.py raw
+          if [[ -d raw/driver8 ]]; then
+            python3 reports/bop-realistic-load/summarize.py raw/driver8
+          fi
           docker run --rm --network none --user "$(id -u):$(id -g)" \
             -e MPLCONFIGDIR=/tmp/matplotlib \
             -v "$PWD/reports/bop-realistic-load:/report:ro" -v "$PWD/raw:/data" \

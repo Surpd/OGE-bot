@@ -7,6 +7,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
@@ -63,13 +64,16 @@ class BotLab:
         self.ids = count(1000)
         self.raw = raw
 
-    async def http(self, path, *, data=None, method=None, extra=None):
+    async def http(self, path, *, data=None, method=None, extra=None, timing=None):
         def send():
             headers = {"X-Telegram-Bot-Api-Secret-Token": "synthetic-secret",
                        "Content-Type": "application/json", **(extra or {})}
             body = json.dumps(data).encode() if data is not None else None
             request = urllib.request.Request(self.base+path, body, headers, method=method)
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            if timing is not None:
+                # This is the send boundary, after the workload driver's thread scheduling.
+                timing["wire_started"] = time.perf_counter()
             with opener.open(request, timeout=100) as response:
                 return json.loads(content) if (content := response.read()) else None
 
@@ -414,6 +418,7 @@ def main():
     parser.add_argument("--admission", type=int)
     parser.add_argument("--roles")
     parser.add_argument("--written", type=float)
+    parser.add_argument("--driver-workers", type=int)
     option = parser.parse_args()
     if option.lesson and not option.runtime:
         parser.error("--lesson requires --runtime")
@@ -425,6 +430,8 @@ def main():
         parser.error("--roles must list fast, regular, struggling or browse")
     if option.written is not None and not 0 <= option.written <= 1:
         parser.error("--written must be in [0, 1]")
+    if option.driver_workers is not None and not 1 <= option.driver_workers <= 200:
+        parser.error("--driver-workers must be in [1, 200]")
     if option.minutes is not None and option.minutes <= 0 or (
         option.admission is not None and option.admission < 0
     ):
@@ -446,6 +453,13 @@ def main():
     start = time.monotonic()
 
     async def run(lab):
+        if option.lesson:
+            people = option.students or SCENARIOS[option.lesson].students
+            workers = option.driver_workers or max(24, people + 8)
+            asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(
+                max_workers=workers, thread_name_prefix="student-http",
+            ))
+            option.driver_workers = workers
         while True:
             try:
                 await lab.http("/health")

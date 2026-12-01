@@ -8,6 +8,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt  # noqa: E402
+from summarize import measure_request, read_rows  # noqa: E402
 
 COLORS = {"legacy": "#6454a8", "control": "#267a7b", "pilot": "#d56827"}
 LABELS = {"legacy": "A · прежние карточки", "control": "B · текстовый интерфейс",
@@ -73,6 +74,37 @@ def latencies(folder, profiles, title):
     plt.close(fig)
 
 
+def latency_distribution(folder, profiles, title):
+    fig, axes = plt.subplots(1, 3, figsize=(12, 4), layout="constrained")
+    cohorts = (
+        ("Обычный ответ", {"answer_correct", "answer_wrong"}),
+        ("Следующая задача", {"next_task", "continue_training"}),
+        ("Общий прогресс", {"progress_overview"}),
+    )
+    for key in profiles:
+        rows = [measure_request(row, key)
+                for row in read_rows(folder / key / "requests.jsonl")
+                if row.get("kind") == "action"]
+        for axis, (_, names) in zip(axes, cohorts, strict=True):
+            elapsed = sorted(max(.001, row["latency_ms"]/1000) for row in rows
+                             if row["op"] in names and row["latency_ms"] is not None)
+            if elapsed:
+                cumulative = [100 * rank / len(elapsed) for rank in range(1, len(elapsed) + 1)]
+                axis.step(elapsed, cumulative, where="post", label=LABELS[key], color=COLORS[key])
+    for axis, (label, _) in zip(axes, cohorts, strict=True):
+        axis.set_xscale("log")
+        for timeout in (2, 5, 10):
+            axis.axvline(timeout, color="#aaa", ls=":", lw=.9)
+        axis.set_title(label)
+        axis.set_xlabel("Секунды до ответа")
+        axis.spines[["right", "top"]].set_visible(False)
+    axes[0].set_ylabel("Доля ответов быстрее, %")
+    axes[0].legend(fontsize=7, loc="lower right")
+    fig.suptitle(f"Распределения задержек · {title}", fontsize=14)
+    fig.savefig(folder / "distribution.png", dpi=140)
+    plt.close(fig)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -83,6 +115,7 @@ def main():
     name = next(iter(profiles.values()))["scenario"]["scenario"]
     timeline(args.root, profiles, name)
     latencies(args.root, profiles, name)
+    latency_distribution(args.root, profiles, name)
 
 
 if __name__ == "__main__":
