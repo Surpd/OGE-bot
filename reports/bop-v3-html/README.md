@@ -1,5 +1,7 @@
 # Боп V3 · эксперимент HTML → PNG
 
+[Linux-контейнерный эксперимент с лимитами Render Free, сырыми замерами и сравнением 800/1000/1200 px](container/README.md).
+
 Кандидат для визуальной приёмки в [Draft PR #126](https://github.com/Surpd/OGE-bot/pull/126). В рабочем боте остаётся действующий транспорт PNG. Эксперимент собирается отдельно и использует те же данные и выбранные реакции.
 
 [Три эталона одним PNG](three-cards.png) · [Референс, Pillow и Chromium при одной ширине](comparison.png) · [Автономная HTML-галерея](index.html) · [Оригинал V3 «Дуга»](../../docs/design/bop-character/references/cards/04-v3-arc-selected.png)
