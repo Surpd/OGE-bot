@@ -349,10 +349,13 @@ class Student:
                 await self.start()
                 await self.click("progress_overview", "nav:progress")
 
-    async def choose(self, *, written=False, subsequent=False, ready_at=None):
+    async def choose(self, *, written=False, subsequent=False, ready_at=None, strategy=None):
         if subsequent:
             await self.menu()
         await self.click("training_menu", "nav:trainings")
+        if strategy is not None:
+            await self.click("first_task", strategy)
+            return
         await self.click("catalog", "train:areas")
         if written:
             if self.button("train:areas:1"):
@@ -407,6 +410,7 @@ class Student:
         end = self.leave * .84 if self.room.config.teacher else self.leave - 65
         if self.room.config.teacher:
             end += self.rng.uniform(-25, 30)
+        switched = False
         for index in range(100):
             if ((not self.room.fast and self.room.scenario_time() >= end)
                 or (self.room.fast and index >= self.room.smoke_limit)):
@@ -415,7 +419,8 @@ class Student:
                 await self.click("next_task", "ad:retry:*")
             if not self.button("ad:hint:*"):
                 break
-            low, high = (10, 40) if solo else THINK.get(self.number, (30, 120))
+            number = (self.task or {}).get("number") or self.number
+            low, high = (10, 40) if solo else THINK.get(number, (30, 120))
             if not await self.think(low * multiplier, high * multiplier):
                 break
             help_used = self.rng.random() < help_rate or (solo and index == 2)
@@ -436,6 +441,17 @@ class Student:
                         break
                     await self.submit(self.role != "struggling" or outcome > .48)
             self.task_count += 1
+            if (not self.room.fast and not switched and self.index % 3 != 0 and index >= 6
+                    and self.role in {"fast", "struggling"}
+                    and self.room.scenario_time() < end - 180 and self.button("ad:finish:*")):
+                await self.click("full_result", "ad:finish:*")
+                if self.role == "struggling":
+                    await self.progress(history=True, errors=True)
+                    self.number = NUMBERS[(self.index + 1) % len(NUMBERS)]
+                await self.choose(subsequent=True, strategy="train:mixed"
+                                  if self.role == "fast" else None)
+                switched = True
+                continue
             if (not self.progress_done and ((solo and index >= 5) or (
                     self.index % 4 == 2 and self.room.scenario_time() > self.leave * .44))):
                 await self.progress(number=True, history=True, repeat=True)
@@ -455,7 +471,8 @@ class Student:
             await self.click("full_result", "ad:finish:*")
         if self.room.config.teacher:
             await self.room.until(self.leave - 45 + self.rng.uniform(0, 7))
-            await self.progress(number=self.index % 3 == 0, history=self.index % 5 == 0)
+            await self.progress(number=self.index % 3 == 0, history=self.index % 5 == 0,
+                                errors=self.role == "struggling" and self.index % 5 == 0)
         elif not self.room.config.public or self.index % 3 == 0:
             await self.progress(number=True, history=True, errors=self.role == "struggling",
                                 repeat=self.role == "fast" or solo)

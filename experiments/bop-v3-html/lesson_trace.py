@@ -167,11 +167,40 @@ def install():
 
     # run_in_executor does not copy context. Keep the real worker and queue, but
     # carry the passive trace through the isolated lab submission boundary.
+    to_thread = asyncio.to_thread
+    thread_stages = {
+        "generate", "_is_correct", "_render_image", "render_math_image", "clean_photo", "inputs",
+    }
+
+    @wraps(to_thread)
+    async def dispatch(fn, /, *args, **kwargs):
+        record = TRACE.get()
+        name = getattr(fn, "__name__", "")
+        if record is None or name not in thread_stages:
+            return await to_thread(fn, *args, **kwargs)
+        queued = perf_counter()
+
+        def execute():
+            span(record, f"executor_wait:{name}", queued)
+            return fn(*args, **kwargs)
+
+        return await to_thread(execute)
+
+    asyncio.to_thread = dispatch
     queue = service.render_queue()
     submit = queue.worker.submit
 
     def submit_with_trace(fn, /, *args, **kwargs):
-        return submit(copy_context().run, fn, *args, **kwargs)
+        record = TRACE.get()
+        if record is None:
+            return submit(fn, *args, **kwargs)
+        queued = perf_counter()
+
+        def execute():
+            span(record, "v3_submit_to_worker", queued)
+            return fn(*args, **kwargs)
+
+        return submit(copy_context().run, execute)
 
     queue.worker.submit = submit_with_trace
 
