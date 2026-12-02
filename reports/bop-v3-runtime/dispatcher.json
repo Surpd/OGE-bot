@@ -275,11 +275,21 @@
   },
   "written-catalogue": {
     "method": "sendPhoto",
-    "sha256": "2f19078d1ea7f28ae17cd696d7950b8d7d0595a9d2862bf976ded7ce7ffdc89a",
+    "sha256": "4583e10a5208e2f9f72ffbec2fd61a8abdeb6a6a8e8d54e4da07493596dc0726",
     "caption": "",
     "keyboard": [
       [
         "Новая случайная"
+      ],
+      [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      [
+        "→"
       ],
       [
         "Как отправить решение",
@@ -289,6 +299,16 @@
     "callback_data": [
       [
         "p2:open:20"
+      ],
+      [
+        "p2:open:20:OGE20-system-substitution",
+        "p2:open:20:OGE20-rational-substitution",
+        "p2:open:20:OGE20-rational-clear",
+        "p2:open:20:OGE20-poly-substitution",
+        "p2:open:20:OGE20-system-elimination"
+      ],
+      [
+        "p2:menu:20:1"
       ],
       [
         "p2:intro:20",
@@ -653,7 +673,7 @@
   },
   "checkpoint-dispatch": {
     "method": "sendPhoto",
-    "sha256": "13b505ed6fe5463daa20520da94ae407f84bb741fea7c4b859daa27d65b6789c",
+    "sha256": "ee526c30673409244177474c730c0ece825c6163120c7ef36ca01212e95d2c56",
     "caption": "Хочешь продолжить?",
     "keyboard": [
       [
@@ -666,17 +686,17 @@
     ],
     "callback_data": [
       [
-        "ad:continue:83779817-bcce-4291-9e83-266d2e31fc19",
-        "ad:finish:83779817-bcce-4291-9e83-266d2e31fc19"
+        "ad:continue:391459f3-d6f5-441e-8c48-c446e6bacec2",
+        "ad:finish:391459f3-d6f5-441e-8c48-c446e6bacec2"
       ],
       [
-        "ad:menu:83779817-bcce-4291-9e83-266d2e31fc19"
+        "ad:menu:391459f3-d6f5-441e-8c48-c446e6bacec2"
       ]
     ]
   },
   "final-dispatch": {
     "method": "editMessageMedia",
-    "sha256": "8eb6bc6bee4b63fd6468d6acb41085f7bc274458691711a8c5b8bc2ec5a82187",
+    "sha256": "c321690116f1830e393dbdc828380c6168969597dc56fbd5b74106214df69493",
     "caption": "",
     "keyboard": [
       [
@@ -699,7 +719,7 @@
   },
   "early-dispatch": {
     "method": "sendPhoto",
-    "sha256": "45b0c21a87272411a706e45885d3d7450fc4337b345ac74f45a054611a2cc9b5",
+    "sha256": "b27d02331bde579b9a3773166fd70cd9b6e7963e5943e432cec8725980f2f62b",
     "caption": "",
     "keyboard": [
       [
@@ -717,6 +737,150 @@
       [
         "train:progress",
         "nav:main"
+      ]
+    ]
+  },
+  "story-unfinished-empty": {
+    "method": "sendPhoto",
+    "sha256": "918364a363033510beebda89232ce1e157df58b580782f1217575577e0381c69",
+    "caption": "",
+    "keyboard": [
+      [
+        "Шины"
+      ],
+      [
+        "Бумага"
+      ],
+      [
+        "Печи"
+      ],
+      [
+        "Тарифы"
+      ],
+      [
+        "Участки"
+      ],
+      [
+        "Квартиры"
+      ],
+      [
+        "🎲 Случайный сюжет"
+      ],
+      [
+        "📂 Незавершённые тренировки"
+      ],
+      [
+        "↩ В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "oge15:story:TYRES"
+      ],
+      [
+        "oge15:story:PAPER"
+      ],
+      [
+        "oge15:story:STOVE"
+      ],
+      [
+        "oge15:story:TARIFF"
+      ],
+      [
+        "oge15:story:GARDEN"
+      ],
+      [
+        "oge15:story:FLAT"
+      ],
+      [
+        "oge15:story:RANDOM"
+      ],
+      [
+        "oge15:unfinished"
+      ],
+      [
+        "nav:main"
+      ]
+    ]
+  },
+  "welcome-resume": {
+    "method": "sendPhoto",
+    "sha256": "f5db7108eddb4c5f2f4e0b4f21b752d434d436b685d4245091fcf905a406b745",
+    "caption": "",
+    "keyboard": [
+      [
+        "▶ Продолжить"
+      ],
+      [
+        "🎯 Тренировки"
+      ],
+      [
+        "📊 Мой прогресс"
+      ],
+      [
+        "⚙️ Настройки"
+      ]
+    ],
+    "callback_data": [
+      [
+        "nav:resume"
+      ],
+      [
+        "nav:trainings"
+      ],
+      [
+        "nav:progress"
+      ],
+      [
+        "nav:display"
+      ]
+    ]
+  },
+  "story-resume-choice": {
+    "method": "sendPhoto",
+    "sha256": "fe63690ce4d6a31630cb835916ac663051cad25eaced626f669c5085ede8f567",
+    "caption": "",
+    "keyboard": [
+      [
+        "▶ Продолжить · пятёрку · №1"
+      ],
+      [
+        "🆕 Новая пятёрка"
+      ],
+      [
+        "↩ К сюжетам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "oge15:resume:8b70395d-0160-4e11-bd8c-a85b44a51bf8"
+      ],
+      [
+        "oge15:restart:8b70395d-0160-4e11-bd8c-a85b44a51bf8"
+      ],
+      [
+        "oge15:home"
+      ]
+    ]
+  },
+  "story-unfinished": {
+    "method": "sendPhoto",
+    "sha256": "c894a8bd0887e106993f00298e2da8ecd2a628b2e8d08c2d134309ea8b274eb4",
+    "caption": "",
+    "keyboard": [
+      [
+        "1"
+      ],
+      [
+        "↩ К сюжетам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "oge15:resume:8b70395d-0160-4e11-bd8c-a85b44a51bf8"
+      ],
+      [
+        "oge15:home"
       ]
     ]
   }

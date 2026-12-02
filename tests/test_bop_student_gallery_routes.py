@@ -20,7 +20,8 @@ from test_inline_dispatcher_postgres import TelegramSession
 from test_navigation_postgres import navigation_pool as navigation_pool
 
 from app.bot.router import build_router
-from app.config import Settings, test_settings
+from app.config import Settings, get_settings, test_settings
+from app.persistence.part2_bank import import_bank
 from app.persistence.repository import PostgresRepository
 from app.persistence.scenario_repository import ScenarioPostgresRepository
 
@@ -134,6 +135,8 @@ async def capture_routes(repository, scenario_repository=None, *, layered=False)
     if layered:
         await click("p2:menu:20")
         capture("written-catalogue")
+        assert any(data.startswith("p2:open:20:")
+                   for row in captures["written-catalogue"][1]["callback_data"] for data in row)
         await start()
         await click("nav:trainings")
         await click("train:areas")
@@ -181,6 +184,49 @@ async def capture_routes(repository, scenario_repository=None, *, layered=False)
     await click("train:number:6")
     await click("ad:finish:", prefix=True)
     capture("early-dispatch")
+    if layered:
+        await start()
+        await click("nav:trainings")
+        await click("train:areas")
+        await click("nav:linked")
+        await click("oge15:unfinished")
+        capture("story-unfinished-empty")
+        await start()
+        await click("nav:trainings")
+        await click("train:areas")
+        await click("nav:linked")
+        await click("oge15:linked:PAPER")
+        session = await scenario_repository.resume_session(USER_ID)
+        assert session is not None
+        await start()
+        capture("welcome-resume")
+        assert ["nav:resume"] in captures["welcome-resume"][1]["callback_data"]
+        await click("nav:trainings")
+        await click("train:areas")
+        await click("nav:linked")
+        await click("oge15:linked:PAPER")
+        capture("story-resume-choice")
+        resume = f"oge15:resume:{session.session_id}"
+        assert [resume] in captures["story-resume-choice"][1]["callback_data"]
+        await click("oge15:home")
+        await click("oge15:unfinished")
+        capture("story-unfinished")
+        assert [resume] in captures["story-unfinished"][1]["callback_data"]
+        await click("oge15:home")
+        previous = test_settings.set(get_settings().model_copy(
+            update={"oge_visual_v3_disabled_screens": "saved_training"},
+        ))
+        try:
+            await click("oge15:unfinished")
+            assert transport.response[1] is None
+            assert "Бумага · пятёрка · №1" in transport.latest.text
+        finally:
+            test_settings.reset(previous)
+        await click(resume)
+        restored = await scenario_repository.resume_session(USER_ID)
+        assert restored is not None and restored.session_id == session.session_id
+        assert restored.current_position == session.current_position
+        assert restored.prompt_message_id
     return captures
 
 
@@ -222,6 +268,8 @@ async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(n
 
     from app.bot.bop_v3.service import STATIC
 
+    async with navigation_pool.acquire() as db:
+        await import_bank(db)
     token = test_settings.set(Settings(
         _env_file=None, oge_adaptive_enabled=True, oge_part2_enabled=True,
         oge_visual_v3_user_ids=str(USER_ID),
@@ -239,7 +287,8 @@ async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(n
         assert proof["callback_data"]
     assert captures["main-menu"][1]["sha256"] != captures["trainings"][1]["sha256"]
     packaged = {sha256(path.read_bytes()).hexdigest() for path in STATIC.glob("*.png")}
-    for name in ("welcome", "trainings", "adaptive-number-picker", "adaptive-written-picker"):
+    for name in ("welcome", "welcome-resume", "trainings",
+                 "adaptive-number-picker", "adaptive-written-picker"):
         assert captures[name][1]["sha256"] in packaged
     target = os.getenv("BOP_V3_GALLERY_CAPTURE")
     if target:

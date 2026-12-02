@@ -49,6 +49,10 @@ CAPTURE_LABELS = {
     "written-works": "Письменные работы · пусто", "checkpoint-dispatch": "Итог пятёрки",
     "final-dispatch": "Тренировка с пропусками", "early-dispatch": "Досрочный итог",
     "settings": "Настройки", "written-catalogue": "Письменный номер · типы",
+    "welcome-resume": "Приветствие · есть сохранённая тренировка",
+    "story-unfinished-empty": "Незавершённые сюжеты · пусто",
+    "story-unfinished": "Незавершённые сюжеты · есть сохранённый",
+    "story-resume-choice": "Сохранённый сюжет · продолжить или начать заново",
 }
 
 
@@ -310,8 +314,6 @@ async def main(capture: Path):
         )
         add_card(records, "saved-practice", "Сохранённая практика", project(saved),
                  menu.saved_training_menu(18, UUID(int=42).hex))
-        add_card(records, "welcome-resume", "Приветствие с незавершённой тренировкой",
-                 project(menu.welcome_card(has_session=True)), menu.main_menu(has_session=True))
         family = next(skill for skill, number in adaptive.catalog().items() if number == 18)
         reason = SelectionReason(0, family, 18, "Стоит повторить", .8)
         chosen = adaptive.personal_choice_card(reason)

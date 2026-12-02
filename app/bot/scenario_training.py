@@ -332,6 +332,11 @@ async def _session_choice(
             ]
         ),
         repository,
+        visual=VisualCard(
+            "saved_training", "Сохранена практика", f"{story} · №{session.current_position}",
+            note=f"Можно продолжить {lesson} или начать заново.",
+            personalized=True, pose="tablet-focused",
+        ),
     )
 
 
@@ -940,6 +945,10 @@ async def handle_callback(
                 "Нет незавершённых тренировок.",
                 _story_keyboard(),
                 repository,
+                visual=VisualCard(
+                    "saved_training", "Сохранённые сюжеты", "Практические задания №1–5",
+                    note="Нет незавершённых тренировок.", personalized=True, pose="tablet-focused",
+                ),
             )
             return
         pages = (len(sessions) + 5) // 6
@@ -947,11 +956,14 @@ async def handle_callback(
         start = page * 6
         legend = []
         buttons = []
+        entries = []
         for index, saved in enumerate(sessions[start : start + 6], start + 1):
             story = STORY_NAMES.get(saved.snapshot.story_code, saved.snapshot.story_code)
             mode = "пятёрка" if saved.mode is PracticeMode.FULL else "одно задание"
             legend.append(f"{index}. {story} · {mode} · №{saved.current_position}")
             buttons.append(_button(str(index), f"oge15:resume:{saved.session_id}"))
+            entries.append(VisualEntry(story, index=str(index),
+                                       detail=f"{mode} · №{saved.current_position}"))
         rows = [buttons[i : i + 3] for i in range(0, len(buttons), 3)]
         arrows = []
         if page:
@@ -966,6 +978,11 @@ async def handle_callback(
             "Ваши незавершённые тренировки\n\n" + "\n".join(legend),
             _keyboard(rows),
             repository,
+            visual=VisualCard(
+                "saved_training", "Сохранённые сюжеты", "Практические задания №1–5",
+                sections=(VisualSection("", tuple(entries), "journal"),),
+                personalized=True, pose="tablet-focused",
+            ),
         )
         return
     if data.startswith("oge15:rc:"):

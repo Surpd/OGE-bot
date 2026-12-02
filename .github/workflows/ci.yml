@@ -129,6 +129,16 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/oge_trainer
       - run: docker build -t oge15-render-test .
+      - name: Verify the V3 static package in the deployment image
+        run: |
+          docker run --rm --network none --memory 512m --memory-swap 512m --cpus .1 \
+            --mount "type=bind,src=$PWD/scripts,dst=/srv/oge-trainer/scripts,readonly" \
+            -e MPLCONFIGDIR=/tmp/matplotlib oge15-render-test sh -euc '
+              test "$(cat /sys/fs/cgroup/memory.max)" = 536870912
+              test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
+              test "$(cat /sys/fs/cgroup/cpu.max)" = "10000 100000"
+              exec .venv/bin/python scripts/build_bop_v3_static.py --check
+            '
       - name: Check public story rendering in the deployment image
         run: |
           docker run --rm -i oge15-render-test .venv/bin/python - <<'PY'
