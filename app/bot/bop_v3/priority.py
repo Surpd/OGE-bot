@@ -7,7 +7,7 @@ from contextvars import ContextVar
 
 from aiogram.types import Update
 
-from app.config import get_settings
+from app.bot.bop_v3.visits import audience_enabled
 
 _own_work: ContextVar[bool] = ContextVar("bop_v3_learning_work", default=False)
 _active = 0
@@ -28,7 +28,7 @@ def is_learning(update: Update) -> bool:
 @contextmanager
 def observe(update: Update) -> Iterator[None]:
     global _active
-    if not get_settings().oge_visual_v3_user_ids or not is_learning(update):
+    if not audience_enabled() or not is_learning(update):
         yield
         return
     token = _own_work.set(True)
