@@ -20,10 +20,18 @@ def allowed_ids(value: str) -> frozenset[int]:
     return frozenset(int(part) for part in parts if int(part) > 0)
 
 
+def audience_enabled() -> bool:
+    settings = get_settings()
+    return not settings.oge_visual_companion_only and (
+        settings.oge_visual_v3_all_users or bool(allowed_ids(settings.oge_visual_v3_user_ids))
+    )
+
+
 def enabled(screen: str, user_id: int | None) -> bool:
     settings = get_settings()
-    return (user_id is not None
-            and user_id in allowed_ids(settings.oge_visual_v3_user_ids)
+    return (user_id is not None and user_id > 0
+            and (settings.oge_visual_v3_all_users
+                 or user_id in allowed_ids(settings.oge_visual_v3_user_ids))
             and not settings.oge_visual_companion_only
             and (not screen or screen not in {
                 part.strip() for part in settings.oge_visual_v3_disabled_screens.split(",")
@@ -57,7 +65,8 @@ def track(update: Update, bot_id: int) -> Iterator[None]:
     callback = update.callback_query
     message = update.message
     user = callback.from_user if callback else message.from_user if message else None
-    if not user or not enabled("", user.id):
+    chat = callback.message.chat if callback and callback.message else message.chat if message else None
+    if not user or not chat or chat.type != "private" or not enabled("", user.id):
         yield
         return
     key = bot_id, user.id
