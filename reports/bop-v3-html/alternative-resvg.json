@@ -1,0 +1,29 @@
+{
+  "dimensions": [
+    1200,
+    1200
+  ],
+  "pngBytes": 197352,
+  "payloadFixtureExtractionMs": 5536,
+  "svgAssemblyAndRaster": {
+    "warmups": 5,
+    "samples": 40,
+    "medianMs": 229.13,
+    "p95Ms": 309.42
+  },
+  "dependencyBytes": 4565281,
+  "staticFontBytes": 285624,
+  "poseAssetBytes": 400624,
+  "renderer": "resvg-js 2.6.2",
+  "fontFiles": [
+    "Oswald-650.ttf",
+    "Onest-500.ttf",
+    "Onest-700.ttf"
+  ],
+  "selected": {
+    "id": "BOP-021",
+    "text": "Сегодня было тяжеловато.",
+    "asset": "tablet-focused",
+    "pose": "tablet-focused"
+  }
+}

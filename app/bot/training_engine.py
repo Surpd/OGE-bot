@@ -12,7 +12,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 from app.bot.bop_copy import reply
 from app.bot.callbacks import answer_callback
 from app.bot.math_layout import question_message, solution_message
-from app.bot.menu import main_menu, training_menu
+from app.bot.menu import main_menu, main_menu_visual, training_menu
 from app.bot.presentation import hint_message, send_photo, send_text
 from app.bot.training_ux import TERMINAL_RESULTS, matches_current_condition, resumed_result
 from app.math.family_cycle import ordinary_candidates
@@ -414,12 +414,14 @@ async def training_callback(
         if not changed:
             await answer_callback(callback, "Тренировка приостановлена или задание уже сменилось.")
             return
+        has_session = await _has_resumable_session(repository, user_id)
         await send_text(
             message,
             repository,
             "Главное меню.",
-            reply_markup=main_menu(has_session=await _has_resumable_session(repository, user_id)),
+            reply_markup=main_menu(has_session=has_session),
             user_id_override=user_id,
+            visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
         )
         await answer_callback(callback)
         return

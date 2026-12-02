@@ -328,12 +328,16 @@ def create_app(
                 return Response(status_code=200)
             update = Update.model_validate(payload)
             dispatcher: Dispatcher = request.app.state.dispatcher
-            await dispatcher.feed_update(
-                telegram_bot,
-                update,
-                repository=repo,
-                oge15_repository=request.app.state.oge15_repository,
-            )
+            from app.bot.bop_v3.priority import observe
+            from app.bot.bop_v3.visits import track
+
+            with observe(update), track(update, bot_id):
+                await dispatcher.feed_update(
+                    telegram_bot,
+                    update,
+                    repository=repo,
+                    oge15_repository=request.app.state.oge15_repository,
+                )
             await repo.finish_update(update_id, bot_id=bot_id)
         except MathDeliveryUncertain as exc:
             # Telegram can redeliver a failed webhook. Replaying the same update

@@ -9,6 +9,7 @@ from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboar
 
 from app.bot.explicit_math import plain_text
 from app.bot.presentation import hint_message, send_photo, send_text
+from app.bot.visual_models import VisualCard, VisualEntry, VisualSection
 from app.config import get_settings
 from app.persistence.part2_bank import figure
 from app.persistence.part2_training import Part2Training
@@ -203,9 +204,12 @@ async def show_choices(
         lines.append(f"Сохранённые работы: {len(draft)}.")
     lines.append("Выберите тип. Справа указано, сколько задач вы ещё не получали.")
     indexes = []
+    entries = []
     for index, choice in enumerate(choices[start : start + PAGE_SIZE], start + 1):
         lines.append(f"{index}. {choice['title']} · {choice['unseen']}/{choice['total']}")
         indexes.append((str(index), f"p2:open:{number}:{choice['subtype_id']}"))
+        entries.append(VisualEntry(choice["title"], index=str(index),
+                                   value=f"{choice['unseen']}/{choice['total']}"))
     if indexes:
         rows.append(indexes)
     arrows = []
@@ -217,7 +221,16 @@ async def show_choices(
         rows.append(arrows)
     rows.append([("Как отправить решение", f"p2:intro:{number}"), ("К номерам", "nav:numbers")])
     await repo.save_user_state(owner, "part2_menu")
-    await send_text(message, repo, "\n\n".join(lines), reply_markup=keyboard(rows))
+    subtitle = "Не получено / всего"
+    if draft:
+        subtitle += f" · Сохранённых работ: {len(draft)}"
+    await send_text(
+        message, repo, "\n\n".join(lines), reply_markup=keyboard(rows),
+        user_id_override=owner,
+        visual=VisualCard("written_state", lines[0], subtitle,
+                          sections=(VisualSection("Типы задач", tuple(entries)),),
+                          note=notice, personalized=True),
+    )
 
 
 async def show_drafts(
@@ -228,6 +241,7 @@ async def show_drafts(
     start = page * PAGE_SIZE
     lines = [f"№{number} · Сохранённые работы"]
     rows = []
+    entries = []
     for index, issue in enumerate(items[start : start + PAGE_SIZE], start + 1):
         status = (
             "разбор открыт"
@@ -238,6 +252,7 @@ async def show_drafts(
         excerpt = statement if len(statement) <= 100 else statement[:97].rstrip() + "…"
         lines.append(f"{index}. {issue['title']} · {status}\n{excerpt}")
         rows.append((str(index), f"p2:resume:{issue['id']}"))
+        entries.append(VisualEntry(issue["title"], index=str(index), detail=excerpt, value=status))
     buttons = [rows] if rows else []
     arrows = []
     if page:
@@ -248,7 +263,13 @@ async def show_drafts(
         buttons.append(arrows)
     buttons.append([("К выбору", f"p2:menu:{number}"), ("К номерам", "nav:numbers")])
     await repo.save_user_state(owner, "part2_menu")
-    await send_text(message, repo, "\n\n".join(lines), reply_markup=keyboard(buttons))
+    await send_text(
+        message, repo, "\n\n".join(lines), reply_markup=keyboard(buttons),
+        user_id_override=owner,
+        visual=VisualCard("written_state", lines[0], "Письменная часть",
+                          sections=(VisualSection("", tuple(entries), "journal"),),
+                          note="Список пока пуст." if not entries else "", personalized=True),
+    )
 
 
 async def exhausted(

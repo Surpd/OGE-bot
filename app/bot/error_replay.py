@@ -23,6 +23,8 @@ from app.bot.math_layout import question_message, solution_message
 from app.bot.presentation import hint_message, send_photo, send_text
 from app.bot.scenario_materials import prepare_scenario_materials, send_scenario_materials
 from app.bot.task_view import answer_instruction, question_text, system_rows, verified_photo
+from app.bot.visual_delivery import build_visual, visual_enabled
+from app.bot.visual_models import VisualCard
 from app.math.scenario_engine import ScenarioSnapshot
 from app.persistence.error_replay import (
     ErrorReplayRepository,
@@ -41,6 +43,34 @@ def replay_uuid(token: str) -> UUID:
     if not re.fullmatch(r"[a-z2-7]{26}", token):
         raise ValueError("Invalid replay ID")
     return UUID(bytes=base64.b32decode(token.upper() + "=" * ((8 - len(token) % 8) % 8)))
+
+
+_REVIEW_OUTCOMES = {
+    "solved": "Ошибка исправлена в учебном повторе",
+    "failed": "Задача пока не получилась",
+    "solution_viewed": "Разбор открыт",
+}
+
+
+def error_review_card(number: int, status: str, *, corrected: bool = False) -> VisualCard:
+    return VisualCard(
+        screen="error_review", title="Работа над ошибками", subtitle=f"Учебный повтор · №{number}",
+        note=_REVIEW_OUTCOMES[status], personalized=True,
+        voice_event="error_review_corrected" if corrected else f"error_review_{status}",
+    )
+
+
+def _review_visual(
+    message: Message, user_id: int, number: int, replay: dict[str, object],
+) -> VisualCard | None:
+    status = replay.get("status")
+    if (not isinstance(status, str) or status not in _REVIEW_OUTCOMES
+            or not visual_enabled("error_review", message, user_id)):
+        return None
+    corrected = status == "solved" and replay.get("attempt_count") == 2
+    return build_visual(
+        "error_review", lambda: error_review_card(number, status, corrected=corrected),
+    )
 
 
 def _keyboard(
@@ -175,6 +205,7 @@ async def _render(
         await send_text(
             message, repository, "Этот повтор уже завершён.",
             reply_markup=_keyboard(token, completed=True), user_id_override=user_id,
+            visual=_review_visual(message, user_id, source.number, replay),
         )
         return
     attempt_count = int(cast(int, replay.get("attempt_count", 0)))
@@ -269,16 +300,24 @@ async def start_from_progress(
 
 async def _feedback(
     message: Message, repository: Repository, user_id: int,
-    replay: dict[str, object], text: str, math_family: object = None, *, scenario: bool = False,
+    replay: dict[str, object], text: str, math_family: object = None, *,
+    number: int, scenario: bool = False,
 ) -> None:
     # Send feedback separately. Replies to the original condition stay valid.
+    status = replay["status"]
+    markup = _keyboard(
+        replay_token(UUID(str(replay["id"]))), completed=status != "active", scenario=scenario,
+    )
+    visual = _review_visual(message, user_id, number, replay)
+    if visual is not None and math_family is not None:
+        await send_text(
+            message, repository, text, user_id_override=user_id, math_family=math_family,
+        )
+        text = f"{visual.note}."
+        math_family = None
     await send_text(
-        message, repository, text,
-        reply_markup=_keyboard(
-            replay_token(UUID(str(replay["id"]))), completed=replay["status"] != "active",
-            scenario=scenario,
-        ),
-        user_id_override=user_id, rich_with_navigation=True, math_family=math_family,
+        message, repository, text, reply_markup=markup, user_id_override=user_id,
+        rich_with_navigation=True, math_family=math_family, visual=visual,
     )
 
 
@@ -333,7 +372,7 @@ async def answer(message: Message, repository: Repository) -> None:
     await _feedback(
         message, repository, user_id, result, text,
         source.snapshot if result.get("status") == "failed" else None,
-        scenario=source.scenario_snapshot is not None,
+        number=source.number, scenario=source.scenario_snapshot is not None,
     )
 
 
@@ -385,7 +424,7 @@ async def callback(callback: CallbackQuery, repository: Repository) -> None:
                 hint_message(text, source.snapshot) if text is not None
                 else "Подсказок больше нет.",
                 source.snapshot if text is not None else None,
-                scenario=source.scenario_snapshot is not None,
+                number=source.number, scenario=source.scenario_snapshot is not None,
             )
         return
     if parts[2] == "s":
@@ -400,7 +439,7 @@ async def callback(callback: CallbackQuery, repository: Repository) -> None:
             await _feedback(
                 callback.message, repository, callback.from_user.id, replay,
                 solution_message(solution.splitlines(), source.correct_answer), source.snapshot,
-                scenario=source.scenario_snapshot is not None,
+                number=source.number, scenario=source.scenario_snapshot is not None,
             )
         return
     await answer_callback(callback, "Действие повтора недоступно.")

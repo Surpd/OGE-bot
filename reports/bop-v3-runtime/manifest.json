@@ -1,0 +1,1602 @@
+{
+  "cards": [
+    {
+      "key": "welcome",
+      "title": "Приветствие",
+      "png": "png/welcome.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "🎯 Тренировки"
+        ],
+        [
+          "📊 Мой прогресс"
+        ],
+        [
+          "⚙️ Настройки"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "settings",
+      "title": "Настройки",
+      "png": "png/settings.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "Обычное оформление",
+          "Картинкой"
+        ],
+        [
+          "Выключить персональную тренировку"
+        ],
+        [
+          "В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "trainings",
+      "title": "Выбор тренировок",
+      "png": "png/trainings.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "🎯 Персональная тренировка"
+        ],
+        [
+          "🔢 По номеру или типу"
+        ],
+        [
+          "🔀 Смешанная тренировка"
+        ],
+        [
+          "📝 Первая часть целиком"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "adaptive-number-picker",
+      "title": "Каталог №1–19",
+      "png": "png/adaptive-number-picker.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "№1–5 · Связанный сюжет"
+        ],
+        [
+          "№1",
+          "№2",
+          "№3",
+          "№4",
+          "№5"
+        ],
+        [
+          "№6",
+          "№7",
+          "№8",
+          "№9",
+          "№10"
+        ],
+        [
+          "№11",
+          "№12",
+          "№13",
+          "№14"
+        ],
+        [
+          "№15",
+          "№16",
+          "№17",
+          "№18",
+          "№19"
+        ],
+        [
+          "Вторая часть · №20–25"
+        ],
+        [
+          "↩ К тренировкам"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "picker-plain",
+      "title": "Каталог типов",
+      "png": "png/picker-plain.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "Весь №18"
+        ],
+        [
+          "Большая диагональ ромба"
+        ],
+        [
+          "Больший катет прямоугольного треугольника"
+        ],
+        [
+          "Медиана к гипотенузе по клеткам"
+        ],
+        [
+          "Отношение площадей двух кругов"
+        ],
+        [
+          "Площадь вычитанием двух треугольников"
+        ],
+        [
+          "→"
+        ],
+        [
+          "↩ К номерам"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "adaptive-written-picker",
+      "title": "Каталог №20–25",
+      "png": "png/adaptive-written-picker.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "№20",
+          "№21",
+          "№22"
+        ],
+        [
+          "№23",
+          "№24",
+          "№25"
+        ],
+        [
+          "← Первая часть"
+        ],
+        [
+          "↩ К тренировкам"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "written-catalogue",
+      "title": "Письменный номер · типы",
+      "png": "png/written-catalogue.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "Новая случайная"
+        ],
+        [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        [
+          "→"
+        ],
+        [
+          "Как отправить решение",
+          "К номерам"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "story-linked",
+      "title": "Практические сюжеты",
+      "png": "png/story-linked.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "Шины"
+        ],
+        [
+          "Бумага"
+        ],
+        [
+          "Печи"
+        ],
+        [
+          "Тарифы"
+        ],
+        [
+          "Участки"
+        ],
+        [
+          "Квартиры"
+        ],
+        [
+          "🎲 Случайный сюжет"
+        ],
+        [
+          "📂 Незавершённые тренировки"
+        ],
+        [
+          "↩ К тренировкам"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "progress-overview-empty",
+      "title": "Общий прогресс · пусто",
+      "png": "png/progress-overview-empty.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Персональная тренировка"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "progress-number-picker",
+      "title": "Указатель прогресса",
+      "png": "png/progress-number-picker.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "№1",
+          "№2",
+          "№3",
+          "№4"
+        ],
+        [
+          "№5",
+          "№6",
+          "№7",
+          "№8"
+        ],
+        [
+          "№9",
+          "№10",
+          "№11",
+          "№12"
+        ],
+        [
+          "№13",
+          "№14",
+          "№15",
+          "№16"
+        ],
+        [
+          "№17",
+          "№18",
+          "№19",
+          "№20"
+        ],
+        [
+          "№21",
+          "№22",
+          "№23",
+          "№24"
+        ],
+        [
+          "№25"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "progress-empty",
+      "title": "Прогресс №18 · пусто",
+      "png": "png/progress-empty.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "Тренировать №18"
+        ],
+        [
+          "История и ошибки №18"
+        ],
+        [
+          "Все типы задач"
+        ],
+        [
+          "↩ К номерам"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "written-progress",
+      "title": "Письменный прогресс · пусто",
+      "png": "png/written-progress.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "История письменных работ"
+        ],
+        [
+          "Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "written-works",
+      "title": "Письменные работы · пусто",
+      "png": "png/written-works.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "history",
+      "title": "История · пусто",
+      "png": "png/history.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "✓ Все задания",
+          "С ошибками"
+        ],
+        [
+          "Номер · Все номера"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "errors",
+      "title": "Ошибки · пусто",
+      "png": "png/errors.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "Все задания",
+          "✓ С ошибками"
+        ],
+        [
+          "Номер · Все номера"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "main-menu",
+      "title": "Главное меню",
+      "png": "png/main-menu.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "🎯 Тренировки"
+        ],
+        [
+          "📊 Мой прогресс"
+        ],
+        [
+          "⚙️ Настройки"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "checkpoint-dispatch",
+      "title": "Итог пятёрки",
+      "png": "png/checkpoint-dispatch.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "Ещё 5 заданий →",
+          "Завершить"
+        ],
+        [
+          "В меню"
+        ]
+      ],
+      "caption": "Хочешь продолжить?"
+    },
+    {
+      "key": "final-dispatch",
+      "title": "Тренировка с пропусками",
+      "png": "png/final-dispatch.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "early-dispatch",
+      "title": "Досрочный итог",
+      "png": "png/early-dispatch.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "story-unfinished-empty",
+      "title": "Незавершённые сюжеты · пусто",
+      "png": "png/story-unfinished-empty.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "Шины"
+        ],
+        [
+          "Бумага"
+        ],
+        [
+          "Печи"
+        ],
+        [
+          "Тарифы"
+        ],
+        [
+          "Участки"
+        ],
+        [
+          "Квартиры"
+        ],
+        [
+          "🎲 Случайный сюжет"
+        ],
+        [
+          "📂 Незавершённые тренировки"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "welcome-resume",
+      "title": "Приветствие · есть сохранённая тренировка",
+      "png": "png/welcome-resume.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "▶ Продолжить"
+        ],
+        [
+          "🎯 Тренировки"
+        ],
+        [
+          "📊 Мой прогресс"
+        ],
+        [
+          "⚙️ Настройки"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "story-resume-choice",
+      "title": "Сохранённый сюжет · продолжить или начать заново",
+      "png": "png/story-resume-choice.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "▶ Продолжить · пятёрку · №1"
+        ],
+        [
+          "🆕 Новая пятёрка"
+        ],
+        [
+          "↩ К сюжетам"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "story-unfinished",
+      "title": "Незавершённые сюжеты · есть сохранённый",
+      "png": "png/story-unfinished.png",
+      "source": "aiogram+Bot API",
+      "keyboard": [
+        [
+          "1"
+        ],
+        [
+          "↩ К сюжетам"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "scene-m-1",
+      "title": "Меню с незавершённой тренировкой · 1",
+      "png": "png/scene-m-1.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "▶ Продолжить"
+        ],
+        [
+          "🎯 Тренировки"
+        ],
+        [
+          "📊 Мой прогресс"
+        ],
+        [
+          "⚙️ Настройки"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "scene-m-2",
+      "title": "Меню с незавершённой тренировкой · 2",
+      "png": "png/scene-m-2.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "▶ Продолжить"
+        ],
+        [
+          "🎯 Тренировки"
+        ],
+        [
+          "📊 Мой прогресс"
+        ],
+        [
+          "⚙️ Настройки"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "scene-n-1",
+      "title": "Каталог · 1",
+      "png": "png/scene-n-1.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "№1",
+          "№2",
+          "№3",
+          "№4",
+          "№5"
+        ],
+        [
+          "№1–5 · Практические задания"
+        ],
+        [
+          "№6",
+          "№7",
+          "№8",
+          "№9",
+          "№10"
+        ],
+        [
+          "№11",
+          "№12",
+          "№13",
+          "№14"
+        ],
+        [
+          "№15",
+          "№16",
+          "№17",
+          "№18",
+          "№19"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "scene-n-2",
+      "title": "Каталог · 2",
+      "png": "png/scene-n-2.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "№1",
+          "№2",
+          "№3",
+          "№4",
+          "№5"
+        ],
+        [
+          "№1–5 · Практические задания"
+        ],
+        [
+          "№6",
+          "№7",
+          "№8",
+          "№9",
+          "№10"
+        ],
+        [
+          "№11",
+          "№12",
+          "№13",
+          "№14"
+        ],
+        [
+          "№15",
+          "№16",
+          "№17",
+          "№18",
+          "№19"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "scene-p-1",
+      "title": "Прогресс №18 · 1",
+      "png": "png/scene-p-1.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Тренировать №18"
+        ],
+        [
+          "История и ошибки №18"
+        ],
+        [
+          "↩ К номерам"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "scene-p-2",
+      "title": "Прогресс №18 · 2",
+      "png": "png/scene-p-2.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Тренировать №18"
+        ],
+        [
+          "История и ошибки №18"
+        ],
+        [
+          "↩ К номерам"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "scene-r-1",
+      "title": "Идеальный результат · 1",
+      "png": "png/scene-r-1.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "scene-r-2",
+      "title": "Идеальный результат · 2",
+      "png": "png/scene-r-2.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "scene-h-1",
+      "title": "Трудный результат · 1",
+      "png": "png/scene-h-1.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Расстояние между узлами решётки"
+        ],
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "scene-h-2",
+      "title": "Трудный результат · 2",
+      "png": "png/scene-h-2.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Расстояние между узлами решётки"
+        ],
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "overview-empty-bars",
+      "title": "Общий прогресс · Пустая статистика",
+      "png": "png/overview-empty-bars.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Смешанная тренировка · 5 задач"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Пустая статистика"
+    },
+    {
+      "key": "overview-sparse-bars",
+      "title": "Общий прогресс · Несколько начатых номеров",
+      "png": "png/overview-sparse-bars.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Несколько начатых номеров"
+    },
+    {
+      "key": "overview-varied-bars",
+      "title": "Общий прогресс · Разная успешность",
+      "png": "png/overview-varied-bars.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №11"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Разная успешность"
+    },
+    {
+      "key": "overview-dense-bars",
+      "title": "Общий прогресс · Все номера первой части",
+      "png": "png/overview-dense-bars.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №1"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Все номера первой части"
+    },
+    {
+      "key": "overview-written-bars",
+      "title": "Общий прогресс · Письменная часть",
+      "png": "png/overview-written-bars.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №1"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Письменная часть"
+    },
+    {
+      "key": "history-dense",
+      "title": "История · шесть записей",
+      "png": "png/history-dense.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "✓ Все задания",
+          "С ошибками"
+        ],
+        [
+          "Номер · Все номера"
+        ],
+        [
+          "1",
+          "2",
+          "3"
+        ],
+        [
+          "4",
+          "5",
+          "6"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "errors-dense",
+      "title": "Ошибки · несколько записей",
+      "png": "png/errors-dense.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Все задания",
+          "✓ С ошибками"
+        ],
+        [
+          "Номер · Все номера"
+        ],
+        [
+          "1",
+          "2"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "written-progress-dense",
+      "title": "Письменный прогресс · несколько работ",
+      "png": "png/written-progress-dense.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "История письменных работ"
+        ],
+        [
+          "Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "written-works-dense",
+      "title": "Письменные работы · несколько записей",
+      "png": "png/written-works-dense.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "1",
+          "2",
+          "3"
+        ],
+        [
+          "Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "progress-large",
+      "title": "Прогресс №18 · большие значения",
+      "png": "png/progress-large.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Тренировать №18"
+        ],
+        [
+          "История и ошибки №18"
+        ],
+        [
+          "↩ К номерам"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "written-grade-None",
+      "title": "Предварительная проверка · без балла",
+      "png": "png/written-grade-None.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Проверить решение"
+        ],
+        [
+          "Моя работа"
+        ],
+        [
+          "Подсказка",
+          "Разбор"
+        ],
+        [
+          "Пропустить",
+          "К выбору"
+        ]
+      ],
+      "caption": "Балл не выставлен. Работа сохранена."
+    },
+    {
+      "key": "written-grade-0",
+      "title": "Предварительная проверка · 0 из 2",
+      "png": "png/written-grade-0.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Проверить решение"
+        ],
+        [
+          "Моя работа"
+        ],
+        [
+          "Подсказка",
+          "Разбор"
+        ],
+        [
+          "Завершить",
+          "К выбору"
+        ]
+      ],
+      "caption": "Проверка сохранена в «Письменных работах»."
+    },
+    {
+      "key": "written-grade-1",
+      "title": "Предварительная проверка · 1 из 2",
+      "png": "png/written-grade-1.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Проверить решение"
+        ],
+        [
+          "Моя работа"
+        ],
+        [
+          "Подсказка",
+          "Разбор"
+        ],
+        [
+          "Завершить",
+          "К выбору"
+        ]
+      ],
+      "caption": "Проверка сохранена в «Письменных работах»."
+    },
+    {
+      "key": "written-grade-2",
+      "title": "Предварительная проверка · 2 из 2",
+      "png": "png/written-grade-2.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Проверить решение"
+        ],
+        [
+          "Моя работа"
+        ],
+        [
+          "Подсказка",
+          "Разбор"
+        ],
+        [
+          "Завершить",
+          "К выбору"
+        ]
+      ],
+      "caption": "Проверка сохранена в «Письменных работах»."
+    },
+    {
+      "key": "written-drafts",
+      "title": "Сохранённые письменные работы",
+      "png": "png/written-drafts.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "1",
+          "2"
+        ],
+        [
+          "К выбору",
+          "К номерам"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "saved-practice",
+      "title": "Сохранённая практика",
+      "png": "png/saved-practice.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "▶ Продолжить"
+        ],
+        [
+          "🆕 Начать заново"
+        ],
+        [
+          "Выбрать тип"
+        ],
+        [
+          "↩ Назад к номерам"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "personal-choice",
+      "title": "Персональная рекомендация",
+      "png": "png/personal-choice.png",
+      "source": "scene_fixture",
+      "keyboard": [],
+      "caption": ""
+    },
+    {
+      "key": "error-review",
+      "title": "Работа над ошибкой · верный повтор",
+      "png": "png/error-review.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "↩ К ошибкам"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "progress-types",
+      "title": "Прогресс · все типы",
+      "png": "png/progress-types.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Тренировать №18"
+        ],
+        [
+          "↩ К №18"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "result-mixed",
+      "title": "Смешанный результат",
+      "png": "png/result-mixed.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "result-mode-mixed",
+      "title": "Итог смешанной тренировки",
+      "png": "png/result-mode-mixed.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "caption": ""
+    },
+    {
+      "key": "result-mode-personal",
+      "title": "Итог персональной тренировки",
+      "png": "png/result-mode-personal.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "caption": ""
+    }
+  ],
+  "overview": [
+    {
+      "key": "overview-empty-bars",
+      "title": "Пять столбцов со шкалами",
+      "png": "png/overview-empty-bars.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Смешанная тренировка · 5 задач"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Пустая статистика"
+    },
+    {
+      "key": "overview-empty-marks",
+      "title": "Компактные статусы",
+      "png": "png/overview-empty-marks.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Смешанная тренировка · 5 задач"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Пустая статистика"
+    },
+    {
+      "key": "overview-empty-map",
+      "title": "Карта с Бопом у рекомендации",
+      "png": "png/overview-empty-map.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Смешанная тренировка · 5 задач"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Пустая статистика"
+    },
+    {
+      "key": "overview-sparse-bars",
+      "title": "Пять столбцов со шкалами",
+      "png": "png/overview-sparse-bars.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Несколько начатых номеров"
+    },
+    {
+      "key": "overview-sparse-marks",
+      "title": "Компактные статусы",
+      "png": "png/overview-sparse-marks.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Несколько начатых номеров"
+    },
+    {
+      "key": "overview-sparse-map",
+      "title": "Карта с Бопом у рекомендации",
+      "png": "png/overview-sparse-map.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Несколько начатых номеров"
+    },
+    {
+      "key": "overview-varied-bars",
+      "title": "Пять столбцов со шкалами",
+      "png": "png/overview-varied-bars.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №11"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Разная успешность"
+    },
+    {
+      "key": "overview-varied-marks",
+      "title": "Компактные статусы",
+      "png": "png/overview-varied-marks.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №11"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Разная успешность"
+    },
+    {
+      "key": "overview-varied-map",
+      "title": "Карта с Бопом у рекомендации",
+      "png": "png/overview-varied-map.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №11"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Разная успешность"
+    },
+    {
+      "key": "overview-dense-bars",
+      "title": "Пять столбцов со шкалами",
+      "png": "png/overview-dense-bars.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №1"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Все номера первой части"
+    },
+    {
+      "key": "overview-dense-marks",
+      "title": "Компактные статусы",
+      "png": "png/overview-dense-marks.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №1"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Все номера первой части"
+    },
+    {
+      "key": "overview-dense-map",
+      "title": "Карта с Бопом у рекомендации",
+      "png": "png/overview-dense-map.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №1"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Все номера первой части"
+    },
+    {
+      "key": "overview-written-bars",
+      "title": "Пять столбцов со шкалами",
+      "png": "png/overview-written-bars.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №1"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Письменная часть"
+    },
+    {
+      "key": "overview-written-marks",
+      "title": "Компактные статусы",
+      "png": "png/overview-written-marks.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №1"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Письменная часть"
+    },
+    {
+      "key": "overview-written-map",
+      "title": "Карта с Бопом у рекомендации",
+      "png": "png/overview-written-map.png",
+      "source": "scene_fixture",
+      "keyboard": [
+        [
+          "Подробнее по номерам"
+        ],
+        [
+          "История и ошибки"
+        ],
+        [
+          "Письменные работы"
+        ],
+        [
+          "Тренировать №1"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "caption": "",
+      "group": "Письменная часть"
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+name: Bop V3 application runtime
+
+on:
+  push:
+    branches: [codex/bop-student-cards]
+    paths:
+      - 'app/bot/bop_v3/**'
+      - 'app/bot/visual_assets/v3/**'
+      - 'experiments/bop-v3-html/load.py'
+      - '.github/workflows/bop-v3-runtime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bop-v3-application-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build deployment image
+        shell: bash
+        run: |
+          mkdir -p raw
+          docker pull postgres:17
+          docker build -t oge-current . 2>&1 | tee raw/build.log
+          git rev-parse HEAD > raw/commit.txt
+          lscpu > raw/cpu.txt
+          uname -a > raw/kernel.txt
+      - name: Verify the packaged V3 PNGs in the deployment image
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,src=$PWD/scripts,dst=/srv/oge-trainer/scripts,readonly" \
+            -e MPLCONFIGDIR=/tmp/matplotlib oge-current \
+            .venv/bin/python scripts/build_bop_v3_static.py --check
+      - name: Benchmark control and layered V3 on the same runner
+        shell: bash
+        run: |
+          git_status=0
+          for profile in control pilot; do
+            mkdir -p "raw/$profile"
+            count=0
+            if [[ "$profile" == pilot ]]; then count=250; fi
+            BOP_RUNTIME="$profile" bash experiments/bop-v3-html/run-container.sh \
+              baseline 1 1000 0 "$count" "raw/$profile" 2>&1 | tee "raw/$profile/run.log" \
+              || git_status=1
+          done
+          exit "$git_status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bop-v3-runtime-cgroup
+          path: raw/
+          retention-days: 30

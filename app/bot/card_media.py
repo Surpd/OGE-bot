@@ -10,6 +10,7 @@ from datetime import date
 from decimal import Decimal
 from functools import lru_cache
 from hashlib import sha256
+from inspect import isawaitable, iscoroutinefunction
 from pathlib import Path
 from uuid import UUID
 
@@ -26,6 +27,7 @@ LAYOUT_VERSION = 1
 
 Photo = str | BufferedInputFile
 type Database = asyncpg.Connection | asyncpg.Pool
+type RenderPng = Callable[[], bytes] | Callable[[], Awaitable[bytes]]
 
 
 class CardImageUnavailable(ValueError):
@@ -72,16 +74,23 @@ def image_key(kind: str, data: object) -> str:
 
 
 class PngCache:
-    def __init__(self) -> None:
+    def __init__(self, *, max_bytes: int | None = None, cancel_unused: bool = False) -> None:
+        self.max_bytes = PNG_BYTES if max_bytes is None else max_bytes
         self._ready: OrderedDict[str, bytes] = OrderedDict()
         self._pending: dict[str, asyncio.Task[bytes]] = {}
         self._bytes = 0
+        self._cancel_unused = cancel_unused
+        self._waiters: dict[asyncio.Task[bytes], int] = {}
+
+    @property
+    def size_bytes(self) -> int:
+        return self._bytes
 
     def clear(self) -> None:
         self._ready.clear()
         self._bytes = 0
 
-    async def get(self, key: str, render: Callable[[], bytes]) -> bytes:
+    async def get(self, key: str, render: RenderPng) -> bytes:
         if key in self._ready:
             self._ready.move_to_end(key)
             return self._ready[key]
@@ -90,25 +99,45 @@ class PngCache:
             task = asyncio.create_task(self._render(key, render))
             self._pending[key] = task
             task.add_done_callback(_retrieve_exception)
-        return await asyncio.shield(task)
+        if not self._cancel_unused:
+            return await asyncio.shield(task)
+        self._waiters[task] = self._waiters.get(task, 0) + 1
+        try:
+            return await asyncio.shield(task)
+        finally:
+            remaining = self._waiters[task] - 1
+            if remaining:
+                self._waiters[task] = remaining
+            else:
+                del self._waiters[task]
+                if not task.done():
+                    if self._pending.get(key) is task:
+                        del self._pending[key]
+                    task.cancel()
 
-    async def _render(self, key: str, render: Callable[[], bytes]) -> bytes:
+    async def _render(self, key: str, render: RenderPng) -> bytes:
         try:
             try:
-                png = await asyncio.to_thread(render)
+                result: bytes | Awaitable[bytes]
+                if iscoroutinefunction(render):
+                    result = render()
+                else:
+                    result = await asyncio.to_thread(render)
+                png = await result if isawaitable(result) else result
                 if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) > PHOTO_LIMIT:
                     raise ValueError("Invalid visual PNG")
             except Exception as error:
                 raise CardImageUnavailable from error
-            if len(png) <= PNG_BYTES:
+            if len(png) <= self.max_bytes:
                 self._ready[key] = png
                 self._bytes += len(png)
-                while len(self._ready) > PNG_LIMIT or self._bytes > PNG_BYTES:
+                while len(self._ready) > PNG_LIMIT or self._bytes > self.max_bytes:
                     _, evicted = self._ready.popitem(last=False)
                     self._bytes -= len(evicted)
             return png
         finally:
-            self._pending.pop(key, None)
+            if self._pending.get(key) is asyncio.current_task():
+                self._pending.pop(key, None)
 
 
 def _retrieve_exception(task: asyncio.Task[bytes]) -> None:
@@ -178,7 +207,9 @@ def invalid_file_id(error: TelegramBadRequest) -> bool:
 
 async def send_card_photo(
     message: Message, db: Database | None, key: str, filename: str,
-    render: Callable[[], bytes], send: Callable[[Photo], Awaitable[Message | bool]],
+    render: RenderPng, send: Callable[[Photo], Awaitable[Message | bool]],
+    *, cache: PngCache | None = None,
+    wait_png: Callable[[Awaitable[bytes]], Awaitable[bytes]] | None = None,
 ) -> Message | bool:
     """Reuse by bot and image key, tolerating cache outages and definitive stale IDs."""
     bot = getattr(message, "bot", None) if db is not None else None
@@ -200,7 +231,8 @@ async def send_card_photo(
                 except Exception as forget_error:
                     logger.warning("card_file_delete_failed type=%s", type(forget_error).__name__)
 
-    png = await png_cache.get(key, render)
+    pending = (png_cache if cache is None else cache).get(key, render)
+    png = await (pending if wait_png is None else wait_png(pending))
     sent = await send(BufferedInputFile(png, filename=filename))
     if db is not None and bot_id is not None and isinstance(sent, Message) and sent.photo:
         try:

@@ -1,6 +1,7 @@
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from app.bot.bop_copy import LABELS
+from app.bot.bop_voice import restore_voice
 from app.bot.visual_models import VisualCard, VisualEntry, VisualSection
 
 # Legacy reply text remains accepted by the router, but unavailable modes are hidden.
@@ -46,6 +47,29 @@ def trainings_hub(
         [_button("📝 Первая часть целиком", "nav:mixed")], [_button(LABELS["menu"], "nav:main")],
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def main_menu_card(*, has_session: bool = False) -> VisualCard:
+    return VisualCard(
+        screen="menu", title="Главное меню", subtitle="Математика для ОГЭ",
+        personalized=has_session, voice_event="resume_training" if has_session else "",
+        voice=None if has_session else restore_voice("BOP-120", "peek-bottom-up"),
+        recommendation_action="nav:resume" if has_session else "",
+    )
+
+
+def main_menu_visual(
+    message: Message, *, has_session: bool = False, user_id: int | None = None,
+) -> VisualCard | None:
+    from app.bot.visual_delivery import build_visual, visual_enabled
+
+    if not visual_enabled("menu", message, user_id):
+        return None
+    return build_visual("menu", lambda: main_menu_card(has_session=has_session))
+
+
+def trainings_hub_card() -> VisualCard:
+    return VisualCard(screen="trainings", title="Тренировки", subtitle="Выбери направление")
 
 
 def number_page(
@@ -102,13 +126,15 @@ def number_menu(
     )[1]
 
 
-def welcome_card() -> VisualCard:
+def welcome_card(*, has_session: bool = False) -> VisualCard:
     from app.config import get_settings
 
     return VisualCard(
         screen="welcome", title="Математика для ОГЭ",
         subtitle=("Задания №1–25" if get_settings().oge_part2_enabled
                   else "Тренажёр первой части"),
+        personalized=has_session, voice_event="resume_training" if has_session else "",
+        recommendation_action="nav:resume" if has_session else "",
     )
 
 
@@ -118,7 +144,7 @@ def picker_title(number: int, title: str) -> str:
 
 def number_card(
     *, include_task7: bool = False, include_task11: bool = False,
-    include_task13: bool = False, page: int = 0,
+    include_task13: bool = False, page: int = 0, v3: bool = False,
 ) -> tuple[VisualCard, InlineKeyboardMarkup]:
     """Visual grouping uses existing routes; old numeric pages remain valid fallback."""
     from app.bot.trainings import PART2_TRAININGS, TRAININGS
@@ -148,7 +174,7 @@ def number_card(
                 VisualEntry("Сюжеты", key=str(n)) for n in practical
             ), layout="practical"),
             *(VisualSection(label, tuple(
-                VisualEntry(picker_title(t.number, t.title), key=str(t.number))
+                VisualEntry(t.title if v3 else picker_title(t.number, t.title), key=str(t.number))
                 for t in trainings if t.number in group
             ), layout="tiles")
               for label, group in (("Алгебра и вероятность", range(6, 15)),
@@ -167,6 +193,7 @@ def number_card(
         screen="part2" if written else "numbers", title="Выбери номер",
         subtitle="Вторая часть · №20–25" if written else "Первая часть · №1–19",
         sections=sections,
+        v3=v3 and not written,
     ), InlineKeyboardMarkup(inline_keyboard=rows)
 
 

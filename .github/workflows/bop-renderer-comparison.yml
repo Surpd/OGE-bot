@@ -1,0 +1,149 @@
+name: Bop V3 renderer comparison
+
+on:
+  push:
+    branches: [codex/bop-student-cards]
+    paths:
+      - '.github/workflows/bop-renderer-comparison.yml'
+      - 'experiments/bop-v3-compare/**'
+      - 'experiments/bop-v3-html/load.py'
+  workflow_dispatch:
+
+concurrency:
+  group: bop-renderer-comparison-v3-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker build -t oge-current .
+          docker build -t oge-bop-direct -f experiments/bop-v3-html/Dockerfile.direct .
+          mkdir static
+          container=$(docker create --init --network none -e PYTHONPATH=. oge-bop-direct             .venv/bin/python experiments/bop-v3-html/offline.py /tmp/bop-static)
+          docker start -a "$container"
+          docker cp "$container:/tmp/bop-static/." static
+          docker rm "$container"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bop-static-catalogue
+          path: static
+          retention-days: 30
+
+  micro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, svg, layers]
+    env:
+      ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build renderer image
+        run: |
+          docker build -t oge-current .
+          if [[ "$ENGINE" == chromium ]]; then
+            docker build -t oge-bop-direct -f experiments/bop-v3-html/Dockerfile.direct .
+          fi
+          docker build --build-arg "ENGINE=$ENGINE" -t "oge-compare-$ENGINE"             -f experiments/bop-v3-compare/Dockerfile .
+      - name: Fresh process and 50 uncached renders per family
+        run: |
+          mkdir -p raw
+          git rev-parse HEAD > raw/commit.txt
+          lscpu > raw/cpu.txt
+          chmod a+w raw
+          for family in menu catalogue overview progress result journal; do
+            docker run --rm --init --network none --cpus 1               -e BOP_SINGLE_PROCESS=1 --mount "type=bind,src=$PWD/raw,dst=/out"               "oge-compare-$ENGINE" .venv/bin/python experiments/bop-v3-compare/compare.py               --engine "$ENGINE" --out /out --family "$family" --repeat 50 --dedicated-cgroup
+          done
+          for family in progress result journal; do
+            docker run --rm --init --network none --cpus 1 \
+              -e BOP_SINGLE_PROCESS=1 --mount "type=bind,src=$PWD/raw,dst=/out" \
+              "oge-compare-$ENGINE" .venv/bin/python experiments/bop-v3-compare/compare.py \
+              --engine "$ENGINE" --out /out --family "$family" --repeat 50 --width 800 --dedicated-cgroup
+          done
+          for width in 1000 800; do
+            docker run --rm --init --network none --cpus 1               -e BOP_SINGLE_PROCESS=1 --mount "type=bind,src=$PWD/raw,dst=/out"               "oge-compare-$ENGINE" .venv/bin/python experiments/bop-v3-compare/compare.py               --engine "$ENGINE" --out /out --width "$width" --preview
+          done
+          docker image inspect "oge-compare-$ENGINE" --format '{{.Size}}' > raw/image-bytes.txt
+          docker run --rm --network none "oge-compare-$ENGINE" sh -c '
+            for path in /ms-playwright /opt/bop/assets /opt/bop/layers; do
+              if [ -e "$path" ]; then du -sb "$path"; fi
+            done
+            dpkg-query -W -f="\${Package}\t\${Version}\t\${Installed-Size}\n" | sort
+          ' > raw/dependencies.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bop-micro-${{ matrix.engine }}
+          path: raw/
+          retention-days: 30
+
+  container:
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: control, engine: control, slots: 1, capacity: 3, soak: 0}
+          - {name: pillow, engine: pillow, slots: 1, capacity: 3, soak: 30}
+          - {name: chromium, engine: chromium, slots: 1, capacity: 3, soak: 40}
+          - {name: svg, engine: svg, slots: 1, capacity: 3, soak: 40}
+          - {name: layers, engine: layers, slots: 1, capacity: 3, soak: 40}
+          - {name: svg-queue10, engine: svg, slots: 1, capacity: 10, soak: 250}
+          - {name: layers-queue10, engine: layers, slots: 1, capacity: 10, soak: 250}
+          - {name: layers-two, engine: layers, slots: 2, capacity: 10, soak: 40}
+          - {name: layers-800, engine: layers, slots: 1, capacity: 10, soak: 40, width: 800}
+    env:
+      BOP_COMPARE: ${{ matrix.engine }}
+      BOP_CAPACITY: ${{ matrix.capacity }}
+      BOP_WORKER_THREADS: 2
+      BOP_ALLOCATOR: 1
+      BOP_SINGLE_PROCESS: 1
+      SLOTS: ${{ matrix.slots }}
+      SOAK: ${{ matrix.soak }}
+      PROFILE: ${{ matrix.name }}
+      WIDTH: ${{ matrix.width || 1000 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bop-static-catalogue
+          path: static
+      - name: Build and verify Docker images
+        run: |
+          mkdir -p raw
+          git rev-parse HEAD > raw/commit.txt
+          lscpu > raw/cpu.txt
+          uname -a > raw/kernel.txt
+          echo "$PROFILE" > raw/profile.txt
+          docker pull postgres:17
+          docker build -t oge-current . 2>&1 | tee raw/build-current.log
+          if [[ "$BOP_COMPARE" == chromium ]]; then
+            docker build -t oge-bop-direct -f experiments/bop-v3-html/Dockerfile.direct .               2>&1 | tee raw/build-browser.log
+          fi
+          docker build --build-arg "ENGINE=$BOP_COMPARE" -t "oge-compare-$BOP_COMPARE"             -f experiments/bop-v3-compare/Dockerfile . 2>&1 | tee raw/build-profile.log
+      - name: Run existing webhook and PostgreSQL workload at 512 MiB and 0.1 CPU
+        run: |
+          mode=compare
+          if [[ "$BOP_COMPARE" == control || "$BOP_COMPARE" == pillow ]]; then mode=baseline; fi
+          BOP_SHARED_STATIC="$PWD/static" bash experiments/bop-v3-html/run-container.sh \
+            "$mode" "$SLOTS" "$WIDTH" 12 "$SOAK" raw 2>&1 | tee raw/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bop-container-${{ matrix.name }}
+          path: raw/
+          retention-days: 30

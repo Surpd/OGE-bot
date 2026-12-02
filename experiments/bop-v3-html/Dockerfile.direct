@@ -1,0 +1,28 @@
+# The final image uses the CPython WebSocket client. Node is a build tool here.
+ARG BASE=oge-current
+FROM node:24.15.0-bookworm-slim AS browser
+WORKDIR /work
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+COPY experiments/bop-v3-html/package*.json ./
+RUN --mount=type=secret,id=proxy_ca \
+    if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi \
+    && npm ci --omit=dev \
+    && node node_modules/playwright-core/cli.js install chromium --only-shell \
+    && rm -rf /ms-playwright/ffmpeg-* /ms-playwright/.links \
+    && chmod -R a+rX /ms-playwright
+
+FROM ${BASE}
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libasound2 libatk-bridge2.0-0 libdbus-1-3 libgbm1 libglib2.0-0 libnspr4 libnss3 \
+        libudev1 libx11-6 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=browser /ms-playwright /ms-playwright
+COPY experiments/bop-v3-html/*.py experiments/bop-v3-html/layout.cjs experiments/bop-v3-html/cards.css ./experiments/bop-v3-html/
+COPY experiments/bop-v3-html/fonts ./experiments/bop-v3-html/fonts
+RUN chmod -R a+rX experiments \
+    && PYTHONPATH=. .venv/bin/python experiments/bop-v3-html/assets.py /opt/bop/assets \
+    && chmod -R a+rX /opt/bop/assets
+ENV BOP_DIRECT=1 MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=262144
+USER 10001:10001

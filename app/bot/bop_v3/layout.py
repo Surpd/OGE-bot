@@ -1,0 +1,343 @@
+"""Flow layout for editorial scenes. Each component returns its occupied height."""
+
+from collections.abc import Callable
+from functools import lru_cache
+from typing import Concatenate
+
+from app.bot.bop_v3.raster import Canvas, artwork, font, px
+from app.bot.bop_v3.scene import Bands, Copy, Grid, Portrait, Rows, Scene, Score, Stats
+from app.bot.bop_v3.tokens import BODY, MAX_HEIGHT, PAD, SCALE
+from app.bot.visual_models import VisualEntry, VisualTile
+
+type Paint = Callable[[Canvas], None]
+
+
+@lru_cache(maxsize=2048)
+def measure(value: str, size: float, weight: int, display: bool = False) -> float:
+    return font(display, px(size), weight).getlength(value) / SCALE
+
+
+def wrap(value: str, width: float, size: float, weight: int, display: bool) -> list[str]:
+    if len(value) > 4000:
+        raise ValueError("Text exceeds the supported V3 component size")
+    result = []
+    for line in value.splitlines():
+        current = ""
+        for word in line.split():
+            proposal = f"{current} {word}" if current else word
+            if measure(proposal, size, weight, display) <= width:
+                current = proposal
+                continue
+            if current:
+                result.append(current)
+            current = ""
+            for char in word:
+                if current and measure(current + char, size, weight, display) > width:
+                    result.append(current)
+                    current = ""
+                current += char
+        result.append(current)
+    return result
+
+
+class Layout:
+    def __init__(self) -> None:
+        self.commands: list[Paint] = []
+
+    def at[**Args](
+        self, operation: Callable[Concatenate[Canvas, Args], None], *args: Args.args,
+        **kwargs: Args.kwargs,
+    ) -> None:
+        self.commands.append(lambda canvas: operation(canvas, *args, **kwargs))
+
+    def text(
+        self, value: str, x: float, y: float, width: float, size: float = 15, *,
+        weight: int = 500, tone: str = "ink", display: bool = False, right: bool = False,
+    ) -> float:
+        if y >= MAX_HEIGHT:
+            raise ValueError("V3 card needs pagination")
+        lines = wrap(value, width, size, weight, display)
+        for line in lines:
+            start = x + width - measure(line, size, weight, display) if right else x
+            baseline = y + size * (.94 if display else .87)
+            self.at(Canvas.text, start, baseline, line, size, weight, tone, display)
+            y += size * (1.07 if display else 1.28)
+        return y
+
+    def rule(self, y: float, *, x: float = PAD, width: float = BODY, accent: bool = False) -> None:
+        self.at(Canvas.rect, x, y, width, 2 if accent else 1, 0, "accent" if accent else "line")
+
+    def actor(
+        self, art: Portrait, x: float, y: float, width: float, max_height: float, *,
+        side: bool = False,
+    ) -> float:
+        left, top, right, bottom = artwork()[art.pose]
+        intrinsic_w, intrinsic_h = right - left, bottom - top
+        picture_width = min(width, 124) if side else width
+        scale = min(picture_width / intrinsic_w, max_height / intrinsic_h)
+        w, h = intrinsic_w * scale, intrinsic_h * scale
+        picture_x = x + (picture_width - w) / 2
+        if art.quote:
+            bx = x + picture_width + 13 if side else x
+            bw = width - picture_width - 13 if side else width
+            lines = wrap(art.quote, bw - 20, 13.5, 550, False)
+            bh = len(lines) * 17.28 + 13
+            by = y + max(0, (h - bh) / 2) if side else y
+            self.at(Canvas.bubble, bx, by, bw, bh, side)
+            self.text(art.quote, bx + 10, by + 6, bw - 20, 13.5, weight=550)
+            if not side:
+                y += bh + 7
+            else:
+                h_row = max(h, bh)
+                self.at(Canvas.portrait, art.pose, picture_x, y + h_row - h, w, h)
+                return y + h_row
+        self.at(Canvas.portrait, art.pose, picture_x, y, w, h)
+        return y + h
+
+    def highlight(self, score: Score, x: float, y: float, width: float) -> float:
+        if not score.total:
+            end = self.text("—", x, y, width, 43, weight=680, display=True)
+            return self.text("Пока нет ответов", x, end + 5, width, 13, tone="muted")
+        if not 0 <= score.correct <= score.total:
+            raise ValueError("Invalid V3 score")
+        if score.arc:
+            self.at(Canvas.arc, x, y, score.correct / score.total)
+            x, y = x + 24, y + 34
+        value = str(score.correct)
+        end = self.text(value, x, y, width, 49, weight=680, display=True)
+        suffix_x = x + measure(value, 49, 680, True) + 6
+        if suffix_x < x + width - 58:
+            self.text(f"из {score.total}", suffix_x, end - 23, x + width - suffix_x,
+                      17, weight=720)
+        else:
+            end = self.text(f"из {score.total}", x, end, width, 14, weight=720)
+        label = f"верно · {score.label}" if score.arc else score.label
+        return self.text(label, x, end + 3, width - (24 if score.arc else 0), 13, tone="muted")
+
+    def hero(self, scene: Scene, y: float) -> float:
+        actor = scene.portrait if scene.hero not in {"lower", "inline"} else None
+        art_width = 132 if scene.hero in {"compact", "left", "overview"} else 150
+        left = scene.hero in {"left", "overview"} and actor is not None
+        x = PAD + art_width + 12 if left else PAD
+        width = BODY - art_width - 12 if actor else BODY
+        side_score = scene.score is not None and not actor and scene.score.arc
+        if side_score:
+            width = BODY - 169
+        size = 40
+        words = scene.title.split()
+        while words and size > 30 and max(measure(word, size, 660, True) for word in words) > width:
+            size -= 2
+        t = self.text(scene.title, x, y + 6, width, size, weight=660, display=True)
+        if scene.subtitle:
+            t = self.text(scene.subtitle, x, t + 6, width, 15, tone="muted")
+        if scene.score:
+            if side_score:
+                t = max(t, self.highlight(scene.score, PAD + BODY - 164, y + 4, 164))
+            else:
+                t = self.highlight(scene.score, x, t + 9, width)
+        if actor:
+            art_x = PAD if left else PAD + BODY - art_width
+            max_height = 120 if scene.hero in {"compact", "overview"} else 164
+            t = max(t, self.actor(actor, art_x, y, art_width, max_height))
+        self.rule(t + 6, accent=True)
+        return t + 12
+
+    def meter(self, x: float, y: float, width: float, done: int, total: int) -> None:
+        if total <= 0 or not 0 <= done <= total:
+            return
+        if total <= 8:
+            gap = 2
+            segment = (width - (total - 1) * gap) / total
+            for i in range(total):
+                self.at(Canvas.rect, x + i * (segment + gap), y, segment, 6, 1.5,
+                        "accent" if i < done else "skip")
+        else:
+            self.at(Canvas.rect, x, y, width, 6, 1.5, "skip")
+            self.at(Canvas.rect, x, y, width * done / total, 6, 1.5, "accent")
+
+    def row(self, item: VisualEntry, x: float, y: float, width: float) -> float:
+        number = item.index or item.key
+        if number:
+            col = min(max(26, measure(number, 13, 720) + 8), width * .25)
+            self.text(number, x, y + 1, col - 4, 13, weight=720, tone="accent-ink")
+            x += col
+            width -= col
+        badge = item.value or (f"{item.meter[0]}/{item.meter[1]}" if item.meter else "")
+        right = min(110.0, max(62.0, measure(badge, 12, 690) + 8)) if badge or item.meter else 0
+        left = width - right
+        label = f"{item.key} · {item.label}" if item.index and item.key else item.label
+        end = self.text(label, x, y, left, 15, weight=680)
+        detail = item.detail
+        if item.meter and badge and detail.startswith(f"{badge} верно"):
+            detail = detail.removeprefix(f"{badge} верно").removeprefix(" · ")
+        if item.icon in {"had_error", "retry"} and item.value == "Верно":
+            error_status = "Со второй попытки" if item.icon == "retry" else "Была ошибка"
+            detail = " · ".join(filter(None, (detail, error_status)))
+        if detail:
+            tone = "accent-ink" if item.tone == "warn" else "muted"
+            end = self.text(detail, x, end + 2, left, 13.5, tone=tone)
+        if right:
+            badge_end = self.text(badge, x + left + 6, y + 1, right - 6, 12,
+                                  weight=690, right=True)
+            if item.meter is not None and item.meter[1] > 0:
+                self.meter(x + left + 9, badge_end + 3, right - 9, *item.meter)
+                badge_end += 9
+            end = max(end, badge_end)
+        return end
+
+    def rows(self, block: Rows, y: float, actor: Portrait | None) -> float:
+        x = PAD
+        width = BODY
+        if block.icon:
+            self.at(Canvas.stamp, block.icon, PAD + 2, y + 4, 38)
+            x += 53
+            width -= 53
+        if block.title:
+            y = self.text(block.title, x, y, width, 22, weight=650, display=True) + 8
+        entries = block.entries
+        if block.style == "practical" and all(e.label in {"Сюжеты", "Практические задания"}
+                                              for e in entries):
+            keys = [e.key.removeprefix("№") for e in entries]
+            if keys == ["1", "2", "3", "4", "5"]:
+                entries = (VisualEntry("Общий сюжет", key="№1–5"),)
+        for index, row in enumerate(entries):
+            if index:
+                self.rule(y - 4, x=x, width=width)
+            y = self.row(row, x, y, width) + 8
+            if actor and index == block.actor_row:
+                y = self.actor(actor, x + 6, y + 2, width - 12, 116, side=True) + 9
+        return y
+
+    def metrics(self, block: Stats, y: float) -> float:
+        for index in range(0, len(block.metrics), 3):
+            batch = block.metrics[index:index + 3]
+            width = BODY / len(batch)
+            ends = []
+            for n, metric in enumerate(batch):
+                x = PAD + n * width
+                self.at(Canvas.rect, x, y, width - 6, 2, 0, "line")
+                end = self.text(metric.value, x, y + 7, width - 8, 29,
+                                weight=670, display=True)
+                ends.append(self.text(metric.label, x, end + 2, width - 8, 13, tone="muted"))
+            y = max(ends) + 12
+        return y
+
+    def distribution(self, block: Bands, y: float) -> float:
+        total = sum(value for _, value, _ in block.values)
+        if any(value < 0 for _, value, _ in block.values):
+            raise ValueError("Negative distribution count")
+        if block.label:
+            y = self.text(block.label, PAD, y, BODY, 15, weight=710) + 5
+        if not total:
+            return self.text("Нет данных", PAD, y, BODY, 13, tone="muted") + 5
+        height = 22 if block.results else 8
+        x = PAD * 1.0
+        for tone, count, _ in block.values:
+            if count:
+                width = BODY * count / total
+                pieces = count if block.results and total <= 12 else 1
+                for piece in range(pieces):
+                    start = x + width / pieces * piece
+                    span = max(.5, width / pieces - (2 if block.results else .7))
+                    if tone == "hatch":
+                        self.at(Canvas.hatch, start, y, span, height)
+                    else:
+                        self.at(Canvas.rect, start, y, span, height, 2, tone)
+                x += width
+        x, y = PAD, y + height + 5
+        for tone, count, label in block.values:
+            if not count and not block.results:
+                continue
+            item = f"{label.capitalize()} · {count}" if block.results else f"{count} {label}"
+            width = measure(item, 12.5, 550) + 16
+            if x + width > PAD + BODY:
+                x, y = PAD, y + 17
+            self.at(Canvas.rect, x, y + 4, 6, 6, 1, "skip" if tone == "hatch" else tone)
+            self.text(item, x + 10, y, width - 9, 12.5, weight=550)
+            x += width + 5
+        return y + 21
+
+    def tile(self, tile: VisualTile, design: str, x: float, y: float, width: float) -> float:
+        self.text(f"№{tile.number}", x + 4, y, width - 8, 20, weight=630, display=True)
+        if design == "marks":
+            tag = "—" if not tile.answered else "мало" if not tile.enough else tile.rate
+            self.at(Canvas.rect, x + 4, y + 29, 6, 6, 1,
+                    "accent" if tile.enough and tile.correct else "skip")
+            return self.text(tag, x + 14, y + 25, width - 16, 11.5, tone="muted")
+        if design == "map":
+            tag = f"{tile.correct}/{tile.answered}" if tile.answered else "—"
+            self.at(Canvas.rect, x, y + 3, 2, 35, 0,
+                    "accent-ink" if tile.enough else "line")
+            return self.text(tag, x + 4, y + 25, width - 8, 12, tone="muted")
+        tag = f"{tile.correct}/{tile.answered}" if tile.answered else "—"
+        end = self.text(tag, x + 4, y + 25, width - 8, 12, tone="muted")
+        bar_y = max(y + 44, end + 2)
+        self.at(Canvas.rect, x + 4, bar_y, width - 9, 3, 1, "skip")
+        if tile.enough and tile.answered:
+            self.at(Canvas.rect, x + 4, bar_y, (width - 9) * tile.correct / tile.answered,
+                    3, 1, "accent")
+        return bar_y + 3
+
+    def grid(self, block: Grid, y: float) -> float:
+        for part, label in ((False, "Первая часть"), (True, "Письменная часть")):
+            columns = 5 if block.design == "bars" and not part else 6
+            cell = BODY / columns
+            tiles = tuple(tile for tile in block.tiles if (tile.number > 19) == part)
+            if not tiles:
+                continue
+            section_start = y
+            y = self.text(label, PAD, y, BODY, 22, weight=650, display=True) + 10
+            if part and block.written_points:
+                y = max(y, self.text(f"Баллы первых работ: {block.written_points}",
+                                     PAD + 188, section_start + 6, BODY - 188,
+                                     13, tone="muted", right=True) + 9)
+            for index in range(0, len(tiles), columns):
+                self.rule(y - 5)
+                y = max(self.tile(tile, block.design, PAD + i * cell, y, cell)
+                        for i, tile in enumerate(tiles[index:index + columns])) + 9
+        return y
+
+    def render(self, scene: Scene) -> bytes:
+        self.at(Canvas.stamp, "wordmark", PAD, 11)
+        self.rule(25, x=117, width=234)
+        self.rule(25, x=350, width=30, accent=True)
+        y = self.hero(scene, 47)
+        for block in scene.blocks:
+            if isinstance(block, Rows):
+                self.rule(y + 2)
+                y = self.rows(block, y + 10, scene.portrait)
+            elif isinstance(block, Stats):
+                y = self.metrics(block, y + 3)
+            elif isinstance(block, Bands):
+                y = self.distribution(block, y + 3)
+            elif isinstance(block, Grid):
+                y = self.grid(block, y + 4)
+            elif isinstance(block, Copy):
+                x, width = PAD, BODY
+                lower = bool(scene.portrait and scene.hero == "lower" and block.label)
+                top = y + 8
+                if block.label:
+                    self.rule(y)
+                    self.at(Canvas.stamp, "next", PAD, top + 5, 23)
+                    x, width = PAD + 34, BODY - 34 - (153 if lower else 0)
+                    top = self.text(block.label, x, top, width, 22,
+                                    weight=660, display=True) + 3
+                y = self.text(block.text, x, top, width, 14, weight=590 if block.accent else 500,
+                              tone="ink" if block.label else "muted") + 3
+                if lower and scene.portrait:
+                    y = max(y, self.actor(
+                        scene.portrait, PAD + BODY - 145, top - 28, 145,
+                        100 if any(isinstance(item, Grid) for item in scene.blocks) else 127,
+                    ))
+        if scene.hero == "lower" and scene.portrait and not any(
+            isinstance(block, Copy) and block.label for block in scene.blocks
+        ):
+            y = self.actor(scene.portrait, PAD + 20, y, BODY - 40, 125, side=True)
+        canvas = Canvas(y + 17)
+        for paint in self.commands:
+            paint(canvas)
+        return canvas.png()
+
+
+def render(scene: Scene) -> bytes:
+    return Layout().render(scene)

@@ -1,0 +1,781 @@
+{
+  "pairs": {
+    "M": {
+      "data": {
+        "screen": "menu",
+        "title": "Главное меню",
+        "subtitle": "Математика для ОГЭ",
+        "sections": [],
+        "metrics": [],
+        "note": "",
+        "hint": "",
+        "breakdown": null,
+        "practice": [],
+        "personalized": true,
+        "result_id": "",
+        "result_scope": "",
+        "recommendation_action": "nav:resume",
+        "voice": null,
+        "voice_event": "resume_training",
+        "voice_facts": [],
+        "pose": null,
+        "v3": true
+      },
+      "keyboard": [
+        [
+          "▶ Продолжить"
+        ],
+        [
+          "🎯 Тренировки"
+        ],
+        [
+          "📊 Мой прогресс"
+        ],
+        [
+          "⚙️ Настройки"
+        ]
+      ],
+      "callbacks": [
+        [
+          "nav:resume"
+        ],
+        [
+          "nav:trainings"
+        ],
+        [
+          "nav:progress"
+        ],
+        [
+          "nav:display"
+        ]
+      ]
+    },
+    "N": {
+      "data": {
+        "screen": "numbers",
+        "title": "Выбери номер",
+        "subtitle": "Первая часть · №1–19",
+        "sections": [
+          {
+            "title": "Практические задания",
+            "entries": [
+              {
+                "label": "Сюжеты",
+                "key": "1",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Сюжеты",
+                "key": "2",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Сюжеты",
+                "key": "3",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Сюжеты",
+                "key": "4",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Сюжеты",
+                "key": "5",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              }
+            ],
+            "layout": "practical"
+          },
+          {
+            "title": "Алгебра и вероятность",
+            "entries": [
+              {
+                "label": "Вычисления",
+                "key": "6",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Числа и координатная прямая",
+                "key": "7",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Степени и корни",
+                "key": "8",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Уравнения",
+                "key": "9",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Вероятность",
+                "key": "10",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Графики функций",
+                "key": "11",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Формулы",
+                "key": "12",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Неравенства",
+                "key": "13",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Прогрессии",
+                "key": "14",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              }
+            ],
+            "layout": "tiles"
+          },
+          {
+            "title": "Геометрия",
+            "entries": [
+              {
+                "label": "Треугольники",
+                "key": "15",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Окружности",
+                "key": "16",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Четырёхугольники",
+                "key": "17",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Фигуры на клетчатой сетке",
+                "key": "18",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Геометрические утверждения",
+                "key": "19",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              }
+            ],
+            "layout": "tiles"
+          }
+        ],
+        "metrics": [],
+        "note": "",
+        "hint": "",
+        "breakdown": null,
+        "practice": [],
+        "personalized": false,
+        "result_id": "",
+        "result_scope": "",
+        "recommendation_action": "",
+        "voice": null,
+        "voice_event": "",
+        "voice_facts": [],
+        "pose": null,
+        "v3": true
+      },
+      "keyboard": [
+        [
+          "№1",
+          "№2",
+          "№3",
+          "№4",
+          "№5"
+        ],
+        [
+          "№1–5 · Практические задания"
+        ],
+        [
+          "№6",
+          "№7",
+          "№8",
+          "№9",
+          "№10"
+        ],
+        [
+          "№11",
+          "№12",
+          "№13",
+          "№14"
+        ],
+        [
+          "№15",
+          "№16",
+          "№17",
+          "№18",
+          "№19"
+        ],
+        [
+          "↩ В меню"
+        ]
+      ],
+      "callbacks": [
+        [
+          "nav:oge15:1",
+          "nav:oge15:2",
+          "nav:oge15:3",
+          "nav:oge15:4",
+          "nav:oge15:5"
+        ],
+        [
+          "nav:oge15"
+        ],
+        [
+          "nav:task:6",
+          "nav:task:7",
+          "nav:task:8",
+          "nav:task:9",
+          "nav:task:10"
+        ],
+        [
+          "nav:task:11",
+          "nav:task:12",
+          "nav:task:13",
+          "nav:task:14"
+        ],
+        [
+          "nav:task:15",
+          "nav:task:16",
+          "nav:task:17",
+          "nav:task:18",
+          "nav:task:19"
+        ],
+        [
+          "nav:main"
+        ]
+      ]
+    },
+    "P": {
+      "data": {
+        "screen": "number_progress",
+        "title": "№18 · Прогресс",
+        "subtitle": "Фигуры на клетчатой сетке",
+        "sections": [
+          {
+            "title": "Верные ответы",
+            "entries": [
+              {
+                "label": "Попытка: 1-я — 7, 2-я — 2",
+                "key": "",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Подсказка: была — 3, не было — 6",
+                "key": "",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              }
+            ],
+            "layout": "compact"
+          },
+          {
+            "title": "Типы задач",
+            "entries": [
+              {
+                "label": "Медиана к гипотенузе по клеткам",
+                "key": "1",
+                "detail": "2/5 верно · Стоит повторить",
+                "value": "",
+                "tone": "warn",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Площадь сложной фигуры на клетчатой сетке",
+                "key": "2",
+                "detail": "4/6 верно · В работе",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              },
+              {
+                "label": "Сравнение углов многоугольников с дополнительными построениями",
+                "key": "3",
+                "detail": "3/4 верно · В работе",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              }
+            ],
+            "layout": "list"
+          }
+        ],
+        "metrics": [
+          {
+            "value": "9/15",
+            "label": "Верно",
+            "tone": "neutral"
+          },
+          {
+            "value": "60%",
+            "label": "Успешность",
+            "tone": "neutral"
+          }
+        ],
+        "note": "Выдано 17 · Пропущено 2 · Подсказки 3 · Разборы 1\nПробелы · Открыто 1 · Закрепляются 2 · Закрыто 0",
+        "hint": "",
+        "breakdown": null,
+        "practice": [],
+        "personalized": false,
+        "result_id": "",
+        "result_scope": "",
+        "recommendation_action": "",
+        "voice": null,
+        "voice_event": "progress_repeat_error",
+        "voice_facts": [],
+        "pose": null,
+        "v3": true
+      },
+      "keyboard": [
+        [
+          "Тренировать №18"
+        ],
+        [
+          "История и ошибки №18"
+        ],
+        [
+          "↩ К номерам"
+        ],
+        [
+          "📊 Мой прогресс"
+        ]
+      ],
+      "callbacks": [
+        [
+          "nav:task:18"
+        ],
+        [
+          "progress:numhist:18:0"
+        ],
+        [
+          "progress:details"
+        ],
+        [
+          "progress:summary"
+        ]
+      ]
+    },
+    "R": {
+      "data": {
+        "screen": "training_result",
+        "title": "Тренировка завершена",
+        "subtitle": "№8 · Степени и корни",
+        "sections": [],
+        "metrics": [
+          {
+            "value": "5/5",
+            "label": "Решено верно",
+            "tone": "good"
+          },
+          {
+            "value": "5/5",
+            "label": "Самостоятельно",
+            "tone": "neutral"
+          }
+        ],
+        "note": "",
+        "hint": "",
+        "breakdown": {
+          "independent": 5,
+          "assisted": 0,
+          "unsolved": 0,
+          "skipped": 0
+        },
+        "practice": [
+          {
+            "label": "Свойства степеней с целым показателем",
+            "count": 2,
+            "target": 3,
+            "confirmed": false,
+            "status_override": ""
+          },
+          {
+            "label": "Операции с арифметическими корнями",
+            "count": 1,
+            "target": 3,
+            "confirmed": false,
+            "status_override": ""
+          }
+        ],
+        "personalized": false,
+        "result_id": "9261d01c-f26c-59af-9cde-f563fa45f979:final",
+        "result_scope": "Вся тренировка · всего заданий: 5",
+        "recommendation_action": "",
+        "voice": null,
+        "voice_event": "",
+        "voice_facts": [
+          "strong_verified"
+        ],
+        "pose": null,
+        "v3": true
+      },
+      "keyboard": [
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "callbacks": [
+        [
+          "train:hub"
+        ],
+        [
+          "train:progress",
+          "nav:main"
+        ]
+      ]
+    },
+    "H": {
+      "data": {
+        "screen": "training_result",
+        "title": "Тренировка завершена",
+        "subtitle": "№18 · Фигуры на клетчатой сетке",
+        "sections": [
+          {
+            "title": "Что повторить",
+            "entries": [
+              {
+                "label": "№18 · Расстояние между узлами решётки",
+                "key": "",
+                "detail": "",
+                "value": "",
+                "tone": "neutral",
+                "icon": "",
+                "index": ""
+              }
+            ],
+            "layout": "list"
+          }
+        ],
+        "metrics": [
+          {
+            "value": "2/5",
+            "label": "Решено верно",
+            "tone": "good"
+          },
+          {
+            "value": "1/5",
+            "label": "Самостоятельно",
+            "tone": "neutral"
+          }
+        ],
+        "note": "Ошибки в заданиях: 2 · С подсказками: 1",
+        "hint": "",
+        "breakdown": {
+          "independent": 1,
+          "assisted": 1,
+          "unsolved": 2,
+          "skipped": 1
+        },
+        "practice": [],
+        "personalized": false,
+        "result_id": "5856c68e-a81c-556e-aea1-73a5953bda8d:final",
+        "result_scope": "Вся тренировка · всего заданий: 5",
+        "recommendation_action": "train:family:OGE18-F001",
+        "voice": null,
+        "voice_event": "recommend_same_number",
+        "voice_facts": [
+          "hard_verified",
+          "mixed_verified"
+        ],
+        "pose": null,
+        "v3": true
+      },
+      "keyboard": [
+        [
+          "Расстояние между узлами решётки"
+        ],
+        [
+          "К тренировкам"
+        ],
+        [
+          "Мой прогресс",
+          "В меню"
+        ]
+      ],
+      "callbacks": [
+        [
+          "train:family:OGE18-F001"
+        ],
+        [
+          "train:hub"
+        ],
+        [
+          "train:progress",
+          "nav:main"
+        ]
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "scene": "M1",
+      "png": "../../app/bot/visual_assets/static/v3/menu-84b2be2937037908b35f.png",
+      "size": [
+        1200,
+        684
+      ],
+      "mode": "prebuilt",
+      "layout": "Сцена под заголовком справа",
+      "pose_status": "approved",
+      "reaction": {
+        "id": "BOP-114",
+        "text": "Продолжим с того места, где остановились.",
+        "asset": "peek-right-horizontal"
+      },
+      "pair": "M"
+    },
+    {
+      "scene": "M2",
+      "png": "../../app/bot/visual_assets/static/v3/menu-2456c681f55e7664586d.png",
+      "size": [
+        1200,
+        564
+      ],
+      "mode": "prebuilt",
+      "layout": "Персонаж справа в шапке",
+      "pose_status": "approved",
+      "reaction": {
+        "id": "BOP-116",
+        "text": "Продолжаем?",
+        "asset": "coffee-left"
+      },
+      "pair": "M"
+    },
+    {
+      "scene": "N1",
+      "png": "../../app/bot/visual_assets/static/v3/numbers-6a1e1c385f24698a560b.png",
+      "size": [
+        1200,
+        1197
+      ],
+      "mode": "prebuilt",
+      "layout": "Указатель справа от заголовка",
+      "pose_status": "approved",
+      "reaction": {
+        "id": "",
+        "text": "",
+        "asset": "point-left"
+      },
+      "pair": "N"
+    },
+    {
+      "scene": "N2",
+      "png": "../../app/bot/visual_assets/static/v3/numbers-8722c18df3d741883e53.png",
+      "size": [
+        1200,
+        1197
+      ],
+      "mode": "prebuilt",
+      "layout": "Компаньон слева от заголовка",
+      "pose_status": "approved",
+      "reaction": {
+        "id": "",
+        "text": "",
+        "asset": "coffee-right"
+      },
+      "pair": "N"
+    },
+    {
+      "scene": "P1",
+      "png": "P1.png",
+      "size": [
+        1200,
+        1452
+      ],
+      "mode": "dynamic",
+      "layout": "Анализатор рядом со шкалой",
+      "pose_status": "approved",
+      "reaction": {
+        "id": "",
+        "text": "",
+        "asset": "tablet-focused"
+      },
+      "pair": "P"
+    },
+    {
+      "scene": "P2",
+      "png": "P2.png",
+      "size": [
+        1200,
+        1737
+      ],
+      "mode": "dynamic",
+      "layout": "Комментарий к типу внизу",
+      "pose_status": "approved",
+      "reaction": {
+        "id": "BOP-057",
+        "text": "Вот сюда стоит вернуться.",
+        "asset": "thinking"
+      },
+      "pair": "P"
+    },
+    {
+      "scene": "R1",
+      "png": "R1.png",
+      "size": [
+        1200,
+        1323
+      ],
+      "mode": "dynamic",
+      "layout": "Реакция рядом со шкалой",
+      "pose_status": "approved",
+      "reaction": {
+        "id": "BOP-001",
+        "text": "Пять из пяти. Без подсказок. Сильно.",
+        "asset": "victory-fist"
+      },
+      "pair": "R"
+    },
+    {
+      "scene": "R2",
+      "png": "R2.png",
+      "size": [
+        1200,
+        1566
+      ],
+      "mode": "dynamic",
+      "layout": "Реакция ниже, рядом со следующим шагом",
+      "pose_status": "approved",
+      "reaction": {
+        "id": "BOP-007",
+        "text": "А вот это красиво.",
+        "asset": "arms-crossed-confident"
+      },
+      "pair": "R"
+    },
+    {
+      "scene": "H1",
+      "png": "H1.png",
+      "size": [
+        1200,
+        1200
+      ],
+      "mode": "dynamic",
+      "layout": "Реакция рядом со шкалой",
+      "pose_status": "approved",
+      "reaction": {
+        "id": "BOP-021",
+        "text": "Сегодня было тяжеловато.",
+        "asset": "tablet-focused"
+      },
+      "pair": "H"
+    },
+    {
+      "scene": "H2",
+      "png": "H2.png",
+      "size": [
+        1200,
+        1443
+      ],
+      "mode": "dynamic",
+      "layout": "Реакция ниже, рядом со следующим шагом",
+      "pose_status": "approved",
+      "reaction": {
+        "id": "BOP-022",
+        "text": "Ладно, меняем тактику.",
+        "asset": "thinking"
+      },
+      "pair": "H"
+    }
+  ]
+}

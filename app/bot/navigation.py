@@ -135,6 +135,11 @@ class NavigationMessage:
         self._message = message
         self._edit_navigation = edit_navigation
         self._repository = repository
+        from app.bot.bop_v3.visits import claim
+
+        claim()
+        callback_id = getattr(callback, "id", None)
+        self.visual_visit_id = f"callback:{callback_id}" if callback_id else ""
         self.from_user = callback.from_user
         self.text = ""
 
@@ -194,12 +199,18 @@ async def show_display_options(message: Message, repository: Repository) -> None
             callback_data="nav:personal:" + ("off" if enabled else "on"),
         )]]
     label = "картинкой" if mode == "png" else "обычное оформление"
+    from app.bot.visual_models import VisualCard
+
+    instruction = (
+        "Если формулы не видны в вашем Telegram, выберите «Картинкой», "
+        "затем продолжите сохранённое задание из меню."
+    )
     await send_text(
         message,
         repository,
-        f"Настройки\n\n{status}Вид формул: {label}.\n\n"
-        "Если формулы не видны в вашем Telegram, выберите «Картинкой», "
-        "затем продолжите сохранённое задание из меню.",
+        f"Настройки\n\n{status}Вид формул: {label}.\n\n{instruction}",
+        visual=VisualCard("settings", "Настройки", f"Вид формул: {label}",
+                          note=status.strip(), hint=instruction, personalized=True),
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
                 [

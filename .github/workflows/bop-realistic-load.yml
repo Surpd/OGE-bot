@@ -1,0 +1,107 @@
+name: Bop paced student sessions
+
+on:
+  push:
+    branches: [codex/bop-student-cards]
+    paths:
+      - '.github/workflows/bop-realistic-load.yml'
+      - 'experiments/bop-v3-html/lessons.py'
+      - 'experiments/bop-v3-html/lesson_trace.py'
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Scenario or full experiment
+        type: choice
+        default: all
+        options: [all, individual, group, class15, class30, public, limit50, written, collision,
+                  collision_png]
+      seed:
+        description: Reproducible task and behavior seed
+        type: string
+        default: '126'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker pull postgres:17
+          docker build -t oge-current .
+      - name: Validate the real learner routes in all three modes
+        env:
+          BOP_LESSON: smoke
+          BOP_LESSON_TIME_SCALE: '.015'
+        run: |
+          mkdir -p raw
+          bash experiments/bop-v3-html/pair-lesson.sh raw
+          python3 reports/bop-realistic-load/summarize.py raw --require-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bop-realistic-smoke
+          path: raw/
+
+  lessons:
+    needs: smoke
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        include:
+          - {scenario: individual, repeat: 1}
+          - {scenario: group, repeat: 1}
+          - {scenario: class15, repeat: 1}
+          - {scenario: class15, repeat: 2}
+          - {scenario: class30, repeat: 1}
+          - {scenario: class30, repeat: 2}
+          - {scenario: public, repeat: 1}
+          - {scenario: limit50, repeat: 1}
+          - {scenario: written, repeat: 1}
+          - {scenario: collision, repeat: 1}
+          - {scenario: collision_png, repeat: 1}
+    runs-on: ubuntu-latest
+    timeout-minutes: 83
+    steps:
+      - uses: actions/checkout@v4
+        if: inputs.scenario == '' || inputs.scenario == 'all' || inputs.scenario == matrix.scenario
+      - name: Build the deployment image and record the host
+        if: inputs.scenario == '' || inputs.scenario == 'all' || inputs.scenario == matrix.scenario
+        run: |
+          mkdir -p raw
+          docker pull postgres:17
+          docker build -t oge-current . 2>&1 | tee raw/build.log
+      - name: Measure all profiles on this runner
+        if: inputs.scenario == '' || inputs.scenario == 'all' || inputs.scenario == matrix.scenario
+        env:
+          BOP_LESSON: ${{ matrix.scenario }}
+          BASE_SEED: ${{ inputs.seed || '126' }}
+          REPEAT: ${{ matrix.repeat }}
+        run: |
+          if [[ ! "$BASE_SEED" =~ ^[0-9]{1,6}$ ]]; then exit 2; fi
+          export BOP_LESSON_SEED=$((10#$BASE_SEED + (REPEAT - 1) * 546))
+          bash experiments/bop-v3-html/pair-lesson.sh raw
+          if [[ "$BOP_LESSON" == collision ]]; then
+            BOP_LESSON_DRIVER_WORKERS=8 bash experiments/bop-v3-html/pair-lesson.sh raw/driver8
+          fi
+      - name: Aggregate and plot
+        if: always() && (inputs.scenario == '' || inputs.scenario == 'all' || inputs.scenario == matrix.scenario)
+        run: |
+          python3 reports/bop-realistic-load/summarize.py raw
+          if [[ -d raw/driver8 ]]; then
+            python3 reports/bop-realistic-load/summarize.py raw/driver8
+          fi
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -e MPLCONFIGDIR=/tmp/matplotlib \
+            -v "$PWD/reports/bop-realistic-load:/report:ro" -v "$PWD/raw:/data" \
+            oge-current .venv/bin/python /report/plot.py /data
+      - uses: actions/upload-artifact@v4
+        if: always() && (inputs.scenario == '' || inputs.scenario == 'all' || inputs.scenario == matrix.scenario)
+        with:
+          name: bop-realistic-${{ matrix.scenario }}-${{ matrix.repeat }}
+          path: raw/
+          retention-days: 30

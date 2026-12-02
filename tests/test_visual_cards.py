@@ -2,10 +2,11 @@ from dataclasses import replace
 from io import BytesIO
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
+from app.bot import menu
 from app.bot.bop_voice import restore_voice
-from app.bot.visual_cards import CardLayoutError, _Canvas, render_card
+from app.bot.visual_cards import CardLayoutError, _Canvas, _font, render_card
 from app.bot.visual_models import (
     VisualBreakdown,
     VisualCard,
@@ -51,6 +52,39 @@ def test_welcome_matches_brand_and_hero_palette():
         assert image.size == (640, 360)
 
 
+def test_main_menu_speech_bubble_starts_below_the_title_and_subtitle(monkeypatch, transcript):
+    bubble_bounds = []
+    original_rect = _Canvas.rect
+
+    def record_bubble(canvas, box, fill, radius=0, *, outline=None):
+        if fill == "warm":
+            bubble_bounds.append(box)
+        original_rect(canvas, box, fill, radius, outline=outline)
+
+    monkeypatch.setattr(_Canvas, "rect", record_bubble)
+    card = menu.main_menu_card()
+    rendered = _png(card)
+
+    assert len(bubble_bounds) == 1
+    bubble_left, bubble_top, bubble_right, bubble_bottom = bubble_bounds[0]
+    draw = ImageDraw.Draw(Image.new("RGB", rendered.size))
+    title_boxes = []
+    for x, y, text in transcript:
+        if text not in {card.title, card.subtitle}:
+            continue
+        size, bold = (25, True) if text == card.title else (14, False)
+        font = _font(size, bold)
+        ascent, _ = font.getmetrics()
+        position = (round(x * 3), round(y * 3) + int(ascent * 0.82))
+        left, top, right, bottom = draw.textbbox(position, text, font=font, anchor="ls")
+        title_boxes.append((left / 3, top / 3, right / 3, bottom / 3))
+
+    assert len(title_boxes) == 2
+    assert all(right <= bubble_left or bubble_right <= left or
+               bottom <= bubble_top or bubble_bottom <= top
+               for left, top, right, bottom in title_boxes)
+
+
 def test_number_tiles_fit_complete_geometry_names_in_approved_columns(transcript):
     card = VisualCard("numbers", "Выбери номер", "Первая часть · №1–19", sections=(
         VisualSection("Практические задачи", tuple(VisualEntry(str(n)) for n in range(1, 6)),
@@ -67,11 +101,27 @@ def test_number_tiles_fit_complete_geometry_names_in_approved_columns(transcript
 
     positions = {text: (x, y) for x, y, text in transcript}
     assert {str(n) for n in range(1, 6)} <= positions.keys()
-    assert positions["Четырёхугольники"][0] == positions["Геометрические утверждения"][0]
-    assert positions["Фигуры на"][0] > positions["Четырёхугольники"][0] + 200
-    assert positions["Геометрические утверждения"][1] > positions["клетчатой"][1]
-    assert image.getpixel((355 * 3, 140 * 3)) == (246, 221, 208)
-    assert image.getpixel((370 * 3, (image.height // 3 - 25) * 3)) == (226, 236, 232)
+    assert positions["Четырёхугольники"][0] > positions["Вычисления"][0] + 180
+    right_label = next((x, y) for x, y, text in transcript if text.startswith("Фигуры"))
+    assert positions["Четырёхугольники"][0] == right_label[0]
+    assert positions["Геометрические"][1] > right_label[1]
+    assert {"Геометрические", "утверждения"} <= positions.keys()
+    assert image.height < 1100
+
+
+def test_silent_checkpoint_and_empty_progress_render_a_character(transcript):
+    checkpoint = VisualCard(
+        "training_result", "Промежуточный итог", "Задания 1–5",
+        breakdown=VisualBreakdown(1, 0, 2, 2), result_id="example:block:5",
+    )
+    empty = VisualCard("number_progress", "№19 · Прогресс", note="Пока нет данных")
+    for card in (checkpoint, empty):
+        with_bop = _png(card)
+        technical_reserve = _png(replace(card, pose=""))
+        assert (with_bop.size, with_bop.tobytes()) != (
+            technical_reserve.size, technical_reserve.tobytes(),
+        )
+
 
 
 def test_all_six_story_descriptions_and_long_type_rows_render(transcript):
@@ -237,3 +287,27 @@ def test_speech_wraps_without_covering_the_score_or_adding_a_row(transcript, phr
                  int((label_y + 18) * 3))
     assert image.crop(label_box).tobytes() == plain.crop(label_box).tobytes()
     assert image.height - plain.height <= 38 * 3
+
+
+def test_journal_aligns_long_topics_and_keeps_status_dates_and_row_numbers(transcript):
+    card = VisualCard(
+        "progress_journal", "История и ошибки",
+        sections=(VisualSection("", (
+            VisualEntry(
+                "Площадь составного четырёхугольника с дополнительными построениями",
+                key="№18", detail="30.11.2026", value="Верно со второй попытки",
+                tone="good", icon="had_error", index="9",
+            ),
+            VisualEntry(
+                "Квадратные уравнения с ограничением на допустимые значения переменной",
+                key="№20", detail="29.11.2026", value="Проверено · повтор", index="10",
+            ),
+        ), "journal"),),
+    )
+    rendered = _png(card)
+    positions = {line: (x, y) for x, y, line in transcript}
+    assert positions["9"][0] == positions["10"][0]
+    assert positions["№18 · 30.11.2026"][0] == positions["№20 · 29.11.2026"][0]
+    assert "Была ошибка" in " ".join(line for _, _, line in transcript)
+    assert "Проверено · повтор" in " ".join(line for _, _, line in transcript)
+    assert rendered.height < 960

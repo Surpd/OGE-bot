@@ -1,0 +1,31 @@
+{
+  "model": "Chromium HTML preview",
+  "profiles": [
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "mediaWidths": [
+        346
+      ],
+      "count": 10,
+      "keyboardsOutside": true,
+      "columns": 1,
+      "noOverflow": true
+    },
+    {
+      "viewport": [
+        1366,
+        768
+      ],
+      "mediaWidths": [
+        346
+      ],
+      "count": 10,
+      "keyboardsOutside": true,
+      "columns": 2,
+      "noOverflow": true
+    }
+  ]
+}

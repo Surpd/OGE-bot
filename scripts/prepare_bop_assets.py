@@ -11,14 +11,18 @@ ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = ROOT / "docs/design/bop-character"
 DESTINATION = ROOT / "app/bot/visual_assets/bop"
 TRANSPARENT_ORIGINALS = ("phone-happy", "tablet-focused", "thinking", "point-left")
-CLEANED_ORIGINALS = ("arms-crossed-confident", "coffee-right", "victory-fist", "coffee-left")
+CLEANED_ORIGINALS = (
+    "arms-crossed-confident", "coffee-right", "victory-fist", "coffee-left",
+    "peek-right-down", "peek-right-horizontal", "peek-bottom-up",
+    "hands-on-head-confused", "shrug-skeptical",
+)
 POSES = TRANSPARENT_ORIGINALS + CLEANED_ORIGINALS
 MAX_SIDE = 640
 PROOF = ROOT / "reports/bop-assets/edge-proof.png"
 
 
 def remove_white_background(image: Image.Image) -> Image.Image:
-    """Isolate the arms-crossed silhouette and dematte its JPEG contours."""
+    """Isolate a silhouette and remove white matte from its JPEG contours."""
     red, green, blue = image.split()
     darkest_channel = ImageChops.darker(ImageChops.darker(red, green), blue)
     white_pixels = darkest_channel.point(lambda value: 255 if value >= 235 else 0)
@@ -60,14 +64,27 @@ def remove_white_background(image: Image.Image) -> Image.Image:
 
 
 def clean_pose(pose: str, source: Image.Image) -> Image.Image:
-    if pose == "arms-crossed-confident":
+    if pose in {"arms-crossed-confident", "shrug-skeptical"}:
+        if pose == "shrug-skeptical":
+            # Keep both palms and the chest print in the waist-up crop.
+            source = source.crop((0, 0, source.width, 1245))
         image = remove_white_background(source)
     else:
         image = source.copy()
         # Clear the diffuse near-transparent background and normalize solid source alpha.
+        solid = 250 if pose == "peek-bottom-up" else 254
         alpha = image.getchannel("A").point(
-            lambda value: 0 if value < 8 else 255 if value >= 254 else value
+            lambda value: 0 if value < 8 else 255 if value >= solid else value
         )
+        if pose == "peek-bottom-up":
+            # Keep the existing antialiased finger tips under the source ledge.
+            # The lower band is otherwise residue from the drawn ledge and its shadow.
+            keep = Image.new("L", image.size)
+            draw = ImageDraw.Draw(keep)
+            draw.rectangle((0, 0, image.width - 1, 986), fill=255)
+            draw.rectangle((238, 987, 476, image.height - 1), fill=255)
+            draw.rectangle((1059, 987, 1292, image.height - 1), fill=255)
+            alpha = ImageChops.multiply(alpha, keep)
         image.putalpha(alpha)
         if pose == "victory-fist":
             # Crop at the waist. The raised fist, hair and visor belong in the same frame.
@@ -81,13 +98,15 @@ def clean_pose(pose: str, source: Image.Image) -> Image.Image:
 
 def write_edge_proof() -> None:
     cell_width, cell_height = 179, 140
-    proof = Image.new("RGB", (4 * cell_width, 4 * cell_height), "white")
+    columns = 4
+    rows = (len(POSES) + columns - 1) // columns
+    proof = Image.new("RGB", (columns * cell_width, 2 * rows * cell_height), "white")
     draw = ImageDraw.Draw(proof)
     for index, pose in enumerate(POSES):
         with Image.open(DESTINATION / f"{pose}.png") as image:
             image.thumbnail((115, 116), Image.Resampling.LANCZOS)
             for row, background in enumerate(("#f8f4e9", "#16191d")):
-                x, y = index % 4 * cell_width, (index // 4 * 2 + row) * cell_height
+                x, y = index % columns * cell_width, (index // columns * 2 + row) * cell_height
                 draw.rectangle((x, y, x + cell_width - 1, y + cell_height - 1), fill=background)
                 proof.paste(image, (x + (cell_width - image.width) // 2,
                                     y + cell_height - image.height), image)

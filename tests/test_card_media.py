@@ -16,6 +16,7 @@ from app.bot.bop_voice import DeliveryHistory, restore_voice
 from app.bot.menu import welcome_card
 from app.bot.presentation import MathDeliveryUncertain
 from app.bot.visual_models import VisualCard, VisualEntry, VisualSection
+from app.bot.visual_static import static_path
 from app.config import Settings
 from app.config import test_settings as current_settings
 from app.persistence.repository import MemoryRepository
@@ -73,7 +74,7 @@ async def test_static_uses_packaged_png_then_file_id(navigation_pool, monkeypatc
     session = CardSession()
     assert (await show(repository, session, welcome_card())), reads
     assert isinstance(session.calls[-1].photo, BufferedInputFile)
-    assert session.calls[-1].photo.data == visual_delivery.static_path(welcome_card()).read_bytes()
+    assert session.calls[-1].photo.data == static_path(welcome_card()).read_bytes()
     card_media.png_cache.clear()
     assert await show(type(repository)(navigation_pool), session, welcome_card())
     assert session.calls[-1].photo == "photo-100"
@@ -218,3 +219,33 @@ async def test_same_image_renders_once_with_bounded_memory(monkeypatch):
     await cache.get("b", render)
     await cache.get("a", render)
     assert calls == ["render"] * 3
+
+
+async def test_async_card_render_is_shared_across_waiters():
+    data = b"\x89PNG\r\n\x1a\nrender"
+    cache = card_media.PngCache(max_bytes=len(data))
+    started = asyncio.Event()
+    ready = asyncio.Event()
+    calls = 0
+
+    async def render():
+        nonlocal calls
+        calls += 1
+        started.set()
+        await ready.wait()
+        return data
+
+    cancelled = asyncio.create_task(cache.get("same pixels", render))
+    await started.wait()
+    waiting = asyncio.create_task(cache.get("same pixels", render))
+    cancelled.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled
+    ready.set()
+    assert await waiting == data
+    assert await cache.get("same pixels", render) == data
+    assert calls == 1
+
+    assert await cache.get("different pixels", render) == data
+    assert await cache.get("same pixels", render) == data
+    assert calls == 3

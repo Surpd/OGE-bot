@@ -1,0 +1,60 @@
+{
+  "benchmark": "Direct Pillow renderer and existing app.bot.card_media.PngCache",
+  "fixtures": [
+    "N1",
+    "P1",
+    "H1"
+  ],
+  "settings": {
+    "repeats": 15
+  },
+  "python_cold_start_and_import_prep_ms": 4993.7,
+  "scenarios": {
+    "pillow_direct_first_render_per_fixture": {
+      "N1": 96.78,
+      "P1": 88.78,
+      "H1": 62.81
+    },
+    "pillow_direct_warm_sequential": {
+      "samples": 15,
+      "p50_ms": 58.6,
+      "max_ms": 97.83
+    },
+    "pillow_direct_concurrent_batch_of_two": {
+      "samples": 15,
+      "p50_ms": 123.38,
+      "max_ms": 238.77
+    },
+    "pillow_first_render_and_cache_fill": {
+      "samples": 3,
+      "p50_ms": 67.44,
+      "max_ms": 83.08
+    },
+    "existing_png_cache_hit": {
+      "samples": 15,
+      "p50_ms": 0.0,
+      "max_ms": 0.01
+    }
+  },
+  "png_bytes": {
+    "N1": 193388,
+    "P1": 261273,
+    "H1": 203621
+  },
+  "cache_state": {
+    "entries": 3,
+    "bytes": 658282
+  },
+  "process_rss": {
+    "sampling_interval_ms": 25,
+    "peak_working_set_bytes": 328228864,
+    "samples": 100,
+    "method": "Windows GetProcessMemoryInfo for the Python process. Concurrency uses threads."
+  },
+  "limitations": [
+    "Synthetic pilot card objects; no Telegram upload or network timing.",
+    "Direct Pillow rendering includes local font/artwork state.",
+    "This script measures in-process PngCache hits, not Telegram file_id reuse.",
+    "RSS is the benchmark Python process, not a sum including the cold-import subprocess."
+  ]
+}

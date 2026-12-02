@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     oge_companion_adaptive_capture_only: bool = False
     oge_companion_adaptive_enabled: bool = False
     oge_part2_enabled: bool = False
+    oge_visual_learner_enabled: bool = False
     oge_visual_welcome_enabled: bool = False
     oge_visual_numbers_enabled: bool = False
     oge_visual_part2_enabled: bool = False
@@ -34,9 +35,14 @@ class Settings(BaseSettings):
     oge_visual_number_progress_enabled: bool = False
     oge_visual_progress_journal_enabled: bool = False
     oge_visual_training_result_enabled: bool = False
+    oge_visual_progress_overview_enabled: bool = True
     oge_visual_companion_only: bool = False
-    # The progress pilot requires one explicit viewer. Other flags support global rollout.
+    # Optional audience restriction for both the full UI and legacy screen flags.
     oge_visual_user_ids: str = ""
+    # Explicit public rollout or optional restricted pilot.
+    oge_visual_v3_all_users: bool = False
+    oge_visual_v3_user_ids: str = ""
+    oge_visual_v3_disabled_screens: str = ""
     oge_grading_max_images: int = Field(default=1, ge=1, le=1)
     oge_grading_enabled: bool = False
     oge_grading_model: str = GRADING_MODEL

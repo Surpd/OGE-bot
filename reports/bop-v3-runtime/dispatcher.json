@@ -1,0 +1,887 @@
+{
+  "welcome": {
+    "method": "sendPhoto",
+    "sha256": "f5db7108eddb4c5f2f4e0b4f21b752d434d436b685d4245091fcf905a406b745",
+    "caption": "",
+    "keyboard": [
+      [
+        "🎯 Тренировки"
+      ],
+      [
+        "📊 Мой прогресс"
+      ],
+      [
+        "⚙️ Настройки"
+      ]
+    ],
+    "callback_data": [
+      [
+        "nav:trainings"
+      ],
+      [
+        "nav:progress"
+      ],
+      [
+        "nav:display"
+      ]
+    ]
+  },
+  "settings": {
+    "method": "editMessageMedia",
+    "sha256": "8e85d596ed951b52b6a83f2d6a0294fa612d348994fca9122481e8701028450f",
+    "caption": "",
+    "keyboard": [
+      [
+        "Обычное оформление",
+        "Картинкой"
+      ],
+      [
+        "Выключить персональную тренировку"
+      ],
+      [
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "nav:math:auto",
+        "nav:math:png"
+      ],
+      [
+        "nav:personal:off"
+      ],
+      [
+        "nav:main"
+      ]
+    ]
+  },
+  "trainings": {
+    "method": "editMessageMedia",
+    "sha256": "7226caa0a2b55341cd4aa46c1a72c5b9d939f2915337ac28e8e43cbb3b305fae",
+    "caption": "",
+    "keyboard": [
+      [
+        "🎯 Персональная тренировка"
+      ],
+      [
+        "🔢 По номеру или типу"
+      ],
+      [
+        "🔀 Смешанная тренировка"
+      ],
+      [
+        "📝 Первая часть целиком"
+      ],
+      [
+        "↩ В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:personal"
+      ],
+      [
+        "train:areas"
+      ],
+      [
+        "train:mixed"
+      ],
+      [
+        "nav:mixed"
+      ],
+      [
+        "nav:main"
+      ]
+    ]
+  },
+  "adaptive-number-picker": {
+    "method": "sendPhoto",
+    "sha256": "8b577aca2f726e9f556902dfdfaefd7cf6685ae629e139bbc537699e5800c6ab",
+    "caption": "",
+    "keyboard": [
+      [
+        "№1–5 · Связанный сюжет"
+      ],
+      [
+        "№1",
+        "№2",
+        "№3",
+        "№4",
+        "№5"
+      ],
+      [
+        "№6",
+        "№7",
+        "№8",
+        "№9",
+        "№10"
+      ],
+      [
+        "№11",
+        "№12",
+        "№13",
+        "№14"
+      ],
+      [
+        "№15",
+        "№16",
+        "№17",
+        "№18",
+        "№19"
+      ],
+      [
+        "Вторая часть · №20–25"
+      ],
+      [
+        "↩ К тренировкам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "nav:linked"
+      ],
+      [
+        "train:area:1",
+        "train:area:2",
+        "train:area:3",
+        "train:area:4",
+        "train:area:5"
+      ],
+      [
+        "train:area:6",
+        "train:area:7",
+        "train:area:8",
+        "train:area:9",
+        "train:area:10"
+      ],
+      [
+        "train:area:11",
+        "train:area:12",
+        "train:area:13",
+        "train:area:14"
+      ],
+      [
+        "train:area:15",
+        "train:area:16",
+        "train:area:17",
+        "train:area:18",
+        "train:area:19"
+      ],
+      [
+        "train:areas:1"
+      ],
+      [
+        "nav:trainings"
+      ]
+    ]
+  },
+  "picker-plain": {
+    "method": "sendPhoto",
+    "sha256": "2950b3f990a8e6b54e2fada35791313be3df95655bad8a94b939a941338269dc",
+    "caption": "",
+    "keyboard": [
+      [
+        "Весь №18"
+      ],
+      [
+        "Большая диагональ ромба"
+      ],
+      [
+        "Больший катет прямоугольного треугольника"
+      ],
+      [
+        "Медиана к гипотенузе по клеткам"
+      ],
+      [
+        "Отношение площадей двух кругов"
+      ],
+      [
+        "Площадь вычитанием двух треугольников"
+      ],
+      [
+        "→"
+      ],
+      [
+        "↩ К номерам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "train:family:OGE18-L01"
+      ],
+      [
+        "train:family:OGE18-L02"
+      ],
+      [
+        "train:family:OGE18-H01"
+      ],
+      [
+        "train:family:OGE18-C01"
+      ],
+      [
+        "train:family:OGE18-A06"
+      ],
+      [
+        "train:area:18:1"
+      ],
+      [
+        "train:areas"
+      ]
+    ]
+  },
+  "adaptive-written-picker": {
+    "method": "sendPhoto",
+    "sha256": "08eebe39452d7d55ec1d4f7c49d4d6d744d06231e38e8738847eade4e2fddd87",
+    "caption": "",
+    "keyboard": [
+      [
+        "№20",
+        "№21",
+        "№22"
+      ],
+      [
+        "№23",
+        "№24",
+        "№25"
+      ],
+      [
+        "← Первая часть"
+      ],
+      [
+        "↩ К тренировкам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "p2:menu:20",
+        "p2:menu:21",
+        "p2:menu:22"
+      ],
+      [
+        "p2:menu:23",
+        "p2:menu:24",
+        "p2:menu:25"
+      ],
+      [
+        "train:areas:0"
+      ],
+      [
+        "nav:trainings"
+      ]
+    ]
+  },
+  "written-catalogue": {
+    "method": "sendPhoto",
+    "sha256": "4583e10a5208e2f9f72ffbec2fd61a8abdeb6a6a8e8d54e4da07493596dc0726",
+    "caption": "",
+    "keyboard": [
+      [
+        "Новая случайная"
+      ],
+      [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      [
+        "→"
+      ],
+      [
+        "Как отправить решение",
+        "К номерам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "p2:open:20"
+      ],
+      [
+        "p2:open:20:OGE20-system-substitution",
+        "p2:open:20:OGE20-rational-substitution",
+        "p2:open:20:OGE20-rational-clear",
+        "p2:open:20:OGE20-poly-substitution",
+        "p2:open:20:OGE20-system-elimination"
+      ],
+      [
+        "p2:menu:20:1"
+      ],
+      [
+        "p2:intro:20",
+        "nav:numbers"
+      ]
+    ]
+  },
+  "story-linked": {
+    "method": "editMessageMedia",
+    "sha256": "584ac75fa3483ad7fbff46e5e779b71f59b9620605a6582a962b836d9dc7294e",
+    "caption": "",
+    "keyboard": [
+      [
+        "Шины"
+      ],
+      [
+        "Бумага"
+      ],
+      [
+        "Печи"
+      ],
+      [
+        "Тарифы"
+      ],
+      [
+        "Участки"
+      ],
+      [
+        "Квартиры"
+      ],
+      [
+        "🎲 Случайный сюжет"
+      ],
+      [
+        "📂 Незавершённые тренировки"
+      ],
+      [
+        "↩ К тренировкам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "oge15:linked:TYRES"
+      ],
+      [
+        "oge15:linked:PAPER"
+      ],
+      [
+        "oge15:linked:STOVE"
+      ],
+      [
+        "oge15:linked:TARIFF"
+      ],
+      [
+        "oge15:linked:GARDEN"
+      ],
+      [
+        "oge15:linked:FLAT"
+      ],
+      [
+        "oge15:linked:RANDOM"
+      ],
+      [
+        "oge15:unfinished"
+      ],
+      [
+        "train:areas"
+      ]
+    ]
+  },
+  "progress-overview-empty": {
+    "method": "editMessageMedia",
+    "sha256": "7a3c10b1f2cc7714def55c5b42bdd0826089252572ead3acff34ad32468552aa",
+    "caption": "",
+    "keyboard": [
+      [
+        "Подробнее по номерам"
+      ],
+      [
+        "История и ошибки"
+      ],
+      [
+        "Письменные работы"
+      ],
+      [
+        "Персональная тренировка"
+      ],
+      [
+        "↩ В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:details"
+      ],
+      [
+        "progress:history:0"
+      ],
+      [
+        "progress:works:0"
+      ],
+      [
+        "train:personal"
+      ],
+      [
+        "nav:main"
+      ]
+    ]
+  },
+  "progress-number-picker": {
+    "method": "sendPhoto",
+    "sha256": "e7841004612885ba4b18bb30a9ba00fb20c4e7996537a6dee8d9fc2ee16c3396",
+    "caption": "",
+    "keyboard": [
+      [
+        "№1",
+        "№2",
+        "№3",
+        "№4"
+      ],
+      [
+        "№5",
+        "№6",
+        "№7",
+        "№8"
+      ],
+      [
+        "№9",
+        "№10",
+        "№11",
+        "№12"
+      ],
+      [
+        "№13",
+        "№14",
+        "№15",
+        "№16"
+      ],
+      [
+        "№17",
+        "№18",
+        "№19",
+        "№20"
+      ],
+      [
+        "№21",
+        "№22",
+        "№23",
+        "№24"
+      ],
+      [
+        "№25"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:number:1",
+        "progress:number:2",
+        "progress:number:3",
+        "progress:number:4"
+      ],
+      [
+        "progress:number:5",
+        "progress:number:6",
+        "progress:number:7",
+        "progress:number:8"
+      ],
+      [
+        "progress:number:9",
+        "progress:number:10",
+        "progress:number:11",
+        "progress:number:12"
+      ],
+      [
+        "progress:number:13",
+        "progress:number:14",
+        "progress:number:15",
+        "progress:number:16"
+      ],
+      [
+        "progress:number:17",
+        "progress:number:18",
+        "progress:number:19",
+        "progress:written:20"
+      ],
+      [
+        "progress:written:21",
+        "progress:written:22",
+        "progress:written:23",
+        "progress:written:24"
+      ],
+      [
+        "progress:written:25"
+      ],
+      [
+        "progress:summary"
+      ]
+    ]
+  },
+  "progress-empty": {
+    "method": "editMessageMedia",
+    "sha256": "b340d881020b1d01ca8f67523e67666f538218bd4a36178a4d6a1de68e4f0e09",
+    "caption": "",
+    "keyboard": [
+      [
+        "Тренировать №18"
+      ],
+      [
+        "История и ошибки №18"
+      ],
+      [
+        "Все типы задач"
+      ],
+      [
+        "↩ К номерам"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "progress:numhist:18:0"
+      ],
+      [
+        "progress:family:18:0"
+      ],
+      [
+        "progress:details"
+      ],
+      [
+        "progress:summary"
+      ]
+    ]
+  },
+  "written-progress": {
+    "method": "sendPhoto",
+    "sha256": "bac00e94c2b2f34889e640502d6728e3991964e52963d735e24e563ae089c35f",
+    "caption": "",
+    "keyboard": [
+      [
+        "История письменных работ"
+      ],
+      [
+        "Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:works:0"
+      ],
+      [
+        "progress:summary"
+      ]
+    ]
+  },
+  "written-works": {
+    "method": "sendPhoto",
+    "sha256": "ecc7c84f853d321535ad9d1560d0b440dd584078afc09e6a2915f59fe8721328",
+    "caption": "",
+    "keyboard": [
+      [
+        "Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:summary"
+      ]
+    ]
+  },
+  "history": {
+    "method": "sendPhoto",
+    "sha256": "66877f6a5c6d139e88ede6a7861a5db606ccc9c30a8b2fe0c97dcfe23f37d5fb",
+    "caption": "",
+    "keyboard": [
+      [
+        "✓ Все задания",
+        "С ошибками"
+      ],
+      [
+        "Номер · Все номера"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:history:0",
+        "progress:errors:0"
+      ],
+      [
+        "progress:filter:h0"
+      ],
+      [
+        "progress:summary"
+      ]
+    ]
+  },
+  "errors": {
+    "method": "editMessageMedia",
+    "sha256": "23017c4170a844a9f7ab2a95b43784e30d6b9477380403989482d9a18edc6dfb",
+    "caption": "",
+    "keyboard": [
+      [
+        "Все задания",
+        "✓ С ошибками"
+      ],
+      [
+        "Номер · Все номера"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:history:0",
+        "progress:errors:0"
+      ],
+      [
+        "progress:filter:e0"
+      ],
+      [
+        "progress:summary"
+      ]
+    ]
+  },
+  "main-menu": {
+    "method": "sendPhoto",
+    "sha256": "cab0dde70789e769d783a3d688deb587a95949a255e080ae2d95c2ff7a5c53d1",
+    "caption": "",
+    "keyboard": [
+      [
+        "🎯 Тренировки"
+      ],
+      [
+        "📊 Мой прогресс"
+      ],
+      [
+        "⚙️ Настройки"
+      ]
+    ],
+    "callback_data": [
+      [
+        "nav:trainings"
+      ],
+      [
+        "nav:progress"
+      ],
+      [
+        "nav:display"
+      ]
+    ]
+  },
+  "checkpoint-dispatch": {
+    "method": "sendPhoto",
+    "sha256": "ee526c30673409244177474c730c0ece825c6163120c7ef36ca01212e95d2c56",
+    "caption": "Хочешь продолжить?",
+    "keyboard": [
+      [
+        "Ещё 5 заданий →",
+        "Завершить"
+      ],
+      [
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "ad:continue:391459f3-d6f5-441e-8c48-c446e6bacec2",
+        "ad:finish:391459f3-d6f5-441e-8c48-c446e6bacec2"
+      ],
+      [
+        "ad:menu:391459f3-d6f5-441e-8c48-c446e6bacec2"
+      ]
+    ]
+  },
+  "final-dispatch": {
+    "method": "editMessageMedia",
+    "sha256": "c321690116f1830e393dbdc828380c6168969597dc56fbd5b74106214df69493",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ]
+  },
+  "early-dispatch": {
+    "method": "sendPhoto",
+    "sha256": "b27d02331bde579b9a3773166fd70cd9b6e7963e5943e432cec8725980f2f62b",
+    "caption": "",
+    "keyboard": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ]
+  },
+  "story-unfinished-empty": {
+    "method": "sendPhoto",
+    "sha256": "918364a363033510beebda89232ce1e157df58b580782f1217575577e0381c69",
+    "caption": "",
+    "keyboard": [
+      [
+        "Шины"
+      ],
+      [
+        "Бумага"
+      ],
+      [
+        "Печи"
+      ],
+      [
+        "Тарифы"
+      ],
+      [
+        "Участки"
+      ],
+      [
+        "Квартиры"
+      ],
+      [
+        "🎲 Случайный сюжет"
+      ],
+      [
+        "📂 Незавершённые тренировки"
+      ],
+      [
+        "↩ В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "oge15:story:TYRES"
+      ],
+      [
+        "oge15:story:PAPER"
+      ],
+      [
+        "oge15:story:STOVE"
+      ],
+      [
+        "oge15:story:TARIFF"
+      ],
+      [
+        "oge15:story:GARDEN"
+      ],
+      [
+        "oge15:story:FLAT"
+      ],
+      [
+        "oge15:story:RANDOM"
+      ],
+      [
+        "oge15:unfinished"
+      ],
+      [
+        "nav:main"
+      ]
+    ]
+  },
+  "welcome-resume": {
+    "method": "sendPhoto",
+    "sha256": "f5db7108eddb4c5f2f4e0b4f21b752d434d436b685d4245091fcf905a406b745",
+    "caption": "",
+    "keyboard": [
+      [
+        "▶ Продолжить"
+      ],
+      [
+        "🎯 Тренировки"
+      ],
+      [
+        "📊 Мой прогресс"
+      ],
+      [
+        "⚙️ Настройки"
+      ]
+    ],
+    "callback_data": [
+      [
+        "nav:resume"
+      ],
+      [
+        "nav:trainings"
+      ],
+      [
+        "nav:progress"
+      ],
+      [
+        "nav:display"
+      ]
+    ]
+  },
+  "story-resume-choice": {
+    "method": "sendPhoto",
+    "sha256": "fe63690ce4d6a31630cb835916ac663051cad25eaced626f669c5085ede8f567",
+    "caption": "",
+    "keyboard": [
+      [
+        "▶ Продолжить · пятёрку · №1"
+      ],
+      [
+        "🆕 Новая пятёрка"
+      ],
+      [
+        "↩ К сюжетам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "oge15:resume:8b70395d-0160-4e11-bd8c-a85b44a51bf8"
+      ],
+      [
+        "oge15:restart:8b70395d-0160-4e11-bd8c-a85b44a51bf8"
+      ],
+      [
+        "oge15:home"
+      ]
+    ]
+  },
+  "story-unfinished": {
+    "method": "sendPhoto",
+    "sha256": "c894a8bd0887e106993f00298e2da8ecd2a628b2e8d08c2d134309ea8b274eb4",
+    "caption": "",
+    "keyboard": [
+      [
+        "1"
+      ],
+      [
+        "↩ К сюжетам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "oge15:resume:8b70395d-0160-4e11-bd8c-a85b44a51bf8"
+      ],
+      [
+        "oge15:home"
+      ]
+    ]
+  }
+}

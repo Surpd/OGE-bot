@@ -24,8 +24,9 @@ from aiogram.types import (
 from app.bot.bop_copy import LABELS, reply
 from app.bot.callbacks import answer_callback
 from app.bot.math_layout import TrainingMessage, question_message, solution_message
-from app.bot.menu import main_menu
+from app.bot.menu import main_menu, main_menu_visual
 from app.bot.presentation import format_math_message, hint_message, send_text
+from app.bot.result_cards import result_card
 from app.bot.scenario_materials import (
     scenario_context_for_question as scenario_context_for_question,
 )
@@ -33,7 +34,7 @@ from app.bot.scenario_materials import (
     send_scenario_materials,
 )
 from app.bot.training_ux import matches_current_condition, resumed_result
-from app.bot.visual_delivery import build_visual, visual_enabled
+from app.bot.visual_delivery import build_visual, try_send_visual, visual_enabled
 from app.bot.visual_models import VisualCard, VisualEntry, VisualSection
 from app.math.scenario_engine import (
     FamilyRegistry,
@@ -331,6 +332,11 @@ async def _session_choice(
             ]
         ),
         repository,
+        visual=VisualCard(
+            "saved_training", "Сохранена практика", f"{story} · №{session.current_position}",
+            note=f"Можно продолжить {lesson} или начать заново.",
+            personalized=True, pose="tablet-focused",
+        ),
     )
 
 
@@ -939,6 +945,10 @@ async def handle_callback(
                 "Нет незавершённых тренировок.",
                 _story_keyboard(),
                 repository,
+                visual=VisualCard(
+                    "saved_training", "Сохранённые сюжеты", "Практические задания №1–5",
+                    note="Нет незавершённых тренировок.", personalized=True, pose="tablet-focused",
+                ),
             )
             return
         pages = (len(sessions) + 5) // 6
@@ -946,11 +956,14 @@ async def handle_callback(
         start = page * 6
         legend = []
         buttons = []
+        entries = []
         for index, saved in enumerate(sessions[start : start + 6], start + 1):
             story = STORY_NAMES.get(saved.snapshot.story_code, saved.snapshot.story_code)
             mode = "пятёрка" if saved.mode is PracticeMode.FULL else "одно задание"
             legend.append(f"{index}. {story} · {mode} · №{saved.current_position}")
             buttons.append(_button(str(index), f"oge15:resume:{saved.session_id}"))
+            entries.append(VisualEntry(story, index=str(index),
+                                       detail=f"{mode} · №{saved.current_position}"))
         rows = [buttons[i : i + 3] for i in range(0, len(buttons), 3)]
         arrows = []
         if page:
@@ -965,6 +978,11 @@ async def handle_callback(
             "Ваши незавершённые тренировки\n\n" + "\n".join(legend),
             _keyboard(rows),
             repository,
+            visual=VisualCard(
+                "saved_training", "Сохранённые сюжеты", "Практические задания №1–5",
+                sections=(VisualSection("", tuple(entries), "journal"),),
+                personalized=True, pose="tablet-focused",
+            ),
         )
         return
     if data.startswith("oge15:rc:"):
@@ -1218,7 +1236,31 @@ async def handle_callback(
                         prepare_navigation_markup,
                     )
 
-                    await repository.save_user_state(callback.from_user.id, "main_menu")
+                    user_id = callback.from_user.id
+                    await repository.save_user_state(user_id, "main_menu")
+                    if visual_enabled("training_result", callback.message, user_id):
+                        story_name = STORY_NAMES.get(session.snapshot.story_code, "Сюжет №1–5")
+                        card = build_visual("training_result", lambda: result_card(
+                            heading.rstrip(".!"), summary["issued"], summary["correct"],
+                            summary["independent"], summary["skipped"],
+                            subtitle=story_name,
+                            note=note,
+                        ))
+                        if card is not None:
+                            sent = await try_send_visual(
+                                callback.message, repository, card, terminal_markup,
+                                user_id_override=user_id, edit_existing=True,
+                            )
+                            if sent is not None:
+                                return
+                            sent = await try_send_visual(
+                                callback.message, repository, card, terminal_markup,
+                                user_id_override=user_id,
+                            )
+                            if sent is not None:
+                                with suppress(TelegramAPIError):
+                                    await callback.message.edit_reply_markup(reply_markup=None)
+                                return
                     markup = prepare_navigation_markup(terminal_markup)
                     try:
                         edited = await callback.message.edit_text(
@@ -1272,6 +1314,9 @@ async def handle_callback(
                     "Главное меню.",
                     user_id_override=callback.from_user.id,
                     reply_markup=main_menu(has_session=True),
+                    visual=main_menu_visual(
+                        callback.message, has_session=True, user_id=callback.from_user.id,
+                    ),
                 )
             else:
                 await callback.message.answer("Практика сохранена. Нажмите «Продолжить» из меню.")

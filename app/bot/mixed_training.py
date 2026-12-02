@@ -25,7 +25,7 @@ from aiogram.types import (
 from app.bot.bop_copy import LABELS, reply
 from app.bot.callbacks import answer_callback
 from app.bot.math_layout import question_message, solution_message
-from app.bot.menu import main_menu
+from app.bot.menu import main_menu, main_menu_visual
 from app.bot.presentation import hint_message, send_photo, send_text
 from app.bot.result_cards import result_card, result_fallback
 from app.bot.scenario_materials import send_scenario_materials
@@ -789,6 +789,8 @@ async def mixed_callback(callback: CallbackQuery, repository: Repository) -> Non
             "Тренировка сохранена.",
             reply_markup=main_menu(has_session=True),
             user_id_override=user_id,
+            visual=main_menu_visual(message, has_session=True, user_id=user_id),
+            visual_caption="Тренировка сохранена.",
         )
         await answer_callback(callback)
         return
