@@ -17,10 +17,59 @@ from app.bot.menu import main_menu_card
 from app.bot.progress import _number_card
 from app.bot.progress_image import overview_card
 from app.bot.result_cards import result_card
+from app.bot.visual_delivery import v3_enabled, visual_enabled
 from app.config import Settings
 from app.config import test_settings as current_settings
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.mark.parametrize(
+    ("all_users", "allowlist", "expected"),
+    [
+        (False, "", (False, False)),
+        (False, "41", (True, False)),
+        (False, "41,broken", (False, False)),
+        (True, "", (True, True)),
+        (True, "41", (True, True)),
+    ],
+)
+async def test_v3_public_rollout_and_optional_pilot(all_users, allowlist, expected):
+    token = current_settings.set(Settings(
+        _env_file=None, oge_visual_v3_all_users=all_users,
+        oge_visual_v3_user_ids=allowlist, oge_visual_companion_only=False,
+        oge_visual_part2_enabled=False, oge_visual_v3_disabled_screens="progress_summary",
+    ))
+    try:
+        assert visits.audience_enabled() == any(expected)
+        for user_id, allowed in zip((41, 987654), expected, strict=True):
+            message = Message(
+                message_id=1, date=datetime.now(UTC), chat=Chat(id=user_id, type="private"),
+                from_user=User(id=user_id, first_name="Тест", is_bot=False), text="/start",
+            )
+            assert v3_enabled("menu", message) is allowed
+            assert not v3_enabled("progress_summary", message)
+            assert not v3_enabled("unknown_screen", message)
+            assert not visual_enabled("part2", message)
+            group = message.model_copy(update={"chat": Chat(id=-100, type="supergroup")})
+            assert not v3_enabled("menu", group)
+            with visits.track(Update(update_id=1, message=group), bot_id=10):
+                assert visits._current.get() is None
+        assert not visits.enabled("menu", None)
+        assert not visits.enabled("menu", 0)
+    finally:
+        current_settings.reset(token)
+
+
+async def test_public_rollout_respects_companion_only():
+    token = current_settings.set(Settings(
+        _env_file=None, oge_visual_v3_all_users=True, oge_visual_companion_only=True,
+    ))
+    try:
+        assert not visits.audience_enabled()
+        assert not visits.enabled("menu", 41)
+    finally:
+        current_settings.reset(token)
 
 
 async def test_progress_grid_keeps_written_counters_and_missing_data_separate():
@@ -96,8 +145,12 @@ async def test_queue_rejects_excess_and_keeps_single_worker_after_cancellation(m
     assert not queue.admitted
 
 
-async def test_new_navigation_cancels_waiter_without_cancelling_shared_png():
-    settings = current_settings.set(Settings(_env_file=None, oge_visual_v3_user_ids="41"))
+@pytest.mark.parametrize("all_users", [False, True])
+async def test_new_navigation_cancels_waiter_without_cancelling_shared_png(all_users):
+    settings = current_settings.set(Settings(
+        _env_file=None, oge_visual_v3_all_users=all_users,
+        oge_visual_v3_user_ids="" if all_users else "41",
+    ))
     cache = service.PngCache(max_bytes=8 * 1024, cancel_unused=True)
     ready = asyncio.Event()
     entered = asyncio.Event()
@@ -143,10 +196,14 @@ async def test_new_navigation_cancels_waiter_without_cancelling_shared_png():
         current_settings.reset(settings)
 
 
-async def test_learning_scope_defers_optional_queue_until_the_answer_finishes():
+@pytest.mark.parametrize("all_users", [False, True])
+async def test_learning_scope_defers_optional_queue_until_the_answer_finishes(all_users):
     from app.bot.bop_v3 import priority
 
-    token = current_settings.set(Settings(_env_file=None, oge_visual_v3_user_ids="41"))
+    token = current_settings.set(Settings(
+        _env_file=None, oge_visual_v3_all_users=all_users,
+        oge_visual_v3_user_ids="" if all_users else "41",
+    ))
     response = Update(update_id=88, message=Message(
         message_id=88, date=datetime.now(UTC), chat=Chat(id=41, type="private"),
         from_user=User(id=41, first_name="Тест", is_bot=False), text="42",
