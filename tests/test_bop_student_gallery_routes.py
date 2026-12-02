@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
+import pytest
 from aiogram import Bot, Dispatcher
 from aiogram.types import (
     BufferedInputFile,
@@ -261,7 +262,10 @@ async def test_gallery_routes_emit_the_card_images_in_bot_api(navigation_pool): 
         )
 
 
-async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(navigation_pool):  # noqa: F811
+@pytest.mark.parametrize("all_users", [False, True])
+async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(  # noqa: F811
+    navigation_pool, all_users,
+):
     from io import BytesIO
 
     from PIL import Image
@@ -272,7 +276,8 @@ async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(n
         await import_bank(db)
     token = test_settings.set(Settings(
         _env_file=None, oge_adaptive_enabled=True, oge_part2_enabled=True,
-        oge_visual_v3_user_ids=str(USER_ID),
+        oge_visual_v3_all_users=all_users,
+        oge_visual_v3_user_ids="" if all_users else str(USER_ID),
     ))
     try:
         captures = await capture_routes(
