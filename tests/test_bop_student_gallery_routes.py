@@ -263,8 +263,8 @@ async def test_gallery_routes_emit_the_card_images_in_bot_api(navigation_pool): 
 
 
 @pytest.mark.parametrize("all_users", [False, True])
-async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(  # noqa: F811
-    navigation_pool, all_users,
+async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(
+    navigation_pool, all_users,  # noqa: F811
 ):
     from io import BytesIO
 
