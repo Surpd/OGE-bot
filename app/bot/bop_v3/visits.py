@@ -65,7 +65,8 @@ def track(update: Update, bot_id: int) -> Iterator[None]:
     callback = update.callback_query
     message = update.message
     user = callback.from_user if callback else message.from_user if message else None
-    chat = callback.message.chat if callback and callback.message else message.chat if message else None
+    callback_message = callback.message if callback else None
+    chat = callback_message.chat if callback_message else message.chat if message else None
     if not user or not chat or chat.type != "private" or not enabled("", user.id):
         yield
         return
