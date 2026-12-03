@@ -1,0 +1,8 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.tmp.png
+*.tmp.ts
+*.tmp.mjs
+*.log
