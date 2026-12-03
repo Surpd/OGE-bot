@@ -8,7 +8,10 @@ from fractions import Fraction
 from pathlib import Path
 
 from app.math.probability import (
+    DIAGRAM_GENERATOR_VERSION,
     ENABLED_FAMILIES,
+    GENERATOR_VERSION,
+    GRAPH_FAMILIES,
     generate,
     solve_rendered_condition,
     validate_rendered_problem,
@@ -90,7 +93,8 @@ def analyze_family(
         "acceptance_attempts": attempts,
         "unique_fingerprints": len(seen),
         "duplicate_rejections": duplicate_rejections,
-        "distinct_structures": 1,
+        "distinct_structures": len({problem.event["mask"] for problem in sample})
+        if family_id in GRAPH_FAMILIES else 1,
         "math_oracle_failures": 0,
         "rendered_oracle_failures": 0,
         "answer_policy_failures": 0,
@@ -141,7 +145,10 @@ def main() -> None:
         for family_id in ENABLED_FAMILIES
     ]
     report = {
-        "generator_version": "0.1.0",
+        "generator_versions": {
+            family: DIAGRAM_GENERATOR_VERSION if family in GRAPH_FAMILIES else GENERATOR_VERSION
+            for family in ENABLED_FAMILIES
+        },
         "report_seed": REPORT_SEED,
         "sample_count_per_family": SAMPLE_COUNT,
         "unique_target": UNIQUE_TARGET,
