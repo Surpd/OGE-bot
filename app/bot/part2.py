@@ -206,7 +206,7 @@ async def show_choices(
     indexes = []
     entries = []
     for index, choice in enumerate(choices[start : start + PAGE_SIZE], start + 1):
-        lines.append(f"{index}. {choice['title']} · {choice['unseen']}/{choice['total']}")
+        lines.append(f"{index}. {choice['title']} · {choice['unseen']} из {choice['total']}")
         indexes.append((str(index), f"p2:open:{number}:{choice['subtype_id']}"))
         entries.append(VisualEntry(choice["title"], index=str(index),
                                    value=f"{choice['unseen']}/{choice['total']}"))

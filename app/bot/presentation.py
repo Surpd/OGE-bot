@@ -31,10 +31,11 @@ from aiogram.types import (
 from aiogram.utils.formatting import Text
 
 from app.bot.explicit_math import flatten_math_lines, formulas, plain_text
-from app.bot.family_display import formats, template_key, typeset_family_text
+from app.bot.family_display import formats, probability_display, template_key, typeset_family_text
 from app.bot.math_fragments import MathFragment
 from app.bot.math_layout import TrainingMessage, action_prefix, heading_for, layout_text
 from app.bot.math_notation import (
+    event_overline,
     math_spans,
     parse_formula,
     rich_inline,
@@ -217,6 +218,8 @@ async def _send_mathematics(
     diagram_caption: str | None = None,
 ) -> Message:
     fallback = formats()[key] == "png" if key is not None else rich_needs_png_fallback(text)
+    if key and key.startswith("OGE10-F005-") and isinstance(text, str):
+        fallback |= any(event_overline(s.latex) for s in math_spans(text) if s.latex is not None)
     if force_png or fallback:
         logging.getLogger(__name__).debug(
             "math_image_reason=%s", "effective_preference" if force_png else "template_or_notation"
@@ -307,6 +310,12 @@ def _typeset(source: str | MathFragment, family: object) -> str | MathFragment:
     return typeset_family_text(source, family) if isinstance(source, str) else source
 
 
+def _probability_presentation(text: str | MathFragment, family: object) -> str | MathFragment:
+    if isinstance(text, TrainingMessage):
+        return text.transform(lambda body: probability_display(body, family))
+    return probability_display(text, family) if isinstance(text, str) else text
+
+
 async def send_text(
     message: Message,
     repository: Repository,
@@ -339,6 +348,8 @@ async def send_text(
         )
         if sent_visual is not None:
             return sent_visual
+    if not isinstance(text, Text):
+        text = _probability_presentation(text, math_family)
     if edit_existing:
         from app.bot.visual_delivery import edit_visual_fallback
 
@@ -435,6 +446,7 @@ async def send_photo(
 ) -> Message:
     from app.bot.navigation import prepare_navigation_markup
 
+    caption = _probability_presentation(caption, math_family)
     key = template_key(math_family)
     if "reply_markup" in kwargs:
         kwargs["reply_markup"] = prepare_navigation_markup(kwargs["reply_markup"])

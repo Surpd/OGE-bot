@@ -118,7 +118,7 @@ async def page(
                 f"№{number} · предварительные оценки GPT\n\n"
                 f"Выдано: {g('issued')}. Пропущено: {g('skipped')}. "
                 f"Повторных задач: {g('repeated')}. Подсказок: {g('hints')}.\n"
-                f"Первая работа: полных баллов {g('first_full')}/{g('first_graded')}, "
+                f"Первые работы на 2 балла: {g('first_full')} из {g('first_graded')}, "
                 f"сумма баллов {g('first_points')}.\n"
                 f"Все проверки с баллом: {g('checked')}. Повторных отправок: {g('revisions')}.\n"
                 f"0 баллов: {g('zeros')}, 1 балл: {g('ones')}, 2 балла: {g('twos')}. "
@@ -128,7 +128,7 @@ async def page(
             )
             for item in values.get("subtypes", []):
                 message_text += (
-                    f"\n{item['title']}: {item['first_full']}/{item['first_graded']} на 2 балла"
+                    f"\n{item['title']}: {item['first_full']} из {item['first_graded']} на 2 балла"
                 )
             from app.config import get_settings
 
@@ -161,9 +161,12 @@ async def page(
             lines = ["Письменные работы"]
             for idx, r in enumerate(issues[:6], offset + 1):
                 repetition = " · повтор" if r["repeat_kind"] else ""
+                outcome = r["outcome"]
+                if outcome in {"0/2", "1/2", "2/2"}:
+                    outcome = f"{outcome[0]} из 2 баллов"
                 lines.append(
                     f"{idx}. №{r['number']} · {r['title']}\n"
-                    f"{r['issued_at']:%d.%m.%Y} · {r['outcome']}{repetition}"
+                    f"{r['issued_at']:%d.%m.%Y} · {outcome}{repetition}"
                 )
             if not issues:
                 lines.append("Здесь появятся ваши задания №20–25.")

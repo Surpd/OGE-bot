@@ -476,3 +476,41 @@ async def test_summary_records_delayed_review_and_drops_it_after_backfill(bank_p
         await sync(conn, owner, rebuild=True)
     after = await store.summary_deltas(row["id"])
     assert [delta["reason"] for delta in after] == ([] if backfill else ["independent_review"])
+
+
+async def test_oge10_similar_keeps_saved_event_and_rotation_uses_issued_order(bank_pool):
+    from app.adaptive.session import Session
+    from app.math.oge10_scheduler import build_task10_candidate_batch
+    from app.math.probability import EULER_MASSES, generate, snapshot_event_mask
+    from app.persistence.repository import PostgresRepository
+
+    family = EULER_MASSES
+    session = Session(PostgresRepository(bank_pool), 1)
+    await session.start([family] * 5, strategy="family", scope={"family": family})
+    row = await session.current()
+    original = generate(family, 42, "0.1.0").to_snapshot()
+    assert await session.save(row, family, original)
+    row = await session.current()
+    assert await session.act(row["problem"], None, "skip") == "skip"
+    assert await session.choose_similar(row["id"], 0, row["problem"]) == "next"
+
+    next_row = await session.current()
+    scope = next_row["scope"]
+    if isinstance(scope, str):
+        scope = json.loads(scope)
+    mask = snapshot_event_mask(original)
+    assert scope["probability_event"] == mask
+    seen = await session.seen(next_row["owner"], family)
+    similar = build_task10_candidate_batch({
+        "family_queue": [family], "recent_fingerprints": seen, "probability_event": mask,
+    }, 2026)[0]
+    assert snapshot_event_mask(similar) == mask
+    assert await session.save(next_row, family, similar)
+    latest = await session.current()
+    assert "probability_event" not in latest["scope"]
+    seen = await session.seen(next_row["owner"], family)
+    assert seen == [original["fingerprint"], similar["fingerprint"]]
+    following = build_task10_candidate_batch({
+        "family_queue": [family], "recent_fingerprints": seen,
+    }, 2027)[0]
+    assert snapshot_event_mask(following) != mask

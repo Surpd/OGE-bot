@@ -512,9 +512,9 @@ def _visible_families(
 def _family_line(index: int, row: dict[str, Any]) -> str:
     fields = [f"{index}. {row['name']}"]
     if row.get("answered_tasks"):
-        fields.append(f"{row['correct']}/{row['answered_tasks']} верно")
+        fields.append(f"Верно: {row['correct']} из {row['answered_tasks']}")
     if status := row.get("diagnosis"):
-        fields.append(status)
+        fields.append(row.get("diagnosis_text", status))
     elif not _has_family_results(row):
         fields.append("Нет данных")
     return " · ".join(fields)
@@ -653,6 +653,7 @@ async def _include_family_states(
         status = family_status(state)
         label = status.label
         if status.key in {"gap", "reopened", "practice", "confirmed"}:
+            row["diagnosis_text"] = f"{label}, {status.practice} из {status.target}"
             label += f", {status.practice}/{status.target}"
         row["diagnosis"] = label
         row["diagnosis_key"] = status.key

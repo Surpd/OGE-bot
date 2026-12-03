@@ -237,6 +237,19 @@ class Session:
                 "SELECT EXISTS(SELECT FROM adaptive_dirty WHERE owner=$1)", owner,
             ):
                 await sync(conn, owner)
+            if family.startswith("OGE10-F005-"):
+                # The same seen variants are returned in issue order for event rotation.
+                rows = await conn.fetch(
+                    """SELECT variant FROM (
+                        SELECT fingerprint AS variant, issued_at AS occurred FROM issued_problems
+                        WHERE user_id=$1 AND family_id=$2
+                        UNION ALL
+                        SELECT variant, occurred FROM adaptive_evidence
+                        WHERE owner=$1 AND skill=$2 AND outcome='issued'
+                    ) seen GROUP BY variant ORDER BY max(occurred), variant""",
+                    owner, family,
+                )
+                return [row["variant"] for row in rows if row["variant"]]
             rows = await conn.fetch(
                 """SELECT DISTINCT fingerprint variant FROM issued_problems
                 WHERE user_id=$1 AND (family_id=$2 OR $2 LIKE 'OGE19-%'
@@ -349,7 +362,8 @@ class Session:
             )
             await conn.execute(
                 """UPDATE adaptive_sessions SET problem=$2,prompt=NULL,
-                scope=(scope-'similar_position'-'similar_replaced_family') || $3::jsonb
+                scope=(scope-'similar_position'-'similar_replaced_family'-'probability_event')
+                    || $3::jsonb
                 WHERE id=$1""",
                 claimed, pid, json.dumps(
                     {"mixed_pending": {"number": mixed_claim[0], "rotation": mixed_claim[1]}}
@@ -365,7 +379,9 @@ class Session:
         """Reserve the next real slot for a fresh variant of the completed family."""
         async with self.pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(
-                """SELECT a.*,p.family_id,p.outcome FROM adaptive_sessions a
+                """SELECT a.*,p.family_id,p.outcome,
+                    CASE WHEN p.family_id LIKE 'OGE10-F005-%' THEN p.snapshot END AS snapshot
+                FROM adaptive_sessions a
                 JOIN users u ON u.id=a.owner JOIN issued_problems p ON p.id=a.problem
                 WHERE a.id=$1 AND u.telegram_user_id=$2 AND a.position=$3 AND a.problem=$4
                 AND a.finished IS NULL AND u.current_state->>'screen'='adaptive'
@@ -387,6 +403,13 @@ class Session:
             scope = row["scope"] or {}
             if isinstance(scope, str):
                 scope = json.loads(scope)
+            if row["family_id"].startswith("OGE10-F005-"):
+                from app.math.probability import snapshot_event_mask
+
+                snapshot = row["snapshot"]
+                if isinstance(snapshot, str):
+                    snapshot = json.loads(snapshot)
+                scope["probability_event"] = snapshot_event_mask(snapshot)
             scope["similar_position"] = next_position
             scope["similar_replaced_family"] = json.loads(row["plan"])[next_position]
             await conn.execute(
@@ -427,6 +450,7 @@ class Session:
             plan = json.loads(row["plan"])
             plan[position] = scope.pop("similar_replaced_family")
             scope.pop("similar_position", None)
+            scope.pop("probability_event", None)
             await conn.execute(
                 """UPDATE adaptive_sessions SET position=$2,problem=$3,plan=$4,scope=$5,prompt=NULL,
                 revision=revision+1 WHERE id=$1""",

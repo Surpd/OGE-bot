@@ -107,12 +107,13 @@ def layout_text(source: str) -> str:
         elif line.startswith(("Ответ:", "Правильный ответ:", "Правильный вариант:")):
             solution = False
         elif solution and line.strip():
-            step += 1
-            already_numbered = len(line) > 1 and line[0].isdigit() and line[1] in ".)"
             spans = math_spans(line.strip().removesuffix("."))
             formula_line = len(spans) == 1 and spans[0].latex is not None
-            if not already_numbered and not formula_line:
-                line = f"{step}. {line}"
+            if not formula_line:
+                step += 1
+                already_numbered = len(line) > 1 and line[0].isdigit() and line[1] in ".)"
+                if not already_numbered:
+                    line = f"{step}. {line}"
         result.append(line)
     if final_answer is not None:
         result.extend(("", final_answer))

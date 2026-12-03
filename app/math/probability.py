@@ -13,8 +13,17 @@ from typing import cast
 from uuid import NAMESPACE_URL, uuid5
 
 from app.math.answer_policy import AnswerFormat, AnswerPolicy, decimal_places
+from app.math.probability_events import (
+    DIAGRAM_QUESTIONS,
+    REGION_NAMES,
+    REGIONS,
+    TREE_QUESTIONS,
+    EventQuestion,
+    rendered_event_matches,
+)
 
 GENERATOR_VERSION = "0.1.0"
+DIAGRAM_GENERATOR_VERSION = "0.2.0"
 ANSWER_POLICY = AnswerPolicy(
     "oge10.probability-decimal",
     "1",
@@ -632,6 +641,227 @@ def _diagram_problem(family: str, seed: int) -> ProbabilityProblem:
     )
 
 
+_DIAGRAM_INTROS = {
+    EULER_COUNTS: "В областях диаграммы указаны количества равновозможных исходов.",
+    EULER_MASSES: "В каждой области диаграммы указана её вероятность.",
+    EQUAL_POINTS: "Точками показаны все равновозможные исходы опыта.",
+    WEIGHTED_POINTS: (
+        "На диаграмме показаны все исходы опыта. У каждой точки указана её вероятность."
+    ),
+    PROBABILITY_TREE: "На рисунке изображено дерево случайного опыта.",
+}
+
+# V1 encoded the question with a local index. Retain the old hash as the
+# suffix whenever a V2 question has the same data and mathematical target.
+_LEGACY_MASKS = {
+    EULER_COUNTS: (7, 14),
+    EULER_MASSES: (3, 14),
+    EQUAL_POINTS: (6, 11, 14),
+    WEIGHTED_POINTS: (1, 14),
+}
+
+
+def event_questions(family: str) -> tuple[EventQuestion, ...]:
+    return TREE_QUESTIONS if family == PROBABILITY_TREE else DIAGRAM_QUESTIONS
+
+
+_LEGACY_EVENT_WORDS = {
+    "A": "A",
+    "B": "B",
+    "A ∪ B": "A или B",
+    "A̅ ∪ B": "не A или B",
+    "A ∪ B̅": "A или не B",
+    "A ∩ B̅": "A и не B",
+}
+
+
+def snapshot_event_mask(snapshot: Mapping[str, object]) -> int | None:
+    if snapshot.get("family_id") not in GRAPH_FAMILIES:
+        return None
+    if snapshot.get("generator_version") == DIAGRAM_GENERATOR_VERSION:
+        event = snapshot.get("event")
+        value = event.get("mask") if isinstance(event, dict) else None
+        return value if type(value) is int else None
+    if snapshot.get("generator_version") == GENERATOR_VERSION:
+        target = str(snapshot.get("condition", "")).rpartition("события ")[2].removesuffix(".")
+        words = _LEGACY_EVENT_WORDS.get(target)
+        return next(
+            (question.mask for question in DIAGRAM_QUESTIONS if question.words == words), None
+        )
+    return None
+
+
+def school_decimal(value: Fraction) -> str:
+    return _exact_answer(value).replace(".", ",")
+
+
+def tree_solution(values: tuple[int, ...], target_b: bool) -> tuple[str, str, str]:
+    a, left, right = values
+    second_label = "B" if target_b else "не B"
+    left_branch, right_branch = (left, right) if target_b else (10 - left, 10 - right)
+    first, second = Fraction(a * left_branch, 100), Fraction((10 - a) * right_branch, 100)
+    first_text, second_text = school_decimal(first), school_decimal(second)
+    return (
+        f"Первый путь: A, затем {second_label}.\n"
+        f"{school_decimal(Fraction(a, 10))} · {school_decimal(Fraction(left_branch, 10))}"
+        f" = {first_text}.",
+        f"Второй путь: не A, затем {second_label}.\n"
+        f"{school_decimal(Fraction(10 - a, 10))} · {school_decimal(Fraction(right_branch, 10))}"
+        f" = {second_text}.",
+        "Эти пути несовместны: первый проходит через A, второй — через не A.\n"
+        f"{first_text} + {second_text} = {school_decimal(first + second)}.",
+    )
+
+
+def _tree_counts(values: tuple[int, ...]) -> tuple[int, ...]:
+    a, left, right = values
+    return (a * (10 - left), a * left, (10 - a) * right, (10 - a) * (10 - right))
+
+
+def _diagram_v2(family: str, seed: int) -> ProbabilityProblem:
+    rng = random.Random(seed)
+    questions = event_questions(family)
+    question = questions[seed % len(questions)]
+    answer: Fraction
+    solution: tuple[str, ...]
+    if family == PROBABILITY_TREE:
+        values = tuple(rng.randrange(1, 10) for _ in range(3))
+        counts = _tree_counts(values)
+        target_b = question == TREE_QUESTIONS[0]
+        endpoint = "B" if target_b else "не B"
+        hints = (
+            f"Отметьте окончания «{endpoint}» после A и после не A.",
+            "Перемножьте вероятности двух ветвей каждого пути. Сложите вероятности этих путей.",
+        )
+        answer = Fraction(sum(counts[i] for i in question.regions), 100)
+        solution = tree_solution(values, target_b)
+        signature = values if target_b else (*values, -question.mask)
+    else:
+        total = {
+            EQUAL_POINTS: 10,
+            EULER_MASSES: 100,
+            WEIGHTED_POINTS: 100,
+        }.get(family)
+        if total is None:
+            total = rng.choice((20, 25, 40, 50, 100))
+        weighted = family == WEIGHTED_POINTS
+        cuts = [0, *sorted(rng.sample(range(1, total), 7 if weighted else 3)), total]
+        values = tuple(right - left for left, right in zip(cuts[:-1], cuts[1:], strict=True))
+        counts = tuple(sum(values[i : i + 2]) for i in range(0, 8, 2)) if weighted else values
+        # Indexed per visible point in the weighted diagram, per region elsewhere.
+        size = 2 if weighted else 1
+        terms = tuple(values[i * size + j] for i in question.regions for j in range(size))
+        favorable = sum(terms)
+        answer = Fraction(favorable, total)
+        selected = "; ".join(REGION_NAMES[i] for i in question.regions)
+        reason = "Берём следующие области: " + selected + "."
+        if family in (EULER_COUNTS, EQUAL_POINTS):
+            hints = (
+                f"Отметьте области, где выполняется условие «{question.words}».",
+                "Разделите число подходящих исходов на общее число исходов, "
+                "включая внешнюю область.",
+            )
+            decimal_tex = school_decimal(answer).replace(",", "{,}")
+            solution = (
+                reason,
+                f"Подходящих исходов {favorable}, всего исходов {total}.",
+                rf"\(\frac{{{favorable}}}{{{total}}} = {decimal_tex}\).",
+            )
+        else:
+            hints = (
+                f"Отметьте области, где выполняется условие «{question.words}».",
+                "Сложите вероятности всех "
+                + ("точек в выбранных областях." if weighted else "выбранных областей."),
+            )
+            equation = " + ".join(school_decimal(Fraction(n, 100)) for n in terms)
+            solution = (
+                reason,
+                f"Искомая вероятность равна {equation} = {school_decimal(answer)}."
+                if len(terms) > 1
+                else f"Вероятность этой области — {equation}.",
+            )
+        old_masks = _LEGACY_MASKS[family]
+        signature = (
+            *values,
+            old_masks.index(question.mask) if question.mask in old_masks else -question.mask,
+        )
+    space = tuple(
+        frozenset(region)
+        for region, count in zip(REGIONS, counts, strict=True)
+        for _ in range(count)
+    )
+    version = DIAGRAM_GENERATOR_VERSION
+    return ProbabilityProblem(
+        problem_id=str(uuid5(NAMESPACE_URL, f"oge10:{version}:{family}:{seed}")),
+        seed=seed,
+        generator_version=version,
+        family_id=family,
+        reference_ids=SOURCE_IDS[family],
+        condition=f"{_DIAGRAM_INTROS[family]} {question.condition}",
+        answer=answer,
+        correct_answer=_exact_answer(answer),
+        answer_policy_id=ANSWER_POLICY.policy_id,
+        answer_policy_version=ANSWER_POLICY.version,
+        sample_space=space,
+        event={"kind": "regions", "mask": question.mask},
+        hints=hints,
+        solution=solution,
+        fingerprint=f"{family}:{question.mask}:{_fingerprint(family, signature)}",
+        diagram=values,
+    )
+
+
+def _rendered_diagram_v2(problem: ProbabilityProblem) -> Fraction | None:
+    """Check all four truth values before independently weighing the printed event."""
+    family, values = problem.family_id, problem.diagram
+    expected_intro = _DIAGRAM_INTROS.get(family)
+    if not expected_intro or not problem.condition.startswith(expected_intro + " "):
+        return None
+    if not values or min(values) < 1:
+        return None
+    weights: tuple[Fraction, ...]
+    if family == PROBABILITY_TREE:
+        if len(values) != 3 or max(values) > 9:
+            return None
+        a, left, right = (Fraction(value, 10) for value in values)
+        weights = (a * (1 - left), a * left, (1 - a) * right, (1 - a) * (1 - right))
+    else:
+        total = sum(values)
+        if family == WEIGHTED_POINTS and len(values) == 8 and total == 100:
+            weights = tuple(Fraction(values[i] + values[i + 1], 100) for i in range(0, 8, 2))
+        elif len(values) == 4 and total in {
+            EULER_MASSES: (100,),
+            EULER_COUNTS: (20, 25, 40, 50, 100),
+            EQUAL_POINTS: (10,),
+        }.get(family, ()):
+            weights = tuple(Fraction(value, total) for value in values)
+        else:
+            return None
+    try:
+        shown = tuple(
+            rendered_event_matches(problem.condition, a, b)
+            for a, b in ((True, False), (True, True), (False, True), (False, False))
+        )
+    except (ValueError, KeyError):
+        return None
+    mask = sum(1 << i for i, visible in enumerate(shown) if visible)
+    if mask not in {q.mask for q in event_questions(family)}:
+        return None
+    if problem.event != {"kind": "regions", "mask": mask}:
+        return None
+    if (
+        not problem.sample_space
+        or sum(weights) != 1
+        or any(
+            Fraction(problem.sample_space.count(frozenset(region)), len(problem.sample_space))
+            != mass
+            for region, mass in zip(REGIONS, weights, strict=True)
+        )
+    ):
+        return None
+    return sum((weight for yes, weight in zip(shown, weights, strict=True) if yes), Fraction())
+
+
 _GENERATORS = {
     DRAW_CATEGORY: _draw_category,
     COMPLEMENT: _complement,
@@ -642,15 +872,23 @@ _GENERATORS = {
 }
 
 
-def generate(
-    family_id: str, seed: int, generator_version: str = GENERATOR_VERSION
-) -> ProbabilityProblem:
-    if generator_version != GENERATOR_VERSION:
+def generate(family_id: str, seed: int, generator_version: str | None = None) -> ProbabilityProblem:
+    if generator_version is None:
+        generator_version = (
+            DIAGRAM_GENERATOR_VERSION if family_id in GRAPH_FAMILIES else GENERATOR_VERSION
+        )
+    if generator_version != GENERATOR_VERSION and not (
+        generator_version == DIAGRAM_GENERATOR_VERSION and family_id in GRAPH_FAMILIES
+    ):
         raise ValueError(f"Unsupported OGE-10 generator version: {generator_version}")
     if seed < 0:
         raise ValueError("seed must be non-negative")
     if family_id in GRAPH_FAMILIES:
-        problem = _diagram_problem(family_id, seed)
+        problem = (
+            _diagram_v2(family_id, seed)
+            if generator_version == DIAGRAM_GENERATOR_VERSION
+            else _diagram_problem(family_id, seed)
+        )
         if not validate_rendered_problem(problem):
             raise RuntimeError("Inconsistent probability diagram")
         return problem
@@ -680,6 +918,8 @@ def generate(
 
 def solve_rendered_condition(problem: ProbabilityProblem) -> Fraction | None:
     """Reconstruct the probability from the student-facing Russian text alone."""
+    if problem.generator_version == DIAGRAM_GENERATOR_VERSION:
+        return _rendered_diagram_v2(problem)
     if problem.family_id == EQUAL_POINTS:
         if len(problem.diagram) != 4 or min(problem.diagram) < 1 or sum(problem.diagram) != 10:
             return None
@@ -786,6 +1026,8 @@ def validate_rendered_problem(problem: ProbabilityProblem) -> bool:
     rendered = solve_rendered_condition(problem)
     if rendered is None or rendered != problem.answer:
         return False
+    if problem.generator_version == DIAGRAM_GENERATOR_VERSION:
+        return problem.correct_answer == _exact_answer(rendered)
     visible = tuple(int(value) for value in re.findall(r"\d+", problem.condition))
     if problem.family_id == DRAW_CATEGORY:
         color_forms = {
