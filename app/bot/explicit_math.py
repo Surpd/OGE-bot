@@ -29,6 +29,7 @@ SYMBOLS = {
     "neq": "≠",
     "cdot": "·",
     "times": "×",
+    "div": ":",
     "angle": "∠",
     "circ": "°",
     "triangle": "△",
@@ -39,6 +40,7 @@ SYMBOLS = {
     "parallel": "∥",
     "infty": "∞",
     "cup": "∪",
+    "cap": "∩",
     "emptyset": "∅",
     "varnothing": "∅",
     "pm": "±",
@@ -171,6 +173,15 @@ def plain_tex(latex: str) -> str:
             return f"({argument(depth + 1)})/({argument(depth + 1)})"
         if char == r"\sqrt":
             return f"√({argument(depth + 1)})"
+        if char == r"\overline":
+            while position < len(tokens) and tokens[position].isspace():
+                position += 1
+            value = argument(depth + 1)
+            if value in ("A", "B"):
+                return value + "\u0305"
+            if "∪" in value or "∩" in value:
+                return f"не ({value})"
+            return "".join(char + "\u0305" if char.isalnum() else char for char in value)
         if char in "^_":
             value = argument(depth + 1)
             if char == "^" and value == "°":

@@ -7,6 +7,7 @@ from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont
 
 from app.math.probability import (
+    DIAGRAM_GENERATOR_VERSION,
     EQUAL_POINTS,
     EULER_COUNTS,
     GRAPH_FAMILIES,
@@ -22,7 +23,12 @@ def render_snapshot(snapshot: Mapping[str, object]) -> bytes:
         raise ValueError("Missing diagram identity")
     problem = generate(family, seed, str(snapshot.get("generator_version")))
     expected = problem.to_snapshot()
-    for key in ("diagram_version", "diagram", "condition", "correct_answer", "fingerprint"):
+    fields: tuple[str, ...] = (
+        "diagram_version", "diagram", "condition", "correct_answer", "fingerprint",
+    )
+    if problem.generator_version == DIAGRAM_GENERATOR_VERSION:
+        fields += ("event",)
+    for key in fields:
         if snapshot.get(key) != expected[key]:
             raise ValueError("Inconsistent saved probability diagram")
     image = Image.new("RGB", (720, 420 if family == PROBABILITY_TREE else 320), "white")
@@ -41,19 +47,7 @@ def render_snapshot(snapshot: Mapping[str, object]) -> bytes:
         )
 
     if family == PROBABILITY_TREE:
-        a, left, right = problem.diagram
-
-        def branch(x: int, y: int, dx: int, probability: int, text: str) -> None:
-            draw.line((x, y, x + dx, y + 145), fill="#314758", width=3)
-            label(x + dx // 2, y + 72, f"0,{probability}")
-            label(x + dx, y + 145, text)
-
-        for dx, probability, name, conditional in ((-175, a, "A", left), (175, 10 - a, "A̅", right)):
-            branch(360, 45, dx, probability, name)
-            branch(360 + dx, 190, -90, conditional, "B")
-            branch(360 + dx, 190, 90, 10 - conditional, "B̅")
-            label(360 + dx, 190, name)
-        label(360, 45, "S")
+        _draw_tree(draw, problem.diagram)
     else:
         draw.rectangle((8, 8, 712, 312), outline="#44586b", width=3)
         for x in (72, 271):
@@ -116,6 +110,55 @@ def render_snapshot(snapshot: Mapping[str, object]) -> bytes:
     output = BytesIO()
     image.save(output, "PNG")
     return output.getvalue()
+
+
+def _draw_tree(draw: ImageDraw.ImageDraw, values: tuple[int, ...]) -> None:
+    a, left, right = values
+    ink = "#152637"
+    event_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 50)
+    branch_font = ImageFont.truetype("DejaVuSans.ttf", 42)
+    nodes = ((360, 43), (182, 183), (538, 183), (86, 365), (270, 365), (450, 365), (634, 365))
+    edges = (
+        (0, 1, a),
+        (0, 2, 10 - a),
+        (1, 3, left),
+        (1, 4, 10 - left),
+        (2, 5, right),
+        (2, 6, 10 - right),
+    )
+    for parent, child, chance in edges:
+        x0, y0 = nodes[parent]
+        x1, y1 = nodes[child]
+        # The line stops at the event labels. A white gap frames the number
+        # on its own branch and leaves both adjacent branches unobstructed.
+        draw.line((x0, y0, x1, y1), fill="#314758", width=4)
+        x, y = (x0 + x1) // 2, (y0 + y1) // 2
+        text = f"0,{chance}"
+        bounds = draw.textbbox((x, y), text, font=branch_font, anchor="mm")
+        left_edge, top, right_edge, bottom = bounds
+        draw.rectangle((left_edge - 9, top - 7, right_edge + 9, bottom + 7), fill="white")
+        draw.text((x, y), text, fill=ink, font=branch_font, anchor="mm")
+
+    for (x, y), (name, complement) in zip(
+        nodes,
+        (
+            ("S", False),
+            ("A", False),
+            ("A", True),
+            ("B", False),
+            ("B", True),
+            ("B", False),
+            ("B", True),
+        ),
+        strict=True,
+    ):
+        left_edge, top, right_edge, bottom = draw.textbbox(
+            (x, y), name, font=event_font, anchor="mm"
+        )
+        draw.rectangle((left_edge - 12, top - 15, right_edge + 12, bottom + 10), fill="white")
+        draw.text((x, y), name, fill=ink, font=event_font, anchor="mm")
+        if complement:
+            draw.rectangle((left_edge, top - 10, right_edge, top - 5), fill=ink)
 
 
 def problem_decimal(hundredths: int) -> str:

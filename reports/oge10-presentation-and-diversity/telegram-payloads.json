@@ -1,0 +1,451 @@
+{
+  "counter": {
+    "method": "sendMessage",
+    "text": "Верно! Ответ засчитан. Закрепление типа: 2 из 3 самостоятельных решений подряд.",
+    "parse_mode": "HTML"
+  },
+  "fraction": {
+    "method": "sendRichMessage",
+    "html": "<p>Вычислите: <tg-math>\\left(\\frac{-3}{4} + \\frac{1}{2}\\right) \\div 0{,}5</tg-math>.</p>",
+    "media_ids": [],
+    "png_file": "fraction.png"
+  },
+  "mixed-stat-fraction": {
+    "method": "sendRichMessage",
+    "html": "<p>Верно! Ответ засчитан. Закрепление типа: 2 из 3 самостоятельных решений подряд.</p><p></p><p>Вычислите: <tg-math>\\frac{2}{3}</tg-math>.</p>",
+    "media_ids": [],
+    "png_file": "mixed-stat-fraction.png"
+  },
+  "euler-counts-0.2.0-0": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В областях диаграммы указаны количества равновозможных исходов. Найдите вероятность события <tg-math>A</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-counts-0.2.0-0.png"
+  },
+  "euler-counts-0.2.0-1": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В областях диаграммы указаны количества равновозможных исходов. Найдите вероятность события <tg-math>B</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-counts-0.2.0-1.png"
+  },
+  "euler-counts-0.2.0-2": {
+    "method": "sendPhoto",
+    "png_file": "euler-counts-0.2.0-2.png"
+  },
+  "euler-counts-0.2.0-3": {
+    "method": "sendPhoto",
+    "png_file": "euler-counts-0.2.0-3.png"
+  },
+  "euler-counts-0.2.0-4": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В областях диаграммы указаны количества равновозможных исходов. Найдите вероятность события <tg-math>A \\cup B</tg-math> «<tg-math>A</tg-math> или <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-counts-0.2.0-4.png"
+  },
+  "euler-counts-0.2.0-5": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В областях диаграммы указаны количества равновозможных исходов. Найдите вероятность события <tg-math>A \\cap B</tg-math> «<tg-math>A</tg-math> и <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-counts-0.2.0-5.png"
+  },
+  "euler-counts-0.2.0-6": {
+    "method": "sendPhoto",
+    "png_file": "euler-counts-0.2.0-6.png"
+  },
+  "euler-counts-0.2.0-7": {
+    "method": "sendPhoto",
+    "png_file": "euler-counts-0.2.0-7.png"
+  },
+  "euler-counts-0.2.0-8": {
+    "method": "sendPhoto",
+    "png_file": "euler-counts-0.2.0-8.png"
+  },
+  "euler-counts-0.2.0-9": {
+    "method": "sendPhoto",
+    "png_file": "euler-counts-0.2.0-9.png"
+  },
+  "euler-counts-0.2.0-10": {
+    "method": "sendPhoto",
+    "png_file": "euler-counts-0.2.0-10.png"
+  },
+  "euler-counts-0.2.0-11": {
+    "method": "sendPhoto",
+    "png_file": "euler-counts-0.2.0-11.png"
+  },
+  "euler-counts-0.2.0-12": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В областях диаграммы указаны количества равновозможных исходов. Найдите вероятность события «произошло ровно одно из событий <tg-math>A</tg-math> и <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-counts-0.2.0-12.png"
+  },
+  "euler-counts-0.1.0-42": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В областях диаграммы указаны количества равновозможных исходов. Найдите вероятность события <tg-math>A \\cup B</tg-math> «<tg-math>A</tg-math> или <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-counts-0.1.0-42.png"
+  },
+  "euler-masses-0.2.0-0": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В каждой области диаграммы указана её вероятность. Найдите вероятность события <tg-math>A</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-masses-0.2.0-0.png"
+  },
+  "euler-masses-0.2.0-1": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В каждой области диаграммы указана её вероятность. Найдите вероятность события <tg-math>B</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-masses-0.2.0-1.png"
+  },
+  "euler-masses-0.2.0-2": {
+    "method": "sendPhoto",
+    "png_file": "euler-masses-0.2.0-2.png"
+  },
+  "euler-masses-0.2.0-3": {
+    "method": "sendPhoto",
+    "png_file": "euler-masses-0.2.0-3.png"
+  },
+  "euler-masses-0.2.0-4": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В каждой области диаграммы указана её вероятность. Найдите вероятность события <tg-math>A \\cup B</tg-math> «<tg-math>A</tg-math> или <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-masses-0.2.0-4.png"
+  },
+  "euler-masses-0.2.0-5": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В каждой области диаграммы указана её вероятность. Найдите вероятность события <tg-math>A \\cap B</tg-math> «<tg-math>A</tg-math> и <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-masses-0.2.0-5.png"
+  },
+  "euler-masses-0.2.0-6": {
+    "method": "sendPhoto",
+    "png_file": "euler-masses-0.2.0-6.png"
+  },
+  "euler-masses-0.2.0-7": {
+    "method": "sendPhoto",
+    "png_file": "euler-masses-0.2.0-7.png"
+  },
+  "euler-masses-0.2.0-8": {
+    "method": "sendPhoto",
+    "png_file": "euler-masses-0.2.0-8.png"
+  },
+  "euler-masses-0.2.0-9": {
+    "method": "sendPhoto",
+    "png_file": "euler-masses-0.2.0-9.png"
+  },
+  "euler-masses-0.2.0-10": {
+    "method": "sendPhoto",
+    "png_file": "euler-masses-0.2.0-10.png"
+  },
+  "euler-masses-0.2.0-11": {
+    "method": "sendPhoto",
+    "png_file": "euler-masses-0.2.0-11.png"
+  },
+  "euler-masses-0.2.0-12": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В каждой области диаграммы указана её вероятность. Найдите вероятность события «произошло ровно одно из событий <tg-math>A</tg-math> и <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-masses-0.2.0-12.png"
+  },
+  "euler-masses-0.2.0-574916": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>В каждой области диаграммы указана её вероятность. Найдите вероятность события <tg-math>A \\cup B</tg-math> «<tg-math>A</tg-math> или <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "euler-masses-0.2.0-574916.png"
+  },
+  "euler-masses-0.2.0-27608": {
+    "method": "sendPhoto",
+    "png_file": "euler-masses-0.2.0-27608.png"
+  },
+  "euler-masses-0.1.0-42": {
+    "method": "sendPhoto",
+    "png_file": "euler-masses-0.1.0-42.png"
+  },
+  "tree-0.2.0-156": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>На рисунке изображено дерево случайного опыта. Найдите вероятность события <tg-math>B</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "tree-0.2.0-156.png"
+  },
+  "tree-0.2.0-156-solution": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Разбор:</b></p><p> </p><p><b>1. Первый путь:</b> <tg-math>A</tg-math>, затем <tg-math>B</tg-math>.</p><tg-math-block>0{,}8 \\cdot 0{,}7 = 0{,}56.</tg-math-block><p> </p><p><b>2. Второй путь:</b> не <tg-math>A</tg-math>, затем <tg-math>B</tg-math>.</p><tg-math-block>0{,}2 \\cdot 0{,}4 = 0{,}08.</tg-math-block><p> </p><p><b>3. Эти пути несовместны:</b> первый проходит через <tg-math>A</tg-math>, второй — через не <tg-math>A</tg-math>.</p><tg-math-block>0{,}56 + 0{,}08 = 0{,}64.</tg-math-block><p> </p><p><b>Ответ:</b> 0,64</p>",
+    "media_ids": [],
+    "png_file": "tree-0.2.0-156-solution.png"
+  },
+  "tree-0.2.0-156-hint-1": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Подсказка №1:</b></p><p> </p><p>Отметьте окончания «<tg-math>B</tg-math>» после <tg-math>A</tg-math> и после не <tg-math>A</tg-math>.</p>",
+    "media_ids": []
+  },
+  "tree-0.2.0-156-hint-2": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Подсказка №2:</b></p><p> </p><p>Перемножьте вероятности двух ветвей каждого пути. Сложите вероятности этих путей.</p>",
+    "media_ids": []
+  },
+  "tree-0.2.0-857": {
+    "method": "sendPhoto",
+    "png_file": "tree-0.2.0-857.png"
+  },
+  "tree-0.2.0-857-solution": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Разбор:</b></p><p> </p><p><b>1. Первый путь:</b> <tg-math>A</tg-math>, затем не <tg-math>B</tg-math>.</p><tg-math-block>0{,}8 \\cdot 0{,}3 = 0{,}24.</tg-math-block><p> </p><p><b>2. Второй путь:</b> не <tg-math>A</tg-math>, затем не <tg-math>B</tg-math>.</p><tg-math-block>0{,}2 \\cdot 0{,}6 = 0{,}12.</tg-math-block><p> </p><p><b>3. Эти пути несовместны:</b> первый проходит через <tg-math>A</tg-math>, второй — через не <tg-math>A</tg-math>.</p><tg-math-block>0{,}24 + 0{,}12 = 0{,}36.</tg-math-block><p> </p><p><b>Ответ:</b> 0,36</p>",
+    "media_ids": [],
+    "png_file": "tree-0.2.0-857-solution.png"
+  },
+  "tree-0.2.0-857-hint-1": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Подсказка №1:</b></p><p> </p><p>Отметьте окончания «не <tg-math>B</tg-math>» после <tg-math>A</tg-math> и после не <tg-math>A</tg-math>.</p>",
+    "media_ids": []
+  },
+  "tree-0.2.0-857-hint-2": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Подсказка №2:</b></p><p> </p><p>Перемножьте вероятности двух ветвей каждого пути. Сложите вероятности этих путей.</p>",
+    "media_ids": []
+  },
+  "tree-0.2.0-1119": {
+    "method": "sendPhoto",
+    "png_file": "tree-0.2.0-1119.png"
+  },
+  "tree-0.2.0-1119-solution": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Разбор:</b></p><p> </p><p><b>1. Первый путь:</b> <tg-math>A</tg-math>, затем не <tg-math>B</tg-math>.</p><tg-math-block>0{,}1 \\cdot 0{,}1 = 0{,}01.</tg-math-block><p> </p><p><b>2. Второй путь:</b> не <tg-math>A</tg-math>, затем не <tg-math>B</tg-math>.</p><tg-math-block>0{,}9 \\cdot 0{,}9 = 0{,}81.</tg-math-block><p> </p><p><b>3. Эти пути несовместны:</b> первый проходит через <tg-math>A</tg-math>, второй — через не <tg-math>A</tg-math>.</p><tg-math-block>0{,}01 + 0{,}81 = 0{,}82.</tg-math-block><p> </p><p><b>Ответ:</b> 0,82</p>",
+    "media_ids": [],
+    "png_file": "tree-0.2.0-1119-solution.png"
+  },
+  "tree-0.2.0-1119-hint-1": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Подсказка №1:</b></p><p> </p><p>Отметьте окончания «не <tg-math>B</tg-math>» после <tg-math>A</tg-math> и после не <tg-math>A</tg-math>.</p>",
+    "media_ids": []
+  },
+  "tree-0.2.0-1119-hint-2": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Подсказка №2:</b></p><p> </p><p>Перемножьте вероятности двух ветвей каждого пути. Сложите вероятности этих путей.</p>",
+    "media_ids": []
+  },
+  "tree-0.1.0-42": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>На рисунке изображено дерево случайного опыта. Найдите вероятность события <tg-math>B</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "tree-0.1.0-42.png"
+  },
+  "tree-0.1.0-42-solution": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Разбор:</b></p><p> </p><p><b>1. Первый путь:</b> <tg-math>A</tg-math>, затем <tg-math>B</tg-math>.</p><tg-math-block>0{,}2 \\cdot 0{,}1 = 0{,}02.</tg-math-block><p> </p><p><b>2. Второй путь:</b> не <tg-math>A</tg-math>, затем <tg-math>B</tg-math>.</p><tg-math-block>0{,}8 \\cdot 0{,}5 = 0{,}4.</tg-math-block><p> </p><p><b>3. Эти пути несовместны:</b> первый проходит через <tg-math>A</tg-math>, второй — через не <tg-math>A</tg-math>.</p><tg-math-block>0{,}02 + 0{,}4 = 0{,}42.</tg-math-block><p> </p><p><b>Ответ:</b> 0,42</p>",
+    "media_ids": [],
+    "png_file": "tree-0.1.0-42-solution.png"
+  },
+  "tree-0.1.0-42-hint-1": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Подсказка №1:</b></p><p> </p><p>Найдите все пути от начала дерева к исходу <tg-math>B</tg-math>.</p>",
+    "media_ids": []
+  },
+  "tree-0.1.0-42-hint-2": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Подсказка №2:</b></p><p> </p><p>Для каждого пути перемножьте вероятности ветвей, затем сложите произведения.</p>",
+    "media_ids": []
+  },
+  "tree-0.1.0-156": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>На рисунке изображено дерево случайного опыта. Найдите вероятность события <tg-math>B</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "tree-0.1.0-156.png"
+  },
+  "tree-0.1.0-156-solution": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Разбор:</b></p><p> </p><p><b>1. Первый путь:</b> <tg-math>A</tg-math>, затем <tg-math>B</tg-math>.</p><tg-math-block>0{,}8 \\cdot 0{,}7 = 0{,}56.</tg-math-block><p> </p><p><b>2. Второй путь:</b> не <tg-math>A</tg-math>, затем <tg-math>B</tg-math>.</p><tg-math-block>0{,}2 \\cdot 0{,}4 = 0{,}08.</tg-math-block><p> </p><p><b>3. Эти пути несовместны:</b> первый проходит через <tg-math>A</tg-math>, второй — через не <tg-math>A</tg-math>.</p><tg-math-block>0{,}56 + 0{,}08 = 0{,}64.</tg-math-block><p> </p><p><b>Ответ:</b> 0,64</p>",
+    "media_ids": [],
+    "png_file": "tree-0.1.0-156-solution.png"
+  },
+  "tree-0.1.0-156-hint-1": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Подсказка №1:</b></p><p> </p><p>Найдите все пути от начала дерева к исходу <tg-math>B</tg-math>.</p>",
+    "media_ids": []
+  },
+  "tree-0.1.0-156-hint-2": {
+    "method": "sendRichMessage",
+    "html": "<p><b>Подсказка №2:</b></p><p> </p><p>Для каждого пути перемножьте вероятности ветвей, затем сложите произведения.</p>",
+    "media_ids": []
+  },
+  "weighted-points-0.2.0-0": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>На диаграмме показаны все исходы опыта. У каждой точки указана её вероятность. Найдите вероятность события <tg-math>A</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "weighted-points-0.2.0-0.png"
+  },
+  "weighted-points-0.2.0-1": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>На диаграмме показаны все исходы опыта. У каждой точки указана её вероятность. Найдите вероятность события <tg-math>B</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "weighted-points-0.2.0-1.png"
+  },
+  "weighted-points-0.2.0-2": {
+    "method": "sendPhoto",
+    "png_file": "weighted-points-0.2.0-2.png"
+  },
+  "weighted-points-0.2.0-3": {
+    "method": "sendPhoto",
+    "png_file": "weighted-points-0.2.0-3.png"
+  },
+  "weighted-points-0.2.0-4": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>На диаграмме показаны все исходы опыта. У каждой точки указана её вероятность. Найдите вероятность события <tg-math>A \\cup B</tg-math> «<tg-math>A</tg-math> или <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "weighted-points-0.2.0-4.png"
+  },
+  "weighted-points-0.2.0-5": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>На диаграмме показаны все исходы опыта. У каждой точки указана её вероятность. Найдите вероятность события <tg-math>A \\cap B</tg-math> «<tg-math>A</tg-math> и <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "weighted-points-0.2.0-5.png"
+  },
+  "weighted-points-0.2.0-6": {
+    "method": "sendPhoto",
+    "png_file": "weighted-points-0.2.0-6.png"
+  },
+  "weighted-points-0.2.0-7": {
+    "method": "sendPhoto",
+    "png_file": "weighted-points-0.2.0-7.png"
+  },
+  "weighted-points-0.2.0-8": {
+    "method": "sendPhoto",
+    "png_file": "weighted-points-0.2.0-8.png"
+  },
+  "weighted-points-0.2.0-9": {
+    "method": "sendPhoto",
+    "png_file": "weighted-points-0.2.0-9.png"
+  },
+  "weighted-points-0.2.0-10": {
+    "method": "sendPhoto",
+    "png_file": "weighted-points-0.2.0-10.png"
+  },
+  "weighted-points-0.2.0-11": {
+    "method": "sendPhoto",
+    "png_file": "weighted-points-0.2.0-11.png"
+  },
+  "weighted-points-0.2.0-12": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>На диаграмме показаны все исходы опыта. У каждой точки указана её вероятность. Найдите вероятность события «произошло ровно одно из событий <tg-math>A</tg-math> и <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "weighted-points-0.2.0-12.png"
+  },
+  "weighted-points-0.1.0-42": {
+    "method": "sendPhoto",
+    "png_file": "weighted-points-0.1.0-42.png"
+  },
+  "equal-points-0.2.0-0": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>Точками показаны все равновозможные исходы опыта. Найдите вероятность события <tg-math>A</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "equal-points-0.2.0-0.png"
+  },
+  "equal-points-0.2.0-1": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>Точками показаны все равновозможные исходы опыта. Найдите вероятность события <tg-math>B</tg-math>.</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "equal-points-0.2.0-1.png"
+  },
+  "equal-points-0.2.0-2": {
+    "method": "sendPhoto",
+    "png_file": "equal-points-0.2.0-2.png"
+  },
+  "equal-points-0.2.0-3": {
+    "method": "sendPhoto",
+    "png_file": "equal-points-0.2.0-3.png"
+  },
+  "equal-points-0.2.0-4": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>Точками показаны все равновозможные исходы опыта. Найдите вероятность события <tg-math>A \\cup B</tg-math> «<tg-math>A</tg-math> или <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "equal-points-0.2.0-4.png"
+  },
+  "equal-points-0.2.0-5": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>Точками показаны все равновозможные исходы опыта. Найдите вероятность события <tg-math>A \\cap B</tg-math> «<tg-math>A</tg-math> и <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "equal-points-0.2.0-5.png"
+  },
+  "equal-points-0.2.0-6": {
+    "method": "sendPhoto",
+    "png_file": "equal-points-0.2.0-6.png"
+  },
+  "equal-points-0.2.0-7": {
+    "method": "sendPhoto",
+    "png_file": "equal-points-0.2.0-7.png"
+  },
+  "equal-points-0.2.0-8": {
+    "method": "sendPhoto",
+    "png_file": "equal-points-0.2.0-8.png"
+  },
+  "equal-points-0.2.0-9": {
+    "method": "sendPhoto",
+    "png_file": "equal-points-0.2.0-9.png"
+  },
+  "equal-points-0.2.0-10": {
+    "method": "sendPhoto",
+    "png_file": "equal-points-0.2.0-10.png"
+  },
+  "equal-points-0.2.0-11": {
+    "method": "sendPhoto",
+    "png_file": "equal-points-0.2.0-11.png"
+  },
+  "equal-points-0.2.0-12": {
+    "method": "sendRichMessage",
+    "html": "<img src=\"tg://photo?id=diagram\"/><p><b>Задание №10</b></p><p> </p><p>Точками показаны все равновозможные исходы опыта. Найдите вероятность события «произошло ровно одно из событий <tg-math>A</tg-math> и <tg-math>B</tg-math>».</p>",
+    "media_ids": [
+      "diagram"
+    ],
+    "png_file": "equal-points-0.2.0-12.png"
+  },
+  "equal-points-0.1.0-42": {
+    "method": "sendPhoto",
+    "png_file": "equal-points-0.1.0-42.png"
+  }
+}

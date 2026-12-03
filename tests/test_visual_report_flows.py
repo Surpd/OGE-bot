@@ -207,7 +207,7 @@ async def test_checkpoint_keeps_slot_range_values_and_prompt(monkeypatch):
     assert send.await_args.kwargs["visual"] is None
     assert send.await_args.kwargs["visual_caption"] is None
     assert "Самостоятельно: 1 из 5" in send.await_args.args[2]
-    assert "серия 0/3 → 2/3" in send.await_args.args[2]
+    assert "серия 0 из 3 → 2 из 3" in send.await_args.args[2]
 
 
 async def test_completion_keeps_recommendation_action_and_uses_short_fallback(monkeypatch):

@@ -53,6 +53,10 @@ def supports_similar(source: ReplaySource) -> bool:
 def _candidates(source: ReplaySource, state: dict[str, object]) -> list[dict[str, object]]:
     fingerprint = source.snapshot["fingerprint"]
     recent = state.get("recent_fingerprints")
+    if source.number == 10:
+        from app.math.probability import snapshot_event_mask
+
+        state = {**state, "probability_event": snapshot_event_mask(source.snapshot)}
     return targeted_candidates(source.number, str(source.snapshot["family_id"]), {
         **state,
         "recent_fingerprints": [*(recent if isinstance(recent, list) else []), fingerprint],

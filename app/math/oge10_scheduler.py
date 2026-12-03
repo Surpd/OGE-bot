@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import random
+from collections import Counter
 from uuid import uuid4
 
-from app.math.probability import ENABLED_FAMILIES, generate
+from app.math.probability import ENABLED_FAMILIES, GRAPH_FAMILIES, event_questions, generate
 
 MAX_CANDIDATES = 36
 SEEDS_PER_FAMILY = 3
+TARGETED_DIAGRAM_ATTEMPT_LIMIT = 48
 
 
 def _deck(seed: int, last_family: str | None) -> list[str]:
@@ -30,22 +32,49 @@ def build_task10_candidate_batch(state: dict[str, object], seed: int) -> list[di
         queue = _deck(seed, last if isinstance(last, str) else None)
 
     recent_value = state.get("recent_fingerprints", [])
-    recent = (
-        {item for item in recent_value if isinstance(item, str)}
+    history = (
+        [item for item in recent_value if isinstance(item, str)]
         if isinstance(recent_value, list)
-        else set()
+        else []
     )
+    recent = set(history)
     rng = random.Random(f"oge10-candidates:{seed}")
     candidates: list[dict[str, object]] = []
     attempts = 0
     for index, family_id in enumerate(queue):
-        for _ in range(SEEDS_PER_FAMILY):
+        strata: list[int] = []
+        if family_id in GRAPH_FAMILIES:
+            masks = [question.mask for question in event_questions(family_id)]
+            prefix = family_id + ":"
+            seen_events = [fp.split(":")[1] for fp in history if fp.startswith(prefix)]
+            counts = Counter(seen_events)
+            last_event = seen_events[-1] if seen_events else None
+            strata = list(range(len(masks)))
+            rng.shuffle(strata)
+            strata.sort(key=lambda i: (str(masks[i]) == last_event, counts[str(masks[i])]))
+            preferred = state.get("probability_event")
+            if isinstance(preferred, int) and preferred in masks:
+                strata = [masks.index(preferred)]
+            elif len(masks) == 2 and last_event is not None:
+                # A two-question tree can alternate even when its previous visit
+                # falls mostly outside the running window of №10 results.
+                strata = [strata[0]] * SEEDS_PER_FAMILY + strata[1:]
+        limit = TARGETED_DIAGRAM_ATTEMPT_LIMIT if strata and len(queue) == 1 else SEEDS_PER_FAMILY
+        accepted = 0
+        for trial in range(limit):
             attempts += 1
+            if strata:
+                width = len(masks)
+                candidate_seed = rng.randrange(2**63 // width) * width + strata[trial % len(strata)]
+            else:
+                candidate_seed = rng.randrange(2**63)
             try:
-                problem = generate(family_id, rng.randrange(2**63))
+                problem = generate(family_id, candidate_seed)
             except RuntimeError:
                 continue
-            if problem.fingerprint in recent:
+            if problem.fingerprint in recent or (
+                strata and problem.fingerprint.rsplit(":", 1)[-1] in recent
+            ):
                 continue
             snapshot = problem.to_snapshot()
             snapshot.update(
@@ -57,6 +86,9 @@ def build_task10_candidate_batch(state: dict[str, object], seed: int) -> list[di
                 }
             )
             candidates.append(snapshot)
+            accepted += 1
             if len(candidates) >= MAX_CANDIDATES:
                 return candidates
+            if accepted == SEEDS_PER_FAMILY:
+                break
     return candidates

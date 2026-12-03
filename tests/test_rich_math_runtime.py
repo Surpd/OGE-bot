@@ -13,7 +13,13 @@ from PIL import Image
 from app.bot.math_fragments import Comparison, Fraction, MathToken, System
 from app.bot.math_image import _formula, render_math_image
 from app.bot.math_notation import math_spans, parse_formula, rich_needs_png_fallback
-from app.bot.presentation import MathDeliveryUncertain, format_rich_message, send_photo, send_text
+from app.bot.presentation import (
+    MathDeliveryUncertain,
+    format_math_message,
+    format_rich_message,
+    send_photo,
+    send_text,
+)
 
 
 @pytest.mark.parametrize(
@@ -611,5 +617,113 @@ async def test_method_rejection_is_remembered_even_if_png_delivery_times_out():
         await send_text(message, repo, "x ≥ 3", math_family=family)
         bot.send_rich_message.assert_awaited_once()
         assert bot.send_photo.await_count == 2
+    finally:
+        await bot.session.close()
+
+
+def test_event_notation_preserves_operator_and_overline_scope() -> None:
+    from app.bot.explicit_math import plain_text
+
+    for text, latex in (
+        ("A̅ ∪ B", r"\overline{A} \cup B"),
+        ("A ∩ B̅", r"A \cap \overline{B}"),
+        ("(A ∪ B)̅", r"\overline{\left(A \cup B\right)}"),
+    ):
+        spans = math_spans("Событие " + text + ".")
+        assert [span.latex for span in spans if span.latex] == [latex]
+        assert rich_needs_png_fallback(text)
+        assert _formula(latex).getbbox() is not None
+
+    assert plain_text(r"\(A \cap \overline{B}\)") == "A ∩ B̅"
+    assert plain_text(r"\(\overline{A \cup B}\)") == "не (A ∪ B)"
+
+
+def test_prose_colon_stays_outside_checked_fraction_product() -> None:
+    text = "Через A: 8/10 · 7/10 = 56/100."
+    html = format_rich_message(text)
+    assert r"<tg-math>A</tg-math>:" in html
+    assert r"\frac{8}{10} \cdot \frac{7}{10} = \frac{56}{100}" in html
+    assert r"\div" not in html
+
+
+@pytest.mark.parametrize("count", (0, 1, 2, 3))
+async def test_adaptive_streak_stays_plain_and_fraction_reaches_rich_payload(count):
+    from app.bot.adaptive import _practice_feedback
+
+    bot = Bot("123456:TEST")
+    sent = Message(message_id=98, date=datetime.now(UTC), chat=Chat(id=42, type="private"))
+    bot.send_rich_message = AsyncMock(return_value=sent)
+    repository = AsyncMock()
+    repository.math_display.return_value = "auto"
+    try:
+        streak = _practice_feedback(count, confirmed=count == 3)
+        await send_text(incoming(bot), repository, streak + " Вычислите 2/3.")
+        html = bot.send_rich_message.await_args.kwargs["rich_message"].html
+        assert streak in html
+        assert html.count(r"<tg-math>\frac{2}{3}</tg-math>") == 1
+        assert html.count("<tg-math>") == 1
+        assert ("Тип закреплён" in streak) == (count == 3)
+    finally:
+        await bot.session.close()
+
+
+async def test_oge10_caption_routes_complement_to_png_and_union_to_rich():
+    from app.bot.math_layout import question_message
+    from app.math.probability import EULER_MASSES, generate
+    from app.math.probability_diagram import render_snapshot
+
+    bot = Bot("123456:TEST")
+    sent = Message(message_id=98, date=datetime.now(UTC), chat=Chat(id=42, type="private"))
+    bot.send_rich_message = AsyncMock(return_value=sent)
+    bot.send_photo = AsyncMock(return_value=sent)
+    repository = AsyncMock()
+    repository.math_display.return_value = "auto"
+    try:
+        for seed in (574916, 27608):
+            task = generate(EULER_MASSES, seed)
+            snapshot = task.to_snapshot()
+            body = question_message("Задание №10", task.condition)
+            diagram = render_snapshot(snapshot)
+            await send_photo(
+                incoming(bot), repository, BufferedInputFile(diagram, filename="oge10.png"),
+                caption=body, math_family=snapshot,
+            )
+        rich = bot.send_rich_message.await_args.kwargs["rich_message"]
+        assert r"<tg-math>A \cup B</tg-math>" in rich.html
+        assert rich.media[0].media.media.data == diagram
+        photo = bot.send_photo.await_args.kwargs["photo"].data
+        assert photo == render_math_image(body, diagram)
+        with Image.open(io.BytesIO(photo)) as image:
+            assert image.width == 1200
+        assert "A̅ ∪ B" in format_math_message(body)
+    finally:
+        await bot.session.close()
+
+
+async def test_old_tree_solution_uses_decimal_paths_in_final_rich_payload():
+    from pathlib import Path
+
+    from app.bot.math_layout import solution_message
+
+    saved = Path(__file__).with_name("fixtures") / "oge10-legacy-snapshots.json"
+    tree = json.loads(saved.read_text())[-1]
+    assert tree["diagram"] == [8, 7, 4]
+    bot = Bot("123456:TEST")
+    sent = Message(message_id=98, date=datetime.now(UTC), chat=Chat(id=42, type="private"))
+    bot.send_rich_message = AsyncMock(return_value=sent)
+    repository = AsyncMock()
+    repository.math_display.return_value = "auto"
+    try:
+        await send_text(
+            incoming(bot), repository, solution_message(tree["solution"], tree["correct_answer"]),
+            math_family=tree,
+        )
+        html = bot.send_rich_message.await_args.kwargs["rich_message"].html
+        assert r"0{,}8 \cdot 0{,}7 = 0{,}56" in html
+        assert r"0{,}2 \cdot 0{,}4 = 0{,}08" in html
+        assert r"0{,}56 + 0{,}08 = 0{,}64" in html
+        assert "2. Второй путь:" in html and "3. Эти пути несовместны:" in html
+        assert "<b>Ответ:</b> 0,64" in html
+        assert r"\frac" not in html and r"\div" not in html
     finally:
         await bot.session.close()

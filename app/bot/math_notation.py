@@ -27,6 +27,7 @@ _SIGNS = {
     "∥": r"\parallel",
     "±": r"\pm",
     "∪": r"\cup",
+    "∩": r"\cap",
     "<=": r"\leq",
     ">=": r"\geq",
     "!=": r"\neq",
@@ -35,7 +36,7 @@ _GREEK = {"α": r"\alpha", "β": r"\beta", "ρ": r"\rho", "ω": r"\omega", "π":
 _GREEK.update({"γ": r"\gamma", "δ": r"\delta", "θ": r"\theta", "λ": r"\lambda", "Δ": r"\Delta"})
 _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" + "".join(_GREEK)
 _CHARS = set(
-    _LETTERS + "0123456789., +-−*/·×:^_=<>!≤≥≠()[];√∞∈∉±∪⊥∥|∠△" + "".join(_SUPER) + "".join(_SUB)
+    _LETTERS + "0123456789., +-−*/·×:^_=<>!≤≥≠()[];√∞∈∉±∪∩̅⊥∥|∠△" + "".join(_SUPER) + "".join(_SUB)
 )
 _RICH_UNSAFE_DENOMINATOR_PRODUCT = re.compile(
     r"/\(\s*[+\-−]?\d+(?:[.,]\d+)?\s*(?:[A-Za-zαβρπωφ]|\()"
@@ -132,6 +133,7 @@ class _Parser:
             "∥",
             "±",
             "∪",
+            "∩",
         }:
             sign = self.pop()
             left += " " + _SIGNS.get(sign, sign) + " " + self.product(depth + 1)
@@ -201,6 +203,9 @@ class _Parser:
 
     def power(self, depth: int) -> str:
         base = self.atom(depth)
+        if self.peek() == "\u0305":
+            self.pop()
+            base = r"\overline{" + base + "}"
         if self.peek() == "_":
             self.pop()
             base += "_{" + self.atom(depth + 1) + "}"
@@ -297,6 +302,11 @@ def _unsafe_fraction(latex: str) -> bool:
     return False
 
 
+def event_overline(latex: str) -> bool:
+    # Scope the client fallback to complements used for A/B events.
+    return re.search(r"\\overline\s*\{[^{}]*\b[AB]\b", latex) is not None
+
+
 def rich_needs_png_fallback(source: str | object) -> bool:
     """Avoid Telegram Rich Math for rational denominators with implicit products.
 
@@ -309,7 +319,8 @@ def rich_needs_png_fallback(source: str | object) -> bool:
     return any(
         span.latex is not None
         and (
-            _RICH_UNSAFE_DENOMINATOR_PRODUCT.search(span.source)
+            event_overline(span.latex)
+            or _RICH_UNSAFE_DENOMINATOR_PRODUCT.search(span.source)
             or span.explicit
             and (
                 block_parts(span.latex)
@@ -339,7 +350,7 @@ def _inferred_spans(source: str) -> list[Span]:
     pos = 0
     while pos < len(source):
         start = pos
-        mathematical = source[pos] in (_CHARS - set(" .,*/·×:^_=<>!≤≥≠]);∈∪"))
+        mathematical = source[pos] in (_CHARS - set(" .,*/·×:^_=<>!≤≥≠]);∈∪∩̅"))
         if mathematical:
             brackets = 0
             while pos < len(source) and source[pos] in _CHARS:
@@ -348,7 +359,7 @@ def _inferred_spans(source: str) -> list[Span]:
                 if (
                     source[pos] == ":"
                     and re.search(
-                        r"(?i)\b(?:выразим|найд[её]м|получим|обозначим|вычислим|определим)\s+$",
+                        r"(?i)\b(?:выразим|найд[её]м|получим|обозначим|вычислим|определим|через|путь|ветвь|случай)\s+$",
                         source[:start],
                     )
                     and re.fullmatch(r"[A-Za-zΑ-ω][₀-₉]*", source[start:pos].strip())

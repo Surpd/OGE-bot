@@ -118,7 +118,7 @@ async def page(
                 f"№{number} · предварительные оценки GPT\n\n"
                 f"Выдано: {g('issued')}. Пропущено: {g('skipped')}. "
                 f"Повторных задач: {g('repeated')}. Подсказок: {g('hints')}.\n"
-                f"Первая работа: полных баллов {g('first_full')}/{g('first_graded')}, "
+                f"Первые работы на 2 балла: {g('first_full')} из {g('first_graded')}, "
                 f"сумма баллов {g('first_points')}.\n"
                 f"Все проверки с баллом: {g('checked')}. Повторных отправок: {g('revisions')}.\n"
                 f"0 баллов: {g('zeros')}, 1 балл: {g('ones')}, 2 балла: {g('twos')}. "
@@ -128,7 +128,7 @@ async def page(
             )
             for item in values.get("subtypes", []):
                 message_text += (
-                    f"\n{item['title']}: {item['first_full']}/{item['first_graded']} на 2 балла"
+                    f"\n{item['title']}: {item['first_full']} из {item['first_graded']} на 2 балла"
                 )
             from app.config import get_settings
 

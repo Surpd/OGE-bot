@@ -134,7 +134,9 @@ def _story_slots(
     return slots
 
 
-def generate(skill: str, seen: list[str]) -> dict[str, Any] | None:
+def generate(
+    skill: str, seen: list[str], *, probability_event: int | None = None,
+) -> dict[str, Any] | None:
     number = catalog().get(skill)
     if number is None:
         return None
@@ -160,6 +162,8 @@ def generate(skill: str, seen: list[str]) -> dict[str, Any] | None:
             "number": number,
         }
     state: dict[str, object] = {"recent_fingerprints": seen}
+    if number == 10 and probability_event is not None:
+        state["probability_event"] = probability_event
     if number == 19:
         state["recent_proposition_ids"] = [p for fp in seen[-10:] for p in fp.split(":")]
     candidates = targeted_candidates(number, skill, state)
@@ -470,7 +474,13 @@ async def _issue_task(
         skill = skills[position]
         seen = await store.seen(row["owner"], skill)
         try:
-            candidate = await asyncio.to_thread(generate, skill, seen)
+            preferred = scope.get("probability_event")
+            if type(preferred) is int:
+                candidate = await asyncio.to_thread(
+                    generate, skill, seen, probability_event=preferred,
+                )
+            else:
+                candidate = await asyncio.to_thread(generate, skill, seen)
         except NoFreshScenarioVariant:
             exhausted_plan = skills
             try:
@@ -870,6 +880,13 @@ _REASON_NAMES = {
 }
 
 
+def _practice_feedback(count: int, *, confirmed: bool) -> str:
+    target = CURRENT.practice_count
+    if confirmed:
+        return f"Тип закреплён. Серия самостоятельных решений подряд: {target}."
+    return f"Закрепление типа: {count} из {target} самостоятельных решений подряд."
+
+
 async def answer(message: Message, repository: Any) -> None:
     if not get_settings().oge_adaptive_enabled or not message.from_user or not message.text:
         raise SkipHandler
@@ -917,7 +934,9 @@ async def answer(message: Message, repository: Any) -> None:
                 state = json.loads(delta["after_state"])
                 if delta.get("selection") == "similar":
                     text = reply("analog", message.message_id)
-                text += f" Серия этого типа: {state['practice']}/{CURRENT.practice_count}."
+                text += " " + _practice_feedback(
+                    state["practice"], confirmed=state.get("stage") == Stage.CONFIRMED,
+                )
     if result.startswith("completed_"):
         if terminal_result == "failed":
             await send_text(
@@ -981,7 +1000,7 @@ def _summary_changes(deltas: list[Any]) -> list[str]:
     changes = []
     for family, segments in streaks.items():
         series = ", ".join(
-            f"{before}/{CURRENT.practice_count} → {after}/{CURRENT.practice_count}"
+            f"{before} из {CURRENT.practice_count} → {after} из {CURRENT.practice_count}"
             for before, after in segments if before != after
         )
         if series:
@@ -1346,7 +1365,7 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                 return
             lines = [f"Изменения типов · задания {first + 1}–{end}"]
             lines.extend(
-                f"• {item.label} · {item.count}/{item.target}. {item.status}."
+                f"• {item.label} · {item.count} из {item.target}. {item.status}."
                 for item in pages[page]
             )
             controls = []

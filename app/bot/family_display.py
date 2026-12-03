@@ -25,6 +25,46 @@ def template_format(source: object) -> str | None:
     return formats()[key] if key is not None else None
 
 
+def probability_display(text: str, source: object) -> str:
+    """Present verified legacy conditions and steps without updating their snapshots."""
+    if not isinstance(source, dict):
+        return text
+    family = source.get("family_id")
+    if not isinstance(family, str) or not family.startswith("OGE10-F005-"):
+        return text
+    from app.math.probability import (
+        GENERATOR_VERSION,
+        PROBABILITY_TREE,
+        event_questions,
+        generate,
+        snapshot_event_mask,
+        tree_solution,
+    )
+
+    if source.get("generator_version") != GENERATOR_VERSION:
+        return text
+    condition, seed = source.get("condition"), source.get("seed")
+    if isinstance(condition, str) and condition in text:
+        mask = snapshot_event_mask(source)
+        question = next((q for q in event_questions(family) if q.mask == mask), None)
+        if question is not None:
+            prefix, marker, _ = condition.rpartition("Найдите вероятность события ")
+            if marker:
+                text = text.replace(condition, prefix + question.condition)
+    if family == PROBABILITY_TREE and type(seed) is int and (
+        "Через A:" in text or "Через противоположное событие:" in text
+        or "Пути несовместны. Складываем:" in text
+    ):
+        old = generate(family, seed, GENERATOR_VERSION)
+        if (
+            source.get("diagram") == list(old.diagram)
+            and source.get("correct_answer") == old.correct_answer
+        ):
+            for before, after in zip(old.solution, tree_solution(old.diagram, True), strict=True):
+                text = text.replace(before, after)
+    return text
+
+
 def typeset_mixed_number(text: str, source: object) -> str:
     """In F006 a whole number and the following fraction denote a mixed number."""
     from app.bot.math_notation import parse_formula

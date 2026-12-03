@@ -1,6 +1,6 @@
 {
-  "version": "0.1.0",
-  "updated": "2026-11-01",
+  "version": "0.2.0",
+  "updated": "2026-12-03",
   "scope": "OGE task 10 probability prototypes; structures, not numeric clones",
   "source_policy": "A structure is confirmed only when a task ID supports the construction itself.",
   "enabled": [
@@ -171,7 +171,12 @@
           "task_id": "472237",
           "url": "https://math-oge.sdamgia.ru/problem?id=472237"
         }
-      ]
+      ],
+      "verified_question_forms": {
+        "https://math-oge.sdamgia.ru/problem?id=472228": "A ∪ B",
+        "https://math-oge.sdamgia.ru/problem?id=472237": "не A ∪ B"
+      },
+      "v2_variations": "The same four disjoint regions, selected by 13 distinct school-level events."
     },
     {
       "atlas_id": "OGE10-F005",
@@ -188,7 +193,13 @@
           "task_id": "472258",
           "url": "https://math-oge.sdamgia.ru/problem?id=472258"
         }
-      ]
+      ],
+      "verified_question_forms": {
+        "https://math-oge.sdamgia.ru/problem?id=472236": "A ∪ не B",
+        "https://math-oge.sdamgia.ru/problem?id=472253": "A",
+        "https://math-oge.sdamgia.ru/problem?id=472258": "не A ∪ B"
+      },
+      "v2_variations": "The same four disjoint regions, selected by 13 distinct school-level events."
     },
     {
       "atlas_id": "OGE10-F005",
@@ -209,7 +220,13 @@
           "task_id": "472234",
           "url": "https://math-oge.sdamgia.ru/problem?id=472234"
         }
-      ]
+      ],
+      "verified_question_forms": {
+        "https://math-oge.sdamgia.ru/problem?id=472226": "B",
+        "https://math-oge.sdamgia.ru/problem?id=472232": "B",
+        "https://math-oge.sdamgia.ru/problem?id=472234": "B"
+      },
+      "v2_variations": "The source tasks ask for B. Its complement uses the same two-path method, with the complementary endpoints. Single-path and conditional probability are outside the enabled catalog."
     },
     {
       "family_id": "OGE10-F005-WEIGHTED-POINTS",
@@ -226,14 +243,20 @@
           "task_id": "472259",
           "url": "https://math-oge.sdamgia.ru/problem?id=472259"
         }
-      ]
+      ],
+      "verified_question_forms": {
+        "https://math-oge.sdamgia.ru/problem?id=472223": "A",
+        "https://math-oge.sdamgia.ru/problem?id=472255": "A ∩ не B",
+        "https://math-oge.sdamgia.ru/problem?id=472259": "не A ∪ B"
+      },
+      "v2_variations": "The same four disjoint regions, selected by 13 distinct school-level events."
     },
     {
       "family_id": "OGE10-F005-EQUAL-POINTS",
       "atlas_id": "OGE10-F005",
       "name": "Диаграммы с равновозможными точками",
       "structure": "Подсчёт равновозможных точек в заданном событии.",
-      "generator": "Десять точек, четыре непустые области, три вопроса. 84 распределения × 3 вопроса.",
+      "generator": "Десять точек, четыре непустые области, 84 распределения × 13 событий.",
       "examples": [
         {
           "task_id": "472222",
@@ -247,7 +270,13 @@
           "task_id": "472239",
           "url": "https://math-oge.sdamgia.ru/problem?id=472239"
         }
-      ]
+      ],
+      "verified_question_forms": {
+        "https://math-oge.sdamgia.ru/problem?id=472222": "A ∪ не B",
+        "https://math-oge.sdamgia.ru/problem?id=472238": "B",
+        "https://math-oge.sdamgia.ru/problem?id=472239": "не A ∪ B"
+      },
+      "v2_variations": "The same four disjoint regions, selected by 13 distinct school-level events."
     }
   ],
   "research_only": [
