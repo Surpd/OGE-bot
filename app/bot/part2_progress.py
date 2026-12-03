@@ -161,9 +161,12 @@ async def page(
             lines = ["Письменные работы"]
             for idx, r in enumerate(issues[:6], offset + 1):
                 repetition = " · повтор" if r["repeat_kind"] else ""
+                outcome = r["outcome"]
+                if outcome in {"0/2", "1/2", "2/2"}:
+                    outcome = f"{outcome[0]} из 2 баллов"
                 lines.append(
                     f"{idx}. №{r['number']} · {r['title']}\n"
-                    f"{r['issued_at']:%d.%m.%Y} · {r['outcome']}{repetition}"
+                    f"{r['issued_at']:%d.%m.%Y} · {outcome}{repetition}"
                 )
             if not issues:
                 lines.append("Здесь появятся ваши задания №20–25.")

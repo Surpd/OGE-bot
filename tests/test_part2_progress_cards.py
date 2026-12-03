@@ -27,7 +27,10 @@ async def test_written_number_keeps_scores_and_visible_controls(monkeypatch, ena
 
     await part2_progress.page(message, object(), 27, ["written", "20"])
 
-    assert "полных баллов 2/5" in delivery.call_args.args[2]
+    body = delivery.call_args.args[2]
+    assert "Первые работы на 2 балла: 2 из 5" in body
+    assert "Квадратные уравнения: 2 из 3 на 2 балла" in body
+    assert "2/5" not in body and "2/3" not in body
     options = delivery.call_args.kwargs
     assert options["user_id_override"] == 27
     assert [
@@ -74,6 +77,8 @@ async def test_written_history_card_keeps_six_items_and_pagination(monkeypatch, 
         button.callback_data for row in options["reply_markup"].inline_keyboard for button in row
     ]
     if count:
+        assert "2 из 2 баллов · повтор" in delivery.call_args.args[2]
+        assert "2/2" not in delivery.call_args.args[2]
         assert list(entry.index for entry in entries) == list(map(str, range(7, 13)))
         assert entries[0].value == "2/2 · повтор"
         assert payload[:6] == [f"progress:work:{index}:1:6" for index in range(1, 7)]
