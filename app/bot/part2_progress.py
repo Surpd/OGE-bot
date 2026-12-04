@@ -61,7 +61,8 @@ def _written_number_card(
         VisualEntry(score.label, value=score.value) for score in scores
     ) if scores_in_list else ()
     return VisualCard(
-        "number_progress", f"№{number} · {TITLES[number]}", "Предварительные оценки GPT",
+        "number_progress", f"№{number} · {TITLES[number]}",
+        "Предварительные оценки GPT · за всё время",
         metrics=scores if values and not scores_in_list else (),
         note="" if values else "Здесь появится прогресс по этому номеру.",
         sections=(
@@ -115,7 +116,7 @@ async def page(
                 return int(values.get(key, 0))
 
             message_text = (
-                f"№{number} · предварительные оценки GPT\n\n"
+                f"№{number} · предварительные оценки GPT за всё время\n\n"
                 f"Выдано: {g('issued')}. Пропущено: {g('skipped')}. "
                 f"Повторных задач: {g('repeated')}. Подсказок: {g('hints')}.\n"
                 f"Первые работы на 2 балла: {g('first_full')} из {g('first_graded')}, "

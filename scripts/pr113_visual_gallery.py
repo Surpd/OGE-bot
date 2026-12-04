@@ -761,7 +761,7 @@ async def generate(output: Path) -> None:
         store.learner = 42
         repository.personal_enabled = AsyncMock(return_value=False)
         await adaptive.completion(
-            message, repository, store, {"id": uid("completion")}, "Тренировка завершена!"
+            message, repository, store, {"id": uid("completion")}
         )
 
     result_calls = await capture_case("training-summary", completion_action)

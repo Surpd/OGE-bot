@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from io import BytesIO
 from itertools import batched
@@ -13,6 +13,7 @@ from pathlib import Path
 from matplotlib import get_data_path
 from PIL import Image, ImageDraw, ImageFont
 
+from app.bot.result_cards import featured_practice, practice_metrics, practice_transition
 from app.bot.visual_models import (
     VisualBreakdown,
     VisualCard,
@@ -760,15 +761,14 @@ def _v3_heading(canvas: _Canvas, card: VisualCard, composition: str) -> int:
 
 
 def _outcome_groups(result: VisualBreakdown) -> tuple[tuple[int, str, str], ...]:
-    groups = (
-        (result.independent, "Самостоятельно", "good"),
-        (result.assisted, "Другие верные", "other_correct"),
-        (result.unsolved, "Не решено", "bad"),
-        (result.skipped, "Пропущено", "skipped_segment"),
-    )
-    if any(count < 0 for count, *_ in groups):
-        raise CardLayoutError("Visual card result contains a negative count")
-    return groups
+    colors = {
+        "accent": "good", "other": "other_correct", "warm": "warm", "unsolved": "bad",
+        "skip": "skipped_segment", "outline": "line", "hatch": "muted", "unknown": "line",
+    }
+    try:
+        return tuple((count, label, colors[tone]) for tone, count, label in result.groups())
+    except ValueError as error:
+        raise CardLayoutError("Visual card result contains a negative count") from error
 
 
 def v3_arc_segments(groups: tuple[tuple[int, str], ...]) -> tuple[tuple[float, float, str], ...]:
@@ -823,12 +823,19 @@ def _v3_result(
     beside = composition == "result-score" and bool(pose_for_card(card))
     if beside:
         bottom = max(bottom, _v3_dialogue(canvas, card, y, x=176, width=85, height=102))
-    for index, (count, label, color) in enumerate(groups):
-        x = (_PAD + index % 2 * (_CONTENT / 2)) if beside else 198
-        row = bottom + 5 + index // 2 * 20 if beside else y + 10 + index * 22
-        canvas.circle(x + 4, row + 7, 3.5, "arc" if color == "good" else color)
-        canvas.text(x + 13, row, f"{count} · {label}", 14, fill="graphite")
-    return bottom + (45 if beside else 4)
+    origin = _PAD if beside else 198
+    columns = 2 if beside else 1
+    width = (_RIGHT - origin) / columns
+    top = bottom + 5 if beside else y + 10
+    for batch in batched(groups, columns):
+        height = 0
+        for index, (count, label, color) in enumerate(batch):
+            x = origin + index * width
+            canvas.circle(x + 4, top + 7, 3.5, "arc" if color == "good" else color)
+            lines = canvas.wrap(f"{count} · {label}", width - 14, 14)
+            height = max(height, canvas.paragraph(x + 13, top, lines, 14, 17, fill="graphite"))
+        top += height + 5
+    return max(bottom, top) + 4
 
 
 def _v3_progress(
@@ -897,11 +904,13 @@ def _result_breakdown(canvas: _Canvas, y: int, card: VisualCard, result: VisualB
             canvas.rect((x, y, right, y + 7), color, 2 if right - x >= 5 else 0)
     y += 17
     for pair in batched(groups, 2):
+        height = 0
         for index, (count, label, color) in enumerate(pair):
             x = _PAD + index * _CONTENT / 2
             canvas.circle(x + 3, y + 6, 3, color)
-            canvas.text(x + 12, y, f"{count} · {label}", 14, fill="graphite")
-        y += 19
+            lines = canvas.wrap(f"{count} · {label}", _CONTENT / 2 - 14, 14)
+            height = max(height, canvas.paragraph(x + 12, y, lines, 14, 17, fill="graphite"))
+        y += height + 2
     return y
 
 
@@ -909,25 +918,25 @@ def _result_practice(canvas: _Canvas, y: int, skills: tuple[VisualPractice, ...]
     canvas.line(((_PAD, y), (_RIGHT, y)))
     canvas.text(_PAD, y + 9, "Изменения по типам", 18, bold=True, fill="graphite")
     y += 37
-    for skill in skills[:3]:
+    if len(skills) > 3:
+        y = _metrics(canvas, y, practice_metrics(skills), compact=True)
+        y += 7
+    for skill in featured_practice(skills):
         if not (1 <= skill.target <= 16 and 0 <= skill.count <= skill.target
                 and skill.confirmed == (skill.count == skill.target)):
             raise CardLayoutError("Visual card practice count conflicts with its target or status")
-        marker_width = 6 * skill.target + 5 if canvas.v3 else 0
-        label = canvas.wrap(skill.label, _CONTENT - 56 - marker_width, 15, True)
-        canvas.text(_RIGHT, y, f"{skill.count}/{skill.target}", 16, bold=True, align="r",
-                    fill="good" if skill.count else "muted")
-        if canvas.v3:
-            for index in range(skill.target):
-                canvas.circle(_RIGHT - 49 - 6 * (skill.target - index - 1), y + 7, 2,
-                              "arc" if index < skill.count else "line")
-        y += canvas.paragraph(_PAD, y, label, 15, 18, bold=True, fill="graphite")
-        status = canvas.wrap(skill.status, _CONTENT, 13)
-        y += canvas.paragraph(_PAD, y + 2, status, 13, 16,
-                              fill="good" if skill.confirmed else "muted") + 8
-    if len(skills) > 3:
-        canvas.text(_PAD, y, f"Ещё типов: {len(skills) - 3}", 14, bold=True, fill="muted")
-        y += 18
+        transition = practice_transition(skill)
+        lines = canvas.wrap(transition, 144, 16, True)
+        right = max((_measure(line, _font(16, True)) for line in lines), default=0.0) + 10
+        for index, line in enumerate(lines):
+            canvas.text(_RIGHT, y + 19 * index, line, 16, bold=True, align="r",
+                        fill="good" if skill.count else "muted")
+        label = canvas.wrap(skill.label, _CONTENT - right, 15, True)
+        height = canvas.paragraph(_PAD, y, label, 15, 18, bold=True, fill="graphite")
+        status = canvas.wrap(skill.short_status if skill.series else skill.status, _CONTENT, 13)
+        offset = max(height, 19 * len(lines)) + 2
+        y += offset + canvas.paragraph(_PAD, y + offset, status, 13, 16,
+                                       fill="good" if skill.confirmed else "muted") + 8
     return y
 
 
@@ -970,12 +979,15 @@ def _next_step(canvas: _Canvas, y: int, section: VisualSection, card: VisualCard
             y = _commented_target(canvas, y, entry, card)
             continue
         lines = canvas.wrap(entry.label, _CONTENT - 22, 16, True)
-        height = len(lines) * 20 + 14
+        detail = canvas.wrap(entry.detail, _CONTENT - 22, 14) if entry.detail else []
+        height = len(lines) * 20 + len(detail) * 17 + 14
         if canvas.v3:
             canvas.rect((_PAD, y + 5, _PAD + 3, y + height - 5), "arc", 1)
         else:
             canvas.rect((_PAD, y, _RIGHT, y + height), "warm", 7)
-        canvas.paragraph(_PAD + 11, y + 7, lines, 16, 20, bold=True, fill="graphite")
+        end = canvas.paragraph(_PAD + 11, y + 7, lines, 16, 20, bold=True, fill="graphite")
+        if detail:
+            canvas.paragraph(_PAD + 11, y + 7 + end, detail, 14, 17, fill="muted")
         y += height
     return y
 
@@ -1001,13 +1013,18 @@ def render_card(card: VisualCard) -> bytes:
         y = (_v3_result(canvas, y + gap, card, card.breakdown, composition) if card.v3
              else _result_breakdown(canvas, y + gap, card, card.breakdown))
     elif card.metrics:
+        metrics = card.metrics
+        if card.progress is not None and not card.v3 and len(metrics) == 3:
+            metrics = (*metrics[:2], replace(metrics[2], label="Новых задач самостоятельно"))
         y = (_v3_progress(canvas, y + gap, card, composition)
              if composition.startswith("progress-") else
-             _metrics(canvas, y + gap, card.metrics, compact=compact))
+             _metrics(canvas, y + gap, metrics, compact=compact))
     if card.note:
         y += 5 if compact else 10
-        size = 13 if compact else 14
-        lines = canvas.wrap(card.note, _CONTENT, size)
+        progress_note = card.progress is not None and not card.v3
+        size = 12 if progress_note else 13 if compact else 14
+        note = card.note.replace("\n", " · ") if progress_note else card.note
+        lines = canvas.wrap(note, _CONTENT, size)
         y += canvas.paragraph(_PAD, y, lines, size, size + (3 if compact else 4), fill="muted")
     if card.hint and card.screen == "number_progress":
         y += 6

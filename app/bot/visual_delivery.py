@@ -49,6 +49,7 @@ logger = logging.getLogger(__name__)
 card_backend: Callable[[VisualCard], tuple[str, RenderPng, PngCache] | None] | None = None
 _PROGRESS_CARDS = frozenset({
     "progress_numbers", "number_progress", "progress_journal", "progress_summary",
+    "training_progress",
 })
 _SCREEN_FLAGS = {
     screen: f"oge_visual_{screen}_enabled"
@@ -63,6 +64,7 @@ _LEARNER_SCREENS = frozenset(_SCREEN_FLAGS) | {
 }
 _V3_SCREENS = _LEARNER_SCREENS | {
     "progress_summary", "written_state", "written_result", "saved_training", "settings",
+    "training_progress",
 }
 
 
@@ -149,7 +151,6 @@ def card_image_key(card: VisualCard, owner: int | None = None) -> str:
     visible = replace(
         card, result_id="", result_scope="", voice_facts=(), pose=pose_for_card(card),
         metrics=() if result else card.metrics,
-        practice=card.practice[:3] if result else card.practice,
         voice_event=(
             "progress_repeat_error" if card.voice and card.voice_event == "progress_repeat_error"
             else ""

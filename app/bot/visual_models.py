@@ -42,9 +42,49 @@ class VisualBreakdown:
     unsolved: int
     skipped: int
 
+    retry_only: int = 0
+    hint_only: int = 0
+    retry_and_hint: int = 0
+    reviewed: int = 0
+    unfinished: int = 0
+    first_pass_only: bool = False
+    known_repeat: int = 0
+
     @property
     def total(self) -> int:
         return self.independent + self.assisted + self.unsolved + self.skipped
+
+    def groups(self) -> tuple[tuple[str, int, str], ...]:
+        """One outcome per issued task, with help and a retry counted together."""
+        supported = self.retry_only + self.hint_only + self.retry_and_hint
+        help_label = "С подсказкой или после ошибки"
+        if self.retry_only == supported:
+            help_label = "После ошибки"
+        elif self.hint_only == supported:
+            help_label = "С подсказкой"
+        elif self.retry_and_hint == supported:
+            help_label = "С подсказкой и после ошибки"
+        groups = (
+            ("accent", self.independent,
+             "С первой без подсказки" if self.first_pass_only else "Самостоятельно"),
+            ("other", supported, help_label),
+            ("warm", self.known_repeat, "Верно при повторении"),
+            ("unknown", self.assisted - supported - self.known_repeat, "Верно, без деталей"),
+            ("unsolved", self.unsolved - self.reviewed - self.unfinished, "Не решено"),
+            ("skip", self.reviewed, "Открыт разбор"),
+            ("outline", self.unfinished, "Не завершено"),
+            ("hatch", self.skipped, "Пропущено"),
+        )
+        if min(self.retry_only, self.hint_only, self.retry_and_hint, self.known_repeat,
+               *(count for _, count, _ in groups)) < 0:
+            raise ValueError("Result counters must partition the issued tasks")
+        return tuple(group for group in groups if group[1])
+
+
+def remaining_practice(remaining: int) -> str:
+    noun = "решение" if remaining == 1 else "решения" if remaining < 5 else "решений"
+    adjective = "самостоятельное" if remaining == 1 else "самостоятельных"
+    return f"Ещё {remaining} {adjective} {noun} подряд"
 
 
 @dataclass(frozen=True)
@@ -54,6 +94,28 @@ class VisualPractice:
     target: int
     confirmed: bool = False
     status_override: str = ""
+    change: str = ""
+    # Each path contains contiguous states observed around this session's own events.
+    series: tuple[tuple[int, ...], ...] = ()
+    interruptions: int = 0
+    earlier_milestone: str = ""
+
+    @property
+    def before(self) -> int | None:
+        return self.series[0][0] if self.series else None
+
+    @property
+    def short_status(self) -> str:
+        status = self.status.split(". ", 1)[0]
+        if self.interruptions and self.change not in {"interrupted", "restarted"}:
+            status += " · серия прерывалась"
+        if self.earlier_milestone:
+            status += " · " + self.earlier_milestone
+        return status
+
+    @property
+    def show_meter(self) -> bool:
+        return self.change not in {"interrupted", "difficulty", "check"}
 
     @property
     def status(self) -> str:
@@ -61,14 +123,7 @@ class VisualPractice:
             return self.status_override
         if self.confirmed:
             return "Тип закреплён"
-        remaining = self.target - self.count
-        if remaining % 10 == 1 and remaining % 100 != 11:
-            label = "самостоятельное решение"
-        elif 2 <= remaining % 10 <= 4 and not 12 <= remaining % 100 <= 14:
-            label = "самостоятельных решения"
-        else:
-            label = "самостоятельных решений"
-        return f"Ещё {remaining} {label} для закрепления"
+        return remaining_practice(self.target - self.count)
 
 
 @dataclass(frozen=True)
@@ -82,6 +137,25 @@ class VisualProgress:
     unassisted: int = 0
     assisted: int = 0
     unknown_assistance: int = 0
+    issued: int = 0
+    unanswered_skipped: int = 0
+    unanswered_reviewed: int = 0
+    unanswered_active: int = 0
+    other_attempt: int = 0
+
+    @property
+    def activity(self) -> str:
+        rest = self.issued - self.answered
+        counts = (self.unanswered_skipped, self.unanswered_reviewed, self.unanswered_active)
+        if rest < sum(counts) or min(counts) < 0:
+            return f"Выдано: {self.issued}\nРаспределение задач недоступно"
+        if rest == 0:
+            return ""
+        labels = ("Пропущено", "С разбором", "В работе", "Без сведений о статусе")
+        details = " · ".join(f"{label}: {count}" for label, count in zip(
+            labels, (*counts, rest - sum(counts)), strict=True,
+        ) if count)
+        return f"Выдано: {self.issued}\nБез ответа · {details}"
 
 
 @dataclass(frozen=True)
@@ -129,6 +203,7 @@ _SCREEN_POSES = {
     "progress_numbers": "peek-right-down",
     "number_progress": "tablet-focused",
     "progress_journal": "thinking",
+    "training_progress": "tablet-focused",
     "error_review": "thinking",
 }
 

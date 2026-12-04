@@ -28,9 +28,6 @@ from app.bot.presentation import MathDeliveryUncertain
 from app.bot.visual_models import VisualCard, VisualEntry, VisualMetric, VisualSection, VisualTile
 from app.persistence.training_insights import (
     MIN_ANSWERED_SAMPLE,
-    has_recommendation_sample,
-    recommendation_sample_count,
-    recommended_number,
     success_label,
     training_insights,
 )
@@ -140,17 +137,9 @@ def dashboard_tile_accent(correct: int, answered: int) -> str:
 
 
 def _recommendation(insights: dict[str, Any]) -> str:
-    if insights.get("personal_tip"):
-        return str(insights["personal_tip"])
-    if insights["total"]["answered_tasks"] == 0:
-        return "Начните со смешанной тренировки."
-    number = recommended_number(insights["numbers"], insights.get("families"))
-    if number is not None:
-        return f"Можно потренировать №{number}."
-    sampled_count = recommendation_sample_count(insights["numbers"])
-    if sampled_count < 2 or not has_recommendation_sample(insights["numbers"]):
-        return f"Пока недостаточно данных: нужно {MIN_ANSWERED_SAMPLE} ответов на номер."
-    return "По изученным номерам явной слабой темы нет."
+    from app.bot.progress import _recommendation as recommendation
+
+    return recommendation(insights)
 
 
 def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Image:
@@ -347,18 +336,20 @@ def overview_card(insights: dict[str, Any]) -> VisualCard:
     identity = " · ".join(filter(None, (insights.get("display_identity"),
                                        insights.get("display_handle"))))
     metrics = tuple(VisualMetric(str(total.get(field, 0)), label) for field, label in (
-        ("correct", "Верно"), ("answered_tasks", "С ответом"), ("skipped", "Пропущено"),
+        ("correct", "Решено верно"), ("answered_tasks", "Задач с ответом"),
+        ("skipped", "Пропущено"),
     ))
     if count == 25:
         metrics += (VisualMetric(
             str(sum(row.get("first_points", 0) for row in insights["written"].values())),
-            "Баллы первых письменных работ",
+            "Баллы первых проверенных работ",
         ),)
     tip = _recommendation(insights)
     tiles = tuple(VisualTile(*tile) for tile in dashboard_tile_values(insights, count))
     pose = "tablet-focused" if total.get("answered_tasks") else "peek-bottom-up"
+    subtitle = f"{identity} · за всё время" if identity else "За всё время"
     return VisualCard(
-        "progress_summary", "Мой прогресс", identity or "Математика для ОГЭ",
+        "progress_summary", "Мой прогресс", subtitle,
         metrics=metrics, tiles=tiles,
         sections=(VisualSection("Следующий шаг", (VisualEntry(tip),)),) if tip else (),
         personalized=True, pose=pose,

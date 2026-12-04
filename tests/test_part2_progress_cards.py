@@ -6,8 +6,25 @@ import pytest
 
 from app import config
 from app.bot import part2_progress
+from app.bot.progress import render_progress
 from app.bot.visual_cards import render_card
 from app.bot.visual_models import pose_for_card
+
+
+def test_overview_fallback_keeps_written_scores_separate_from_answers():
+    insights = {
+        "total": {"correct": 3, "answered_tasks": 4, "skipped": 0},
+        "written": {
+            20: {"first_full": 2, "first_graded": 5, "first_points": 6, "points": 12},
+            22: {"first_full": 1, "first_graded": 2, "first_points": 3, "points": 7},
+        },
+        "numbers": {},
+    }
+    body = render_progress(insights)
+    assert "№1–19 · Верно: 3 из 4. Учтены задачи с ответом." in body
+    assert "№20–25 · На 2 балла: 3 из 7. Учтены первые проверенные работы." in body
+    assert "Баллы первых проверенных работ: 9 (предварительно)" in body
+    assert "Пока нет первых работ с баллами" in render_progress({**insights, "written": {}})
 
 
 @pytest.mark.parametrize("enabled", [True, False])

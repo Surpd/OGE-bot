@@ -1,0 +1,20 @@
+{
+  "result": {
+    "samples": 16,
+    "bytes": 252053,
+    "p50_ms": 27.9,
+    "p95_ms": 29.7
+  },
+  "overview": {
+    "samples": 16,
+    "bytes": 245190,
+    "p50_ms": 44.9,
+    "p95_ms": 47.9
+  },
+  "number": {
+    "samples": 16,
+    "bytes": 128770,
+    "p50_ms": 19.6,
+    "p95_ms": 20.1
+  }
+}

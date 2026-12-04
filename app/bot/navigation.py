@@ -23,16 +23,18 @@ def navigation_revision(markup: object) -> str | None:
     return None
 
 
-def prepare_navigation_markup(markup: object) -> object:
+def prepare_navigation_markup(markup: object, *, renew: bool = False) -> object:
     """Each rendered keyboard has a revision, even when its message ID is reused."""
-    if navigation_screen(markup) is None or navigation_revision(markup) is not None:
+    if navigation_screen(markup) is None or not renew and navigation_revision(markup) is not None:
         return markup
     assert isinstance(markup, InlineKeyboardMarkup)
     revision = secrets.token_hex(6)
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                button.model_copy(update={"callback_data": f"{button.callback_data}~{revision}"})
+                button.model_copy(update={
+                    "callback_data": f"{button.callback_data.partition('~')[0]}~{revision}",
+                })
                 if button.callback_data
                 else button
                 for button in row
@@ -107,7 +109,8 @@ def navigation_screen(markup: object) -> str | None:
     ):
         return "oge15_menu"
     if any(value and value.startswith("train:") for value in callbacks):
-        if any(value and value.startswith("ad:") for value in callbacks):
+        if any(value and (value.startswith("ad:") or value.startswith("train:b:")
+                          and value.endswith(":a")) for value in callbacks):
             return "adaptive"
         return "trainings"
     if "nav:numbers" in callbacks:
@@ -130,10 +133,11 @@ class NavigationMessage:
 
     def __init__(
         self, message: Message, callback: CallbackQuery, repository: Repository,
-        *, edit_navigation: bool = True,
+        *, edit_navigation: bool = True, bind_text: bool = True,
     ) -> None:
         self._message = message
         self._edit_navigation = edit_navigation
+        self._bind_text = bind_text
         self._repository = repository
         from app.bot.bop_v3.visits import claim
 
@@ -167,13 +171,14 @@ class NavigationMessage:
                 # Expired/deleted menus may no longer be editable. Create one
                 # replacement; transport/network failures are not retried here.
                 sent = await self._message.answer(text, **kwargs)
-            await bind_navigation(
-                sent,
-                self._repository,
-                self.from_user.id,
-                screen,
-                navigation_revision(kwargs.get("reply_markup")),
-            )
+            if self._bind_text:
+                await bind_navigation(
+                    sent,
+                    self._repository,
+                    self.from_user.id,
+                    screen,
+                    navigation_revision(kwargs.get("reply_markup")),
+                )
         else:
             sent = await self._message.answer(text, **kwargs)
         return sent

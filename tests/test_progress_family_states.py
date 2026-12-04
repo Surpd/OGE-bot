@@ -23,8 +23,8 @@ async def test_number_detail_uses_global_streak_and_keeps_unseen_types(monkeypat
         insights = summarize([])
         await _include_family_states(insights, object(), 1, 9)
         body = render_progress(insights, "number:9:0")
-        assert "Закрепляется, 2 из 3" in body and "Нет данных" in body
-        assert "Новых вариантов самостоятельно: 4" in body
+        assert "Закрепляется, серия 2 из 3" in body and "Нет данных" in body
+        assert "Новых задач решено самостоятельно: 4" in body
         assert "повторено самостоятельно" not in body
         assert "повторено самостоятельно" not in render_progress(insights, "family:9:0")
         assert first not in body and second not in body

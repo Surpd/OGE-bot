@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -10,8 +11,9 @@ from aiogram.methods import EditMessageReplyMarkup
 from aiogram.types import CallbackQuery, Chat, InlineKeyboardMarkup, Message, PhotoSize, User
 
 from app.adaptive.planner import PlanResult, SelectionReason
+from app.adaptive.session import SessionResultDeltas
 from app.bot import adaptive, mixed_training, progress
-from app.bot.result_cards import result_caption, result_card, result_fallback
+from app.bot.result_cards import TRAINING_PROGRESS, result_card, result_fallback
 from app.bot.visual_models import VisualPractice
 from app.config import get_settings
 from app.persistence.mixed_training import MixedTrainingRepository
@@ -26,16 +28,28 @@ def _message(message_id, **kwargs):
 
 
 def test_result_overflow_moves_detail_to_action_and_preserves_text_fallback():
+    from app.bot.bop_v3.scene import Counters, PracticeRows, project
+
     practice = tuple(
-        VisualPractice(f"Длинное название типа {i} " + "геометрия " * 5, i % 3, 3)
-        for i in range(24)
+        VisualPractice(f"Длинное название типа {i}", 3, 3, True, "Закрепил", "new")
+        for i in range(4)
+    ) + (
+        VisualPractice("Продвинулся в серии", 1, 3, change="advanced"),
+        VisualPractice("Прерванная серия", 0, 3, change="interrupted"),
     )
     card = result_card("Итог", 5, 3, 2, 1, practice=practice)
-    caption, needs_details = result_caption(card, "Хочешь продолжить?")
-    assert caption == "Хочешь продолжить?" and needs_details
-    assert result_caption(card) == (None, True)
     fallback = result_fallback(card)
     assert all(item.label in fallback for item in practice)
+    blocks = project(card).blocks
+    featured = next(block for block in blocks if isinstance(block, PracticeRows))
+    assert featured.entries[0] == practice[-2] and len(featured.entries) == 2
+    counters = next(block for block in blocks if isinstance(block, Counters))
+    expected = [("Закрепил", "4"), ("Продвинулся", "1"), ("Серия прервана", "1")]
+    assert len(practice) == sum(int(metric.value) for metric in counters.metrics)
+    assert [(metric.label, metric.value) for metric in counters.metrics] == expected
+    short = result_fallback(card, summarize_types=True)
+    assert all(f"{label}: {count}" in short for label, count in expected)
+    assert TRAINING_PROGRESS in short
 
 
 def test_result_voice_facts_require_complete_verified_counts():
@@ -46,8 +60,8 @@ def test_result_voice_facts_require_complete_verified_counts():
     disputed = adaptive._result_card("Итог", {**totals, "wrong_tasks": 1}, [], is_final=True)
     assert "strong_verified" not in disputed.voice_facts
     assert adaptive._result_card("Блок", totals, []).voice_facts == ()
-    assert adaptive._result_card("Итог", {**totals, "completed": 4}, [],
-                                 is_final=True).voice_facts == ()
+    partial = {**totals, "completed": 4, "solved": 4, "independent": 4}
+    assert adaptive._result_card("Итог", partial, [], is_final=True).voice_facts == ()
     assisted = adaptive._result_card("Итог", {**totals, "independent": 2, "hinted": 2},
                                      [], is_final=True)
     assert assisted.voice_facts == ("significant_help", "mixed_verified")
@@ -55,16 +69,16 @@ def test_result_voice_facts_require_complete_verified_counts():
         **totals, "solved": 0, "independent": 0, "wrong_tasks": 3,
     }, [], is_final=True)
     assert hard.voice_facts == ("hard_verified",)
-    assert hard.note == "Ошибки в заданиях: 3"
+    assert hard.note == "Заданий с ошибкой без верного ответа: 3"
     long_session = {**totals, "issued": 100, "completed": 100, "solved": 98,
                     "independent": 98, "wrong_tasks": 2}
     assert adaptive._result_card("Итог", long_session, [], is_final=True).voice_facts == (
-        "mixed_verified",
+        "strong_result", "mixed_verified",
     )
     retry = adaptive._result_card("Итог", {
-        **totals, "independent": 4, "wrong_tasks": 1,
+        **totals, "independent": 4, "wrong_tasks": 1, "retry_only": 1,
     }, [], is_final=True)
-    assert retry.voice_facts == ("mixed_verified",)
+    assert retry.voice_facts == ("strong_result", "mixed_verified")
     skipped = adaptive._result_card("Итог", {
         **totals, "solved": 0, "independent": 0, "skipped": 5, "wrong_tasks": 0,
     }, [], is_final=True)
@@ -119,7 +133,8 @@ async def test_number_progress_keeps_overview_anchor_and_real_stats(monkeypatch)
     await progress.progress_navigation(picker, repository, 42, "number:9")
     card = capture.await_args.kwargs["visual"]
     assert [(m.value, m.label) for m in card.metrics] == [
-        ("4/6", "Верно"), ("67%", "Успешность"), ("1", "Новых самостоятельно"),
+        ("4/6", "Верно"), ("67%", "Доля верных"),
+        ("1", "Новых задач решено самостоятельно"),
     ]
     assert any(
         entry.label.startswith("Подсказка:") and "неизвестно — 2" in entry.label
@@ -146,6 +161,7 @@ async def test_checkpoint_keeps_slot_range_values_and_prompt(monkeypatch):
     monkeypatch.setattr(adaptive, "_learner_inputs", AsyncMock(return_value=([], {})))
     monkeypatch.setattr(adaptive, "_select", lambda *args, **kwargs: PlanResult((), (selected,)))
     problem_id = uuid4()
+    session_id = uuid4()
     delta = {
         "skill": "OGE09-L1", "reason": "independent_success", "before_state": None,
         "after_state": json.dumps({"practice": 2, "stage": "practice"}),
@@ -155,6 +171,7 @@ async def test_checkpoint_keeps_slot_range_values_and_prompt(monkeypatch):
         summary_deltas=AsyncMock(return_value=[delta]),
         totals=AsyncMock(return_value={
             "solved": 3, "independent": 1, "skipped": 1, "issued": 5, "hinted": 2, "reviewed": 1,
+            "hint_only": 2, "review_only": 1,
         }),
         excluded_for_learner=AsyncMock(return_value=[]),
         difficulties=AsyncMock(return_value={}),
@@ -162,27 +179,28 @@ async def test_checkpoint_keeps_slot_range_values_and_prompt(monkeypatch):
     )
     repository = SimpleNamespace(personal_enabled=AsyncMock(return_value=True))
     row = {
-        "position": 9, "id": "training", "problem": problem_id, "strategy": "number",
+        "position": 9, "id": session_id, "problem": problem_id, "strategy": "number",
         "scope": json.dumps({"number": 3, "story": "TYRES"}),
     }
     await adaptive.checkpoint(_message(70), repository, store, row)
-    store.summary_deltas.assert_awaited_once_with("training", from_position=5)
-    store.totals.assert_awaited_once_with("training", from_position=5)
-    store.difficulties.assert_awaited_once_with("training", from_position=5)
+    store.summary_deltas.assert_awaited_once_with(session_id, from_position=5)
+    store.totals.assert_awaited_once_with(session_id, from_position=5, result_detail=True)
+    store.difficulties.assert_awaited_once_with(session_id, from_position=5)
     card = send.await_args.kwargs["visual"]
-    assert card.title == "Результат тренировки"
-    assert card.subtitle == "№3 · Шины\nЗадания 6–10"
+    assert card.title == "Итог блока"
+    assert card.subtitle == "№3 · Шины"
     assert [m.value for m in card.metrics] == ["3/5", "1/5"]
-    assert card.note == "С подсказками: 2 · Открыто разборов: 1"
+    assert card.note == ""
+    assert "Открыт разбор: 1" in send.await_args.args[2]
     assert card.breakdown.total == 5
     assert (card.breakdown.independent, card.breakdown.assisted, card.breakdown.unsolved,
             card.breakdown.skipped) == (1, 2, 1, 1)
-    assert card.sections[0].entries[0].label == "№19 · Прямые и углы"
-    assert card.result_id == "training:block:10"
-    assert card.result_scope == "Задания 6–10"
+    assert card.sections[0].entries[0].label == "№19 · Выбор верных утверждений о прямых и углах"
+    assert card.result_id == f"{session_id}:block:10"
+    assert card.result_scope == "Последние 5 заданий"
     assert card.recommendation_action == "train:family:OGE19-LINES-ANGLES"
     assert [(item.count, item.target) for item in card.practice] == [(2, 3)]
-    assert "Ещё 1 самостоятельное решение для закрепления" in send.await_args.args[2]
+    assert "0 из 3 → 2 из 3" in send.await_args.args[2]
     assert "0/3" not in send.await_args.args[2]
     assert send.await_args.kwargs["visual_caption"] == "Хочешь продолжить?"
     assert send.await_args.args[2].endswith("Хочешь продолжить?")
@@ -190,10 +208,12 @@ async def test_checkpoint_keeps_slot_range_values_and_prompt(monkeypatch):
     controls = [b.callback_data for row in markup.inline_keyboard for b in row]
     assert controls == [
         f"ad:continue:{problem_id}", f"ad:finish:{problem_id}",
-        "train:family:OGE19-LINES-ANGLES", f"ad:menu:{problem_id}",
+        "train:family:OGE19-LINES-ANGLES", f"train:r:{session_id.hex}:5:10:0",
+        f"ad:menu:{problem_id}",
     ]
     assert [b.text for row in markup.inline_keyboard for b in row] == [
-        "Ещё 5 заданий →", "Завершить", adaptive._recommendation_action(selected)[0], "В меню",
+        "Ещё 5 заданий →", "Завершить", adaptive._recommendation_action(selected)[0],
+        TRAINING_PROGRESS, "В меню",
     ]
     store.set_prompt.assert_awaited_once_with(42, str(problem_id), 71)
 
@@ -207,10 +227,11 @@ async def test_checkpoint_keeps_slot_range_values_and_prompt(monkeypatch):
     assert send.await_args.kwargs["visual"] is None
     assert send.await_args.kwargs["visual_caption"] is None
     assert "Самостоятельно: 1 из 5" in send.await_args.args[2]
-    assert "серия 0 из 3 → 2 из 3" in send.await_args.args[2]
+    assert "Продвинулся в закреплении" in send.await_args.args[2]
 
 
 async def test_completion_keeps_recommendation_action_and_uses_short_fallback(monkeypatch):
+    session_id = uuid4()
     family = "OGE19-LINES-ANGLES"
     selected = SelectionReason(0, family, 19, "по №19 верно 3 из 6", 10)
     monkeypatch.setattr(adaptive, "visual_enabled", lambda *_: True)
@@ -229,22 +250,21 @@ async def test_completion_keeps_recommendation_action_and_uses_short_fallback(mo
         difficulties=AsyncMock(return_value={}),
     )
     await adaptive.completion(
-        _message(70), repository, store, {"id": "done", "strategy": "family"},
-        "Тренировка завершена.",
+        _message(70), repository, store, {"id": session_id, "strategy": "family"},
     )
     card = send.await_args.kwargs["visual"]
-    assert card.sections[0].entries[0].label == "№19 · Прямые и углы"
+    assert card.sections[0].entries[0].label == "№19 · Выбор верных утверждений о прямых и углах"
     assert card.recommendation_action == f"train:family:{family}"
-    assert card.result_id == "done:final"
-    assert card.result_scope == "Вся тренировка · всего заданий: 5"
+    assert card.result_id == f"{session_id}:final"
+    assert card.result_scope == "Вся тренировка"
     assert card.practice == ()
     fallback = send.await_args.args[2]
-    assert "Что повторить" in fallback and "№19 · Прямые и углы" in fallback
-    assert selected.reason not in fallback
+    assert "Следующий шаг" in fallback and adaptive.title(family) in fallback
+    assert selected.reason.capitalize() in fallback
     buttons = send.await_args.kwargs["reply_markup"].inline_keyboard
     assert buttons[0][0].callback_data == f"train:family:{family}"
     assert [button.text for row in buttons[1:] for button in row] == [
-        "К тренировкам", "Мой прогресс", "В меню",
+        TRAINING_PROGRESS, "К тренировкам", "Мой прогресс", "В меню",
     ]
     assert send.await_args.kwargs["edit_existing"] is False
 
@@ -252,8 +272,7 @@ async def test_completion_keeps_recommendation_action_and_uses_short_fallback(mo
         RuntimeError("recommendation unavailable"),
     ))
     await adaptive.completion(
-        _message(70), repository, store, {"id": "done", "strategy": "family"},
-        "Тренировка завершена.",
+        _message(70), repository, store, {"id": session_id, "strategy": "family"},
     )
     assert send.await_args.kwargs["visual"].recommendation_action == ""
     assert send.await_args.kwargs["visual"].sections == ()
@@ -268,27 +287,117 @@ async def test_result_details_use_only_saved_deltas_in_requested_block(monkeypat
         {"position": position, "skill": "OGE09-L1", "reason": "independent_success",
          "before_state": None,
          "after_state": json.dumps({"practice": position, "stage": "practice"})}
-        for position in (1, 7)
+        for position in (1,)
     ]
-    store = SimpleNamespace(summary_deltas=AsyncMock(return_value=changes))
+    store = SimpleNamespace(result_deltas=AsyncMock(return_value=SessionResultDeltas(
+        "number", '{"number":10}', changes,
+    )))
     monkeypatch.setattr(adaptive, "Session", lambda *_: store)
     monkeypatch.setattr(adaptive, "get_settings", lambda: SimpleNamespace(
         oge_adaptive_enabled=True,
     ))
     monkeypatch.setattr(adaptive, "send_text", send := AsyncMock(return_value=_message(72)))
     monkeypatch.setattr(adaptive, "answer_callback", AsyncMock())
+    monkeypatch.setattr(adaptive, "visual_enabled", lambda *_: True)
     repository = SimpleNamespace(claim_navigation_message=AsyncMock(return_value=True))
     callback = CallbackQuery(
         id="details", from_user=User(id=42, is_bot=False, first_name="Student"),
-        chat_instance="details", message=_message(71),
+        chat_instance="details", message=_message(71, reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [adaptive.button("Дальше", "ad:continue:problem~abc123")],
+                [adaptive.button(TRAINING_PROGRESS, f"train:r:{session_id.hex}:0:5:0~abc123")],
+            ],
+        )),
         data=f"train:r:{session_id.hex}:0:5:0~abc123",
     )
     await adaptive.callback(callback, repository)
-    store.summary_deltas.assert_awaited_once_with(session_id, from_position=0)
+    store.result_deltas.assert_awaited_once_with(session_id, 0, 5)
     text = send.await_args.args[2]
-    assert "задания 1–5" in text
-    assert "Ещё 2 самостоятельных решения" in text
-    assert "Ещё -4" not in text
+    assert "Блок тренировки · задания 1–5" in text
+    assert "№10 · Вероятность" in text
+    assert "0 из 3 → 1 из 3" in text
+    assert send.await_args.kwargs["visual"].screen == "training_progress"
+
+
+@pytest.mark.parametrize("screen", ["adaptive", "trainings"])
+async def test_training_progress_pages_and_restores_original_message(monkeypatch, screen):
+    from aiogram import Bot
+    from test_visual_delivery import CardSession
+
+    from app.bot.navigation import navigation_revision, prepare_navigation_markup
+    from app.config import Settings
+    from app.config import test_settings as settings
+
+    enabled = screen == "adaptive"
+    token = settings.set(Settings(_env_file=None, oge_adaptive_enabled=True,
+                                  oge_visual_v3_all_users=enabled))
+    try:
+        transport = CardSession()
+        bot = Bot("123456:TEST", session=transport)
+        repo = MemoryRepository()
+        bind = AsyncMock(wraps=repo.set_navigation_message)
+        monkeypatch.setattr(repo, "set_navigation_message", bind)
+        await repo.save_user_state(42, screen)
+        session_id = uuid4()
+        entry = f"train:r:{session_id.hex}:0:8:0"
+        extra = "ad:continue:problem" if enabled else "train:hub"
+        keyboard = prepare_navigation_markup(InlineKeyboardMarkup(inline_keyboard=[
+            [adaptive.button(TRAINING_PROGRESS, entry)], [adaptive.button("Дальше", extra)],
+        ]))
+        origin = await bot.send_photo(42, "known-file", caption="Итог с репликой",
+                                      reply_markup=keyboard) if enabled else await bot.send_message(
+            42, "Текст итога", reply_markup=keyboard,
+        )
+        revision = navigation_revision(keyboard)
+        await repo.set_navigation_message(42, screen, origin.message_id, revision)
+        changes = [{
+            "skill": f"OGE09-L{i}", "position": i, "reason": "independent_success",
+            "before_state": json.dumps({"practice": 1}),
+            "after_state": json.dumps({"practice": 2, "stage": "practice"}),
+        } for i in range(8)]
+        store = SimpleNamespace(result_deltas=AsyncMock(return_value=SessionResultDeltas(
+            "mixed", "{}", changes,
+        )))
+        monkeypatch.setattr(adaptive, "Session", lambda *_: store)
+
+        async def press(message, prefix):
+            data = next(item.callback_data for row in message.reply_markup.inline_keyboard
+                        for item in row if item.callback_data.startswith(prefix))
+            cb = CallbackQuery(id=str(len(transport.calls)),
+                               from_user=User(id=42, is_bot=False, first_name="QA"),
+                               chat_instance="progress", message=message, data=data).as_(bot)
+            await adaptive.callback(cb, repo)
+
+        await press(origin, entry)
+        detail = transport.messages[origin.message_id + 1]
+        assert bool(detail.photo) is enabled
+        assert detail.reply_to_message.message_id == origin.message_id
+        await press(detail, "train:r:")
+        second = transport.messages[detail.message_id]
+        assert second.reply_to_message.message_id == origin.message_id
+        assert any(item.text == "← Назад" for row in second.reply_markup.inline_keyboard
+                   for item in row)
+        if not enabled:
+            assert "Страница 2 из 2" in second.text
+            assert "1 из 3 → 2 из 3" in second.text and "1/3" not in second.text
+            assert "Смешанная тренировка" in second.text and "№9" not in second.text
+        await press(second, "train:b:")
+        assert detail.message_id not in transport.messages
+        restored = transport.messages[origin.message_id]
+        new_revision = navigation_revision(restored.reply_markup)
+        assert new_revision != revision
+        assert (restored.text, restored.caption, restored.photo) == (
+            origin.text, origin.caption, origin.photo,
+        )
+        assert not await repo.claim_navigation_message(42, origin.message_id, revision)
+        assert await repo.claim_navigation_message(42, origin.message_id, new_revision)
+        assert [call.args for call in store.result_deltas.await_args_list] == [
+            (session_id, 0, 8), (session_id, 0, 8),
+        ]
+        assert bind.await_count == 4  # Original, first page, second page and return.
+        assert await repo.user_state(42) == screen
+    finally:
+        settings.reset(token)
 
 
 async def test_checkpoint_overflow_keeps_finish_and_scoped_details(monkeypatch):
@@ -329,10 +438,10 @@ async def test_checkpoint_overflow_keeps_finish_and_scoped_details(monkeypatch):
     repository.save_user_state = AsyncMock()
     store.totals.return_value = {"issued": 30, "solved": 26, "independent": 24, "skipped": 1}
     await adaptive.completion(_message(71), repository, store, {"id": session_id},
-                              "Завершено", edit_existing=True)
+                              edit_existing=True)
     fallback = send.await_args.args[2]
     assert len(fallback.encode("utf-16-le")) // 2 <= 1024
-    assert "26 из 30" in fallback and "Все типы" in fallback
+    assert "26 из 30" in fallback and TRAINING_PROGRESS in fallback
     assert any(b.callback_data == f"train:r:{session_id.hex}:0:30:0"
                for row in send.await_args.kwargs["reply_markup"].inline_keyboard for b in row)
 
@@ -419,11 +528,12 @@ async def test_finish_edits_only_checkpoint_and_reports_all_issued_slots(
     await adaptive.callback(callback, repository)
 
     send.assert_awaited_once()
-    store.totals.assert_awaited_once_with(row["id"])
+    store.totals.assert_awaited_once_with(row["id"], result_detail=True)
     assert send.await_args.args[0] is callback.message
     assert send.await_args.kwargs["edit_existing"] is checkpoint
-    expected = "Тренировка завершена\n" if checkpoint else "Тренировка завершена досрочно\n"
-    assert send.await_args.args[2].startswith(expected)
+    body = send.await_args.args[2]
+    assert body.startswith("Итоги тренировки\n")
+    assert ("остались невыданные задания" in body) is not checkpoint
     assert f"Решено верно: 4 из {issued}" in send.await_args.args[2]
     if enabled:
         assert send.await_args.kwargs["visual"].breakdown.total == issued
@@ -431,10 +541,10 @@ async def test_finish_edits_only_checkpoint_and_reports_all_issued_slots(
         assert send.await_args.kwargs["visual"] is None
 
 
-def test_practice_result_omits_reset_and_prior_review_and_keeps_confirmed_type():
-    def change(family, before, before_stage, after, after_stage):
+def test_practice_result_shows_reset_and_new_confirmation_but_omits_unchanged_type():
+    def change(family, before, before_stage, after, after_stage, reason=None):
         return {
-            "skill": family,
+            "skill": family, "reason": reason,
             "before_state": json.dumps({"practice": before, "stage": before_stage}),
             "after_state": json.dumps({"practice": after, "stage": after_stage}),
         }
@@ -443,11 +553,43 @@ def test_practice_result_omits_reset_and_prior_review_and_keeps_confirmed_type()
         change("OGE09-L1", 0, "unchecked", 1, "practice"),
         change("OGE09-L1", 1, "practice", 0, "check"),
         change("OGE19-LINES-ANGLES", 3, "confirmed", 3, "confirmed"),
-        change("OGE13-L01", 2, "practice", 3, "confirmed"),
+        change("OGE13-L01", 2, "practice", 3, "confirmed", "skill_confirmed"),
     ]
-    (confirmed,) = adaptive._practice_changes(changes)
+    confirmed, reset = adaptive._practice_changes(changes)
     assert confirmed.count == confirmed.target == 3
-    assert confirmed.status == "Тип закреплён"
+    assert confirmed.status == "Закрепил за тренировку"
+    assert reset.change == "interrupted" and not reset.show_meter
+    assert confirmed.series == ((2, 3),)
+    assert reset.series == ((0, 1, 0),)
+
+
+def test_practice_recovery_keeps_reset_even_at_same_final_count():
+    from app.bot.result_cards import practice_fallback, practice_page, practice_transition
+
+    deltas = [{
+        "skill": "OGE09-L1", "reason": reason,
+        "before_state": json.dumps({"practice": before, "stage": "practice"}),
+        "after_state": json.dumps({"practice": after, "stage": "practice"}),
+    } for before, after, reason in ((2, 0, "diagnostic_signal"),
+                                   (0, 1, "independent_success"), (1, 2, "independent_success"))]
+    changes = adaptive._practice_changes(deltas)
+    (recovery,) = changes
+    assert recovery.change == "restarted"
+    assert recovery.before == recovery.count == 2
+    assert recovery.interruptions == 1 and recovery.series == ((2, 0, 2),)
+    assert practice_transition(recovery) == "2/3 → 0/3 → 2/3"
+    result = practice_page(changes, 0, 1, 4, whole=False)
+    assert result is not None
+    assert "Восстановление" in practice_fallback(result[0])
+    assert "2 из 3 → 0 из 3 → 2 из 3" in practice_fallback(result[0])
+
+    # A different activity can move the series between two positions in this block.
+    changes = adaptive._practice_changes(deltas[1:] + [deltas[1]])
+    assert changes[0].series == ((0, 2), (0, 1))
+    assert changes[0].interruptions == 0
+    assert practice_transition(changes[0]) == "0/3 → 2/3\n0/3 → 1/3"
+    empty = practice_page((), 0, 0, 5, whole=True)
+    assert empty is not None and "остались прежними" in practice_fallback(empty[0])
 
 
 async def test_full_first_part_board_counts_one_cycle_and_keeps_next_condition(monkeypatch):
@@ -502,7 +644,9 @@ async def test_full_first_part_board_counts_one_cycle_and_keeps_next_condition(m
     report.assert_awaited_once()
     card = report.await_args.kwargs["visual"]
     assert [m.value for m in card.metrics] == ["3/19", "1/19"]
-    assert card.note == "С подсказками: 2 · Запрошено разборов: 1"
+    assert card.note == ""
+    assert card.breakdown.reviewed == card.breakdown.retry_only == card.breakdown.hint_only == 1
+    assert card.breakdown.first_pass_only
     assert (card.breakdown.independent, card.breakdown.assisted, card.breakdown.unsolved,
             card.breakdown.skipped) == (1, 2, 1, 15)
     assert card.sections == ()
@@ -515,3 +659,105 @@ async def test_full_first_part_board_counts_one_cycle_and_keeps_next_condition(m
     next_state = await store.state(42)
     assert next_state["problem"]["number"] == 1
     assert next_state["problem"]["problem_id"] != pid
+
+
+def test_result_groups_partition_help_review_active_and_skips():
+    from app.bot.bop_v3.scene import Bands, project
+    from app.bot.presentation import has_mathematics
+
+    card = result_card(
+        "Итоги тренировки", 10, 6, 1, 1, retry_only=1, hint_only=1, retry_and_hint=1,
+        reviewed=1, unfinished=1, known_repeat=1,
+    )
+    band = next(block for block in project(card).blocks if isinstance(block, Bands))
+    assert sum(count for _, count, _ in band.values) == 10
+    assert {label: count for _, count, label in band.values} == {
+        "Самостоятельно": 1,
+        "С подсказкой или после ошибки": 3,
+        "Верно при повторении": 1,
+        "Верно, без деталей": 1,
+        "Не решено": 1,
+        "Открыт разбор": 1,
+        "Не завершено": 1,
+        "Пропущено": 1,
+    }
+    text = result_fallback(card)
+    assert "Решено верно: 6 из 10" in text
+    assert all(f"{label}: {count}" in text for _, count, label in band.values)
+    assert not has_mathematics(text)
+
+
+def test_ten_correct_with_one_retry_and_recommendation_has_positive_reaction():
+    from app.adaptive.planner import plan_with_trace
+    from app.bot.bop_voice import select_voice
+    from app.math.probability import EULER_COUNTS
+
+    plan = plan_with_trace(
+        [], {EULER_COUNTS: 10}, difficulties={EULER_COUNTS: 1}, recommendations_only=True,
+    )
+    item = replace(plan.reasons[0], observations=("mistake", "retry"))
+    totals = {
+        "issued": 10, "completed": 10, "solved": 10, "independent": 9, "retry_only": 1,
+        "wrong_tasks": 1,
+    }
+    card = adaptive._result_card(
+        "Итоги тренировки", totals, [], is_final=True, recommended=item,
+        result_id="lesson:final", voice_event="recommend_same_number",
+        recommendation_action=f"train:family:{EULER_COUNTS}",
+    )
+    selection = select_voice(card)
+    assert selection and selection.id in {"BOP-011", "BOP-012", "BOP-013"}
+    assert "после ошибки: 1" in result_fallback(card).casefold()
+    assert card.sections[0].entries[0].detail == "За занятие: ошибка · повторная попытка"
+    assert card.sections[0].title == "Стоит повторить"
+
+
+def test_recommendation_explains_prior_practice_and_does_not_infer_difficulty_from_no_data():
+    from app.adaptive.engine import Stage, State
+    from app.adaptive.planner import plan_with_trace
+    from app.math.probability import EULER_COUNTS
+
+    family = EULER_COUNTS
+    now = datetime.now(UTC)
+    plan = plan_with_trace(
+        [(10, family, State(stage=Stage.PRACTICE, practice=1), now)],
+        {family: 10}, recommendations_only=True,
+    )
+    heading, _, reason = adaptive._recommendation_copy(plan.reasons[0], lesson=True)
+    assert heading == "Продолжи закрепление"
+    assert reason == "Серия из прошлых занятий. Ещё 2 самостоятельных решения подряд"
+    assert not plan_with_trace([], {family: 10}, recommendations_only=True).reasons
+
+
+@pytest.mark.parametrize(("observations", "reason"), [
+    (("hint",), "За занятие: подсказка"),
+    (("mistake",), "За занятие: ошибка"),
+    (("review",), "За занятие: открыт разбор"),
+])
+def test_recommendations_name_only_observed_events(observations, reason):
+    item = SelectionReason(0, "OGE09-L1", 9, "трудности", 7,
+                           basis="gap", observations=observations)
+    assert adaptive._recommendation_copy(item, lesson=True)[2] == reason
+    assert adaptive._recommendation_copy(item)[2] == "Трудности"
+
+
+async def test_finishing_active_task_explains_skip_and_keeps_saved_accounting(monkeypatch):
+    monkeypatch.setattr(adaptive, "visual_enabled", lambda *_: True)
+    sent = AsyncMock()
+    monkeypatch.setattr(adaptive, "send_text", sent)
+    store = SimpleNamespace(learner=42, totals=AsyncMock(return_value={
+        "issued": 2, "completed": 2, "solved": 1, "independent": 1, "skipped": 1,
+    }), summary_deltas=AsyncMock(return_value=[]))
+    repository = SimpleNamespace(
+        personal_enabled=AsyncMock(return_value=False), save_user_state=AsyncMock(),
+    )
+    await adaptive.completion(
+        _message(70), repository, store,
+        {"id": uuid4(), "outcome": "issued", "plan": json.dumps(["OGE09-L1"] * 5)},
+        early=True,
+    )
+    body = sent.await_args.args[2]
+    assert body.startswith("Итоги тренировки")
+    assert "Пропущено: 1" in body
+    assert "Последнее задание отмечено как пропущенное" in body
+    assert "Не решено" not in body

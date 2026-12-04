@@ -130,8 +130,9 @@ def test_pinned_pointer_requires_current_visible_recommendation() -> None:
         voice_event="recommend_same_number", recommendation_action="train:family:x",
         sections=(VisualSection("Что повторить", (VisualEntry("Тип x"),)),),
     )
-    chosen = history.choose(42, identified)
-    assert chosen is not None and chosen.id == "BOP-077" and chosen.is_recommendation
+    assert history.choose(42, identified) is None
+    chosen = restore_voice("BOP-077")
+    assert chosen is not None and chosen.is_recommendation
     history.record(42, identified, chosen)
     assert history.choose(42, replace(identified, voice_event="")) is None
     assert history.choose(42, replace(identified, recommendation_action="")) is None
@@ -148,7 +149,8 @@ def test_inequality_recommendation_and_progress_require_facts() -> None:
         voice_facts=("recommend_inequalities",), recommendation_action="train:number:13",
         sections=(VisualSection("Что повторить", (VisualEntry("№13 · тип"),)),),
     )
-    assert (choice := select_voice(recommendation)) is not None and choice.id == "BOP-085"
+    assert select_voice(recommendation) is None
+    assert select_voice(replace(recommendation, screen="numbers")).id == "BOP-085"
     assert select_voice(replace(recommendation, voice_facts=())) is None
     assert select_voice(replace(recommendation, recommendation_action="")) is None
 

@@ -12,7 +12,7 @@ from PIL import Image
 
 from app.bot.bop_v3 import service, visits
 from app.bot.bop_v3.layout import render, wrap
-from app.bot.bop_v3.scene import Bands, Grid, project
+from app.bot.bop_v3.scene import Bands, Grid, ProgressSummary, project
 from app.bot.menu import main_menu_card
 from app.bot.progress import _number_card
 from app.bot.progress_image import overview_card
@@ -99,7 +99,9 @@ async def test_text_wrap_and_outcome_partitions_preserve_visible_content():
     band = next(block for block in scene.blocks if isinstance(block, Bands))
     assert tuple(value for _, value, _ in band.values) == (1, 1, 2, 1)
     number = project(_number_card({"numbers": {18: {"answered_tasks": 0}}}, 18))
-    assert number.score and number.score.total == 0
+    summary = next(block for block in number.blocks if isinstance(block, ProgressSummary))
+    assert (summary.score.correct, summary.score.total) == (0, 0)
+    assert summary.independent is None
 
 
 async def test_packed_menu_reads_no_worker_and_dynamic_key_uses_only_visible_data(monkeypatch):

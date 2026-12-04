@@ -119,7 +119,7 @@ async def handler_result(
             await adaptive.checkpoint(SimpleNamespace(), repository, store, row)
         else:
             await adaptive.completion(SimpleNamespace(), repository, store, row,
-                                      "Тренировка завершена", early=early)
+                                      early=early)
     kwargs = sent.await_args.kwargs
     card = kwargs["visual"]
     assert isinstance(card, VisualCard)

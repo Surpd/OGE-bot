@@ -32,7 +32,7 @@ async def test_strategy_validation_and_cold_start(bank_pool):
 
 
 async def test_similar_uses_next_slot_and_revision_is_callback_safe(bank_pool):
-    from app.adaptive.session import Session
+    from app.adaptive.session import Session, SessionDifficulty
     from app.persistence.repository import PostgresRepository
 
     family = "OGE09-L1"
@@ -66,7 +66,9 @@ async def test_similar_uses_next_slot_and_revision_is_callback_safe(bank_pool):
         UUID(str(second["problem_id"])),
     )
     assert tuple(slot) == (1, "similar")
-    assert await session.difficulties(row["id"]) == {family: 1}
+    assert await session.difficulties(row["id"]) == {
+        family: SessionDifficulty(1, ("mistake", "failed")),
+    }
     assert await session.difficulties(row["id"], from_position=1) == {}
     from app.adaptive.store import sync
     async with bank_pool.acquire() as conn, conn.transaction():
@@ -164,6 +166,22 @@ async def test_summary_keeps_position_delta_when_same_family_changes_elsewhere(b
         await sync(conn, row["owner"], rebuild=True)
     deltas = await session.summary_deltas(row["id"])
     assert deltas
+    stored = await bank_pool.fetchval(
+        "SELECT to_jsonb(a) FROM adaptive_sessions a WHERE a.id=$1", row["id"],
+    )
+    result = await session.result_deltas(row["id"], 0, 1)
+    assert result is not None and result.strategy == "personal"
+    assert [{key: event[key] for key in delta.keys()}
+            for event, delta in zip(result.deltas, deltas, strict=True)] == [
+                dict(delta) for delta in deltas
+            ]
+    empty = await session.result_deltas(row["id"], 1, 5)
+    assert empty is not None and not empty.deltas
+    outsider = Session(PostgresRepository(bank_pool), 9999)
+    assert await outsider.result_deltas(row["id"], 0, 1) is None
+    assert await bank_pool.fetchval(
+        "SELECT to_jsonb(a) FROM adaptive_sessions a WHERE a.id=$1", row["id"],
+    ) == stored
     current = await bank_pool.fetchval(
         "SELECT state FROM adaptive_skills WHERE owner=$1 AND skill=$2", row["owner"], family
     )
@@ -427,7 +445,7 @@ async def test_summary_records_delayed_review_and_drops_it_after_backfill(bank_p
 
     from app.adaptive.session import Session
     from app.adaptive.store import sync
-    from app.bot.adaptive import _summary_changes
+    from app.bot.adaptive import _practice_changes
     from app.persistence.repository import PostgresRepository
 
     family = "OGE09-L1"
@@ -462,7 +480,7 @@ async def test_summary_records_delayed_review_and_drops_it_after_backfill(bank_p
     )
     before = await store.summary_deltas(row["id"])
     assert [delta["reason"] for delta in before] == ["independent_review"]
-    assert "снова получилось после перерыва" in _summary_changes(before)[0]
+    assert _practice_changes(before)[0].status == "Подтвердил закрепление после перерыва"
     if backfill:
         async with bank_pool.acquire() as conn, conn.transaction():
             await conn.execute("SET LOCAL bop.adaptive='on'")
@@ -514,3 +532,61 @@ async def test_oge10_similar_keeps_saved_event_and_rotation_uses_issued_order(ba
         "family_queue": [family], "recent_fingerprints": seen,
     }, 2027)[0]
     assert snapshot_event_mask(following) != mask
+
+
+async def test_result_detail_groups_the_same_helped_retry_only_once(bank_pool):
+    from app.adaptive.session import Session, SessionDifficulty
+    from app.persistence.repository import PostgresRepository
+
+    family = "OGE09-L1"
+    session = Session(PostgresRepository(bank_pool), 1)
+    await session.start([family] * 5)
+    row = await session.current()
+    assert await session.save(row, family, candidate(family, "with-help-and-retry"))
+    row = await session.current()
+    pid = row["problem"]
+    assert await session.act(pid, None, "hint") == "hint"
+    assert await session.act(pid, None, "answer", raw="0", correct=False, message_id=11) == "issued"
+    assert await session.act(pid, None, "answer", raw="1", correct=True, message_id=12) == "solved"
+    counts = dict(await session.totals(row["id"], result_detail=True))
+    assert counts["issued"] == counts["solved"] == counts["wrong_tasks"] == 1
+    assert counts["retry_and_hint"] == 1
+    assert counts["retry_only"] == counts["hint_only"] == counts["independent"] == 0
+    assert await session.difficulties(row["id"]) == {
+        family: SessionDifficulty(1, ("mistake", "hint", "retry")),
+    }
+
+
+async def test_result_detail_distinguishes_known_repeat_from_missing_attempt(bank_pool):
+    from app.adaptive.session import Session
+    from app.bot.adaptive import _result_card
+    from app.persistence.repository import PostgresRepository
+
+    family = "OGE09-L1"
+    session = Session(PostgresRepository(bank_pool), 1)
+    await session.start([family] * 5)
+    row = await session.current()
+    await bank_pool.execute(
+        """INSERT INTO issued_problems(id,user_id,family_id,generator_version,fingerprint,snapshot)
+           VALUES($1,$2,$3,'test','old-variant','{}')""",
+        uuid4(), row["owner"], family,
+    )
+    assert await session.save(row, family, candidate(family, "old-variant"), repeat=True)
+    row = await session.current()
+    pid = row["problem"]
+    assert await session.act(pid, None, "answer", raw="1", correct=True, message_id=15) == "solved"
+    assert await session.act(pid, None, "next") == "next"
+    row = await session.current()
+    assert await session.save(row, family, candidate(family, "missing-attempt"))
+    row = await session.current()
+    await bank_pool.execute(
+        "UPDATE issued_problems SET outcome='solved' WHERE id=$1", row["problem"],
+    )
+    totals = await session.totals(row["id"], result_detail=True)
+    assert totals["solved"] == 2 and totals["known_repeat"] == 1
+    card = _result_card("Итоги", totals, [])
+    assert card.breakdown is not None
+    assert {label: count for _, count, label in card.breakdown.groups()} == {
+        "Верно при повторении": 1,
+        "Верно, без деталей": 1,
+    }

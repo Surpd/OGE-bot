@@ -1,10 +1,12 @@
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 
 from app.adaptive.engine import Stage, State
+from app.adaptive.session import SessionDifficulty
 from app.bot import adaptive
 from app.bot.progress import _recommendation, _summary_action
 from app.bot.progress_image import _recommendation as image_tip
@@ -41,7 +43,7 @@ async def test_progress_and_summary_match_personal_plan(monkeypatch, profile):
         excluded_for_learner=AsyncMock(return_value=[]),
         totals=AsyncMock(return_value={"issued": 5, "completed": 5, "solved": 2, "independent": 1}),
         summary_deltas=AsyncMock(return_value=[]),
-        difficulties=AsyncMock(return_value={GAP: 2}),
+        difficulties=AsyncMock(return_value={GAP: SessionDifficulty(2, ("hint",))}),
     )
     monkeypatch.setattr(adaptive, "Session", lambda *_: store)
     monkeypatch.setattr(adaptive, "_learner_inputs", AsyncMock(return_value=(history, insights)))
@@ -53,7 +55,7 @@ async def test_progress_and_summary_match_personal_plan(monkeypatch, profile):
     await adaptive.progress_target(repository, learner, insights)
     await adaptive.trainings(message, repository)
     hub = sent.await_args
-    await adaptive.completion(message, repository, store, {"id": "done"}, "Тренировка завершена!")
+    await adaptive.completion(message, repository, store, {"id": uuid4()})
     summary = sent.await_args
     label, route = _summary_action(insights)
     assert plan[0] == GAP and route == f"train:family:{GAP}"
@@ -62,7 +64,9 @@ async def test_progress_and_summary_match_personal_plan(monkeypatch, profile):
     assert not any(
         b.callback_data == route for row in hub.kwargs["reply_markup"].inline_keyboard for b in row
     )
-    assert insights["personal_tip"] in summary.args[2]
+    assert adaptive.title(GAP) in summary.args[2]
+    assert "За занятие: подсказка" in summary.args[2]
+    assert "ошибка" not in summary.args[2]
     assert (label, route) in [
         (b.text, b.callback_data)
         for row in summary.kwargs["reply_markup"].inline_keyboard for b in row
@@ -93,13 +97,15 @@ async def test_all_independent_answers_do_not_invent_a_problem(monkeypatch, prof
                         AsyncMock(return_value=(history[1:], {"numbers": {}})))
     sent = AsyncMock()
     monkeypatch.setattr(adaptive, "send_text", sent)
-    await adaptive.completion(object(), repository, store, {"id": "done"}, "Тренировка завершена!")
+    session_id = uuid4()
+    await adaptive.completion(object(), repository, store, {"id": session_id})
     assert "Решено верно: 5 из 5" in sent.await_args.args[2]
     assert "Самостоятельно: 5 из 5" in sent.await_args.args[2]
     assert "Что потренировать дальше" not in sent.await_args.args[2]
     assert [button.callback_data
             for row in sent.await_args.kwargs["reply_markup"].inline_keyboard
-            for button in row] == ["train:personal", "train:progress", "nav:main"]
+            for button in row] == [f"train:r:{session_id.hex}:0:5:0",
+                                   "train:personal", "train:progress", "nav:main"]
 
 
 def test_number_focus_links_to_practice_and_session_help_outranks_recent_success(profile):
