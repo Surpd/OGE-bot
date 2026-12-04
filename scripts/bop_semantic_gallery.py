@@ -19,10 +19,11 @@ from app.adaptive.engine import CURRENT, Evidence, Stage, State, apply
 from app.adaptive.planner import plan_with_trace
 from app.bot import adaptive, progress
 from app.bot.bop_v3.layout import render
-from app.bot.bop_v3.scene import project
+from app.bot.bop_v3.scene import Bands, Counters, Rows, project
 from app.bot.bop_voice import select_voice
 from app.bot.progress_image import overview_card
-from app.bot.result_cards import result_card, result_fallback
+from app.bot.result_cards import practice_metrics, result_card, result_fallback
+from app.bot.visual_models import VisualEntry
 from app.math.probability import (
     DRAW_CATEGORY,
     EQUAL_POINTS,
@@ -85,7 +86,7 @@ def result_totals(outcomes):
     return dict(
         issued=len(outcomes),
         completed=len(outcomes) - counts["active"],
-        solved=sum(counts[key] for key in ("independent", "retry", "hint", "both", "repeat")),
+        solved=len(outcomes) - sum(counts[key] for key in ("skip", "active", "failed", "review")),
         independent=counts["independent"],
         wrong_tasks=counts["retry"] + counts["both"] + counts["failed"],
         hinted=counts["hint"] + counts["both"],
@@ -95,10 +96,11 @@ def result_totals(outcomes):
         retry_only=counts["retry"],
         hint_only=counts["hint"],
         retry_and_hint=counts["both"],
+        known_repeat=counts["repeat"],
     )
 
 
-def recommend(states, with_help=None):
+def recommend(states, difficulty=None):
     if not states:
         return None
     catalog = {key: 10 for key in states}
@@ -108,9 +110,12 @@ def recommend(states, with_help=None):
         catalog,
         size=1,
         recommendations_only=True,
-        difficulties=with_help,
+        difficulties={key: total for key, (total, _) in (difficulty or {}).items()},
     ).reasons
-    return reasons[0] if reasons else None
+    if not reasons:
+        return None
+    item = reasons[0]
+    return replace(item, observations=(difficulty or {}).get(item.family, (0, ()))[1])
 
 
 async def result_case(
@@ -160,7 +165,7 @@ async def result_case(
             await adaptive.completion(None, repository, store, row, early=early)
     call = telegram.await_args
     kwargs = call.kwargs
-    record(
+    scene = record(
         rows,
         key,
         label,
@@ -177,6 +182,8 @@ async def result_case(
         controls=kwargs["reply_markup"],
         recommendation=recommendation,
     )
+    if key == "reported":
+        result_compositions(scene, kwargs["visual"].practice)
 
 
 def record(rows, key, label, card, fallback, *, facts, controls=None, recommendation=None):
@@ -200,12 +207,52 @@ def record(rows, key, label, card, fallback, *, facts, controls=None, recommenda
             ],
             "voice_facts": card.voice_facts,
             "recommendation": asdict(recommendation) if recommendation else None,
+            "shown_reason": card.sections[0].entries[0].detail if recommendation else "",
             "buttons": [[b.text for b in line] for line in controls.inline_keyboard]
             if controls
             else [],
         }
     )
     return scene
+
+
+def result_compositions(scene, practice):
+    variants = {
+        "reported": None,
+        "reported-rows": (
+            Rows("По типам за тренировку", tuple(
+                VisualEntry(item.label, detail=item.status,
+                            meter=(item.count, item.target)) for item in practice[:3]
+            )),
+            Counters("Остальные типы", practice_metrics(practice[3:])),
+        ),
+        "reported-segments": (Bands("По типам за тренировку", tuple(
+            (tone, int(metric.value), metric.label)
+            for tone, metric in zip(("accent", "other", "unsolved"), practice_metrics(practice),
+                                    strict=True)
+        ), results=True),),
+    }
+    panel = Image.new("RGB", (1078, 820), "#e8e9ed")
+    draw = ImageDraw.Draw(panel)
+    font = ImageFont.truetype("DejaVuSans.ttf", 14)
+    titles = ("A · Счётчики по типам", "B · Типы и счётчики", "C · Сегменты по типам")
+    bottom = 0
+    for index, (key, blocks) in enumerate(variants.items()):
+        path = DEST / f"{key}.png"
+        if blocks:
+            variant = replace(scene, blocks=tuple(
+                element for block in scene.blocks
+                for element in (blocks if isinstance(block, Counters) else (block,))
+            ))
+            path.write_bytes(render(variant))
+        x = 10 + index * 356
+        draw.text((x, 4), titles[index], fill="#1b1b20", font=font)
+        with Image.open(path) as png:
+            size = (346, round(png.height * 346 / png.width))
+            resized = png.resize(size, Image.Resampling.LANCZOS)
+            panel.paste(resized, (x, 26))
+        bottom = max(bottom, 36 + resized.height)
+    panel.crop((0, 0, panel.width, bottom)).save(DEST / "reported-compositions-346.png")
 
 
 def overview_cases(rows):
@@ -271,7 +318,7 @@ def visual_results(rows):
         facts = json.dumps(row["facts"], ensure_ascii=False, indent=2)
         rec = row["recommendation"]
         next_step = " ".join(row["next_step"]) or "Без отдельной рекомендации"
-        reason = rec["reason"] if rec else next_step
+        reason = (row["shown_reason"] or rec["reason"]) if rec else next_step
         caption = " / ".join(" · ".join(line) for line in row["buttons"])
         fallback = (DEST / f"{key}.txt").read_text(encoding="utf-8")
         cards.append(f"""<article><h2>{escape(row["label"])}</h2>
@@ -291,6 +338,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:18px}</style>
 <main><h1>bop Math · Смысловая приёмка</h1>
 <p>Штатные PNG V3 на контрольных данных. Ширина медиа до 346 px.
 Кнопки перечислены отдельно. Живой клиент Telegram в этом просмотре не используется.</p>
+<p>Итог 10 из 10: <a href="reported-compositions-346.png">три композиции при 346 px</a>,
+<a href="reported.png">A</a>, <a href="reported-rows.png">B</a>,
+<a href="reported-segments.png">C</a>.</p>
 <div class="grid"><article><h2>До · контрольное воспроизведение</h2>
 <a href="before.png"><img src="before.png" alt="Исходный проблемный итог"></a>
 <p><a href="before.txt">Текст до изменения</a></p></article>
@@ -391,7 +441,7 @@ async def main():
         "10 из 10 · девять самостоятельно",
         ["retry"] + ["independent"] * 9,
         deltas=deltas,
-        recommendation=recommend(states, {counts: 1}),
+        recommendation=recommend(states, {counts: (1, ("mistake", "retry"))}),
         early=True,
         planned=10,
         notes="Смена направления после полного блока. Три серии дошли до трёх.",
@@ -406,7 +456,10 @@ async def main():
         recommendation=recommend(advanced),
     )
     await cases("retry", "Верно после ошибки", ["retry"] * 3 + ["independent"] * 2)
-    await cases("hints", "Верно с подсказкой", ["hint"] * 2 + ["independent"] * 3)
+    await cases(
+        "hints", "Верно с подсказкой", ["hint"] * 2 + ["independent"] * 3,
+        recommendation=recommend({tree: State()}, {tree: (2, ("hint",))}),
+    )
     await cases(
         "difficult", "Трудная тренировка", ["failed", "review", "both", "hint", "independent"]
     )
@@ -458,7 +511,7 @@ async def main():
     await cases(
         "no-recommendation",
         "Итог без рекомендации",
-        ["repeat", "independent", "independent", "skip", "failed"],
+        ["repeat", "unknown", "independent", "skip", "failed"],
     )
     await cases(
         "previous-recommendation",

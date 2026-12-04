@@ -3,6 +3,7 @@
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from random import Random
 from typing import Any
 from uuid import UUID
@@ -13,6 +14,12 @@ from app.adaptive.mixed_rotation import preview_plan, reserve_number
 
 OPEN_PRACTICE = {"number", "family"}
 BLOCK_SIZE = 5
+
+
+@dataclass(frozen=True)
+class SessionDifficulty:
+    total: int
+    observations: tuple[str, ...]
 
 
 def at_checkpoint(row: Any) -> bool:
@@ -191,9 +198,18 @@ class Session:
     async def totals(
         self, session_id: UUID, *, from_position: int = 0, result_detail: bool = False,
     ) -> Any:
+        unassisted_first = """EXISTS(SELECT FROM attempts t WHERE t.problem_id=p.id
+              AND t.attempt_no=1 AND t.is_correct AND t.used_hint IS FALSE
+              AND (p.solution_viewed_at IS NULL OR p.solution_viewed_at>t.created_at))"""
+        fresh_answer = """p.fresh AND NOT EXISTS(SELECT FROM adaptive_evidence e
+                JOIN adaptive_evidence old ON old.owner=e.owner
+                  AND old.skill=e.skill AND old.variant=e.variant AND old.outcome='issued'
+                  AND old.occurred<=e.occurred AND (old.source,old.task)<>(e.source,e.task)
+                WHERE e.owner=p.user_id AND e.source='personal' AND e.task=p.id::text
+                  AND e.outcome='correct' AND e.ordinal=1 AND e.variant<>'')"""
         # The result card needs disjoint reasons for correct answers. Use an aggregate
         # of the same attempt rows in the existing query, only on the result route.
-        detail = """
+        detail = f"""
             ,count(*) FILTER(WHERE p.outcome='solution_viewed') AS review_only
             ,count(*) FILTER(WHERE p.outcome='solved' AND flags.mistake
                               AND NOT flags.hint) AS retry_only
@@ -201,6 +217,8 @@ class Session:
                               AND NOT flags.mistake) AS hint_only
             ,count(*) FILTER(WHERE p.outcome='solved' AND flags.hint
                               AND flags.mistake) AS retry_and_hint
+            ,count(*) FILTER(WHERE p.outcome='solved' AND NOT flags.mistake AND NOT flags.hint
+                              AND {unassisted_first} AND NOT ({fresh_answer})) AS known_repeat
         """ if result_detail else ""
         flags = """
             CROSS JOIN LATERAL (
@@ -236,15 +254,7 @@ class Session:
             count(*) FILTER(WHERE p.outcome='skipped') skipped,
             count(*) FILTER(WHERE p.hints_used>0) hinted,
             count(*) FILTER(WHERE p.solution_viewed_at IS NOT NULL) reviewed,
-            count(*) FILTER(WHERE p.fresh AND EXISTS(SELECT FROM attempts t WHERE t.problem_id=p.id
-              AND t.attempt_no=1 AND t.is_correct AND t.used_hint IS FALSE
-              AND (p.solution_viewed_at IS NULL OR p.solution_viewed_at>t.created_at))
-              AND NOT EXISTS(SELECT FROM adaptive_evidence e
-                JOIN adaptive_evidence old ON old.owner=e.owner
-                  AND old.skill=e.skill AND old.variant=e.variant AND old.outcome='issued'
-                  AND old.occurred<=e.occurred AND (old.source,old.task)<>(e.source,e.task)
-                WHERE e.owner=p.user_id AND e.source='personal' AND e.task=p.id::text
-                  AND e.outcome='correct' AND e.ordinal=1 AND e.variant<>'')) independent,
+            count(*) FILTER(WHERE {fresh_answer} AND {unassisted_first}) independent,
             count(*) FILTER(WHERE p.fresh) fresh {detail} FROM problems p {flags}""",
             session_id,
             self.learner,
@@ -480,19 +490,32 @@ class Session:
             )
             return "exhausted"
 
-    async def difficulties(self, session_id: UUID, *, from_position: int = 0) -> dict[str, int]:
+    async def difficulties(
+        self, session_id: UUID, *, from_position: int = 0,
+    ) -> dict[str, SessionDifficulty]:
         rows = await self.pool.fetch(
-            """SELECT p.family_id,count(*) AS total
+            """SELECT p.family_id,count(*) AS total,
+              bool_or(flags.mistake) AS mistake, bool_or(flags.hint OR p.hints_used>0) AS hint,
+              bool_or(flags.retry) AS retry,
+              bool_or(p.outcome='solution_viewed') AS review,
+              bool_or(p.outcome='failed') AS failed
             FROM adaptive_slots sl JOIN issued_problems p ON p.id=sl.problem
             JOIN users u ON u.id=p.user_id
+            CROSS JOIN LATERAL (
+                SELECT bool_or(t.is_correct IS FALSE) IS TRUE AS mistake,
+                       bool_or(t.used_hint IS TRUE) IS TRUE AS hint,
+                       bool_or(t.attempt_no>1 AND t.is_correct) IS TRUE AS retry
+                FROM attempts t WHERE t.problem_id=p.id
+            ) flags
             WHERE sl.session_id=$1 AND u.telegram_user_id=$2 AND sl.position >= $3
-            AND (p.outcome IN ('failed','solution_viewed') OR EXISTS(
-                SELECT FROM attempts t WHERE t.problem_id=p.id
-                AND (NOT t.is_correct OR t.used_hint IS TRUE)
-            ))
+              AND (p.outcome IN ('failed','solution_viewed') OR flags.mistake OR flags.hint)
             GROUP BY p.family_id""", session_id, self.learner, from_position,
         )
-        return {row["family_id"]: row["total"] for row in rows}
+        return {
+            row["family_id"]: SessionDifficulty(row["total"], tuple(
+                key for key in ("mistake", "hint", "retry", "review", "failed") if row[key]
+            )) for row in rows
+        }
 
     async def answer_delta(self, session_id: UUID, message_id: int) -> Any:
         from app.adaptive.store import sync

@@ -296,13 +296,19 @@ def _recommendation_copy(
     }.get(item.basis, "Следующий шаг")
     if item.by_number:
         reason = "За всё время " + item.reason
-    elif lesson and (item.basis == "session" or item.basis == "gap" and item.current_difficulty):
-        reason = "В этой тренировке здесь была ошибка или понадобилась помощь"
+    elif lesson and item.observations and item.basis in {"session", "gap", "check"}:
+        labels = {
+            "mistake": "ошибка", "hint": "подсказка", "retry": "повторная попытка",
+            "review": "открыт разбор", "failed": "не решено",
+        }
+        reason = "За занятие: " + " · ".join(labels[code] for code in item.observations)
     elif item.basis == "practice" and item.remaining:
         reason = remaining_practice(item.remaining)
         if lesson and not changed_here:
             reason = "Серия из прошлых занятий. " + reason
-    elif lesson and item.basis in {"gap", "check"} and not changed_here:
+    elif lesson and item.basis == "gap":
+        reason = "Повторные затруднения на прошлых занятиях"
+    elif lesson and item.basis == "check" and not changed_here:
         reason = "По результатам прошлых занятий: " + item.reason
     else:
         reason = item.reason.capitalize()
@@ -1070,10 +1076,7 @@ def _result_card(
     mistakes = totals.get("wrong_tasks", 0) - totals.get("retry_only", 0)
     mistakes -= totals.get("retry_and_hint", 0)
     if mistakes > 0:
-        notes.append(f"Были ошибки в заданиях без верного ответа: {mistakes}")
-    known_help = sum(totals.get(key, 0) for key in ("retry_only", "hint_only", "retry_and_hint"))
-    if totals["solved"] - totals["independent"] > known_help:
-        notes.append("В серию идут новые задачи, решённые с первой попытки без помощи.")
+        notes.append(f"Заданий с ошибкой без верного ответа: {mistakes}")
     complete = totals.get("completed", totals["issued"]) == totals["issued"]
     facts: list[str] = []
     if is_final and complete:
@@ -1120,6 +1123,7 @@ def _result_card(
         retry_only=totals.get("retry_only", 0), hint_only=totals.get("hint_only", 0),
         retry_and_hint=totals.get("retry_and_hint", 0), reviewed=totals.get("review_only", 0),
         unfinished=totals["issued"] - totals.get("completed", totals["issued"]),
+        known_repeat=totals.get("known_repeat", 0),
     )
 
 
@@ -1165,13 +1169,18 @@ async def _result_recommendation(
     repository: Any, store: Session, session_id: Any, totals: Any, *, from_position: int = 0,
 ) -> SelectionReason | None:
     history, insights = await _learner_inputs(repository, store.learner)
+    difficulties = await store.difficulties(session_id, from_position=from_position)
     reasons = _select(
         "personal", store.learner, history, insights,
         excluded=await store.excluded_for_learner(), size=1, recommendations_only=True,
-        difficulties=await store.difficulties(session_id, from_position=from_position),
+        difficulties={family: detail.total for family, detail in difficulties.items()},
         include_practice=totals["independent"] < totals["issued"],
     ).reasons
-    return reasons[0] if reasons else None
+    if not reasons:
+        return None
+    item = reasons[0]
+    detail = difficulties.get(item.family)
+    return replace(item, observations=detail.observations) if detail else item
 
 
 def _checkpoint_button(message: Message, problem_id: Any) -> InlineKeyboardButton | None:

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.adaptive.engine import Stage, State
+from app.adaptive.session import SessionDifficulty
 from app.bot import adaptive
 from app.bot.progress import _recommendation, _summary_action
 from app.bot.progress_image import _recommendation as image_tip
@@ -41,7 +42,7 @@ async def test_progress_and_summary_match_personal_plan(monkeypatch, profile):
         excluded_for_learner=AsyncMock(return_value=[]),
         totals=AsyncMock(return_value={"issued": 5, "completed": 5, "solved": 2, "independent": 1}),
         summary_deltas=AsyncMock(return_value=[]),
-        difficulties=AsyncMock(return_value={GAP: 2}),
+        difficulties=AsyncMock(return_value={GAP: SessionDifficulty(2, ("hint",))}),
     )
     monkeypatch.setattr(adaptive, "Session", lambda *_: store)
     monkeypatch.setattr(adaptive, "_learner_inputs", AsyncMock(return_value=(history, insights)))
@@ -63,7 +64,8 @@ async def test_progress_and_summary_match_personal_plan(monkeypatch, profile):
         b.callback_data == route for row in hub.kwargs["reply_markup"].inline_keyboard for b in row
     )
     assert adaptive.title(GAP) in summary.args[2]
-    assert "В этой тренировке здесь была ошибка или понадобилась помощь" in summary.args[2]
+    assert "За занятие: подсказка" in summary.args[2]
+    assert "ошибка" not in summary.args[2]
     assert (label, route) in [
         (b.text, b.callback_data)
         for row in summary.kwargs["reply_markup"].inline_keyboard for b in row

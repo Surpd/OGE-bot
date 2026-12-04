@@ -48,6 +48,7 @@ class VisualBreakdown:
     reviewed: int = 0
     unfinished: int = 0
     first_pass_only: bool = False
+    known_repeat: int = 0
 
     @property
     def total(self) -> int:
@@ -62,19 +63,20 @@ class VisualBreakdown:
         elif self.hint_only == supported:
             help_label = "Верно с подсказкой"
         elif self.retry_and_hint == supported:
-            help_label = "Верно после ошибки с подсказкой"
+            help_label = "Верно с подсказкой и после ошибки"
         groups = (
             ("accent", self.independent,
              "С первой без подсказки" if self.first_pass_only else "Самостоятельно"),
             ("other", supported, help_label),
-            ("warm", self.assisted - supported,
-             "Верно · мало данных" if self.first_pass_only else "Верно вне серии"),
+            ("warm", self.known_repeat, "Верно на знакомой задаче"),
+            ("unknown", self.assisted - supported - self.known_repeat,
+             "Верно · самостоятельность неясна"),
             ("unsolved", self.unsolved - self.reviewed - self.unfinished, "Не решено"),
             ("skip", self.reviewed, "Открыт разбор"),
             ("outline", self.unfinished, "Не завершено"),
             ("hatch", self.skipped, "Пропущено"),
         )
-        if min(self.retry_only, self.hint_only, self.retry_and_hint,
+        if min(self.retry_only, self.hint_only, self.retry_and_hint, self.known_repeat,
                *(count for _, count, _ in groups)) < 0:
             raise ValueError("Result counters must partition the issued tasks")
         return tuple(group for group in groups if group[1])

@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -26,9 +27,14 @@ def _message(message_id, **kwargs):
 
 
 def test_result_overflow_moves_detail_to_action_and_preserves_text_fallback():
+    from app.bot.bop_v3.scene import Counters, Rows, project
+
     practice = tuple(
-        VisualPractice(f"Длинное название типа {i} " + "геометрия " * 5, i % 3, 3)
-        for i in range(24)
+        VisualPractice(f"Длинное название типа {i}", 3, 3, True, "Закрепил", "new")
+        for i in range(4)
+    ) + (
+        VisualPractice("Продвинулся в серии", 1, 3, change="advanced"),
+        VisualPractice("Прерванная серия", 0, 3, change="interrupted"),
     )
     card = result_card("Итог", 5, 3, 2, 1, practice=practice)
     caption, needs_details = result_caption(card, "Хочешь продолжить?")
@@ -36,6 +42,15 @@ def test_result_overflow_moves_detail_to_action_and_preserves_text_fallback():
     assert result_caption(card) == (None, True)
     fallback = result_fallback(card)
     assert all(item.label in fallback for item in practice)
+    blocks = project(card).blocks
+    assert not any(isinstance(block, Rows) for block in blocks)
+    counters = next(block for block in blocks if isinstance(block, Counters))
+    expected = [("Закрепил", "4"), ("Продвинулся", "1"), ("Серия прервана", "1")]
+    assert len(practice) == sum(int(metric.value) for metric in counters.metrics)
+    assert [(metric.label, metric.value) for metric in counters.metrics] == expected
+    short = result_fallback(card, summarize_types=True)
+    assert all(f"{label}: {count}" in short for label, count in expected)
+    assert "Все типы" in short
 
 
 def test_result_voice_facts_require_complete_verified_counts():
@@ -55,7 +70,7 @@ def test_result_voice_facts_require_complete_verified_counts():
         **totals, "solved": 0, "independent": 0, "wrong_tasks": 3,
     }, [], is_final=True)
     assert hard.voice_facts == ("hard_verified",)
-    assert hard.note == "Были ошибки в заданиях без верного ответа: 3"
+    assert hard.note == "Заданий с ошибкой без верного ответа: 3"
     long_session = {**totals, "issued": 100, "completed": 100, "solved": 98,
                     "independent": 98, "wrong_tasks": 2}
     assert adaptive._result_card("Итог", long_session, [], is_final=True).voice_facts == (
@@ -527,22 +542,23 @@ def test_result_groups_partition_help_review_active_and_skips():
     from app.bot.presentation import has_mathematics
 
     card = result_card(
-        "Итоги тренировки", 10, 5, 1, 1, retry_only=1, hint_only=1, retry_and_hint=1,
-        reviewed=1, unfinished=1,
+        "Итоги тренировки", 10, 6, 1, 1, retry_only=1, hint_only=1, retry_and_hint=1,
+        reviewed=1, unfinished=1, known_repeat=1,
     )
     band = next(block for block in project(card).blocks if isinstance(block, Bands))
     assert sum(count for _, count, _ in band.values) == 10
     assert {label: count for _, count, label in band.values} == {
         "Самостоятельно": 1,
         "Верно с подсказкой или после ошибки": 3,
-        "Верно вне серии": 1,
-        "Не решено": 2,
+        "Верно на знакомой задаче": 1,
+        "Верно · самостоятельность неясна": 1,
+        "Не решено": 1,
         "Открыт разбор": 1,
         "Не завершено": 1,
         "Пропущено": 1,
     }
     text = result_fallback(card)
-    assert "Решено верно: 5 из 10" in text
+    assert "Решено верно: 6 из 10" in text
     assert all(f"{label}: {count}" in text for _, count, label in band.values)
     assert not has_mathematics(text)
 
@@ -552,9 +568,10 @@ def test_ten_correct_with_one_retry_and_recommendation_has_positive_reaction():
     from app.bot.bop_voice import select_voice
     from app.math.probability import EULER_COUNTS
 
-    item = plan_with_trace(
+    plan = plan_with_trace(
         [], {EULER_COUNTS: 10}, difficulties={EULER_COUNTS: 1}, recommendations_only=True,
-    ).reasons[0]
+    )
+    item = replace(plan.reasons[0], observations=("mistake", "retry"))
     totals = {
         "issued": 10, "completed": 10, "solved": 10, "independent": 9, "retry_only": 1,
         "wrong_tasks": 1,
@@ -567,7 +584,7 @@ def test_ten_correct_with_one_retry_and_recommendation_has_positive_reaction():
     selection = select_voice(card)
     assert selection and selection.id in {"BOP-011", "BOP-012", "BOP-013"}
     assert "верно после ошибки: 1" in result_fallback(card).casefold()
-    assert "В этой тренировке" in card.sections[0].entries[0].detail
+    assert card.sections[0].entries[0].detail == "За занятие: ошибка · повторная попытка"
     assert card.sections[0].title == "Стоит повторить"
 
 
@@ -586,6 +603,18 @@ def test_recommendation_explains_prior_practice_and_does_not_infer_difficulty_fr
     assert heading == "Продолжи закрепление"
     assert reason == "Серия из прошлых занятий. Ещё 2 самостоятельных решения подряд"
     assert not plan_with_trace([], {family: 10}, recommendations_only=True).reasons
+
+
+@pytest.mark.parametrize(("observations", "reason"), [
+    (("hint",), "За занятие: подсказка"),
+    (("mistake",), "За занятие: ошибка"),
+    (("review",), "За занятие: открыт разбор"),
+])
+def test_recommendations_name_only_observed_events(observations, reason):
+    item = SelectionReason(0, "OGE09-L1", 9, "трудности", 7,
+                           basis="gap", observations=observations)
+    assert adaptive._recommendation_copy(item, lesson=True)[2] == reason
+    assert adaptive._recommendation_copy(item)[2] == "Трудности"
 
 
 async def test_finishing_active_task_explains_skip_and_keeps_saved_accounting(monkeypatch):

@@ -20,12 +20,12 @@ def result_card(
     recommendation_action: str = "", voice_event: str = "",
     voice_facts: tuple[str, ...] = (),
     retry_only: int = 0, hint_only: int = 0, retry_and_hint: int = 0,
-    reviewed: int = 0, unfinished: int = 0, first_pass_only: bool = False,
+    reviewed: int = 0, unfinished: int = 0, first_pass_only: bool = False, known_repeat: int = 0,
     recommendation_reason: str = "", recommendation_title: str = "Следующий шаг",
 ) -> VisualCard:
     breakdown = VisualBreakdown(
         independent, solved - independent, issued - solved - skipped, skipped,
-        retry_only, hint_only, retry_and_hint, reviewed, unfinished, first_pass_only,
+        retry_only, hint_only, retry_and_hint, reviewed, unfinished, first_pass_only, known_repeat,
     )
     breakdown.groups()
     return VisualCard(
@@ -64,7 +64,9 @@ def result_fallback(card: VisualCard, *, summarize_types: bool = False) -> Train
     if card.practice:
         blocks.append(("section", "Что изменилось по типам"))
         if summarize_types:
-            blocks.append(("stats", practice_summary(card.practice, "Все изменения")))
+            counts = "\n".join(f"{metric.label}: {metric.value}" for metric in
+                               practice_metrics(card.practice))
+            blocks.append(("stats", f"{counts}\nПодробнее — «Все типы»."))
         else:
             blocks.extend(("stats", f"{item.label}\n{item.status}.") for item in card.practice)
     for section in card.sections:
@@ -81,12 +83,17 @@ def result_caption(card: VisualCard, intro: str = "") -> tuple[str | None, bool]
     return intro or None, len(card.practice) > 3
 
 
-def practice_summary(items: tuple[VisualPractice, ...], prefix: str = "Ещё") -> str:
+def practice_metrics(items: tuple[VisualPractice, ...]) -> tuple[VisualMetric, ...]:
     labels = {
-        "new": "закрепление", "restored": "восстановление", "confirmed_again": "закрепление снова",
-        "review": "подтверждение", "advanced": "продвижение", "interrupted": "прерванная серия",
-        "difficulty": "стоит повторить", "check": "стоит проверить",
+        "new": "Закрепил", "restored": "Восстановил серию", "confirmed_again": "Закрепил снова",
+        "review": "Подтвердил", "advanced": "Продвинулся", "interrupted": "Серия прервана",
+        "difficulty": "Стоит повторить", "check": "Стоит проверить",
     }
-    counts = Counter(labels.get(item.change, "закрепление") for item in items)
-    details = ", ".join(f"{label} — {count}" for label, count in counts.items())
-    return f"{prefix}: {details}. Подробнее — «Все типы»."
+    counts = Counter(item.change for item in items)
+    metrics = tuple(VisualMetric(str(counts[key]), label) for key, label in labels.items()
+                    if counts[key])
+    unspecified = [item for item in items if item.change not in labels]
+    if not unspecified:
+        return metrics
+    fallback = Counter("Закреплён" if item.confirmed else "Есть серия" for item in unspecified)
+    return (*metrics, *(VisualMetric(str(count), label) for label, count in fallback.items()))

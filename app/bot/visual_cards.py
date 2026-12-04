@@ -13,7 +13,7 @@ from pathlib import Path
 from matplotlib import get_data_path
 from PIL import Image, ImageDraw, ImageFont
 
-from app.bot.result_cards import practice_summary
+from app.bot.result_cards import practice_metrics
 from app.bot.visual_models import (
     VisualBreakdown,
     VisualCard,
@@ -763,7 +763,7 @@ def _v3_heading(canvas: _Canvas, card: VisualCard, composition: str) -> int:
 def _outcome_groups(result: VisualBreakdown) -> tuple[tuple[int, str, str], ...]:
     colors = {
         "accent": "good", "other": "other_correct", "warm": "warm", "unsolved": "bad",
-        "skip": "skipped_segment", "outline": "line", "hatch": "muted",
+        "skip": "skipped_segment", "outline": "line", "hatch": "muted", "unknown": "line",
     }
     try:
         return tuple((count, label, colors[tone]) for tone, count, label in result.groups())
@@ -823,12 +823,19 @@ def _v3_result(
     beside = composition == "result-score" and bool(pose_for_card(card))
     if beside:
         bottom = max(bottom, _v3_dialogue(canvas, card, y, x=176, width=85, height=102))
-    for index, (count, label, color) in enumerate(groups):
-        x = (_PAD + index % 2 * (_CONTENT / 2)) if beside else 198
-        row = bottom + 5 + index // 2 * 20 if beside else y + 10 + index * 22
-        canvas.circle(x + 4, row + 7, 3.5, "arc" if color == "good" else color)
-        canvas.text(x + 13, row, f"{count} · {label}", 14, fill="graphite")
-    return bottom + (45 if beside else 4)
+    origin = _PAD if beside else 198
+    columns = 2 if beside else 1
+    width = (_RIGHT - origin) / columns
+    top = bottom + 5 if beside else y + 10
+    for batch in batched(groups, columns):
+        height = 0
+        for index, (count, label, color) in enumerate(batch):
+            x = origin + index * width
+            canvas.circle(x + 4, top + 7, 3.5, "arc" if color == "good" else color)
+            lines = canvas.wrap(f"{count} · {label}", width - 14, 14)
+            height = max(height, canvas.paragraph(x + 13, top, lines, 14, 17, fill="graphite"))
+        top += height + 5
+    return max(bottom, top) + 4
 
 
 def _v3_progress(
@@ -911,7 +918,11 @@ def _result_practice(canvas: _Canvas, y: int, skills: tuple[VisualPractice, ...]
     canvas.line(((_PAD, y), (_RIGHT, y)))
     canvas.text(_PAD, y + 9, "Изменения по типам", 18, bold=True, fill="graphite")
     y += 37
-    for skill in skills[:3]:
+    if len(skills) > 3:
+        y = _metrics(canvas, y, practice_metrics(skills), compact=True)
+        canvas.text(_PAD, y + 4, "Подробности — «Все типы».", 13, fill="muted")
+        return y + 24
+    for skill in skills:
         if not (1 <= skill.target <= 16 and 0 <= skill.count <= skill.target
                 and skill.confirmed == (skill.count == skill.target)):
             raise CardLayoutError("Visual card practice count conflicts with its target or status")
@@ -928,9 +939,6 @@ def _result_practice(canvas: _Canvas, y: int, skills: tuple[VisualPractice, ...]
         status = canvas.wrap(skill.status, _CONTENT, 13)
         y += canvas.paragraph(_PAD, y + 2, status, 13, 16,
                               fill="good" if skill.confirmed else "muted") + 8
-    if len(skills) > 3:
-        rest = canvas.wrap(practice_summary(skills[3:]), _CONTENT, 13)
-        y += canvas.paragraph(_PAD, y, rest, 13, 16, fill="muted")
     return y
 
 

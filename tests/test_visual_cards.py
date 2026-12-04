@@ -191,7 +191,7 @@ def test_result_legend_preserves_distinct_outcomes_and_layout_is_bounded(transcr
 @pytest.mark.parametrize(("title", "breakdown", "practice", "recommendation", "colors"), (
     ("Промежуточный итог", VisualBreakdown(3, 2, 0, 0),
      (VisualPractice("Медиана к гипотенузе по клеткам", 2, 3),), "",
-     ((120, (37, 96, 67)), (310, (249, 232, 200)))),
+     ((120, (37, 96, 67)), (310, (203, 210, 194)))),
     ("Промежуточный итог", VisualBreakdown(3, 0, 2, 0), (), "",
      ((120, (37, 96, 67)), (310, (144, 61, 52)))),
     ("Итог тренировки", VisualBreakdown(1, 0, 3, 1),
@@ -213,13 +213,13 @@ def test_aggregate_summary_examples_at_mobile_widths(
     assert positions["/ 5"][0] > label_x
     assert positions["/ 5"][1] < label_y
     assert f"{breakdown.independent} · Самостоятельно" in positions
-    assert all(f"{count} · {label}" in positions for _, count, label in breakdown.groups())
+    painted = " ".join(text for _, _, text in transcript)
+    assert all(f"{count} · {label}" in painted for _, count, label in breakdown.groups())
     assert "0 · Пропущено" not in positions
     assert "По заданиям" not in positions
     assert ("Изменения по типам" in positions) == bool(practice)
     assert ("Что повторить" in positions) == bool(recommendation)
     assert not {"Продолжить", "Мой прогресс", "В меню"} & positions.keys()
-    painted = " ".join(text for _, _, text in transcript)
 
     for display_width in (360, 390, 430):
         ratio = display_width / 400
@@ -254,7 +254,8 @@ def test_aggregate_only_summary_never_infers_an_outcome_order(transcript, breakd
     painted = {text for _, _, text in transcript}
     assert f"/ {breakdown.total}" in painted
     assert str(breakdown.independent + breakdown.assisted) in painted
-    assert all(f"{count} · {label}" in painted for _, count, label in breakdown.groups())
+    copy = " ".join(text for _, _, text in transcript)
+    assert all(f"{count} · {label}" in copy for _, count, label in breakdown.groups())
     assert not any(line.startswith("0 · ") for line in painted)
     assert not {"По заданиям", "№1", "Изменения по типам"} & painted
 

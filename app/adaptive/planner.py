@@ -40,7 +40,7 @@ class SelectionReason:
     by_number: bool = False
     basis: str = ""
     remaining: int | None = None
-    current_difficulty: bool = False
+    observations: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -113,7 +113,7 @@ def plan_with_trace(
         difficulty = (difficulties or {}).get(family, 0)
         if difficulty and state.opened <= state.closed and state.stage != Stage.CONFIRMED:
             base = max(base, 7.0)
-            reason, basis = "в этом типе была ошибка или понадобилась помощь", "session"
+            reason, basis = "этот тип стоит отработать", "session"
         else:
             difficulty = 0
         focus = (
@@ -184,7 +184,7 @@ def plan_with_trace(
         )
         reasons.append(SelectionReason(
             len(slots) - 1, choice, number, reason, score, by_number,
-            "number" if by_number else basis, remaining, bool((difficulties or {}).get(choice)),
+            "number" if by_number else basis, remaining,
         ))
         counts[choice] += 1
         construction_counts[operations[choice]] += 1

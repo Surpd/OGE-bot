@@ -5,7 +5,7 @@ from functools import lru_cache
 from typing import Concatenate
 
 from app.bot.bop_v3.raster import Canvas, artwork, font, px
-from app.bot.bop_v3.scene import Bands, Copy, Grid, Portrait, Rows, Scene, Score, Stats
+from app.bot.bop_v3.scene import Bands, Copy, Counters, Grid, Portrait, Rows, Scene, Score, Stats
 from app.bot.bop_v3.tokens import BODY, MAX_HEIGHT, PAD, SCALE
 from app.bot.visual_models import VisualEntry, VisualTile
 
@@ -111,8 +111,8 @@ class Layout:
                       17, weight=720)
         else:
             end = self.text(f"из {score.total}", x, end, width, 14, weight=720)
-        label = f"верно · {score.label}" if score.arc else score.label
-        return self.text(label, x, end + 3, width - (24 if score.arc else 0), 13, tone="muted")
+        label_width = width - (24 if score.arc else 0)
+        return self.text(score.label, x, end + 3, label_width, 13, tone="muted")
 
     def hero(self, scene: Scene, y: float) -> float:
         actor = scene.portrait if scene.hero not in {"lower", "inline"} else None
@@ -208,7 +208,10 @@ class Layout:
                 y = self.actor(actor, x + 6, y + 2, width - 12, 116, side=True) + 9
         return y
 
-    def metrics(self, block: Stats, y: float) -> float:
+    def metrics(self, block: Stats | Counters, y: float) -> float:
+        if isinstance(block, Counters):
+            self.rule(y)
+            y = self.text(block.title, PAD, y + 9, BODY, 22, weight=650, display=True) + 7
         for index in range(0, len(block.metrics), 3):
             batch = block.metrics[index:index + 3]
             width = BODY / len(batch)
@@ -225,11 +228,14 @@ class Layout:
     def band_mark(self, tone: str, x: float, y: float, w: float, h: float) -> None:
         if tone == "hatch":
             self.at(Canvas.hatch, x, y, w, h)
-        elif tone == "outline":
+        elif tone == "outline" and w > 2:
             self.at(Canvas.rect, x, y, w, h, 2, "unsolved")
             self.at(Canvas.rect, x + 1, y + 1, w - 2, h - 2, 1, "paper")
+        elif tone == "unknown":
+            self.at(Canvas.rect, x, y, w, h, 2, "line")
+            self.at(Canvas.rect, x, y + h / 2 - 1, w, 2, 0, "muted")
         else:
-            self.at(Canvas.rect, x, y, w, h, 2, tone)
+            self.at(Canvas.rect, x, y, w, h, 2, "unsolved" if tone == "outline" else tone)
 
     def distribution(self, block: Bands, y: float) -> float:
         total = sum(value for _, value, _ in block.values)
@@ -297,6 +303,13 @@ class Layout:
                 y = max(y, self.text(f"Баллы первых проверок: {block.written_points}",
                                      PAD + 188, section_start + 6, BODY - 188,
                                      13, tone="muted", right=True) + 9)
+            if block.design == "bars":
+                if part:
+                    y = self.text("На 2 балла из первых проверок", PAD, y - 4, BODY,
+                                  13, tone="muted") + 8
+                else:
+                    y = max(y, self.text("Верно из задач с ответом", PAD + 148, section_start + 6,
+                                         BODY - 148, 13, tone="muted", right=True) + 9)
             for index in range(0, len(tiles), columns):
                 self.rule(y - 5)
                 y = max(self.tile(tile, block.design, PAD + i * cell, y, cell)
@@ -312,7 +325,7 @@ class Layout:
             if isinstance(block, Rows):
                 self.rule(y + 2)
                 y = self.rows(block, y + 10, scene.portrait)
-            elif isinstance(block, Stats):
+            elif isinstance(block, Stats | Counters):
                 y = self.metrics(block, y + 3)
             elif isinstance(block, Bands):
                 y = self.distribution(block, y + 3)

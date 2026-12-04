@@ -15,7 +15,8 @@
         "review_only": 0,
         "retry_only": 1,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "retry",
@@ -61,13 +62,17 @@
       "position": 0,
       "family": "OGE10-F005-EULER-COUNTS",
       "number": 10,
-      "reason": "в этом типе была ошибка или понадобилась помощь",
+      "reason": "этот тип стоит отработать",
       "score": 8.0,
       "by_number": false,
       "basis": "session",
       "remaining": null,
-      "current_difficulty": true
+      "observations": [
+        "mistake",
+        "retry"
+      ]
     },
+    "shown_reason": "За занятие: ошибка · повторная попытка",
     "buttons": [
       [
         "Диаграмма по числу исходов"
@@ -100,7 +105,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "independent",
@@ -125,6 +131,7 @@
       "strong_verified"
     ],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -151,7 +158,8 @@
         "review_only": 0,
         "retry_only": 1,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "independent",
@@ -187,8 +195,9 @@
       "by_number": false,
       "basis": "practice",
       "remaining": 2,
-      "current_difficulty": false
+      "observations": []
     },
+    "shown_reason": "Ещё 2 самостоятельных решения подряд",
     "buttons": [
       [
         "Вероятность случайного выбора"
@@ -218,7 +227,8 @@
         "review_only": 0,
         "retry_only": 3,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "retry",
@@ -244,6 +254,7 @@
       "mixed_verified"
     ],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -270,7 +281,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 2,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "hint",
@@ -295,8 +307,24 @@
       "significant_help",
       "mixed_verified"
     ],
-    "recommendation": null,
+    "recommendation": {
+      "position": 0,
+      "family": "OGE10-F005-TREE",
+      "number": 10,
+      "reason": "этот тип стоит отработать",
+      "score": 9.0,
+      "by_number": false,
+      "basis": "session",
+      "remaining": null,
+      "observations": [
+        "hint"
+      ]
+    },
+    "shown_reason": "За занятие: подсказка",
     "buttons": [
+      [
+        "Дерево вероятностей"
+      ],
       [
         "К тренировкам"
       ],
@@ -322,7 +350,8 @@
         "review_only": 1,
         "retry_only": 0,
         "hint_only": 1,
-        "retry_and_hint": 1
+        "retry_and_hint": 1,
+        "known_repeat": 0
       },
       "outcomes": [
         "failed",
@@ -349,6 +378,7 @@
       "mixed_verified"
     ],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -375,7 +405,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "skip",
@@ -394,6 +425,7 @@
     "next_step": [],
     "voice_facts": [],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -420,7 +452,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "independent",
@@ -439,6 +472,7 @@
     "next_step": [],
     "voice_facts": [],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "Ещё 5 заданий →",
@@ -465,7 +499,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "independent",
@@ -490,6 +525,7 @@
       "strong_verified"
     ],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -516,7 +552,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "independent",
@@ -532,6 +569,7 @@
     "next_step": [],
     "voice_facts": [],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -558,7 +596,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "independent",
@@ -574,6 +613,7 @@
     "next_step": [],
     "voice_facts": [],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -600,7 +640,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "independent",
@@ -633,6 +674,7 @@
       "strong_verified"
     ],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -659,7 +701,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "independent",
@@ -686,6 +729,7 @@
       "strong_verified"
     ],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -712,7 +756,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "independent",
@@ -739,6 +784,7 @@
       "strong_verified"
     ],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -765,7 +811,8 @@
         "review_only": 0,
         "retry_only": 1,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "retry",
@@ -795,6 +842,7 @@
       "mixed_verified"
     ],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -821,7 +869,8 @@
         "review_only": 0,
         "retry_only": 1,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "retry",
@@ -864,6 +913,7 @@
       "mixed_verified"
     ],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "Все типы"
@@ -885,7 +935,7 @@
         "issued": 5,
         "completed": 5,
         "solved": 3,
-        "independent": 2,
+        "independent": 1,
         "wrong_tasks": 1,
         "hinted": 0,
         "reviewed": 0,
@@ -893,11 +943,12 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 1
       },
       "outcomes": [
         "repeat",
-        "independent",
+        "unknown",
         "independent",
         "skip",
         "failed"
@@ -918,6 +969,7 @@
       "mixed_verified"
     ],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "К тренировкам"
@@ -944,7 +996,8 @@
         "review_only": 0,
         "retry_only": 0,
         "hint_only": 0,
-        "retry_and_hint": 0
+        "retry_and_hint": 0,
+        "known_repeat": 0
       },
       "outcomes": [
         "independent",
@@ -977,8 +1030,9 @@
       "by_number": false,
       "basis": "gap",
       "remaining": null,
-      "current_difficulty": false
+      "observations": []
     },
+    "shown_reason": "Повторные затруднения на прошлых занятиях",
     "buttons": [
       [
         "Диаграмма с вероятностями точек"
@@ -1005,6 +1059,7 @@
     "next_step": [],
     "voice_facts": [],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": []
   },
   {
@@ -1040,6 +1095,7 @@
     ],
     "voice_facts": [],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "Подробнее по номерам"
@@ -1088,6 +1144,7 @@
     ],
     "voice_facts": [],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "Подробнее по номерам"
@@ -1167,6 +1224,7 @@
     ],
     "voice_facts": [],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "Подробнее по номерам"
@@ -1212,6 +1270,7 @@
     "next_step": [],
     "voice_facts": [],
     "recommendation": null,
+    "shown_reason": "",
     "buttons": [
       [
         "Тренировать №10"

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from app.bot.result_cards import practice_summary
+from app.bot.result_cards import practice_metrics
 from app.bot.visual_models import VisualCard, VisualEntry, VisualMetric, VisualTile, pose_for_card
 
 type GridStyle = Literal["bars", "marks", "map"]
@@ -38,6 +38,12 @@ class Stats:
 
 
 @dataclass(frozen=True)
+class Counters:
+    title: str
+    metrics: tuple[VisualMetric, ...]
+
+
+@dataclass(frozen=True)
 class Score:
     correct: int
     total: int
@@ -59,7 +65,7 @@ class Grid:
     written_points: str = ""
 
 
-type Block = Copy | Rows | Stats | Bands | Grid
+type Block = Copy | Rows | Stats | Counters | Bands | Grid
 
 
 @dataclass(frozen=True)
@@ -92,21 +98,19 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
         if card.note:
             blocks.append(Copy(card.note))
             deferred_note = ""
-        if card.practice:
-            blocks.append(Rows("Что изменилось по типам", tuple(
-                VisualEntry(item.label, detail=item.status,
+        if len(card.practice) > 3:
+            blocks.append(Counters("По типам за тренировку", practice_metrics(card.practice)))
+            blocks.append(Copy("Подробности — «Все типы»."))
+        elif card.practice:
+            blocks.append(Rows("По типам за тренировку", tuple(
+                VisualEntry(item.label, detail=item.status.split(". ", 1)[0],
                             value=f"{item.count}/{item.target}" if item.show_meter else "",
                             meter=(item.count, item.target) if item.show_meter else None,
                             tone="good" if item.confirmed else "")
                 for item in card.practice[:3]
             )))
-            if len(card.practice) > 3:
-                blocks.append(Copy(practice_summary(card.practice[3:])))
     elif (progress := card.progress) is not None:
-        label = (
-            f"{progress.rate} среди задач с ответом" if progress.answered else "Нет ответов"
-        )
-        score = Score(progress.correct, progress.answered, label, arc=True)
+        score = Score(progress.correct, progress.answered, "верно среди задач с ответом", arc=True)
         if card.note:
             blocks.append(Copy(card.note))
             deferred_note = ""
@@ -118,14 +122,11 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
     if card.tiles:
         written = card.metrics[3].value if len(card.metrics) > 3 else ""
         blocks.append(Grid(card.tiles, grid_style, written))
-        if grid_style == "bars":
-            legend = "Первая часть: верно из задач с ответом. Прочерк — ответов пока нет."
-            if written:
-                legend += "\nПисьменная часть: работы на 2 балла из первых проверенных"
-            blocks.append(Copy(legend))
+        if grid_style == "bars" and any(not tile.answered for tile in card.tiles):
+            blocks.append(Copy("Прочерк — пока нет данных."))
         elif grid_style == "marks":
             blocks.append(Copy("— нет данных · «мало» — недостаточно ответов для оценки."))
-        else:
+        elif grid_style == "map":
             blocks.append(Copy("— нет данных · Оранжевая линия — данных достаточно."))
 
     for section in card.sections:
