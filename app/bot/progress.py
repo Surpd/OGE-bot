@@ -649,15 +649,25 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
     if section == "summary":
         total = insights["total"]
         primary = (
-            f"№1–19 · Задачи с ответом: {total['correct']} верно из {total['answered_tasks']}"
+            f"№1–19 · Верно: {total['correct']} из {total['answered_tasks']}. "
+            "Учтены задачи с ответом."
             if total["answered_tasks"] else "№1–19 · Пока нет задач с ответом."
         )
         lines = ["Мой прогресс · за всё время", "", primary]
         if total["skipped"]:
             lines.append(f"Пропущено: {total['skipped']}")
         if "written" in insights:
-            points = sum(r.get("first_points", 0) for r in insights["written"].values())
-            lines.append(f"№20–25 · Баллы первых проверенных работ: {points}")
+            written = insights["written"].values()
+            checked = sum(row.get("first_graded", 0) for row in written)
+            if checked:
+                full = sum(row.get("first_full", 0) for row in written)
+                points = sum(row.get("first_points", 0) for row in written)
+                lines.extend((
+                    f"№20–25 · На 2 балла: {full} из {checked}. Учтены первые проверенные работы.",
+                    f"Баллы первых проверенных работ: {points} (предварительно)",
+                ))
+            else:
+                lines.append("№20–25 · Пока нет первых работ с баллами.")
         lines.extend(("", _recommendation(insights)))
         return "\n".join(lines)
     if section == "details":

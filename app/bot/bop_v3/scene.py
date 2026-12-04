@@ -119,7 +119,7 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
         written = card.metrics[3].value if len(card.metrics) > 3 else ""
         blocks.append(Grid(card.tiles, grid_style, written))
         if grid_style == "bars":
-            legend = "Первая часть: верно из задач с ответом. — нет ответов"
+            legend = "Первая часть: верно из задач с ответом. Прочерк — ответов пока нет."
             if written:
                 legend += "\nПисьменная часть: работы на 2 балла из первых проверенных"
             blocks.append(Copy(legend))

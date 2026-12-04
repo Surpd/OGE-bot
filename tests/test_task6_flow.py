@@ -443,7 +443,7 @@ async def test_progress_uses_dashboard_metrics_and_number_selector() -> None:
     progress_message = _message(780, "📊 Прогресс")
     await show_progress_text(progress_message, repository)
     text = progress_message.answer.await_args.args[0]
-    assert "Задачи с ответом: 1 верно из 1" in text
+    assert "Верно: 1 из 1. Учтены задачи с ответом." in text
     details = _message(780, "📊 Подробнее")
     await show_progress_details(details, repository)
     details_text = details.answer.await_args.args[0]
