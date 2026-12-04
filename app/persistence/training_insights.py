@@ -13,11 +13,13 @@ from typing import Any
 
 NUMBERS = tuple(range(1, 20))
 MIN_ANSWERED_SAMPLE = 5
+_DETAIL_COUNTS = ("unanswered_skipped", "unanswered_reviewed", "unanswered_active",
+                  "other_correct_attempt")
 METRICS = ("issued", "completed", "answered_tasks", "attempts", "incorrect_attempts", "correct",
            "first_correct", "second_correct",
            "unassisted_correct", "assisted_correct", "unknown_assistance",
            "unknown_correct_attempt",
-           "error_tasks", "failed", "skipped", "hints_used", "solutions_viewed")
+           "error_tasks", "failed", "skipped", "hints_used", "solutions_viewed", *_DETAIL_COUNTS)
 
 _COMPLETED = frozenset({"solved", "failed", "skipped", "solution_viewed"})
 _STORY_NAMES = {
@@ -203,6 +205,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         # result proves one answer but not its attempt number or hint use.
         answered = bool(attempts) or (not attempts and outcome in {"solved", "failed"})
         successful = next((a for a in attempts if a.get("is_correct")), None)
+        successful_no = (successful or {}).get("attempt_no")
         has_error = any(a.get("is_correct") is False for a in attempts)
         # Only the attempt-time flag proves whether a correct answer was assisted.
         used_hint = successful.get("used_hint") if successful else None
@@ -212,19 +215,21 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             "attempts": len(attempts),
             "incorrect_attempts": sum(a.get("is_correct") is False for a in attempts),
             "correct": int(correct),
-            "first_correct": int(correct and successful is not None
-                                 and successful.get("attempt_no") == 1),
-            "second_correct": int(correct and successful is not None
-                                  and successful.get("attempt_no") == 2),
+            "first_correct": int(correct and successful_no == 1),
+            "second_correct": int(correct and successful_no == 2),
             "unassisted_correct": int(correct and used_hint is False),
             "assisted_correct": int(correct and used_hint is True),
             "unknown_assistance": int(correct and used_hint is None),
-            "unknown_correct_attempt": int(correct and successful is None),
+            "unknown_correct_attempt": int(correct and successful_no is None),
             "error_tasks": int(has_error),
             "failed": int(outcome == "failed"), "skipped": int(outcome == "skipped"),
             "hints_used": int(record.get("hints_used") or 0),
             "solutions_viewed": int(bool(record.get("solution_viewed"))
                                     or outcome == "solution_viewed"),
+            "unanswered_skipped": int(not answered and outcome == "skipped"),
+            "unanswered_reviewed": int(not answered and outcome == "solution_viewed"),
+            "unanswered_active": int(not answered and outcome in {"issued", "active"}),
+            "other_correct_attempt": int(correct and successful_no not in {None, 1, 2}),
         }
         for target in (total, numbers[number], bucket):
             for metric, value in metrics.items():
@@ -233,7 +238,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             **record,
             "family_name": bucket["name"],
             "has_error": has_error,
-            "correct_attempt_no": successful.get("attempt_no") if successful else None,
+            "correct_attempt_no": successful_no,
             "correct_used_hint": used_hint,
         })
     return _with_success_rates({"total": total, "numbers": numbers,
@@ -290,7 +295,12 @@ _METRIC_ROWS = """, metrics AS (
         (p.outcome='solved' AND a.correct_no IS NULL)::int AS unknown_correct_attempt,
         a.has_error::int AS error_tasks, (p.outcome='failed')::int AS failed,
         (p.outcome='skipped')::int AS skipped, COALESCE(p.hints_used,0) AS hints_used,
-        (p.solution_viewed OR p.outcome='solution_viewed')::int AS solutions_viewed
+        (p.solution_viewed OR p.outcome='solution_viewed')::int AS solutions_viewed,
+        (a.attempts=0 AND p.outcome='skipped')::int AS unanswered_skipped,
+        (a.attempts=0 AND p.outcome='solution_viewed')::int AS unanswered_reviewed,
+        (a.attempts=0 AND p.outcome IN ('issued','active'))::int AS unanswered_active,
+        (p.outcome='solved' AND COALESCE(a.correct_no NOT IN (1,2),false))::int
+          AS other_correct_attempt
  FROM relevant p CROSS JOIN LATERAL (
    SELECT count(*)::bigint AS attempts,
           count(*) FILTER (WHERE is_correct IS FALSE)::bigint AS incorrect_attempts,
@@ -342,7 +352,14 @@ _SCENARIO_EVENTS = """, scenario_events AS (
         COALESCE(attempt.has_error,false)::int AS error_tasks,
         (event.outcome='failed')::int AS failed, (event.outcome='skipped')::int AS skipped,
         event.hints_used, (event.solution_viewed OR event.outcome='solution_viewed')::int
-          AS solutions_viewed
+          AS solutions_viewed,
+        (COALESCE(attempt.attempts,0)=0 AND event.outcome='skipped')::int AS unanswered_skipped,
+        (COALESCE(attempt.attempts,0)=0 AND event.outcome='solution_viewed')::int
+          AS unanswered_reviewed,
+        (COALESCE(attempt.attempts,0)=0 AND event.outcome IN ('issued','active'))::int
+          AS unanswered_active,
+        (event.outcome='solved' AND COALESCE(attempt.correct_no NOT IN (1,2),false))::int
+          AS other_correct_attempt
  FROM scenario_events event LEFT JOIN scenario_attempts attempt
    ON attempt.session_id=event.session_id AND attempt.position=event.number
 )
@@ -367,6 +384,11 @@ async def _postgres_insights(repository: Any, user_id: int, page: str,
                              number_filter: int | None = None) -> dict[str, Any]:
     section, offset, limit = _page(page, page_size)
     result = summarize([])
+    if section in {"history", "errors", "families"}:
+        # These routes initialize placeholders, not an actual number breakdown.
+        for bucket in (result["total"], *result["numbers"].values()):
+            for metric in _DETAIL_COUNTS:
+                del bucket[metric]
     result.update(page_offset=offset, page_total=0, paginated=True)
     prefix = _unified_metrics_cte()
     if section in {"summary", "numbers", "number"}:

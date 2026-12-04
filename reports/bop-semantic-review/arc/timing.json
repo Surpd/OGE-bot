@@ -1,0 +1,26 @@
+{
+  "ten-of-twelve": {
+    "samples": 16,
+    "bytes": 182961,
+    "p50_ms": 39.8,
+    "p95_ms": 46.7
+  },
+  "long-counts": {
+    "samples": 16,
+    "bytes": 181834,
+    "p50_ms": 37.2,
+    "p95_ms": 39.5
+  },
+  "no-answers": {
+    "samples": 16,
+    "bytes": 128770,
+    "p50_ms": 19.4,
+    "p95_ms": 21.8
+  },
+  "long-transition": {
+    "samples": 16,
+    "bytes": 188732,
+    "p50_ms": 28.1,
+    "p95_ms": 29.1
+  }
+}

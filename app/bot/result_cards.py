@@ -136,6 +136,7 @@ def practice_groups(
 
 def practice_page(
     items: tuple[VisualPractice, ...], page: int, first: int, end: int, *, whole: bool,
+    topic: str = "",
 ) -> tuple[VisualCard, int] | None:
     ordered = tuple(item for _, group in practice_groups(items) for item in group)
     pages = max(1, (len(ordered) + PRACTICE_PAGE_SIZE - 1) // PRACTICE_PAGE_SIZE)
@@ -144,6 +145,8 @@ def practice_page(
     start = page * PRACTICE_PAGE_SIZE
     position = f"Задание {end}" if first + 1 == end else f"Задания {first + 1}–{end}"
     subtitle = f"{'Вся тренировка' if whole else 'Блок тренировки'} · {position.lower()}"
+    if topic:
+        subtitle = f"{topic}\n{subtitle}"
     return VisualCard(
         "training_progress", TRAINING_PROGRESS, subtitle,
         practice=ordered[start:start + PRACTICE_PAGE_SIZE], personalized=True,

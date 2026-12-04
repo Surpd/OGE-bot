@@ -7,7 +7,7 @@ from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFont
 
-from app.bot.bop_v3.tokens import ASSETS, MAX_HEIGHT, PALETTE, SCALE, WIDTH
+from app.bot.bop_v3.tokens import ASSETS, MAX_HEIGHT, PALETTE, SCALE, WIDTH, ScoreArc
 
 DECODED_LIMIT = 8 * 1024 * 1024
 
@@ -146,14 +146,13 @@ class Canvas:
         else:
             self.stamp("tail-bottom", x + width * .55, y + height - 2)
 
-    def arc(self, x: float, y: float, portion: float) -> None:
-        width = 164
-        self.stamp("arc-164", x, y)
+    def arc(self, x: float, y: float, geometry: ScoreArc, portion: float) -> None:
+        right, bottom = px(x + geometry.diameter) - 1, px(y + geometry.diameter) - 1
+        bounds = (px(x), px(y), right, bottom)
+        stroke = px(geometry.stroke)
+        self.draw.arc(bounds, 180, 360, PALETTE["line"], width=stroke)
         if portion:
-            unit = width / 192
-            self.draw.arc((px(x + 5.5 * unit), px(y + 5.5 * unit),
-                           px(x + 186.5 * unit), px(y + 186.5 * unit)),
-                          180, 180 + 180 * portion, PALETTE["accent"], width=px(13 * unit))
+            self.draw.arc(bounds, 180, 180 + 180 * portion, PALETTE["accent"], width=stroke)
 
     def hatch(self, x: float, y: float, width: float, height: float) -> None:
         w, h = max(1, px(width)), max(1, px(height))

@@ -22,6 +22,13 @@ class SessionDifficulty:
     observations: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class SessionResultDeltas:
+    strategy: str
+    scope: str
+    deltas: list[Any]
+
+
 def at_checkpoint(row: Any) -> bool:
     return (
         row.get("strategy") in OPEN_PRACTICE
@@ -560,10 +567,13 @@ class Session:
 
     async def result_deltas(
         self, session_id: UUID, first: int, end: int,
-    ) -> list[Any] | None:
+    ) -> SessionResultDeltas | None:
         """Read the result's saved slot events without rebuilding the learner projection."""
         rows = await self.pool.fetch(
-            """SELECT d.position,d.ordinal,d.skill,d.before_state,d.after_state,d.reason
+            """SELECT a.strategy,jsonb_strip_nulls(jsonb_build_object(
+              'number',a.scope->'number','family',a.scope->'family',
+              'story',a.scope->'story')) AS scope,
+              d.position,d.ordinal,d.skill,d.before_state,d.after_state,d.reason
             FROM adaptive_sessions a JOIN users u ON u.id=a.owner
             LEFT JOIN adaptive_session_deltas d ON d.session_id=a.id
               AND d.position >= $3 AND d.position < $4
@@ -572,7 +582,10 @@ class Session:
         )
         if not rows:
             return None
-        return [row for row in rows if row["position"] is not None]
+        return SessionResultDeltas(
+            rows[0]["strategy"], rows[0]["scope"],
+            [row for row in rows if row["position"] is not None],
+        )
 
     @asynccontextmanager
     async def result_voice_lock(self) -> AsyncIterator[asyncpg.Connection]:

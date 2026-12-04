@@ -1199,6 +1199,15 @@ def _result_training_name(row: Any) -> str:
     }.get(strategy, "")
 
 
+def _training_progress_topic(strategy: str, scope: str) -> str:
+    name = _result_training_name({"strategy": strategy, "scope": scope})
+    if strategy == "family":
+        family = json.loads(scope).get("family") if scope else None
+        if family and (number := catalog().get(family)):
+            return f"№{number} · {name}"
+    return name
+
+
 async def _result_recommendation(
     repository: Any, store: Session, session_id: Any, totals: Any, *, from_position: int = 0,
 ) -> SelectionReason | None:
@@ -1413,10 +1422,11 @@ async def _training_progress_action(
         await answer_callback(cb)
         return
 
-    deltas = await Session(repository, learner).result_deltas(session_id, first, end)
-    result = practice_page(_practice_changes(deltas), page, first, end, whole=variant == "t") if (
-        deltas is not None
-    ) else None
+    saved = await Session(repository, learner).result_deltas(session_id, first, end)
+    result = practice_page(
+        _practice_changes(saved.deltas), page, first, end, whole=variant == "t",
+        topic=_training_progress_topic(saved.strategy, saved.scope),
+    ) if saved is not None else None
     if result is None:
         await repository.set_navigation_message(
             learner, original_screen, message.message_id, navigation_revision(message.reply_markup),

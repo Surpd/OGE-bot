@@ -33,6 +33,8 @@ def test_solved_metrics_use_terminal_outcome_and_attempt_time_assistance():
         "unknown_correct_attempt": 0,
         "error_tasks": 2, "failed": 1, "skipped": 1, "hints_used": 1,
         "solutions_viewed": 1,
+        "unanswered_skipped": 1, "unanswered_reviewed": 0, "unanswered_active": 0,
+        "other_correct_attempt": 0,
     }
     assert len(insights["errors"]) == 2
     assert insights["numbers"][7]["issued"] == 0

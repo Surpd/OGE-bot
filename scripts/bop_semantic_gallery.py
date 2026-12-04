@@ -191,11 +191,12 @@ async def result_case(
         practice = kwargs["visual"].practice
         end = len(outcomes)
         scope = f"{session_id.hex}:0:{end}"
-        current = practice_page(practice, 0, 0, end, whole=not checkpoint)
+        topic = adaptive._result_training_name(row)
+        current = practice_page(practice, 0, 0, end, whole=not checkpoint, topic=topic)
         assert current is not None
         _, pages = current
         for page in range(pages):
-            current = practice_page(practice, page, 0, end, whole=not checkpoint)
+            current = practice_page(practice, page, 0, end, whole=not checkpoint, topic=topic)
             assert current is not None
             detail, _ = current
             record(
@@ -272,6 +273,8 @@ def overview_cases(rows):
                 second_correct=2,
                 assisted_correct=3,
                 unassisted_correct=7,
+                unanswered_skipped=1,
+                unanswered_reviewed=1,
             )
             insights["independent_count"] = 6
             record(
@@ -321,6 +324,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:18px}</style>
 <main><h1>bop Math · Смысловая приёмка</h1>
 <p>Штатные PNG V3 на контрольных данных. Ширина медиа до 346 px.
 Кнопки перечислены отдельно. Живой клиент Telegram в этом просмотре не используется.</p>
+<p><a href="arc/index.html">Подробный прогресс: композиции и числовые состояния</a>.</p>
 <p>Итог 10 из 10: <a href="reported.png">карточка</a>,
 <a href="detail-reported-1.png">прогресс за занятие</a>,
 <a href="reported-compositions-346.png">предыдущие варианты композиции</a>.</p>
@@ -352,31 +356,31 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:18px}</style>
     write_mobile_panels(comparisons, "training-progress-346")
 
 
-def write_mobile_panels(selected, prefix):
+def write_mobile_panels(selected, prefix, *, width=346, directory=DEST):
     font = ImageFont.truetype("DejaVuSans.ttf", 12)
     for start in range(0, len(selected), 4):
         keys = selected[start : start + 4]
         images = []
         for key in keys:
-            with Image.open(DEST / f"{key}.png") as file:
+            with Image.open(directory / f"{key}.png") as file:
                 images.append(
                     file.resize(
-                        (346, round(file.height * 346 / file.width)),
+                        (width, round(file.height * width / file.width)),
                         Image.Resampling.LANCZOS,
                     ).convert("RGB")
                 )
         chunks = [images[i : i + 2] for i in range(0, len(images), 2)]
         panel = Image.new(
-            "RGB", (722, sum(max(im.height for im in c) + 32 for c in chunks)), "#e8e9ed"
+            "RGB", (2 * width + 30, sum(max(im.height for im in c) + 32 for c in chunks)), "#e8e9ed"
         )
         draw, y = ImageDraw.Draw(panel), 0
         for line, chunk in enumerate(chunks):
             for col, image in enumerate(chunk):
-                x = 10 + col * 356
+                x = 10 + col * (width + 10)
                 draw.text((x, y + 3), keys[line * 2 + col], font=font, fill="#24232a")
                 panel.paste(image, (x, y + 20))
             y += max(im.height for im in chunk) + 32
-        panel.save(DEST / f"{prefix}-{start // 4 + 1}.png")
+        panel.save(directory / f"{prefix}-{start // 4 + 1}.png")
 
 
 def benchmark():

@@ -511,6 +511,22 @@ def _family_line(index: int, row: dict[str, Any]) -> str:
     return " · ".join(fields)
 
 
+_INDEPENDENT_LABEL = "Новых задач решено самостоятельно"
+
+
+def _number_progress(values: dict[str, Any]) -> VisualProgress:
+    return VisualProgress(
+        values.get("correct", 0), values.get("answered_tasks", 0), success_label(values),
+        values.get("first_correct", 0), values.get("second_correct", 0),
+        values.get("unknown_correct_attempt", 0), values.get("unassisted_correct", 0),
+        values.get("assisted_correct", 0), values.get("unknown_assistance", 0),
+        issued=values.get("issued", 0), unanswered_skipped=values.get("unanswered_skipped", 0),
+        unanswered_reviewed=values.get("unanswered_reviewed", 0),
+        unanswered_active=values.get("unanswered_active", 0),
+        other_attempt=values.get("other_correct_attempt", 0),
+    )
+
+
 def _number_card(
     insights: dict[str, Any], number: int, *, families_only: bool = False, offset: int = 0,
     limit: int = PAGE_SIZE,
@@ -548,17 +564,19 @@ def _number_card(
         )
 
     values = insights["numbers"].get(number, {})
-    answered = values.get("answered_tasks", 0)
+    detail = _number_progress(values)
+    answered = detail.answered
     metrics = [
         VisualMetric(f"{values.get('correct', 0)}/{answered}", "Верно"),
         VisualMetric(success_label(values), "Доля верных"),
     ]
-    if "independent_count" in insights:
+    independent = insights.get("independent_count")
+    if independent is not None and (detail.issued or independent):
         metrics.append(VisualMetric(
-            str(insights["independent_count"]), "Новых самостоятельно",
+            str(independent), _INDEPENDENT_LABEL,
         ))
     sections = []
-    if answered:
+    if detail.correct:
         attempt_line = (
             f"Попытка: 1-я — {values.get('first_correct', 0)}, "
             f"2-я — {values.get('second_correct', 0)}"
@@ -569,29 +587,20 @@ def _number_card(
         )
         if values.get("unknown_correct_attempt"):
             attempt_line += f", неизвестно — {values['unknown_correct_attempt']}"
+        if values.get("other_correct_attempt"):
+            attempt_line += f", другая — {values['other_correct_attempt']}"
         if values.get("unknown_assistance"):
             assistance_line += f", неизвестно — {values['unknown_assistance']}"
         sections.append(VisualSection("Верные ответы", (
             VisualEntry(attempt_line), VisualEntry(assistance_line),
         ), layout="compact"))
-    activity = f"Выдано {values.get('issued', 0)} · Пропущено {values.get('skipped', 0)}"
-    if values.get("hints_used") or values.get("solutions_viewed"):
-        activity += (
-            f" · Подсказки {values.get('hints_used', 0)} · "
-            f"Разборы {values.get('solutions_viewed', 0)}"
-        )
     return VisualCard(
-        "number_progress", f"№{number} · Прогресс", _number_title(number),
-        sections=(*sections, *family_section), metrics=tuple(metrics), note=activity,
+        "number_progress", f"Прогресс №{number}", _number_title(number),
+        sections=(*sections, *family_section), metrics=tuple(metrics), note=detail.activity,
         hint=(f"Для сравнения нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
               if answered < MIN_ANSWERED_SAMPLE else ""),
         voice_event=voice_event,
-        progress=VisualProgress(
-            values.get("correct", 0), answered, success_label(values),
-            values.get("first_correct", 0), values.get("second_correct", 0),
-            values.get("unknown_correct_attempt", 0), values.get("unassisted_correct", 0),
-            values.get("assisted_correct", 0), values.get("unknown_assistance", 0),
-        ),
+        progress=detail,
     )
 
 
@@ -678,37 +687,40 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
         families = _visible_families(
             insights, number, limit=int(insights.get("summary_family_limit", PAGE_SIZE)),
         )
-        answered = values.get("answered_tasks", 0)
-        lines = [
-            f"№{number} · {_number_title(number)} · за всё время", "",
-            f"Решено правильно: {values.get('correct', 0)} из {answered}",
-            f"Доля верных среди задач с ответом: {success_label(values)}",
-            f"Выдано: {values.get('issued', 0)} · Пропущено: {values.get('skipped', 0)}",
-        ]
-        if "independent_count" in insights:
-            lines.append(f"Новых вариантов самостоятельно: {insights['independent_count']}")
+        progress = _number_progress(values)
+        answered = progress.answered
+        lines = [f"Прогресс №{number}", f"{_number_title(number)} · за всё время", ""]
+        if answered:
+            lines.extend((f"Решено правильно: {progress.correct} из {answered}",
+                          f"Доля верных среди задач с ответом: {progress.rate}"))
+        else:
+            lines.append("Пока нет задач с ответом.")
+        if progress.activity:
+            lines.append(progress.activity)
+        independent = insights.get("independent_count")
+        if independent is not None and (progress.issued or independent):
+            lines.append(f"{_INDEPENDENT_LABEL}: {independent}")
         if int(answered) < MIN_ANSWERED_SAMPLE:
             lines.append(
                 f"Для сравнения нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
             )
-        if answered:
+        if progress.correct:
             lines.extend((
-                "", "Верные ответы по попыткам",
+                "", "Верно решённые задачи", "С какой попытки",
                 f"Верно с первой: {values.get('first_correct', 0)}",
                 f"Верно со второй: {values.get('second_correct', 0)}",
-                "", "Подсказки в верных ответах",
-                f"С подсказкой: {values.get('assisted_correct', 0)}",
-                f"Без подсказки: {values.get('unassisted_correct', 0)}",
             ))
             if values.get("unknown_correct_attempt", 0):
                 lines.append(f"Попытка неизвестна: {values['unknown_correct_attempt']}")
+            if progress.other_attempt:
+                lines.append(f"С другой попытки: {progress.other_attempt}")
+            lines.extend((
+                "", "Подсказки",
+                f"С подсказкой: {values.get('assisted_correct', 0)}",
+                f"Без подсказки: {values.get('unassisted_correct', 0)}",
+            ))
             if values.get("unknown_assistance", 0):
                 lines.append(f"Подсказка неизвестна: {values['unknown_assistance']}")
-        if values.get("hints_used") or values.get("solutions_viewed"):
-            lines.append(
-                f"Подсказок: {values.get('hints_used', 0)} · "
-                f"Открыто разборов: {values.get('solutions_viewed', 0)}"
-            )
         if families:
             lines.extend(("", "Типы задач"))
             lines.extend(_family_line(i, row) for i, row in enumerate(families, start=1))

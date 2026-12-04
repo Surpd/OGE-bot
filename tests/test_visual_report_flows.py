@@ -11,6 +11,7 @@ from aiogram.methods import EditMessageReplyMarkup
 from aiogram.types import CallbackQuery, Chat, InlineKeyboardMarkup, Message, PhotoSize, User
 
 from app.adaptive.planner import PlanResult, SelectionReason
+from app.adaptive.session import SessionResultDeltas
 from app.bot import adaptive, mixed_training, progress
 from app.bot.result_cards import TRAINING_PROGRESS, result_card, result_fallback
 from app.bot.visual_models import VisualPractice
@@ -133,7 +134,7 @@ async def test_number_progress_keeps_overview_anchor_and_real_stats(monkeypatch)
     card = capture.await_args.kwargs["visual"]
     assert [(m.value, m.label) for m in card.metrics] == [
         ("4/6", "Верно"), ("67%", "Доля верных"),
-        ("1", "Новых самостоятельно"),
+        ("1", "Новых задач решено самостоятельно"),
     ]
     assert any(
         entry.label.startswith("Подсказка:") and "неизвестно — 2" in entry.label
@@ -288,7 +289,9 @@ async def test_result_details_use_only_saved_deltas_in_requested_block(monkeypat
          "after_state": json.dumps({"practice": position, "stage": "practice"})}
         for position in (1,)
     ]
-    store = SimpleNamespace(result_deltas=AsyncMock(return_value=changes))
+    store = SimpleNamespace(result_deltas=AsyncMock(return_value=SessionResultDeltas(
+        "number", '{"number":10}', changes,
+    )))
     monkeypatch.setattr(adaptive, "Session", lambda *_: store)
     monkeypatch.setattr(adaptive, "get_settings", lambda: SimpleNamespace(
         oge_adaptive_enabled=True,
@@ -311,6 +314,7 @@ async def test_result_details_use_only_saved_deltas_in_requested_block(monkeypat
     store.result_deltas.assert_awaited_once_with(session_id, 0, 5)
     text = send.await_args.args[2]
     assert "Блок тренировки · задания 1–5" in text
+    assert "№10 · Вероятность" in text
     assert "0 из 3 → 1 из 3" in text
     assert send.await_args.kwargs["visual"].screen == "training_progress"
 
@@ -351,7 +355,9 @@ async def test_training_progress_pages_and_restores_original_message(monkeypatch
             "before_state": json.dumps({"practice": 1}),
             "after_state": json.dumps({"practice": 2, "stage": "practice"}),
         } for i in range(8)]
-        store = SimpleNamespace(result_deltas=AsyncMock(return_value=changes))
+        store = SimpleNamespace(result_deltas=AsyncMock(return_value=SessionResultDeltas(
+            "mixed", "{}", changes,
+        )))
         monkeypatch.setattr(adaptive, "Session", lambda *_: store)
 
         async def press(message, prefix):
@@ -374,6 +380,7 @@ async def test_training_progress_pages_and_restores_original_message(monkeypatch
         if not enabled:
             assert "Страница 2 из 2" in second.text
             assert "1 из 3 → 2 из 3" in second.text and "1/3" not in second.text
+            assert "Смешанная тренировка" in second.text and "№9" not in second.text
         await press(second, "train:b:")
         assert detail.message_id not in transport.messages
         restored = transport.messages[origin.message_id]

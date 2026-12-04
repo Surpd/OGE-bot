@@ -14,6 +14,7 @@ from app.bot.visual_models import (
 )
 
 type GridStyle = Literal["bars", "marks", "map"]
+type ProgressStyle = Literal["a", "b", "c"]
 type Hero = Literal["right", "left", "compact", "overview", "lower", "inline"]
 
 
@@ -62,7 +63,13 @@ class Score:
     correct: int
     total: int
     label: str
-    arc: bool = False
+
+
+@dataclass(frozen=True)
+class ProgressSummary:
+    score: Score
+    independent: VisualMetric | None
+    style: ProgressStyle
 
 
 @dataclass(frozen=True)
@@ -79,7 +86,7 @@ class Grid:
     written_points: str = ""
 
 
-type Block = Copy | Rows | Stats | Counters | PracticeRows | Bands | Grid
+type Block = Copy | Rows | Stats | Counters | PracticeRows | ProgressSummary | Bands | Grid
 
 
 @dataclass(frozen=True)
@@ -92,7 +99,9 @@ class Scene:
     blocks: tuple[Block, ...]
 
 
-def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
+def project(
+    card: VisualCard, *, grid_style: GridStyle = "bars", progress_style: ProgressStyle = "b",
+) -> Scene:
     pose = pose_for_card(card) or ("peek-bottom-up" if card.pose is None else "")
     portrait = Portrait(pose, card.voice.text if card.voice else "") if pose else None
     score = None
@@ -125,12 +134,29 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
         blocks.extend(PracticeRows(title, items, grouped=True)
                       for title, items in practice_groups(card.practice))
     elif (progress := card.progress) is not None:
-        score = Score(progress.correct, progress.answered, "верно среди задач с ответом", arc=True)
+        blocks.append(ProgressSummary(
+            Score(progress.correct, progress.answered, "Верно из задач с ответом"),
+            card.metrics[2] if len(card.metrics) > 2 else None,
+            progress_style,
+        ))
         if card.note:
             blocks.append(Copy(card.note))
             deferred_note = ""
-        if card.metrics[2:]:
-            blocks.append(Stats(card.metrics[2:]))
+        if progress.correct:
+            blocks.extend((
+                Rows("Верно решённые задачи", ()),
+                Bands("С какой попытки", (
+                    ("accent", progress.first, "с первой"),
+                    ("other", progress.second, "со второй"),
+                    ("unsolved", progress.other_attempt, "с другой попытки"),
+                    ("skip", progress.unknown_attempt, "неизвестно"),
+                )),
+                Bands("Подсказки", (
+                    ("accent", progress.unassisted, "без подсказки"),
+                    ("other", progress.assisted, "с подсказкой"),
+                    ("skip", progress.unknown_assistance, "неизвестно"),
+                )),
+            ))
     elif card.metrics:
         blocks.append(Stats(card.metrics[:3] if card.tiles else card.metrics))
 
@@ -166,19 +192,6 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
         }.get(section.title, "")
         blocks.append(Rows(section.title, section.entries, section.layout, icon, actor_row))
 
-    if card.progress is not None and card.progress.answered:
-        progress = card.progress
-        blocks.extend((
-            Bands("Верные ответы по попыткам", (
-                ("accent", progress.first, "с первой"), ("other", progress.second, "со второй"),
-                ("skip", progress.unknown_attempt, "неизвестно"),
-            )),
-            Bands("Подсказки в верных ответах", (
-                ("accent", progress.unassisted, "без подсказки"),
-                ("other", progress.assisted, "с подсказкой"),
-                ("skip", progress.unknown_assistance, "неизвестно"),
-            )),
-        ))
     if deferred_note:
         blocks.append(Copy(deferred_note))
     if card.hint:

@@ -169,8 +169,14 @@ async def test_summary_keeps_position_delta_when_same_family_changes_elsewhere(b
     stored = await bank_pool.fetchval(
         "SELECT to_jsonb(a) FROM adaptive_sessions a WHERE a.id=$1", row["id"],
     )
-    assert await session.result_deltas(row["id"], 0, 1) == deltas
-    assert await session.result_deltas(row["id"], 1, 5) == []
+    result = await session.result_deltas(row["id"], 0, 1)
+    assert result is not None and result.strategy == "personal"
+    assert [{key: event[key] for key in delta.keys()}
+            for event, delta in zip(result.deltas, deltas, strict=True)] == [
+                dict(delta) for delta in deltas
+            ]
+    empty = await session.result_deltas(row["id"], 1, 5)
+    assert empty is not None and not empty.deltas
     outsider = Session(PostgresRepository(bank_pool), 9999)
     assert await outsider.result_deltas(row["id"], 0, 1) is None
     assert await bank_pool.fetchval(

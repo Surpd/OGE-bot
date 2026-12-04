@@ -1831,6 +1831,10 @@
         "skipped": 0,
         "hints_used": 0,
         "solutions_viewed": 0,
+        "unanswered_skipped": 0,
+        "unanswered_reviewed": 0,
+        "unanswered_active": 0,
+        "other_correct_attempt": 0,
         "success_rate": null
       },
       "written": null
@@ -1880,6 +1884,10 @@
         "skipped": 19,
         "hints_used": 0,
         "solutions_viewed": 0,
+        "unanswered_skipped": 0,
+        "unanswered_reviewed": 0,
+        "unanswered_active": 0,
+        "other_correct_attempt": 0,
         "success_rate": null
       },
       "written": null
@@ -1929,6 +1937,10 @@
         "skipped": 19,
         "hints_used": 0,
         "solutions_viewed": 0,
+        "unanswered_skipped": 0,
+        "unanswered_reviewed": 0,
+        "unanswered_active": 0,
+        "other_correct_attempt": 0,
         "success_rate": null
       },
       "written": {
@@ -2009,11 +2021,15 @@
         "skipped": 1,
         "hints_used": 0,
         "solutions_viewed": 0,
+        "unanswered_skipped": 1,
+        "unanswered_reviewed": 1,
+        "unanswered_active": 0,
+        "other_correct_attempt": 0,
         "success_rate": null
       }
     },
     "voice": null,
-    "pose": "thinking",
+    "pose": "tablet-focused",
     "next_step": [],
     "voice_facts": [],
     "recommendation": null,

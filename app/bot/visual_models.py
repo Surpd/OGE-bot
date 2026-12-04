@@ -137,6 +137,25 @@ class VisualProgress:
     unassisted: int = 0
     assisted: int = 0
     unknown_assistance: int = 0
+    issued: int = 0
+    unanswered_skipped: int = 0
+    unanswered_reviewed: int = 0
+    unanswered_active: int = 0
+    other_attempt: int = 0
+
+    @property
+    def activity(self) -> str:
+        rest = self.issued - self.answered
+        counts = (self.unanswered_skipped, self.unanswered_reviewed, self.unanswered_active)
+        if rest < sum(counts) or min(counts) < 0:
+            return f"Выдано: {self.issued}\nРаспределение задач недоступно"
+        if rest == 0:
+            return ""
+        labels = ("Пропущено", "С разбором", "В работе", "Без сведений о статусе")
+        details = " · ".join(f"{label}: {count}" for label, count in zip(
+            labels, (*counts, rest - sum(counts)), strict=True,
+        ) if count)
+        return f"Выдано: {self.issued}\nБез ответа · {details}"
 
 
 @dataclass(frozen=True)

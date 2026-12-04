@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from io import BytesIO
 from itertools import batched
@@ -1013,13 +1013,18 @@ def render_card(card: VisualCard) -> bytes:
         y = (_v3_result(canvas, y + gap, card, card.breakdown, composition) if card.v3
              else _result_breakdown(canvas, y + gap, card, card.breakdown))
     elif card.metrics:
+        metrics = card.metrics
+        if card.progress is not None and not card.v3 and len(metrics) == 3:
+            metrics = (*metrics[:2], replace(metrics[2], label="Новых задач самостоятельно"))
         y = (_v3_progress(canvas, y + gap, card, composition)
              if composition.startswith("progress-") else
-             _metrics(canvas, y + gap, card.metrics, compact=compact))
+             _metrics(canvas, y + gap, metrics, compact=compact))
     if card.note:
         y += 5 if compact else 10
-        size = 13 if compact else 14
-        lines = canvas.wrap(card.note, _CONTENT, size)
+        progress_note = card.progress is not None and not card.v3
+        size = 12 if progress_note else 13 if compact else 14
+        note = card.note.replace("\n", " · ") if progress_note else card.note
+        lines = canvas.wrap(note, _CONTENT, size)
         y += canvas.paragraph(_PAD, y, lines, size, size + (3 if compact else 4), fill="muted")
     if card.hint and card.screen == "number_progress":
         y += 6
