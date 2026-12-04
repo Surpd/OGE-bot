@@ -1,0 +1,1230 @@
+[
+  {
+    "key": "reported",
+    "label": "10 из 10 · девять самостоятельно",
+    "facts": {
+      "totals": {
+        "issued": 10,
+        "completed": 10,
+        "solved": 10,
+        "independent": 9,
+        "wrong_tasks": 1,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 1,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "retry",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 10,
+      "active_stop": false,
+      "changes": [
+        "diagnostic_signal",
+        "independent_check_needed",
+        "independent_success",
+        "independent_success",
+        "independent_success",
+        "independent_success",
+        "skill_confirmed",
+        "independent_success",
+        "independent_success",
+        "skill_confirmed",
+        "skill_confirmed"
+      ],
+      "notes": "Смена направления после полного блока. Три серии дошли до трёх."
+    },
+    "voice": {
+      "id": "BOP-013",
+      "text": "Так, неплохо. Даже очень.",
+      "asset": "coffee-left"
+    },
+    "pose": "coffee-left",
+    "next_step": [],
+    "voice_facts": [
+      "strong_result",
+      "mixed_verified"
+    ],
+    "recommendation": {
+      "position": 0,
+      "family": "OGE10-F005-EULER-COUNTS",
+      "number": 10,
+      "reason": "в этом типе была ошибка или понадобилась помощь",
+      "score": 8.0,
+      "by_number": false,
+      "basis": "session",
+      "remaining": null,
+      "current_difficulty": true
+    },
+    "buttons": [
+      [
+        "Диаграмма по числу исходов"
+      ],
+      [
+        "Все типы"
+      ],
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "perfect",
+    "label": "Идеальный результат",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 5,
+        "independent": 5,
+        "wrong_tasks": 0,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-001",
+      "text": "Пять из пяти. Без подсказок. Сильно.",
+      "asset": "victory-fist"
+    },
+    "pose": "victory-fist",
+    "next_step": [],
+    "voice_facts": [
+      "strong_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "continue-practice",
+    "label": "Хороший результат · продолжить закрепление",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 5,
+        "independent": 4,
+        "wrong_tasks": 1,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 1,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "retry"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [
+        "independent_success"
+      ],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-012",
+      "text": "Ты сегодня в ударе.",
+      "asset": "arms-crossed-confident"
+    },
+    "pose": "arms-crossed-confident",
+    "next_step": [],
+    "voice_facts": [
+      "strong_result",
+      "mixed_verified"
+    ],
+    "recommendation": {
+      "position": 0,
+      "family": "OGE10-F001-DRAW-CATEGORY",
+      "number": 10,
+      "reason": "решено самостоятельно подряд 1 из 3",
+      "score": 6.0,
+      "by_number": false,
+      "basis": "practice",
+      "remaining": 2,
+      "current_difficulty": false
+    },
+    "buttons": [
+      [
+        "Вероятность случайного выбора"
+      ],
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "retry",
+    "label": "Верно после ошибки",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 5,
+        "independent": 2,
+        "wrong_tasks": 3,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 3,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "retry",
+        "retry",
+        "retry",
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-022",
+      "text": "Ладно, меняем тактику.",
+      "asset": "thinking"
+    },
+    "pose": "thinking",
+    "next_step": [],
+    "voice_facts": [
+      "hard_verified",
+      "mixed_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "hints",
+    "label": "Верно с подсказкой",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 5,
+        "independent": 3,
+        "wrong_tasks": 0,
+        "hinted": 2,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 2,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "hint",
+        "hint",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-021",
+      "text": "Сегодня было тяжеловато.",
+      "asset": "tablet-focused"
+    },
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [
+      "significant_help",
+      "mixed_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "difficult",
+    "label": "Трудная тренировка",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 3,
+        "independent": 1,
+        "wrong_tasks": 2,
+        "hinted": 2,
+        "reviewed": 1,
+        "skipped": 0,
+        "review_only": 1,
+        "retry_only": 0,
+        "hint_only": 1,
+        "retry_and_hint": 1
+      },
+      "outcomes": [
+        "failed",
+        "review",
+        "both",
+        "hint",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-021",
+      "text": "Сегодня было тяжеловато.",
+      "asset": "tablet-focused"
+    },
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [
+      "significant_help",
+      "hard_verified",
+      "mixed_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "skips",
+    "label": "Тренировка с пропусками",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 3,
+        "independent": 3,
+        "wrong_tasks": 0,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 2,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "skip",
+        "skip",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": null,
+    "pose": "thinking",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "checkpoint",
+    "label": "Промежуточный итог первого блока",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 5,
+        "independent": 5,
+        "wrong_tasks": 0,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "buttons": [
+      [
+        "Ещё 5 заданий →",
+        "Завершить"
+      ],
+      [
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "finished-block",
+    "label": "Завершение по желанию после блока",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 5,
+        "independent": 5,
+        "wrong_tasks": 0,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-007",
+      "text": "А вот это красиво.",
+      "asset": "arms-crossed-confident"
+    },
+    "pose": "arms-crossed-confident",
+    "next_step": [],
+    "voice_facts": [
+      "strong_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "finished-partial",
+    "label": "Остановка до конца блока",
+    "facts": {
+      "totals": {
+        "issued": 2,
+        "completed": 2,
+        "solved": 2,
+        "independent": 2,
+        "wrong_tasks": 0,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "finished-active",
+    "label": "Завершение с открытой задачей",
+    "facts": {
+      "totals": {
+        "issued": 2,
+        "completed": 2,
+        "solved": 1,
+        "independent": 1,
+        "wrong_tasks": 0,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 1,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "independent",
+        "skip"
+      ],
+      "planned": 5,
+      "active_stop": true,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": null,
+    "pose": "thinking",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "new-multiple",
+    "label": "Впервые закреплены три типа",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 5,
+        "independent": 5,
+        "wrong_tasks": 0,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [
+        "independent_success",
+        "independent_success",
+        "skill_confirmed",
+        "independent_success",
+        "independent_success",
+        "skill_confirmed",
+        "skill_confirmed"
+      ],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-007",
+      "text": "А вот это красиво.",
+      "asset": "arms-crossed-confident"
+    },
+    "pose": "arms-crossed-confident",
+    "next_step": [],
+    "voice_facts": [
+      "strong_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "confirmed-again",
+    "label": "Подтверждён прежний тип",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 5,
+        "independent": 5,
+        "wrong_tasks": 0,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [
+        "independent_review"
+      ],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-007",
+      "text": "А вот это красиво.",
+      "asset": "arms-crossed-confident"
+    },
+    "pose": "arms-crossed-confident",
+    "next_step": [],
+    "voice_facts": [
+      "strong_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "advanced",
+    "label": "Продвижение без новых закреплений",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 5,
+        "independent": 5,
+        "wrong_tasks": 0,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [
+        "independent_success"
+      ],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-007",
+      "text": "А вот это красиво.",
+      "asset": "arms-crossed-confident"
+    },
+    "pose": "arms-crossed-confident",
+    "next_step": [],
+    "voice_facts": [
+      "strong_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "reset-restored",
+    "label": "Прерванная и восстановленная серии",
+    "facts": {
+      "totals": {
+        "issued": 4,
+        "completed": 4,
+        "solved": 4,
+        "independent": 3,
+        "wrong_tasks": 1,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 1,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "retry",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 4,
+      "active_stop": false,
+      "changes": [
+        "diagnostic_signal",
+        "independent_check_needed",
+        "independent_success",
+        "independent_success",
+        "gap_closed"
+      ],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-026",
+      "text": "Тут ещё есть над чем поработать.",
+      "asset": "shrug-skeptical"
+    },
+    "pose": "shrug-skeptical",
+    "next_step": [],
+    "voice_facts": [
+      "mixed_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "many-types",
+    "label": "Больше трёх типов с изменениями",
+    "facts": {
+      "totals": {
+        "issued": 10,
+        "completed": 10,
+        "solved": 10,
+        "independent": 9,
+        "wrong_tasks": 1,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 1,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "retry",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 10,
+      "active_stop": false,
+      "changes": [
+        "diagnostic_signal",
+        "independent_check_needed",
+        "independent_success",
+        "independent_success",
+        "independent_success",
+        "independent_success",
+        "skill_confirmed",
+        "independent_success",
+        "independent_success",
+        "skill_confirmed",
+        "skill_confirmed"
+      ],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-012",
+      "text": "Ты сегодня в ударе.",
+      "asset": "phone-happy"
+    },
+    "pose": "phone-happy",
+    "next_step": [],
+    "voice_facts": [
+      "strong_result",
+      "mixed_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "Все типы"
+      ],
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "no-recommendation",
+    "label": "Итог без рекомендации",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 3,
+        "independent": 2,
+        "wrong_tasks": 1,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 1,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "repeat",
+        "independent",
+        "independent",
+        "skip",
+        "failed"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-026",
+      "text": "Тут ещё есть над чем поработать.",
+      "asset": "thinking"
+    },
+    "pose": "thinking",
+    "next_step": [],
+    "voice_facts": [
+      "mixed_verified"
+    ],
+    "recommendation": null,
+    "buttons": [
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "previous-recommendation",
+    "label": "Рекомендация из прошлых занятий",
+    "facts": {
+      "totals": {
+        "issued": 5,
+        "completed": 5,
+        "solved": 5,
+        "independent": 5,
+        "wrong_tasks": 0,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 0,
+        "hint_only": 0,
+        "retry_and_hint": 0
+      },
+      "outcomes": [
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent"
+      ],
+      "planned": 5,
+      "active_stop": false,
+      "changes": [],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-007",
+      "text": "А вот это красиво.",
+      "asset": "arms-crossed-confident"
+    },
+    "pose": "arms-crossed-confident",
+    "next_step": [],
+    "voice_facts": [
+      "strong_verified"
+    ],
+    "recommendation": {
+      "position": 0,
+      "family": "OGE10-F005-WEIGHTED-POINTS",
+      "number": 10,
+      "reason": "этот тип уже несколько раз вызвал затруднения",
+      "score": 10.0,
+      "by_number": false,
+      "basis": "gap",
+      "remaining": null,
+      "current_difficulty": false
+    },
+    "buttons": [
+      [
+        "Диаграмма с вероятностями точек"
+      ],
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "unfinished-scenario",
+    "label": "Сюжет с незавершённой задачей",
+    "facts": {
+      "correct": 3,
+      "active": 1,
+      "unissued": 1
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "buttons": []
+  },
+  {
+    "key": "progress-empty",
+    "label": "Пустой общий прогресс",
+    "facts": {
+      "total": {
+        "issued": 0,
+        "completed": 0,
+        "answered_tasks": 0,
+        "attempts": 0,
+        "incorrect_attempts": 0,
+        "correct": 0,
+        "first_correct": 0,
+        "second_correct": 0,
+        "unassisted_correct": 0,
+        "assisted_correct": 0,
+        "unknown_assistance": 0,
+        "unknown_correct_attempt": 0,
+        "error_tasks": 0,
+        "failed": 0,
+        "skipped": 0,
+        "hints_used": 0,
+        "solutions_viewed": 0,
+        "success_rate": null
+      },
+      "written": null
+    },
+    "voice": null,
+    "pose": "peek-bottom-up",
+    "next_step": [
+      "Начни со смешанной тренировки или выбери номер."
+    ],
+    "voice_facts": [],
+    "recommendation": null,
+    "buttons": [
+      [
+        "Подробнее по номерам"
+      ],
+      [
+        "История и ошибки"
+      ],
+      [
+        "🎲 Смешанная тренировка"
+      ],
+      [
+        "↩ В меню"
+      ]
+    ]
+  },
+  {
+    "key": "progress-full",
+    "label": "Общий прогресс с результатами",
+    "facts": {
+      "total": {
+        "issued": 0,
+        "completed": 0,
+        "answered_tasks": 228,
+        "attempts": 0,
+        "incorrect_attempts": 0,
+        "correct": 190,
+        "first_correct": 0,
+        "second_correct": 0,
+        "unassisted_correct": 0,
+        "assisted_correct": 0,
+        "unknown_assistance": 0,
+        "unknown_correct_attempt": 0,
+        "error_tasks": 0,
+        "failed": 0,
+        "skipped": 19,
+        "hints_used": 0,
+        "solutions_viewed": 0,
+        "success_rate": null
+      },
+      "written": null
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [
+      "Потренируй №3. За всё время верно 3 из 5 задач с ответом."
+    ],
+    "voice_facts": [],
+    "recommendation": null,
+    "buttons": [
+      [
+        "Подробнее по номерам"
+      ],
+      [
+        "История и ошибки"
+      ],
+      [
+        "▶ Тренировать №3"
+      ],
+      [
+        "↩ В меню"
+      ]
+    ]
+  },
+  {
+    "key": "progress-written",
+    "label": "Прогресс с письменной частью",
+    "facts": {
+      "total": {
+        "issued": 0,
+        "completed": 0,
+        "answered_tasks": 228,
+        "attempts": 0,
+        "incorrect_attempts": 0,
+        "correct": 190,
+        "first_correct": 0,
+        "second_correct": 0,
+        "unassisted_correct": 0,
+        "assisted_correct": 0,
+        "unknown_assistance": 0,
+        "unknown_correct_attempt": 0,
+        "error_tasks": 0,
+        "failed": 0,
+        "skipped": 19,
+        "hints_used": 0,
+        "solutions_viewed": 0,
+        "success_rate": null
+      },
+      "written": {
+        "20": {
+          "first_full": 2,
+          "first_graded": 6,
+          "first_points": 8
+        },
+        "21": {
+          "first_full": 3,
+          "first_graded": 6,
+          "first_points": 9
+        },
+        "22": {
+          "first_full": 4,
+          "first_graded": 6,
+          "first_points": 10
+        },
+        "23": {
+          "first_full": 5,
+          "first_graded": 6,
+          "first_points": 11
+        },
+        "24": {
+          "first_full": 0,
+          "first_graded": 6,
+          "first_points": 6
+        },
+        "25": {
+          "first_full": 1,
+          "first_graded": 6,
+          "first_points": 7
+        }
+      }
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [
+      "Потренируй №3. За всё время верно 3 из 5 задач с ответом."
+    ],
+    "voice_facts": [],
+    "recommendation": null,
+    "buttons": [
+      [
+        "Подробнее по номерам"
+      ],
+      [
+        "История и ошибки"
+      ],
+      [
+        "▶ Тренировать №3"
+      ],
+      [
+        "↩ В меню"
+      ]
+    ]
+  },
+  {
+    "key": "progress-number",
+    "label": "Подробно по №10",
+    "facts": {
+      "stats": {
+        "issued": 14,
+        "completed": 0,
+        "answered_tasks": 12,
+        "attempts": 0,
+        "incorrect_attempts": 0,
+        "correct": 10,
+        "first_correct": 8,
+        "second_correct": 2,
+        "unassisted_correct": 7,
+        "assisted_correct": 3,
+        "unknown_assistance": 0,
+        "unknown_correct_attempt": 0,
+        "error_tasks": 0,
+        "failed": 0,
+        "skipped": 1,
+        "hints_used": 0,
+        "solutions_viewed": 0,
+        "success_rate": null
+      }
+    },
+    "voice": null,
+    "pose": "thinking",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "buttons": [
+      [
+        "Тренировать №10"
+      ],
+      [
+        "История и ошибки №10"
+      ],
+      [
+        "↩ К номерам"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ]
+  }
+]

@@ -38,15 +38,7 @@ VISUAL_PAGE_SIZE = 4
 VISUAL_FAMILY_SUMMARY = 2
 _JOURNAL = {"history", "errors", "numhist", "numerr"}
 _ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
-OUTCOMES = {
-    "issued": "в процессе",
-    "active": "в процессе",
-    "solved": "решено",
-    "failed": "две ошибки",
-    "skipped": "пропущено",
-    "solution_viewed": "открыт разбор",
-    "unknown": "результат неизвестен",
-}
+
 
 
 class _ReplyOptions(TypedDict, total=False):
@@ -309,11 +301,16 @@ def _recommendation(insights: dict[str, Any]) -> str:
         return "Начни со смешанной тренировки или выбери номер."
     number = recommended_number(insights["numbers"], insights.get("families"))
     if number is not None:
-        return f"Можно потренировать №{number}: у него сейчас самая низкая успешность."
+        result = insights["numbers"][number]
+        return (
+            f"Потренируй №{number}. За всё время верно {result['correct']} из "
+            f"{result['answered_tasks']} задач с ответом."
+        )
     sampled_count = recommendation_sample_count(insights["numbers"])
     if sampled_count < 2 or not has_recommendation_sample(insights["numbers"]):
-        return f"Пока недостаточно данных для оценки: нужно {MIN_ANSWERED_SAMPLE} ответов на номер."
-    return "По изученным номерам явной слабой темы нет."
+        return (f"Для сравнения нужно хотя бы {MIN_ANSWERED_SAMPLE} задач с ответом "
+                "по каждому номеру.")
+    return "Среди номеров с достаточным числом ответов явного приоритета нет."
 
 
 def _record_title(record: dict[str, Any]) -> str:
@@ -348,13 +345,7 @@ def _correct_attempt(record: dict[str, Any]) -> tuple[int | None, bool | None]:
 
 
 def _outcome_label(record: dict[str, Any]) -> str:
-    if record.get("outcome") == "solved":
-        attempt_no, _ = _correct_attempt(record)
-        if attempt_no == 2:
-            return "Верно со 2-й попытки"
-        if _record_has_error(record):
-            return "Верно после ошибки"
-    return OUTCOMES.get(str(record.get("outcome")), "результат неизвестен")
+    return _journal_outcome(record)[0]
 
 
 def _attempt_help_label(value: Any) -> str:
@@ -403,14 +394,14 @@ def _journal_outcome(record: dict[str, Any]) -> tuple[str, str]:
     outcome = record.get("outcome")
     if outcome == "solved":
         attempt_no, used_hint = _correct_attempt(record)
-        if attempt_no == 2:
-            return "Верно со 2-й попытки", "good"
-        if _record_has_error(record):
-            return "Верно после ошибки", "good"
+        if attempt_no == 2 or _record_has_error(record):
+            if used_hint is True:
+                return "Верно после ошибки с подсказкой", "good"
+            return ("Верно со 2-й попытки" if attempt_no == 2 else "Верно после ошибки"), "good"
         if used_hint is True:
             return "Верно с подсказкой", "good"
         if attempt_no == 1 and used_hint is False:
-            return "Самостоятельно", "good"
+            return "С первой без подсказки", "good"
         return "Верно", "good"
     return {
         "failed": ("Неверно", "bad"),
@@ -560,10 +551,12 @@ def _number_card(
     answered = values.get("answered_tasks", 0)
     metrics = [
         VisualMetric(f"{values.get('correct', 0)}/{answered}", "Верно"),
-        VisualMetric(success_label(values), "Успешность"),
+        VisualMetric(success_label(values), "Доля верных"),
     ]
     if "independent_count" in insights:
-        metrics.append(VisualMetric(str(insights["independent_count"]), "Новых самостоятельно"))
+        metrics.append(VisualMetric(
+            str(insights["independent_count"]), "Новых самостоятельно",
+        ))
     sections = []
     if answered:
         attempt_line = (
@@ -587,16 +580,10 @@ def _number_card(
             f" · Подсказки {values.get('hints_used', 0)} · "
             f"Разборы {values.get('solutions_viewed', 0)}"
         )
-    if any(insights.get(key) for key in ("open_gaps", "in_practice", "closed_gaps")):
-        activity += (
-            f"\nПробелы · Открыто {insights.get('open_gaps', 0)} · "
-            f"Закрепляются {insights.get('in_practice', 0)} · "
-            f"Закрыто {insights.get('closed_gaps', 0)}"
-        )
     return VisualCard(
         "number_progress", f"№{number} · Прогресс", _number_title(number),
         sections=(*sections, *family_section), metrics=tuple(metrics), note=activity,
-        hint=(f"Для оценки нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
+        hint=(f"Для сравнения нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
               if answered < MIN_ANSWERED_SAMPLE else ""),
         voice_event=voice_event,
         progress=VisualProgress(
@@ -626,11 +613,6 @@ async def _include_family_states(
     available = {family for family, position in catalog().items() if position == number}
     if adaptive_enabled:
         insights["independent_count"] = sum(state.independent_count for state in states.values())
-        insights["open_gaps"] = sum(state.opened > state.closed for state in states.values())
-        insights["in_practice"] = sum(state.stage == "practice" for state in states.values())
-        insights["closed_gaps"] = sum(
-            state.closed > 0 and state.opened == state.closed for state in states.values()
-        )
         insights["available_families"] = {
             family: f"train:family:{family}" for family in available
         }
@@ -652,9 +634,11 @@ async def _include_family_states(
         state = states.get(family, State())
         status = family_status(state)
         label = status.label
-        if status.key in {"gap", "reopened", "practice", "confirmed"}:
-            row["diagnosis_text"] = f"{label}, {status.practice} из {status.target}"
-            label += f", {status.practice}/{status.target}"
+        if status.key == "confirmed":
+            label = "Тип закреплён"
+        elif status.practice > 0 and status.key in {"gap", "reopened", "practice"}:
+            row["diagnosis_text"] = f"{label}, серия {status.practice} из {status.target}"
+            label += f", серия {status.practice}/{status.target}"
         row["diagnosis"] = label
         row["diagnosis_key"] = status.key
 
@@ -664,17 +648,18 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
     section, parts = _progress_page_parts(page)
     if section == "summary":
         total = insights["total"]
-        return "\n".join(
-            (
-                "Мой прогресс · ОГЭ №1–19",
-                "",
-                f"Верно: {total['correct']} · Успешность: {success_label(total)} · "
-                f"Пропущено: {total['skipped']}",
-                f"Задач с ответом: {total['answered_tasks']} · Выдано: {total['issued']}",
-                "",
-                _recommendation(insights),
-            )
+        primary = (
+            f"№1–19 · Задачи с ответом: {total['correct']} верно из {total['answered_tasks']}"
+            if total["answered_tasks"] else "№1–19 · Пока нет задач с ответом."
         )
+        lines = ["Мой прогресс · за всё время", "", primary]
+        if total["skipped"]:
+            lines.append(f"Пропущено: {total['skipped']}")
+        if "written" in insights:
+            points = sum(r.get("first_points", 0) for r in insights["written"].values())
+            lines.append(f"№20–25 · Баллы первых проверенных работ: {points}")
+        lines.extend(("", _recommendation(insights)))
+        return "\n".join(lines)
     if section == "details":
         return "Подробнее по номерам\n\nВыберите номер задания."
     if section == "number" and parts and parts[0].isdigit():
@@ -685,31 +670,28 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
         )
         answered = values.get("answered_tasks", 0)
         lines = [
-            f"№{number} · {_number_title(number)}", "",
+            f"№{number} · {_number_title(number)} · за всё время", "",
             f"Решено правильно: {values.get('correct', 0)} из {answered}",
-            f"Успешность: {success_label(values)}",
+            f"Доля верных среди задач с ответом: {success_label(values)}",
             f"Выдано: {values.get('issued', 0)} · Пропущено: {values.get('skipped', 0)}",
         ]
         if "independent_count" in insights:
             lines.append(f"Новых вариантов самостоятельно: {insights['independent_count']}")
-            if any(insights.get(key) for key in ("open_gaps", "in_practice", "closed_gaps")):
-                lines.append(
-                    f"Открыто пробелов: {insights.get('open_gaps', 0)} · "
-                    f"На закреплении: {insights.get('in_practice', 0)} · "
-                    f"Закрыто: {insights.get('closed_gaps', 0)}"
-                )
         if int(answered) < MIN_ANSWERED_SAMPLE:
             lines.append(
-                f"Данных недостаточно для оценки: нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
+                f"Для сравнения нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
             )
         if answered:
             lines.extend((
-                "", "Попытки",
+                "", "Верные ответы по попыткам",
                 f"Верно с первой: {values.get('first_correct', 0)}",
                 f"Верно со второй: {values.get('second_correct', 0)}",
+                "", "Подсказки в верных ответах",
                 f"С подсказкой: {values.get('assisted_correct', 0)}",
                 f"Без подсказки: {values.get('unassisted_correct', 0)}",
             ))
+            if values.get("unknown_correct_attempt", 0):
+                lines.append(f"Попытка неизвестна: {values['unknown_correct_attempt']}")
             if values.get("unknown_assistance", 0):
                 lines.append(f"Подсказка неизвестна: {values['unknown_assistance']}")
         if values.get("hints_used") or values.get("solutions_viewed"):
@@ -863,7 +845,7 @@ async def progress_navigation(
 ) -> None:
     """Serve a single revision-bound progress page from the existing records."""
     from app.bot.presentation import send_text
-    from app.bot.progress_image import send_progress_image
+    from app.bot.progress_image import load_progress_page, send_progress_image
 
     await repository.save_user_state(user_id, "progress")
     parts = page.split(":")
@@ -904,7 +886,7 @@ async def progress_navigation(
                 except (TelegramBadRequest, TelegramNotFound):
                     pass
             return
-        insights = await training_insights(repository, user_id, "summary")
+        insights = await load_progress_page(repository, user_id)
         await send_text(
             message,
             repository,
@@ -1207,7 +1189,9 @@ async def progress_navigation(
 async def show_progress(
     message: Message, repository: Any, telegram_user_id: int, page: str = "summary"
 ) -> None:
-    insights = await training_insights(repository, telegram_user_id, "summary")
+    from app.bot.progress_image import load_progress_page
+
+    insights = await load_progress_page(repository, telegram_user_id)
     await message.answer(
         render_progress(insights, "summary"),
         reply_markup=progress_keyboard("summary", insights=insights),

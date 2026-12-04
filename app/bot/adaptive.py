@@ -27,7 +27,7 @@ from app.adaptive.sources import scenario_variant
 from app.adaptive.store import overview
 from app.bot.bop_copy import LABELS, reply
 from app.bot.callbacks import answer_callback
-from app.bot.math_layout import Role, TrainingMessage, solution_message
+from app.bot.math_layout import TrainingMessage, solution_message
 from app.bot.menu import (
     main_menu,
     main_menu_visual,
@@ -43,7 +43,13 @@ from app.bot.scenario_training import STORY_NAMES, public_registry
 from app.bot.similar_practice import targeted_candidates
 from app.bot.trainings import BY_NUMBER, PART2_TRAININGS, TRAININGS
 from app.bot.visual_delivery import build_visual, visual_enabled
-from app.bot.visual_models import VisualCard, VisualEntry, VisualPractice, VisualSection
+from app.bot.visual_models import (
+    VisualCard,
+    VisualEntry,
+    VisualPractice,
+    VisualSection,
+    remaining_practice,
+)
 from app.config import get_settings
 from app.math.scenario_engine import (
     PracticeMode,
@@ -278,10 +284,35 @@ def _recommendation_action(item: SelectionReason) -> tuple[str, str]:
     return title(item.family), f"train:family:{item.family}"
 
 
-def _recommendation_text(item: SelectionReason) -> str:
+def _recommendation_copy(
+    item: SelectionReason, *, lesson: bool = False, changed_here: bool = False,
+) -> tuple[str, str, str]:
+    subject = f"№{item.number}" if item.by_number else f"№{item.number} · {title(item.family)}"
+    heading = {
+        "gap": "Стоит повторить", "session": "Стоит повторить",
+        "practice": "Продолжи закрепление", "review": "Повтори после перерыва",
+        "unchecked": "Попробуй этот тип", "check": "Проверь этот тип",
+        "number": "Потренируй этот номер",
+    }.get(item.basis, "Следующий шаг")
     if item.by_number:
-        return f"{item.reason.capitalize()}. Стоит потренироваться."
-    return f"{title(item.family)} · {item.reason}."
+        reason = "За всё время " + item.reason
+    elif lesson and (item.basis == "session" or item.basis == "gap" and item.current_difficulty):
+        reason = "В этой тренировке здесь была ошибка или понадобилась помощь"
+    elif item.basis == "practice" and item.remaining:
+        reason = remaining_practice(item.remaining)
+        if lesson and not changed_here:
+            reason = "Серия из прошлых занятий. " + reason
+    elif lesson and item.basis in {"gap", "check"} and not changed_here:
+        reason = "По результатам прошлых занятий: " + item.reason
+    else:
+        reason = item.reason.capitalize()
+    return heading, subject, reason
+
+
+def _recommendation_text(item: SelectionReason) -> str:
+    heading, subject, reason = _recommendation_copy(item)
+    return f"{heading} · {subject}. {reason}."
+
 
 
 def personal_choice_card(item: SelectionReason) -> VisualCard:
@@ -289,10 +320,10 @@ def personal_choice_card(item: SelectionReason) -> VisualCard:
         screen="personal_choice", title="Персональная тренировка",
         subtitle="Первое задание",
         sections=(VisualSection("", (VisualEntry(
-            title(item.family), key=str(item.number), detail=item.reason.capitalize(),
+            title(item.family), key=str(item.number), detail=_recommendation_copy(item)[2],
         ),)),),
         personalized=True,
-        voice_event="personal_review" if item.reason == "актуальное затруднение" else "",
+        voice_event="personal_review" if item.basis == "gap" else "",
     )
 
 
@@ -521,7 +552,7 @@ async def _issue_task(
                         message, repository,
                         f"Персональная тренировка · первое задание\n"
                         f"№{selected.number} · {title(selected.family)}\n"
-                        f"{selected.reason.capitalize()}.",
+                        f"{_recommendation_copy(selected)[2]}.",
                         user_id_override=store.learner, visual=card,
                     )
                 return current
@@ -942,7 +973,7 @@ async def answer(message: Message, repository: Any) -> None:
             await send_text(
                 message, repository, text, user_id_override=learner, math_family=problem,
             )
-        await completion(message, repository, store, row, reply("done", message.message_id))
+        await completion(message, repository, store, row)
         return
     await feedback(message, repository, learner, text)
 
@@ -974,99 +1005,75 @@ async def feedback(message: Message, repository: Any, learner: int, text: str) -
         await store.set_prompt(learner, str(row["problem"]), sent.message_id)
 
 
-def _summary_changes(deltas: list[Any]) -> list[str]:
-    # Combine contiguous series changes only when the projection really connects them.
-    streaks: dict[str, list[tuple[int, int]]] = {}
-    reviews: set[str] = set()
-    gap_changes: dict[str, str] = {}
-    for delta in deltas:
-        family = delta["skill"]
-        if delta["reason"] == "independent_review":
-            reviews.add(family)
-            continue
-        if delta["reason"] in {"gap_opened", "gap_reopened", "gap_closed"}:
-            gap_changes[family] = (
-                "серия восстановлена" if delta["reason"] == "gap_closed"
-                else "этот тип стоит потренировать"
-            )
-        before = json.loads(delta["before_state"]) if delta["before_state"] else {"practice": 0}
-        after = json.loads(delta["after_state"])
-        if before["practice"] != after["practice"]:
-            segments = streaks.setdefault(family, [])
-            if segments and segments[-1][1] == before["practice"]:
-                segments[-1] = (segments[-1][0], after["practice"])
-            else:
-                segments.append((before["practice"], after["practice"]))
-    changes = []
-    for family, segments in streaks.items():
-        series = ", ".join(
-            f"{before} из {CURRENT.practice_count} → {after} из {CURRENT.practice_count}"
-            for before, after in segments if before != after
-        )
-        if series:
-            changes.append(f"• {title(family)} · серия {series}.")
-    changes.extend(f"• {title(family)} · {detail}." for family, detail in gap_changes.items()
-                   if family not in streaks)
-    changes.extend(f"• {title(family)} · снова получилось после перерыва."
-                   for family in sorted(reviews))
-    return changes
-
-
-def _result_lines(totals: Any) -> str:
-    return "\n".join((
-        f"Решено верно: {totals['solved']} из {totals['issued']}",
-        f"Самостоятельно: {totals['independent']} из {totals['issued']}",
-        f"Пропущено: {totals.get('skipped', 0)}",
-    ))
-
-
 def _practice_changes(deltas: list[Any]) -> tuple[VisualPractice, ...]:
     target = CURRENT.practice_count
-    initial: dict[str, tuple[int, bool]] = {}
-    latest: dict[str, tuple[int, bool, int]] = {}
-    reasons: dict[str, str] = {}
-    for index, delta in enumerate(deltas):
-        family = delta["skill"]
-        before = json.loads(delta["before_state"]) if delta["before_state"] else {}
-        after = json.loads(delta["after_state"])
-        initial.setdefault(family, (
-            min(before.get("practice", 0), target), before.get("stage") == Stage.CONFIRMED,
-        ))
-        latest[family] = (
-            min(after["practice"], target), after.get("stage") == Stage.CONFIRMED, index,
+    # These are the snapshots of each event caused by this session. Using the
+    # current global state here could credit practice from a different session.
+    by_family: dict[str, list[Any]] = {}
+    for delta in deltas:
+        by_family.setdefault(delta["skill"], []).append(delta)
+    changes: list[VisualPractice] = []
+    for family, events in by_family.items():
+        initial = json.loads(events[0]["before_state"] or "{}")
+        latest = json.loads(events[-1]["after_state"])
+        before = min(initial.get("practice", 0), target)
+        count = min(latest["practice"], target)
+        confirmed = latest.get("stage") == Stage.CONFIRMED
+        reasons = {e.get("reason") for e in events}
+        interrupted = any(
+            json.loads(e["before_state"] or "{}").get("practice", 0)
+            > json.loads(e["after_state"])["practice"]
+            for e in events
         )
-        if delta.get("reason") in {"gap_opened", "gap_reopened"}:
-            reasons[family] = "Этот тип стоит потренировать"
-        elif delta.get("reason") == "gap_closed":
-            reasons[family] = "Серия восстановлена"
-        elif delta.get("reason") == "independent_review":
-            reasons[family] = "Снова получилось после перерыва"
+        if confirmed and reasons & {"skill_confirmed", "gap_closed"}:
+            last = next(e for e in reversed(events)
+                        if e.get("reason") in {"skill_confirmed", "gap_closed"})
+            previous = json.loads(last["before_state"] or "{}")
+            if last["reason"] == "gap_closed":
+                change, copy = "restored", "Восстановил серию"
+            elif (
+                previous.get("confirmed_at") is not None or initial.get("stage") == Stage.CONFIRMED
+            ):
+                change, copy = "confirmed_again", "Вновь закрепил за тренировку"
+            else:
+                change, copy = "new", "Закрепил за тренировку"
+        elif confirmed and "independent_review" in reasons:
+            change, copy = "review", "Подтвердил закрепление после перерыва"
+        elif count > 0 and not confirmed and (count > before or interrupted):
+            change = "advanced"
+            lead = "Начал серию заново" if interrupted else "Продвинулся в закреплении"
+            copy = f"{lead}. {remaining_practice(target - count)}"
+        elif not confirmed and reasons & {"gap_opened", "gap_reopened"}:
+            change, copy = "difficulty", "Стоит повторить: трудности в разных задачах"
+        elif not confirmed and interrupted:
+            change, copy = "interrupted", "Серия прервалась"
+        elif latest.get("stage") == Stage.CHECK and initial.get("stage") != Stage.CHECK:
+            change, copy = "check", "Стоит проверить на новой задаче"
         else:
-            reasons.pop(family, None)
-    changed = [
-        family for family, state in latest.items()
-        if state[:2] != initial[family] or family in reasons
-    ]
-    significant = sorted(changed, key=latest.__getitem__, reverse=True)
-    return tuple(
-        VisualPractice(title(family), latest[family][0], target, latest[family][1],
-                       reasons.get(family, ""))
-        for family in significant
-    )
+            continue
+        changes.append(VisualPractice(title(family), count, target, confirmed, copy, change))
+    priority = ("new", "restored", "confirmed_again", "review", "difficulty", "interrupted",
+                "check", "advanced")
+    return tuple(sorted(changes, key=lambda item: priority.index(item.change)))
+
 
 
 def _result_card(
     heading: str, totals: Any, deltas: list[Any], *, subtitle: str = "", recommendation: str = "",
     result_id: str = "", result_scope: str = "", recommendation_action: str = "",
     voice_event: str = "", is_final: bool = False,
-    recommended: SelectionReason | None = None,
+    recommended: SelectionReason | None = None, note: str = "",
 ) -> VisualCard:
-    note = " · ".join(
-        f"{label}: {totals[key]}"
-        for key, label in (("wrong_tasks", "Ошибки в заданиях"),
-                           ("hinted", "С подсказками"), ("reviewed", "Открыто разборов"))
-        if key in totals.keys() and totals[key] > 0
-    )
+    notes = []
+    if note:
+        notes.append(note)
+    mistakes = totals.get("wrong_tasks", 0) - totals.get("retry_only", 0)
+    mistakes -= totals.get("retry_and_hint", 0)
+    if mistakes > 0:
+        notes.append(f"Были ошибки в заданиях без верного ответа: {mistakes}")
+    known_help = sum(totals.get(key, 0) for key in ("retry_only", "hint_only", "retry_and_hint"))
+    if totals["solved"] - totals["independent"] > known_help:
+        notes.append("В серию идут новые задачи, решённые с первой попытки без помощи.")
     complete = totals.get("completed", totals["issued"]) == totals["issued"]
     facts: list[str] = []
     if is_final and complete:
@@ -1080,6 +1087,10 @@ def _result_card(
             facts.append("significant_help")
         if totals.get("wrong_tasks", 0) >= difficult_count:
             facts.append("hard_verified")
+        if (totals["issued"] >= BLOCK_SIZE and totals["solved"] * 10 >= totals["issued"] * 9
+                and totals["independent"] * 5 >= totals["issued"] * 4
+                and "strong_verified" not in facts):
+            facts.append("strong_result")
         if (totals["independent"] > 0
                 and (totals.get("hinted", 0) > 0 or totals.get("wrong_tasks", 0) > 0)):
             facts.append("mixed_verified")
@@ -1091,32 +1102,44 @@ def _result_card(
                   and delta.get("position", -1) > open_gap.get(delta["skill"], 2**31)):
                 facts.append("recovery_verified")
                 break
-    facts.extend(_recommendation_voice_facts(recommended))
+    recommendation_title, reason = "Следующий шаг", ""
+    if recommended:
+        recommendation_title, recommendation, reason = _recommendation_copy(
+            recommended, lesson=True, changed_here=any(
+                d["skill"] == recommended.family for d in deltas
+            ),
+        )
     return result_card(
         heading, totals["issued"], totals["solved"], totals["independent"],
         totals.get("skipped", 0), subtitle=subtitle, practice=_practice_changes(deltas),
-        recommendation=recommendation, note=note, result_id=result_id,
+        recommendation=recommendation, note="\n".join(notes), result_id=result_id,
         result_scope=result_scope, recommendation_action=recommendation_action,
+        recommendation_reason=reason, recommendation_title=recommendation_title,
         voice_event=voice_event,
-        voice_facts=tuple(facts),
+        voice_facts=tuple(facts) + _recommendation_voice_facts(recommended),
+        retry_only=totals.get("retry_only", 0), hint_only=totals.get("hint_only", 0),
+        retry_and_hint=totals.get("retry_and_hint", 0), reviewed=totals.get("review_only", 0),
+        unfinished=totals["issued"] - totals.get("completed", totals["issued"]),
     )
 
 
+
 def _recommendation_voice_facts(item: SelectionReason | None) -> tuple[str, ...]:
-    # Exam number 13 is the registered set of inequalities and systems of inequalities.
-    return ("recommend_inequalities",) if item is not None and item.number == 13 else ()
+    return ("recommend_inequalities",) if item and item.number == 13 else ()
 
 
-def _same_number_recommendation(row: Any, item: SelectionReason | None) -> bool:
+
+def _saved_pointer_event(row: Any, item: SelectionReason | None) -> str:
     if item is None:
-        return False
+        return ""
     scope = _scope(row) if row.get("scope") else {}
     family = scope.get("family")
     number = scope.get("number") if row.get("strategy") == "number" else (
         catalog().get(family) if row.get("strategy") == "family" and isinstance(family, str)
         else None
     )
-    return number == item.number
+    return "recommend_same_number" if number == item.number else ""
+
 
 
 def _result_training_name(row: Any) -> str:
@@ -1151,15 +1174,6 @@ async def _result_recommendation(
     return reasons[0] if reasons else None
 
 
-def _compact_recommendation(item: SelectionReason | None) -> str:
-    if item is None:
-        return ""
-    if item.by_number:
-        return f"№{item.number}"
-    topic = "Прямые и углы" if item.family == "OGE19-LINES-ANGLES" else title(item.family)
-    return f"№{item.number} · {topic}"
-
-
 def _checkpoint_button(message: Message, problem_id: Any) -> InlineKeyboardButton | None:
     if message.reply_markup is None:
         return None
@@ -1173,154 +1187,99 @@ async def checkpoint(message: Message, repository: Any, store: Session, row: Any
     completed = row["position"] + 1
     start_position = completed - BLOCK_SIZE
     deltas = await store.summary_deltas(row["id"], from_position=start_position)
-    totals = await store.totals(row["id"], from_position=start_position)
-    positions = f"Задания {start_position + 1}–{completed}"
+    totals = await store.totals(row["id"], from_position=start_position, result_detail=True)
     visual_active = visual_enabled("training_result", message, store.learner)
     pid = row["problem"]
-    rows = [
-        [button(_MORE_TASKS if visual_active else "➡ Продолжить", f"ad:continue:{pid}"),
-         button("Завершить", f"ad:finish:{pid}")],
-    ]
-    card = None
-    caption: str | None = _CONTINUE_PROMPT
-    if visual_active:
-        heading = "Результат тренировки"
-        subtitle = "\n".join(filter(None, (_result_training_name(row), positions)))
-        recommendation = None
-        try:
-            if await repository.personal_enabled(store.learner):
-                recommendation = await _result_recommendation(
-                    repository, store, row["id"], totals, from_position=start_position,
-                )
-        except Exception as error:
-            logger.warning(
-                "checkpoint_recommendation_unavailable type=%s", type(error).__name__,
-            )
-        if recommendation is not None:
-            rows.append([button(*_recommendation_action(recommendation))])
-        card = build_visual("training_result", lambda: _result_card(
-            heading, totals, deltas, subtitle=subtitle,
-            recommendation=_compact_recommendation(recommendation),
-            recommendation_action=(_recommendation_action(recommendation)[1]
-                                   if recommendation is not None else ""),
-            result_id=f"{row['id']}:block:{completed}",
-            result_scope=f"Задания {start_position + 1}–{completed}",
-            voice_event="recommend_same_number"
-            if _same_number_recommendation(row, recommendation) else "",
-            recommended=recommendation,
-        ))
-        if card:
-            caption, more_types = result_caption(card, _CONTINUE_PROMPT)
-            if more_types:
-                details = f"train:r:{UUID(str(row['id'])).hex}:{start_position}:{completed}:0"
-                rows.append([button("Все типы", details)])
-        body: tuple[tuple[Role, str], ...] = result_fallback(card).blocks if card else (
-            ("title", heading), ("position", subtitle), ("stats", _result_lines(totals)),
-        )
-        text = TrainingMessage(*body, ("instruction", _CONTINUE_PROMPT))
-    else:
-        blocks: list[tuple[Role, str]] = [
-            ("title", "Промежуточный итог"),
-            ("position", positions),
-            ("stats", _result_lines(totals)),
-        ]
-        if changes := _summary_changes(deltas):
-            blocks.extend((("section", "Твой прогресс"), ("stats", "\n".join(changes))))
-        text = TrainingMessage(*blocks)
-    rows.append([button("В меню" if visual_active else LABELS["menu"], f"ad:menu:{pid}")])
+    continue_label = _MORE_TASKS if visual_active else "➡ Продолжить"
+    rows = [[button(continue_label, f"ad:continue:{pid}"), button("Завершить", f"ad:finish:{pid}")]]
+    recommendation = await _visible_result_recommendation(
+        repository, store, row["id"], totals, from_position=start_position,
+    ) if await repository.personal_enabled(store.learner) else None
+    if recommendation:
+        rows.append([button(*_recommendation_action(recommendation))])
+    heading = "Первые 5 заданий" if start_position == 0 else "Итог блока"
+    card = _result_card(
+        heading, totals, deltas, subtitle=_result_training_name(row),
+        recommendation_action=_recommendation_action(recommendation)[1] if recommendation else "",
+        result_id=f"{row['id']}:block:{completed}", result_scope="Последние 5 заданий",
+        recommended=recommendation, voice_event=_saved_pointer_event(row, recommendation),
+    )
+    caption, more_types = result_caption(card, _CONTINUE_PROMPT)
+    if more_types:
+        details = f"train:r:{UUID(str(row['id'])).hex}:{start_position}:{completed}:0"
+        rows.append([button("Все типы", details)])
+    text = TrainingMessage(*result_fallback(card).blocks, ("instruction", _CONTINUE_PROMPT))
+    rows.append([button("В меню", f"ad:menu:{pid}")])
     markup = InlineKeyboardMarkup(inline_keyboard=rows)
     sent = await send_text(
-        message, repository, text,
-        reply_markup=markup,
-        user_id_override=store.learner,
-        visual=card, visual_caption=caption if card else None,
+        message, repository, text, reply_markup=markup, user_id_override=store.learner,
+        visual=card if visual_active else None, visual_caption=caption if visual_active else None,
     )
     await store.set_prompt(store.learner, str(pid), sent.message_id)
 
 
+async def _visible_result_recommendation(
+    repository: Any, store: Session, session_id: Any, totals: Any, *, from_position: int = 0,
+) -> SelectionReason | None:
+    try:
+        return await _result_recommendation(
+            repository, store, session_id, totals, from_position=from_position,
+        )
+    except Exception as error:
+        logger.warning("result_recommendation_unavailable type=%s", type(error).__name__)
+    return None
+
+
 async def completion(
-    message: Message, repository: Any, store: Session, row: Any, heading: str,
+    message: Message, repository: Any, store: Session, row: Any,
     *, edit_existing: bool = False, early: bool = False,
 ) -> None:
     deltas = await store.summary_deltas(row["id"])
-    totals = await store.totals(row["id"])
+    totals = await store.totals(row["id"], result_detail=True)
     if not totals["issued"]:
         await trainings(message, repository)
         return
     visual_active = visual_enabled("training_result", message, store.learner)
-    compact = visual_active or edit_existing
     personal_available = await repository.personal_enabled(store.learner)
-    item = None
-    if personal_available:
-        try:
-            item = await _result_recommendation(repository, store, row["id"], totals)
-        except Exception as error:
-            logger.warning("result_recommendation_unavailable type=%s", type(error).__name__)
+    item = (
+        await _visible_result_recommendation(repository, store, row["id"], totals)
+        if personal_available else None
+    )
     rows = [[button(*_recommendation_action(item))]] if item else []
-    if compact:
-        rows.extend([
-            [button("К тренировкам", "train:hub")],
-            [button("Мой прогресс", "train:progress"), button("В меню", "nav:main")],
-        ])
-    elif personal_available:
+    plan = json.loads(row["plan"]) if row.get("plan") else []
+    active_stop = early and row.get("outcome") == "issued"
+    partial = early and (not plan or totals["issued"] < len(plan) or active_stop)
+    note = ""
+    if active_stop:
+        note = "Последнее задание отмечено как пропущенное при завершении."
+    elif partial:
+        note = "В тренировке остались невыданные задания."
+    card = _result_card(
+        "Итоги тренировки", totals, deltas, subtitle=_result_training_name(row),
+        recommendation_action=_recommendation_action(item)[1] if item else "",
+        result_id=f"{row['id']}:final", result_scope="Вся тренировка",
+        is_final=not partial, recommended=item, note=note,
+        voice_event=_saved_pointer_event(row, item),
+    )
+    caption, more_types = result_caption(card)
+    text = result_fallback(card)
+    text_limit = 1000 if edit_existing else 4000
+    if card.practice and len(text.encode("utf-16-le")) // 2 > text_limit:
+        text = result_fallback(card, summarize_types=True)
+        more_types = True
+    if more_types:
+        details = f"train:r:{UUID(str(row['id'])).hex}:0:{totals['issued']}:0"
+        rows.append([button("Все типы", details)])
+    if not (visual_active or edit_existing) and personal_available:
         rows.append([button("Персональная тренировка", "train:personal")])
     else:
         rows.append([button("К тренировкам", "train:hub")])
-    if not compact:
-        rows.append([
-            button(LABELS["progress"], "train:progress"), button(LABELS["menu"], "nav:main"),
-        ])
-    keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
+    rows.append([button("Мой прогресс", "train:progress"), button("В меню", "nav:main")])
     await repository.save_user_state(store.learner, "trainings")
-    card = None
-    if compact:
-        heading = "Тренировка завершена досрочно" if early else "Тренировка завершена"
-        scope = f"Вся тренировка · всего заданий: {totals['issued']}"
-        if early:
-            scope = f"Досрочный итог · всего заданий: {totals['issued']}"
-        subtitle = _result_training_name(row)
-        if totals["issued"] > BLOCK_SIZE:
-            subtitle = "\n".join(filter(None, (subtitle, f"За все задания 1–{totals['issued']}")))
-        card = build_visual("training_result", lambda: _result_card(
-            heading, totals, deltas, subtitle=subtitle,
-            recommendation=_compact_recommendation(item),
-            recommendation_action=_recommendation_action(item)[1] if item else "",
-            result_id=f"{row['id']}:final", result_scope=scope,
-            voice_event="recommend_same_number" if _same_number_recommendation(row, item) else "",
-            is_final=not early, recommended=item,
-        ))
-        if card:
-            caption, more_types = result_caption(card)
-            # An edited photo uses this text as a caption when media rendering fails.
-            text = result_fallback(card)
-            text_limit = 1000 if edit_existing else 4000
-            if card.practice and len(text.encode("utf-16-le")) // 2 > text_limit:
-                text = result_fallback(card, summarize_types=True)
-                more_types = True
-            if more_types:
-                details = f"train:r:{UUID(str(row['id'])).hex}:0:{totals['issued']}:0"
-                rows.insert(1 if item else 0, [
-                    button("Все типы", details),
-                ])
-                keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
-        else:
-            text = TrainingMessage(
-                ("title", heading), ("position", subtitle), ("stats", _result_lines(totals)),
-            )
-    else:
-        blocks: list[tuple[Role, str]] = [("title", heading), ("stats", _result_lines(totals))]
-        if changes := _summary_changes(deltas):
-            blocks.extend((("section", "Твой прогресс"), ("stats", "\n".join(changes))))
-        if item:
-            detail = _recommendation_text(item)
-            if not item.by_number:
-                detail = f"№{item.number} · {detail}"
-            blocks.extend((("section", "Что потренировать дальше"), ("recommendation", detail)))
-        text = TrainingMessage(*blocks)
     await send_text(
-        message, repository, text, reply_markup=keyboard, user_id_override=store.learner,
-        visual=card if visual_active else None, edit_existing=edit_existing,
-        visual_caption=caption if compact and card else None,
+        message, repository, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        user_id_override=store.learner, visual=card if visual_active else None,
+        edit_existing=edit_existing, visual_caption=caption if visual_active else None,
     )
 
 
@@ -1363,9 +1322,9 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
             if page >= len(pages):
                 await answer_callback(cb, "Эта страница недоступна.")
                 return
-            lines = [f"Изменения типов · задания {first + 1}–{end}"]
+            lines = ["Что изменилось по типам", f"Задачи тренировки с {first + 1} по {end}"]
             lines.extend(
-                f"• {item.label} · {item.count} из {item.target}. {item.status}."
+                f"• {item.label}. {item.status}."
                 for item in pages[page]
             )
             controls = []
@@ -1505,7 +1464,6 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                     return
                 await completion(
                     actor_message, repository, store, current,
-                    "Тренировка завершена досрочно.",
                     early=True,
                 )
             await start(
@@ -1636,7 +1594,7 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                 math_family=problem if result == "completed_solution" else None,
             )
             await completion(
-                cb.message, repository, store, row, "Тренировка завершена!",
+                cb.message, repository, store, row,
             )
             await answer_callback(cb)
             return
@@ -1650,7 +1608,7 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                 or visual_enabled("training_result", cb.message, learner)
             )
             await completion(
-                cb.message, repository, store, row, "Тренировка завершена.",
+                cb.message, repository, store, row,
                 edit_existing=edit_existing,
                 early=action == "finish" and not at_checkpoint(row),
             )

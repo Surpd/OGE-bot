@@ -707,8 +707,8 @@ def test_progress_recommendation_is_neutral_when_only_one_available_number_is_sa
         *[record(19, outcome="failed", attempts=[{"is_correct": False}]) for _ in range(5)],
     ])
     assert recommendation_sample_count(insights["numbers"]) == 1
-    assert "недостаточно данных" in render_progress(insights)
-    assert "недостаточно данных" in image_recommendation(insights)
+    assert "Для сравнения нужно хотя бы 5 задач с ответом" in render_progress(insights)
+    assert "Для сравнения нужно хотя бы 5 задач с ответом" in image_recommendation(insights)
 
 
 def test_recommendation_requires_minimum_sample_and_avoids_ties():
@@ -746,9 +746,9 @@ def test_progress_text_uses_answered_denominator_and_keeps_skips_separate():
     ])
     text = render_progress(four_answered, "number:6")
     assert "Решено правильно: 4 из 4" in text
-    assert "Успешность: 100%" in text
+    assert "Доля верных среди задач с ответом: 100%" in text
     assert "Пропущено: 15" in text
-    assert "Данных недостаточно для оценки: нужно 5 задач с ответом." in text
+    assert "Для сравнения нужно 5 задач с ответом." in text
 
     five_answered = summarize([
         *[record(6, attempts=[{"attempt_no": 1, "is_correct": True}]) for _ in range(4)],
@@ -756,8 +756,8 @@ def test_progress_text_uses_answered_denominator_and_keeps_skips_separate():
     ])
     enough_text = render_progress(five_answered, "number:6")
     assert "Решено правильно: 4 из 5" in enough_text
-    assert "Успешность: 80%" in enough_text
-    assert "Данных недостаточно для оценки" not in enough_text
+    assert "Доля верных среди задач с ответом: 80%" in enough_text
+    assert "Для сравнения нужно" not in enough_text
 
 
 def test_history_only_warns_when_a_known_drawing_is_missing():

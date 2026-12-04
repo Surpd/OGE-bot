@@ -649,12 +649,16 @@ async def _send_full_result(
             for row in outcomes
         )
         skipped = sum(row["outcome"] == "skipped" for row in outcomes)
-        hinted = sum(row["hints_used"] > 0 for row in outcomes)
+        solved = [r for r in outcomes if r["outcome"] == "solved"]
+        retry_only = sum(r["attempt_no"] == 2 and r["used_hint"] is not True for r in solved)
+        hint_only = sum(r["used_hint"] is True and r["attempt_no"] != 2 for r in solved)
+        retry_and_hint = sum(r["attempt_no"] == 2 and r["used_hint"] is True for r in solved)
         reviewed = sum(row["outcome"] == "solution_viewed" for row in outcomes)
         card = result_card(
             "Итог первой части", len(outcomes), correct, first_without_hint, skipped,
             subtitle="Задания №1–19",
-            note=f"С подсказками: {hinted} · Запрошено разборов: {reviewed}",
+            retry_only=retry_only, hint_only=hint_only, retry_and_hint=retry_and_hint,
+            reviewed=reviewed, first_pass_only=True,
             hint="Дальше начинается новый комплект.",
         )
     except Exception as error:

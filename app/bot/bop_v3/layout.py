@@ -222,6 +222,15 @@ class Layout:
             y = max(ends) + 12
         return y
 
+    def band_mark(self, tone: str, x: float, y: float, w: float, h: float) -> None:
+        if tone == "hatch":
+            self.at(Canvas.hatch, x, y, w, h)
+        elif tone == "outline":
+            self.at(Canvas.rect, x, y, w, h, 2, "unsolved")
+            self.at(Canvas.rect, x + 1, y + 1, w - 2, h - 2, 1, "paper")
+        else:
+            self.at(Canvas.rect, x, y, w, h, 2, tone)
+
     def distribution(self, block: Bands, y: float) -> float:
         total = sum(value for _, value, _ in block.values)
         if any(value < 0 for _, value, _ in block.values):
@@ -239,20 +248,17 @@ class Layout:
                 for piece in range(pieces):
                     start = x + width / pieces * piece
                     span = max(.5, width / pieces - (2 if block.results else .7))
-                    if tone == "hatch":
-                        self.at(Canvas.hatch, start, y, span, height)
-                    else:
-                        self.at(Canvas.rect, start, y, span, height, 2, tone)
+                    self.band_mark(tone, start, y, span, height)
                 x += width
         x, y = PAD, y + height + 5
         for tone, count, label in block.values:
-            if not count and not block.results:
+            if not count:
                 continue
             item = f"{label.capitalize()} · {count}" if block.results else f"{count} {label}"
             width = measure(item, 12.5, 550) + 16
             if x + width > PAD + BODY:
                 x, y = PAD, y + 17
-            self.at(Canvas.rect, x, y + 4, 6, 6, 1, "skip" if tone == "hatch" else tone)
+            self.band_mark(tone, x, y + 4, 6, 6)
             self.text(item, x + 10, y, width - 9, 12.5, weight=550)
             x += width + 5
         return y + 21
@@ -288,7 +294,7 @@ class Layout:
             section_start = y
             y = self.text(label, PAD, y, BODY, 22, weight=650, display=True) + 10
             if part and block.written_points:
-                y = max(y, self.text(f"Баллы первых работ: {block.written_points}",
+                y = max(y, self.text(f"Баллы первых проверок: {block.written_points}",
                                      PAD + 188, section_start + 6, BODY - 188,
                                      13, tone="muted", right=True) + 9)
             for index in range(0, len(tiles), columns):

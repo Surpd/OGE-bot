@@ -598,13 +598,13 @@ async def test_task7_history_is_visible_in_detailed_progress(
     number_text = render_progress(details, "number:7")
     assert "№7" in number_text
     assert "Решено правильно: 1 из 1" in number_text
-    assert "Успешность: 100%" in number_text
+    assert "Доля верных среди задач с ответом: 100%" in number_text
 
     history_data = await load_progress_text_page(repository, user_id, "history:0")
     rendered = render_progress(history_data, "history:0")
     assert "История" in rendered and "№7" in rendered
     assert family_name(str(problem["family_id"])) in rendered
-    assert "решено" in rendered
+    assert "Верно" in rendered
     history_record = history_data["history"][0]
     item_text = render_progress({"detail": history_record}, "item")
     assert " ".join(str(problem["condition"]).split()) in item_text

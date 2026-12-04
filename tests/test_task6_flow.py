@@ -443,8 +443,7 @@ async def test_progress_uses_dashboard_metrics_and_number_selector() -> None:
     progress_message = _message(780, "📊 Прогресс")
     await show_progress_text(progress_message, repository)
     text = progress_message.answer.await_args.args[0]
-    assert "Верно: 1 · Успешность: 100% · Пропущено: 0" in text
-    assert "Задач с ответом: 1 · Выдано: 1" in text
+    assert "Задачи с ответом: 1 верно из 1" in text
     details = _message(780, "📊 Подробнее")
     await show_progress_details(details, repository)
     details_text = details.answer.await_args.args[0]
@@ -457,8 +456,7 @@ async def test_empty_progress_uses_zero_accuracy_without_division_error() -> Non
     message = _message(772, "📊 Прогресс")
     await show_progress_text(message, repository)
     text = message.answer.await_args.args[0]
-    assert "Верно: 0 · Успешность: — · Пропущено: 0" in text
-    assert "Задач с ответом: 0 · Выдано: 0" in text
+    assert "Пока нет задач с ответом" in text
     assert "%" not in text
     assert "оценка освоения" not in text
 

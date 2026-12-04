@@ -1256,7 +1256,7 @@ async def test_dispatcher_public_menu_navigation_opens_real_oge15_task(
         if baseline:
             assert "Пятёрка завершена!" in (mode.text or "")
         else:
-            assert "Тренировка завершена" in (mode.text or "")
+            assert "Итоги сюжета" in (mode.text or "")
             assert "Решено верно: 5 из 5" in (mode.text or "")
         assert await scenario_repository.resume_session(user_id) is None
         assert (await scenario_repository.position_stats(user_id))[0]["correct"] == 5
@@ -1528,11 +1528,12 @@ async def test_dispatcher_switches_full_sessions_without_losing_progress(oge15_n
         controls = await tap(controls, "⏹ Завершить")
         terminal_card = transport.messages[controls.message_id]
         assert "Напишите ответ" not in (terminal_card.text or "")
-        assert "Тренировка завершена досрочно." in (terminal_card.text or "")
+        assert "Итоги сюжета" in (terminal_card.text or "")
         assert "Решено верно: 3 из 4" in (terminal_card.text or "")
-        assert "Невыданные вопросы не считаются ошибками или пропусками." in (
+        assert "В сюжете остались невыданные вопросы." in (
             terminal_card.text or ""
         )
+        assert "Не завершено: 1" in (terminal_card.text or "")
         assert terminal_card.reply_markup is not None
         assert await store.resume_session(user_id, paper.session_id) is None
         paper_stats = await store.position_stats(user_id)

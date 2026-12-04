@@ -119,11 +119,13 @@ def _phrases_for(card: VisualCard, *, allow_rare: bool) -> tuple[str, ...]:
     if card.screen == "error_review" and card.voice_event == "error_review_corrected":
         return ("BOP-146", "BOP-147", "BOP-148")
     recommendations = _recommendations(card)
-    if card.screen != "training_result" or not card.result_id.endswith(":final"):
+    if card.screen != "training_result":
         return recommendations
+    if not card.result_id.endswith(":final"):
+        return ()
     counts = card.breakdown
     if counts is None or counts.total == 0:
-        return recommendations
+        return ()
     facts = frozenset(card.voice_facts)
     if "strong_verified" in facts and counts.independent == counts.total:
         if allow_rare and counts.total >= 5:
@@ -133,11 +135,13 @@ def _phrases_for(card: VisualCard, *, allow_rare: bool) -> tuple[str, ...]:
         return ("BOP-001", *perfect) if counts.total == 5 else perfect
     if "recovery_verified" in facts:
         return ("BOP-016",)
+    if "strong_result" in facts:
+        return ("BOP-011", "BOP-012", "BOP-013")
     if facts & {"hard_verified", "significant_help"}:
         return ("BOP-021", "BOP-022")
     if "mixed_verified" in facts:
         return ("BOP-026",)
-    return recommendations
+    return ()
 
 
 def voice_for_card(card: VisualCard, selection: VoiceSelection | None) -> VoiceSelection | None:

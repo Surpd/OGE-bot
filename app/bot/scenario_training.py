@@ -26,7 +26,7 @@ from app.bot.callbacks import answer_callback
 from app.bot.math_layout import TrainingMessage, question_message, solution_message
 from app.bot.menu import main_menu, main_menu_visual
 from app.bot.presentation import format_math_message, hint_message, send_text
-from app.bot.result_cards import result_card
+from app.bot.result_cards import result_card, result_fallback
 from app.bot.scenario_materials import (
     scenario_context_for_question as scenario_context_for_question,
 )
@@ -1198,22 +1198,18 @@ async def handle_callback(
         if updated is None:
             if action in {"finish", "next", "skip"} and isinstance(callback.message, Message):
                 summary = await oge15_repository.session_summary(session_id)
-                if action == "finish":
-                    heading = "Тренировка завершена досрочно."
-                    note = "Невыданные вопросы не считаются ошибками или пропусками."
-                else:
-                    heading = reply("done", callback.message.message_id)
-                    note = ""
-                terminal_text = TrainingMessage(
-                    ("title", heading),
-                    (
-                        "stats",
-                        f"Решено верно: {summary['correct']} из {summary['issued']}\n"
-                        f"Самостоятельно: {summary['independent']} из {summary['issued']}\n"
-                        f"Пропущено: {summary['skipped']}",
-                    ),
-                    ("instruction", note),
+                story_name = STORY_NAMES.get(session.snapshot.story_code, "Сюжет №1–5")
+                note = ""
+                if action == "finish" and summary["issued"] < len(session.snapshot.questions):
+                    note = "В сюжете остались невыданные вопросы."
+                card = result_card(
+                    "Итоги сюжета", summary["issued"], summary["correct"],
+                    summary["independent"], summary["skipped"], subtitle=story_name, note=note,
+                    retry_only=summary["retry_only"], hint_only=summary["hint_only"],
+                    retry_and_hint=summary["retry_and_hint"], reviewed=summary["reviewed"],
+                    unfinished=summary["unfinished"], first_pass_only=True,
                 )
+                terminal_text = result_fallback(card)
                 terminal_markup = (
                     _keyboard(
                         [
@@ -1239,28 +1235,20 @@ async def handle_callback(
                     user_id = callback.from_user.id
                     await repository.save_user_state(user_id, "main_menu")
                     if visual_enabled("training_result", callback.message, user_id):
-                        story_name = STORY_NAMES.get(session.snapshot.story_code, "Сюжет №1–5")
-                        card = build_visual("training_result", lambda: result_card(
-                            heading.rstrip(".!"), summary["issued"], summary["correct"],
-                            summary["independent"], summary["skipped"],
-                            subtitle=story_name,
-                            note=note,
-                        ))
-                        if card is not None:
-                            sent = await try_send_visual(
-                                callback.message, repository, card, terminal_markup,
-                                user_id_override=user_id, edit_existing=True,
-                            )
-                            if sent is not None:
-                                return
-                            sent = await try_send_visual(
-                                callback.message, repository, card, terminal_markup,
-                                user_id_override=user_id,
-                            )
-                            if sent is not None:
-                                with suppress(TelegramAPIError):
-                                    await callback.message.edit_reply_markup(reply_markup=None)
-                                return
+                        sent = await try_send_visual(
+                            callback.message, repository, card, terminal_markup,
+                            user_id_override=user_id, edit_existing=True,
+                        )
+                        if sent is not None:
+                            return
+                        sent = await try_send_visual(
+                            callback.message, repository, card, terminal_markup,
+                            user_id_override=user_id,
+                        )
+                        if sent is not None:
+                            with suppress(TelegramAPIError):
+                                await callback.message.edit_reply_markup(reply_markup=None)
+                            return
                     markup = prepare_navigation_markup(terminal_markup)
                     try:
                         edited = await callback.message.edit_text(

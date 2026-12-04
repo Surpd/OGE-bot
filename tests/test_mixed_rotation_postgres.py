@@ -233,7 +233,7 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
                     })
         assert len(set(sequence)) == 5
         assert await store.current() is None
-        assert any("Тренировка завершена" in str(call) for call in terminal)
+        assert any("Итоги тренировки" in str(call) for call in terminal)
         _publish("mixed-bot-api.json", {
             "case": "PG-backed dispatcher, actual candidate generation after transient error",
             "numbers": sequence, "technical_failure": failed_payload,

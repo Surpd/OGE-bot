@@ -42,9 +42,48 @@ class VisualBreakdown:
     unsolved: int
     skipped: int
 
+    retry_only: int = 0
+    hint_only: int = 0
+    retry_and_hint: int = 0
+    reviewed: int = 0
+    unfinished: int = 0
+    first_pass_only: bool = False
+
     @property
     def total(self) -> int:
         return self.independent + self.assisted + self.unsolved + self.skipped
+
+    def groups(self) -> tuple[tuple[str, int, str], ...]:
+        """One outcome per issued task, with help and a retry counted together."""
+        supported = self.retry_only + self.hint_only + self.retry_and_hint
+        help_label = "Верно с подсказкой или после ошибки"
+        if self.retry_only == supported:
+            help_label = "Верно после ошибки"
+        elif self.hint_only == supported:
+            help_label = "Верно с подсказкой"
+        elif self.retry_and_hint == supported:
+            help_label = "Верно после ошибки с подсказкой"
+        groups = (
+            ("accent", self.independent,
+             "С первой без подсказки" if self.first_pass_only else "Самостоятельно"),
+            ("other", supported, help_label),
+            ("warm", self.assisted - supported,
+             "Верно · мало данных" if self.first_pass_only else "Верно вне серии"),
+            ("unsolved", self.unsolved - self.reviewed - self.unfinished, "Не решено"),
+            ("skip", self.reviewed, "Открыт разбор"),
+            ("outline", self.unfinished, "Не завершено"),
+            ("hatch", self.skipped, "Пропущено"),
+        )
+        if min(self.retry_only, self.hint_only, self.retry_and_hint,
+               *(count for _, count, _ in groups)) < 0:
+            raise ValueError("Result counters must partition the issued tasks")
+        return tuple(group for group in groups if group[1])
+
+
+def remaining_practice(remaining: int) -> str:
+    noun = "решение" if remaining == 1 else "решения" if remaining < 5 else "решений"
+    adjective = "самостоятельное" if remaining == 1 else "самостоятельных"
+    return f"Ещё {remaining} {adjective} {noun} подряд"
 
 
 @dataclass(frozen=True)
@@ -54,6 +93,11 @@ class VisualPractice:
     target: int
     confirmed: bool = False
     status_override: str = ""
+    change: str = ""
+
+    @property
+    def show_meter(self) -> bool:
+        return self.change not in {"interrupted", "difficulty", "check"}
 
     @property
     def status(self) -> str:
@@ -61,14 +105,7 @@ class VisualPractice:
             return self.status_override
         if self.confirmed:
             return "Тип закреплён"
-        remaining = self.target - self.count
-        if remaining % 10 == 1 and remaining % 100 != 11:
-            label = "самостоятельное решение"
-        elif 2 <= remaining % 10 <= 4 and not 12 <= remaining % 100 <= 14:
-            label = "самостоятельных решения"
-        else:
-            label = "самостоятельных решений"
-        return f"Ещё {remaining} {label} для закрепления"
+        return remaining_practice(self.target - self.count)
 
 
 @dataclass(frozen=True)

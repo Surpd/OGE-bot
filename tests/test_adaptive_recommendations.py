@@ -53,7 +53,7 @@ async def test_progress_and_summary_match_personal_plan(monkeypatch, profile):
     await adaptive.progress_target(repository, learner, insights)
     await adaptive.trainings(message, repository)
     hub = sent.await_args
-    await adaptive.completion(message, repository, store, {"id": "done"}, "Тренировка завершена!")
+    await adaptive.completion(message, repository, store, {"id": "done"})
     summary = sent.await_args
     label, route = _summary_action(insights)
     assert plan[0] == GAP and route == f"train:family:{GAP}"
@@ -62,7 +62,8 @@ async def test_progress_and_summary_match_personal_plan(monkeypatch, profile):
     assert not any(
         b.callback_data == route for row in hub.kwargs["reply_markup"].inline_keyboard for b in row
     )
-    assert insights["personal_tip"] in summary.args[2]
+    assert adaptive.title(GAP) in summary.args[2]
+    assert "В этой тренировке здесь была ошибка или понадобилась помощь" in summary.args[2]
     assert (label, route) in [
         (b.text, b.callback_data)
         for row in summary.kwargs["reply_markup"].inline_keyboard for b in row
@@ -93,7 +94,7 @@ async def test_all_independent_answers_do_not_invent_a_problem(monkeypatch, prof
                         AsyncMock(return_value=(history[1:], {"numbers": {}})))
     sent = AsyncMock()
     monkeypatch.setattr(adaptive, "send_text", sent)
-    await adaptive.completion(object(), repository, store, {"id": "done"}, "Тренировка завершена!")
+    await adaptive.completion(object(), repository, store, {"id": "done"})
     assert "Решено верно: 5 из 5" in sent.await_args.args[2]
     assert "Самостоятельно: 5 из 5" in sent.await_args.args[2]
     assert "Что потренировать дальше" not in sent.await_args.args[2]

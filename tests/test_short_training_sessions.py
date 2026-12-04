@@ -427,7 +427,7 @@ async def test_summary_records_delayed_review_and_drops_it_after_backfill(bank_p
 
     from app.adaptive.session import Session
     from app.adaptive.store import sync
-    from app.bot.adaptive import _summary_changes
+    from app.bot.adaptive import _practice_changes
     from app.persistence.repository import PostgresRepository
 
     family = "OGE09-L1"
@@ -462,7 +462,7 @@ async def test_summary_records_delayed_review_and_drops_it_after_backfill(bank_p
     )
     before = await store.summary_deltas(row["id"])
     assert [delta["reason"] for delta in before] == ["independent_review"]
-    assert "снова получилось после перерыва" in _summary_changes(before)[0]
+    assert _practice_changes(before)[0].status == "Подтвердил закрепление после перерыва"
     if backfill:
         async with bank_pool.acquire() as conn, conn.transaction():
             await conn.execute("SET LOCAL bop.adaptive='on'")
@@ -514,3 +514,23 @@ async def test_oge10_similar_keeps_saved_event_and_rotation_uses_issued_order(ba
         "family_queue": [family], "recent_fingerprints": seen,
     }, 2027)[0]
     assert snapshot_event_mask(following) != mask
+
+
+async def test_result_detail_groups_the_same_helped_retry_only_once(bank_pool):
+    from app.adaptive.session import Session
+    from app.persistence.repository import PostgresRepository
+
+    family = "OGE09-L1"
+    session = Session(PostgresRepository(bank_pool), 1)
+    await session.start([family] * 5)
+    row = await session.current()
+    assert await session.save(row, family, candidate(family, "with-help-and-retry"))
+    row = await session.current()
+    pid = row["problem"]
+    assert await session.act(pid, None, "hint") == "hint"
+    assert await session.act(pid, None, "answer", raw="0", correct=False, message_id=11) == "issued"
+    assert await session.act(pid, None, "answer", raw="1", correct=True, message_id=12) == "solved"
+    counts = dict(await session.totals(row["id"], result_detail=True))
+    assert counts["issued"] == counts["solved"] == counts["wrong_tasks"] == 1
+    assert counts["retry_and_hint"] == 1
+    assert counts["retry_only"] == counts["hint_only"] == counts["independent"] == 0

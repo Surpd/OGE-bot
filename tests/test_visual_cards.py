@@ -191,12 +191,12 @@ def test_result_legend_preserves_distinct_outcomes_and_layout_is_bounded(transcr
 @pytest.mark.parametrize(("title", "breakdown", "practice", "recommendation", "colors"), (
     ("Промежуточный итог", VisualBreakdown(3, 2, 0, 0),
      (VisualPractice("Медиана к гипотенузе по клеткам", 2, 3),), "",
-     ((120, (37, 96, 67)), (310, (135, 165, 131)))),
+     ((120, (37, 96, 67)), (310, (249, 232, 200)))),
     ("Промежуточный итог", VisualBreakdown(3, 0, 2, 0), (), "",
      ((120, (37, 96, 67)), (310, (144, 61, 52)))),
     ("Итог тренировки", VisualBreakdown(1, 0, 3, 1),
      (VisualPractice("Какой корень принадлежит отрезку", 1, 3),), "№19 · Прямые и углы",
-     ((50, (37, 96, 67)), (180, (144, 61, 52)), (345, (128, 145, 138)))),
+     ((50, (37, 96, 67)), (180, (144, 61, 52)), (345, (74, 97, 87)))),
 ), ids=("checkpoint-practice", "checkpoint-no-change", "final-recommendation"))
 def test_aggregate_summary_examples_at_mobile_widths(
     transcript, title, breakdown, practice, recommendation, colors,
@@ -213,8 +213,8 @@ def test_aggregate_summary_examples_at_mobile_widths(
     assert positions["/ 5"][0] > label_x
     assert positions["/ 5"][1] < label_y
     assert f"{breakdown.independent} · Самостоятельно" in positions
-    assert f"{breakdown.skipped} · Пропущено" in positions
-    assert f"{breakdown.assisted} · Другие верные" in positions
+    assert all(f"{count} · {label}" in positions for _, count, label in breakdown.groups())
+    assert "0 · Пропущено" not in positions
     assert "По заданиям" not in positions
     assert ("Изменения по типам" in positions) == bool(practice)
     assert ("Что повторить" in positions) == bool(recommendation)
@@ -254,10 +254,8 @@ def test_aggregate_only_summary_never_infers_an_outcome_order(transcript, breakd
     painted = {text for _, _, text in transcript}
     assert f"/ {breakdown.total}" in painted
     assert str(breakdown.independent + breakdown.assisted) in painted
-    assert all(f"{count} · {label}" in painted for count, label in (
-        (breakdown.independent, "Самостоятельно"), (breakdown.assisted, "Другие верные"),
-        (breakdown.unsolved, "Не решено"), (breakdown.skipped, "Пропущено"),
-    ))
+    assert all(f"{count} · {label}" in painted for _, count, label in breakdown.groups())
+    assert not any(line.startswith("0 · ") for line in painted)
     assert not {"По заданиям", "№1", "Изменения по типам"} & painted
 
 

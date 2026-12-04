@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from app.bot.result_cards import practice_summary
 from app.bot.visual_models import VisualCard, VisualEntry, VisualMetric, VisualTile, pose_for_card
 
 type GridStyle = Literal["bars", "marks", "map"]
@@ -87,27 +88,25 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
     if card.breakdown is not None:
         result = card.breakdown
         score = Score(result.independent + result.assisted, result.total, "решено верно")
-        if card.sections and pose in {"thinking", "arms-crossed-confident", "tablet-focused"}:
-            hero = "lower"
-        blocks.append(Bands("", (
-            ("accent", result.independent, "самостоятельно"),
-            ("other", result.assisted, "другие верные"),
-            ("unsolved", result.unsolved, "не решено"),
-            ("hatch", result.skipped, "пропущено"),
-        ), results=True))
+        blocks.append(Bands("", result.groups(), results=True))
         if card.note:
             blocks.append(Copy(card.note))
             deferred_note = ""
         if card.practice:
-            blocks.append(Rows("Закрепление", tuple(
-                VisualEntry(item.label, detail=item.status, value=f"{item.count}/{item.target}",
-                            meter=(item.count, item.target), tone="good" if item.confirmed else "")
+            blocks.append(Rows("Что изменилось по типам", tuple(
+                VisualEntry(item.label, detail=item.status,
+                            value=f"{item.count}/{item.target}" if item.show_meter else "",
+                            meter=(item.count, item.target) if item.show_meter else None,
+                            tone="good" if item.confirmed else "")
                 for item in card.practice[:3]
             )))
             if len(card.practice) > 3:
-                blocks.append(Copy(f"Изменилось типов: {len(card.practice)}"))
+                blocks.append(Copy(practice_summary(card.practice[3:])))
     elif (progress := card.progress) is not None:
-        score = Score(progress.correct, progress.answered, progress.rate, arc=True)
+        label = (
+            f"{progress.rate} среди задач с ответом" if progress.answered else "Нет ответов"
+        )
+        score = Score(progress.correct, progress.answered, label, arc=True)
         if card.note:
             blocks.append(Copy(card.note))
             deferred_note = ""
@@ -120,7 +119,10 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
         written = card.metrics[3].value if len(card.metrics) > 3 else ""
         blocks.append(Grid(card.tiles, grid_style, written))
         if grid_style == "bars":
-            blocks.append(Copy("— нет данных · Шкала появляется при достаточной выборке."))
+            legend = "Первая часть: верно из задач с ответом. — нет ответов"
+            if written:
+                legend += "\nПисьменная часть: работы на 2 балла из первых проверенных"
+            blocks.append(Copy(legend))
         elif grid_style == "marks":
             blocks.append(Copy("— нет данных · «мало» — недостаточно ответов для оценки."))
         else:
@@ -136,8 +138,11 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
             targets = [i for i, row in enumerate(section.entries) if row.tone == "warn"]
             if len(targets) == 1 and hero != "inline":
                 hero, actor_row = "inline", targets[0]
-        if section.title in {"Что повторить", "Следующий шаг"}:
-            blocks.extend(Copy(row.label, section.title, True) for row in section.entries)
+        if card.breakdown is not None or section.title in {"Что повторить", "Следующий шаг"}:
+            blocks.extend(
+                Copy("\n".join(filter(None, (row.label, row.detail))), section.title, True)
+                for row in section.entries
+            )
             continue
         icon = {
             "Практические задания": "practical", "Алгебра и вероятность": "algebra",
@@ -162,4 +167,5 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
         blocks.append(Copy(deferred_note))
     if card.hint:
         blocks.append(Copy(card.hint, accent=True))
-    return Scene(card.title, card.subtitle, hero, portrait, score, tuple(blocks))
+    subtitle = f"{card.subtitle} · за всё время" if card.progress is not None else card.subtitle
+    return Scene(card.title, subtitle, hero, portrait, score, tuple(blocks))

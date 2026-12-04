@@ -136,9 +136,9 @@ async def test_companion_transport_short_training_hub_and_completion(bank_pool, 
             current = await session.current()
 
         transcript = harness.text()
-        assert "Тренировка завершена" in transcript
+        assert "Итоги тренировки" in transcript
         assert "Решено верно: 0 из 5" in transcript
-        assert "Что потренировать дальше" in transcript
+        assert "Стоит повторить" in transcript
         await harness.click("train:progress")
         assert await repo.user_state(42) == "progress"
         print(transcript)

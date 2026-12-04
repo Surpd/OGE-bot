@@ -188,9 +188,32 @@ class Session:
             )
         )
 
-    async def totals(self, session_id: UUID, *, from_position: int = 0) -> Any:
+    async def totals(
+        self, session_id: UUID, *, from_position: int = 0, result_detail: bool = False,
+    ) -> Any:
+        # The result card needs disjoint reasons for correct answers. Use an aggregate
+        # of the same attempt rows in the existing query, only on the result route.
+        detail = """
+            ,count(*) FILTER(WHERE p.outcome='solution_viewed') AS review_only
+            ,count(*) FILTER(WHERE p.outcome='solved' AND flags.mistake
+                              AND NOT flags.hint) AS retry_only
+            ,count(*) FILTER(WHERE p.outcome='solved' AND flags.hint
+                              AND NOT flags.mistake) AS hint_only
+            ,count(*) FILTER(WHERE p.outcome='solved' AND flags.hint
+                              AND flags.mistake) AS retry_and_hint
+        """ if result_detail else ""
+        flags = """
+            CROSS JOIN LATERAL (
+                SELECT bool_or(a.is_correct IS FALSE) IS TRUE AS mistake,
+                       bool_or(a.is_correct AND a.used_hint IS TRUE) IS TRUE AS hint
+                FROM attempts a WHERE a.problem_id=p.id
+            ) flags
+        """ if result_detail else ""
+        wrong = "flags.mistake" if result_detail else (
+            "EXISTS(SELECT FROM attempts a WHERE a.problem_id=p.id AND a.is_correct IS FALSE)"
+        )
         return await self.pool.fetchrow(
-            """WITH problems AS (
+            f"""WITH problems AS (
               SELECT p.*,s.selection<>'repeat'
               AND NOT EXISTS(SELECT FROM issued_problems old WHERE old.user_id=p.user_id
               AND old.id<>p.id AND old.fingerprint=p.fingerprint AND old.issued_at<=p.issued_at
@@ -208,8 +231,7 @@ class Session:
             )
             SELECT count(*) issued, count(*) FILTER(WHERE p.outcome<>'issued') completed,
             count(*) FILTER(WHERE EXISTS(SELECT FROM attempts a WHERE a.problem_id=p.id)) attempted,
-            count(DISTINCT p.id) FILTER(WHERE EXISTS(SELECT FROM attempts a WHERE a.problem_id=p.id
-              AND a.is_correct IS FALSE)) wrong_tasks,
+            count(DISTINCT p.id) FILTER(WHERE {wrong}) wrong_tasks,
             count(*) FILTER(WHERE p.outcome='solved') solved,
             count(*) FILTER(WHERE p.outcome='skipped') skipped,
             count(*) FILTER(WHERE p.hints_used>0) hinted,
@@ -223,7 +245,7 @@ class Session:
                   AND old.occurred<=e.occurred AND (old.source,old.task)<>(e.source,e.task)
                 WHERE e.owner=p.user_id AND e.source='personal' AND e.task=p.id::text
                   AND e.outcome='correct' AND e.ordinal=1 AND e.variant<>'')) independent,
-            count(*) FILTER(WHERE p.fresh) fresh FROM problems p""",
+            count(*) FILTER(WHERE p.fresh) fresh {detail} FROM problems p {flags}""",
             session_id,
             self.learner,
             from_position,

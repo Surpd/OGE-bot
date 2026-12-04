@@ -13,6 +13,7 @@ from pathlib import Path
 from matplotlib import get_data_path
 from PIL import Image, ImageDraw, ImageFont
 
+from app.bot.result_cards import practice_summary
 from app.bot.visual_models import (
     VisualBreakdown,
     VisualCard,
@@ -760,15 +761,14 @@ def _v3_heading(canvas: _Canvas, card: VisualCard, composition: str) -> int:
 
 
 def _outcome_groups(result: VisualBreakdown) -> tuple[tuple[int, str, str], ...]:
-    groups = (
-        (result.independent, "Самостоятельно", "good"),
-        (result.assisted, "Другие верные", "other_correct"),
-        (result.unsolved, "Не решено", "bad"),
-        (result.skipped, "Пропущено", "skipped_segment"),
-    )
-    if any(count < 0 for count, *_ in groups):
-        raise CardLayoutError("Visual card result contains a negative count")
-    return groups
+    colors = {
+        "accent": "good", "other": "other_correct", "warm": "warm", "unsolved": "bad",
+        "skip": "skipped_segment", "outline": "line", "hatch": "muted",
+    }
+    try:
+        return tuple((count, label, colors[tone]) for tone, count, label in result.groups())
+    except ValueError as error:
+        raise CardLayoutError("Visual card result contains a negative count") from error
 
 
 def v3_arc_segments(groups: tuple[tuple[int, str], ...]) -> tuple[tuple[float, float, str], ...]:
@@ -897,11 +897,13 @@ def _result_breakdown(canvas: _Canvas, y: int, card: VisualCard, result: VisualB
             canvas.rect((x, y, right, y + 7), color, 2 if right - x >= 5 else 0)
     y += 17
     for pair in batched(groups, 2):
+        height = 0
         for index, (count, label, color) in enumerate(pair):
             x = _PAD + index * _CONTENT / 2
             canvas.circle(x + 3, y + 6, 3, color)
-            canvas.text(x + 12, y, f"{count} · {label}", 14, fill="graphite")
-        y += 19
+            lines = canvas.wrap(f"{count} · {label}", _CONTENT / 2 - 14, 14)
+            height = max(height, canvas.paragraph(x + 12, y, lines, 14, 17, fill="graphite"))
+        y += height + 2
     return y
 
 
@@ -915,9 +917,10 @@ def _result_practice(canvas: _Canvas, y: int, skills: tuple[VisualPractice, ...]
             raise CardLayoutError("Visual card practice count conflicts with its target or status")
         marker_width = 6 * skill.target + 5 if canvas.v3 else 0
         label = canvas.wrap(skill.label, _CONTENT - 56 - marker_width, 15, True)
-        canvas.text(_RIGHT, y, f"{skill.count}/{skill.target}", 16, bold=True, align="r",
-                    fill="good" if skill.count else "muted")
-        if canvas.v3:
+        if skill.show_meter:
+            canvas.text(_RIGHT, y, f"{skill.count}/{skill.target}", 16, bold=True, align="r",
+                        fill="good" if skill.count else "muted")
+        if canvas.v3 and skill.show_meter:
             for index in range(skill.target):
                 canvas.circle(_RIGHT - 49 - 6 * (skill.target - index - 1), y + 7, 2,
                               "arc" if index < skill.count else "line")
@@ -926,8 +929,8 @@ def _result_practice(canvas: _Canvas, y: int, skills: tuple[VisualPractice, ...]
         y += canvas.paragraph(_PAD, y + 2, status, 13, 16,
                               fill="good" if skill.confirmed else "muted") + 8
     if len(skills) > 3:
-        canvas.text(_PAD, y, f"Ещё типов: {len(skills) - 3}", 14, bold=True, fill="muted")
-        y += 18
+        rest = canvas.wrap(practice_summary(skills[3:]), _CONTENT, 13)
+        y += canvas.paragraph(_PAD, y, rest, 13, 16, fill="muted")
     return y
 
 
@@ -970,12 +973,15 @@ def _next_step(canvas: _Canvas, y: int, section: VisualSection, card: VisualCard
             y = _commented_target(canvas, y, entry, card)
             continue
         lines = canvas.wrap(entry.label, _CONTENT - 22, 16, True)
-        height = len(lines) * 20 + 14
+        detail = canvas.wrap(entry.detail, _CONTENT - 22, 14) if entry.detail else []
+        height = len(lines) * 20 + len(detail) * 17 + 14
         if canvas.v3:
             canvas.rect((_PAD, y + 5, _PAD + 3, y + height - 5), "arc", 1)
         else:
             canvas.rect((_PAD, y, _RIGHT, y + height), "warm", 7)
-        canvas.paragraph(_PAD + 11, y + 7, lines, 16, 20, bold=True, fill="graphite")
+        end = canvas.paragraph(_PAD + 11, y + 7, lines, 16, 20, bold=True, fill="graphite")
+        if detail:
+            canvas.paragraph(_PAD + 11, y + 7 + end, detail, 14, 17, fill="muted")
         y += height
     return y
 
