@@ -587,7 +587,8 @@ async def test_companion_dispatcher_personal_path_and_repeated_callbacks(monkeyp
         )
         await h.click("progress:number:6")
         assert any(
-            "Новых вариантов самостоятельно:" in (m.text or "")
+            "Прогресс №6" in (m.text or "")
+            and "Новых задач решено самостоятельно:" in (m.text or "")
             for m in h.transport.messages.values()
         )
         assert await bank_pool.fetchval("SELECT count(*) FROM adaptive_sessions") == 0
