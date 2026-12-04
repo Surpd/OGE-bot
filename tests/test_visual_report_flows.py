@@ -331,6 +331,8 @@ async def test_training_progress_pages_and_restores_original_message(monkeypatch
         transport = CardSession()
         bot = Bot("123456:TEST", session=transport)
         repo = MemoryRepository()
+        bind = AsyncMock(wraps=repo.set_navigation_message)
+        monkeypatch.setattr(repo, "set_navigation_message", bind)
         await repo.save_user_state(42, screen)
         session_id = uuid4()
         entry = f"train:r:{session_id.hex}:0:8:0"
@@ -385,6 +387,7 @@ async def test_training_progress_pages_and_restores_original_message(monkeypatch
         assert [call.args for call in store.result_deltas.await_args_list] == [
             (session_id, 0, 8), (session_id, 0, 8),
         ]
+        assert bind.await_count == 4  # Original, first page, second page and return.
         assert await repo.user_state(42) == screen
     finally:
         settings.reset(token)

@@ -1391,7 +1391,8 @@ async def _training_progress_action(
         await answer_callback(cb, "Исходный итог недоступен.")
         return
 
-    view = NavigationMessage(message, cb, repository, edit_navigation=paging)
+    # send_text binds the result of both transports, including a text page edit.
+    view = NavigationMessage(message, cb, repository, edit_navigation=paging, bind_text=False)
     if back:
         if visits.is_current():
             markup = cast(InlineKeyboardMarkup,

@@ -133,10 +133,11 @@ class NavigationMessage:
 
     def __init__(
         self, message: Message, callback: CallbackQuery, repository: Repository,
-        *, edit_navigation: bool = True,
+        *, edit_navigation: bool = True, bind_text: bool = True,
     ) -> None:
         self._message = message
         self._edit_navigation = edit_navigation
+        self._bind_text = bind_text
         self._repository = repository
         from app.bot.bop_v3.visits import claim
 
@@ -170,13 +171,14 @@ class NavigationMessage:
                 # Expired/deleted menus may no longer be editable. Create one
                 # replacement; transport/network failures are not retried here.
                 sent = await self._message.answer(text, **kwargs)
-            await bind_navigation(
-                sent,
-                self._repository,
-                self.from_user.id,
-                screen,
-                navigation_revision(kwargs.get("reply_markup")),
-            )
+            if self._bind_text:
+                await bind_navigation(
+                    sent,
+                    self._repository,
+                    self.from_user.id,
+                    screen,
+                    navigation_revision(kwargs.get("reply_markup")),
+                )
         else:
             sent = await self._message.answer(text, **kwargs)
         return sent
