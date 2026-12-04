@@ -3,8 +3,15 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from app.bot.result_cards import practice_metrics
-from app.bot.visual_models import VisualCard, VisualEntry, VisualMetric, VisualTile, pose_for_card
+from app.bot.result_cards import featured_practice, practice_groups, practice_metrics
+from app.bot.visual_models import (
+    VisualCard,
+    VisualEntry,
+    VisualMetric,
+    VisualPractice,
+    VisualTile,
+    pose_for_card,
+)
 
 type GridStyle = Literal["bars", "marks", "map"]
 type Hero = Literal["right", "left", "compact", "overview", "lower", "inline"]
@@ -44,6 +51,13 @@ class Counters:
 
 
 @dataclass(frozen=True)
+class PracticeRows:
+    title: str
+    entries: tuple[VisualPractice, ...]
+    grouped: bool = False
+
+
+@dataclass(frozen=True)
 class Score:
     correct: int
     total: int
@@ -65,7 +79,7 @@ class Grid:
     written_points: str = ""
 
 
-type Block = Copy | Rows | Stats | Counters | Bands | Grid
+type Block = Copy | Rows | Stats | Counters | PracticeRows | Bands | Grid
 
 
 @dataclass(frozen=True)
@@ -84,7 +98,8 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
     score = None
     hero: Hero = "right"
     blocks: list[Block] = []
-    if card.screen in {"numbers", "types", "progress_numbers", "progress_journal", "part2"}:
+    if card.screen in {"numbers", "types", "progress_numbers", "progress_journal", "part2",
+                       "training_progress"}:
         hero = "compact"
     if pose == "coffee-left":
         hero = "left"
@@ -100,15 +115,15 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
             deferred_note = ""
         if len(card.practice) > 3:
             blocks.append(Counters("По типам за тренировку", practice_metrics(card.practice)))
-            blocks.append(Copy("Подробности — «Все типы»."))
-        elif card.practice:
-            blocks.append(Rows("По типам за тренировку", tuple(
-                VisualEntry(item.label, detail=item.status.split(". ", 1)[0],
-                            value=f"{item.count}/{item.target}" if item.show_meter else "",
-                            meter=(item.count, item.target) if item.show_meter else None,
-                            tone="good" if item.confirmed else "")
-                for item in card.practice[:3]
-            )))
+        if card.practice:
+            blocks.append(PracticeRows(
+                "По типам за тренировку" if len(card.practice) <= 3 else "",
+                featured_practice(card.practice),
+            ))
+    elif card.screen == "training_progress" and card.practice:
+        blocks.append(Copy("Серии самостоятельных решений"))
+        blocks.extend(PracticeRows(title, items, grouped=True)
+                      for title, items in practice_groups(card.practice))
     elif (progress := card.progress) is not None:
         score = Score(progress.correct, progress.answered, "верно среди задач с ответом", arc=True)
         if card.note:

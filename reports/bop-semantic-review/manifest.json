@@ -78,7 +78,7 @@
         "Диаграмма по числу исходов"
       ],
       [
-        "Все типы"
+        "Прогресс за тренировку"
       ],
       [
         "К тренировкам"
@@ -90,8 +90,156 @@
     ]
   },
   {
+    "key": "detail-reported-1",
+    "label": "Прогресс · 10 из 10 · девять самостоятельно · 1 из 2",
+    "facts": {
+      "scope": [
+        0,
+        10
+      ],
+      "changes": [
+        {
+          "label": "Диаграмма с вероятностями точек",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Закрепил за тренировку",
+          "change": "new",
+          "series": [
+            [
+              0,
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Дерево вероятностей",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Закрепил за тренировку",
+          "change": "new",
+          "series": [
+            [
+              0,
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Равновозможные точки на диаграмме",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Закрепил за тренировку",
+          "change": "new",
+          "series": [
+            [
+              2,
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Вероятности областей диаграммы",
+          "count": 1,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Продвинулся в закреплении. Ещё 2 самостоятельных решения подряд",
+          "change": "advanced",
+          "series": [
+            [
+              0,
+              1
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Вероятность случайного выбора",
+          "count": 1,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Продвинулся в закреплении. Ещё 2 самостоятельных решения подряд",
+          "change": "advanced",
+          "series": [
+            [
+              0,
+              1
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        }
+      ]
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "Дальше →"
+      ],
+      [
+        "К итогу"
+      ]
+    ]
+  },
+  {
+    "key": "detail-reported-2",
+    "label": "Прогресс · 10 из 10 · девять самостоятельно · 2 из 2",
+    "facts": {
+      "scope": [
+        0,
+        10
+      ],
+      "changes": [
+        {
+          "label": "Диаграмма по числу исходов",
+          "count": 0,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Серия прервалась",
+          "change": "interrupted",
+          "series": [
+            [
+              1,
+              0
+            ]
+          ],
+          "interruptions": 1,
+          "earlier_milestone": ""
+        }
+      ]
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "← Назад"
+      ],
+      [
+        "К итогу"
+      ]
+    ]
+  },
+  {
     "key": "perfect",
-    "label": "Идеальный результат",
+    "label": "Идеальный результат · без изменений",
     "facts": {
       "totals": {
         "issued": 5,
@@ -134,11 +282,36 @@
     "shown_reason": "",
     "buttons": [
       [
+        "Прогресс за тренировку"
+      ],
+      [
         "К тренировкам"
       ],
       [
         "Мой прогресс",
         "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "detail-perfect-1",
+    "label": "Прогресс · Идеальный результат · без изменений · 1 из 1",
+    "facts": {
+      "scope": [
+        0,
+        5
+      ],
+      "changes": []
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "К итогу"
       ]
     ]
   },
@@ -190,17 +363,20 @@
       "position": 0,
       "family": "OGE10-F001-DRAW-CATEGORY",
       "number": 10,
-      "reason": "решено самостоятельно подряд 1 из 3",
+      "reason": "решено самостоятельно подряд 2 из 3",
       "score": 6.0,
       "by_number": false,
       "basis": "practice",
-      "remaining": 2,
+      "remaining": 1,
       "observations": []
     },
-    "shown_reason": "Ещё 2 самостоятельных решения подряд",
+    "shown_reason": "Ещё 1 самостоятельное решение подряд",
     "buttons": [
       [
         "Вероятность случайного выбора"
+      ],
+      [
+        "Прогресс за тренировку"
       ],
       [
         "К тренировкам"
@@ -208,6 +384,45 @@
       [
         "Мой прогресс",
         "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "detail-continue-practice-1",
+    "label": "Прогресс · Хороший результат · продолжить закрепление · 1 из 1",
+    "facts": {
+      "scope": [
+        0,
+        5
+      ],
+      "changes": [
+        {
+          "label": "Вероятность случайного выбора",
+          "count": 2,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Продвинулся в закреплении. Ещё 1 самостоятельное решение подряд",
+          "change": "advanced",
+          "series": [
+            [
+              1,
+              2
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        }
+      ]
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "К итогу"
       ]
     ]
   },
@@ -256,6 +471,9 @@
     "recommendation": null,
     "shown_reason": "",
     "buttons": [
+      [
+        "Прогресс за тренировку"
+      ],
       [
         "К тренировкам"
       ],
@@ -326,6 +544,9 @@
         "Дерево вероятностей"
       ],
       [
+        "Прогресс за тренировку"
+      ],
+      [
         "К тренировкам"
       ],
       [
@@ -381,6 +602,9 @@
     "shown_reason": "",
     "buttons": [
       [
+        "Прогресс за тренировку"
+      ],
+      [
         "К тренировкам"
       ],
       [
@@ -427,6 +651,9 @@
     "recommendation": null,
     "shown_reason": "",
     "buttons": [
+      [
+        "Прогресс за тренировку"
+      ],
       [
         "К тренировкам"
       ],
@@ -479,6 +706,9 @@
         "Завершить"
       ],
       [
+        "Прогресс за тренировку"
+      ],
+      [
         "В меню"
       ]
     ]
@@ -528,6 +758,9 @@
     "shown_reason": "",
     "buttons": [
       [
+        "Прогресс за тренировку"
+      ],
+      [
         "К тренировкам"
       ],
       [
@@ -572,6 +805,9 @@
     "shown_reason": "",
     "buttons": [
       [
+        "Прогресс за тренировку"
+      ],
+      [
         "К тренировкам"
       ],
       [
@@ -615,6 +851,9 @@
     "recommendation": null,
     "shown_reason": "",
     "buttons": [
+      [
+        "Прогресс за тренировку"
+      ],
       [
         "К тренировкам"
       ],
@@ -677,11 +916,85 @@
     "shown_reason": "",
     "buttons": [
       [
+        "Прогресс за тренировку"
+      ],
+      [
         "К тренировкам"
       ],
       [
         "Мой прогресс",
         "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "detail-new-multiple-1",
+    "label": "Прогресс · Впервые закреплены три типа · 1 из 1",
+    "facts": {
+      "scope": [
+        0,
+        5
+      ],
+      "changes": [
+        {
+          "label": "Диаграмма с вероятностями точек",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Закрепил за тренировку",
+          "change": "new",
+          "series": [
+            [
+              0,
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Дерево вероятностей",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Закрепил за тренировку",
+          "change": "new",
+          "series": [
+            [
+              0,
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Равновозможные точки на диаграмме",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Закрепил за тренировку",
+          "change": "new",
+          "series": [
+            [
+              2,
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        }
+      ]
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "К итогу"
       ]
     ]
   },
@@ -732,11 +1045,52 @@
     "shown_reason": "",
     "buttons": [
       [
+        "Прогресс за тренировку"
+      ],
+      [
         "К тренировкам"
       ],
       [
         "Мой прогресс",
         "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "detail-confirmed-again-1",
+    "label": "Прогресс · Подтверждён прежний тип · 1 из 1",
+    "facts": {
+      "scope": [
+        0,
+        5
+      ],
+      "changes": [
+        {
+          "label": "Дерево вероятностей",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Подтвердил закрепление после перерыва",
+          "change": "review",
+          "series": [
+            [
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        }
+      ]
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "К итогу"
       ]
     ]
   },
@@ -769,6 +1123,7 @@
       "planned": 5,
       "active_stop": false,
       "changes": [
+        "independent_success",
         "independent_success"
       ],
       "notes": ""
@@ -787,6 +1142,9 @@
     "shown_reason": "",
     "buttons": [
       [
+        "Прогресс за тренировку"
+      ],
+      [
         "К тренировкам"
       ],
       [
@@ -796,20 +1154,75 @@
     ]
   },
   {
+    "key": "detail-advanced-1",
+    "label": "Прогресс · Продвижение без новых закреплений · 1 из 1",
+    "facts": {
+      "scope": [
+        0,
+        5
+      ],
+      "changes": [
+        {
+          "label": "Вероятность случайного выбора",
+          "count": 2,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Продвинулся в закреплении. Ещё 1 самостоятельное решение подряд",
+          "change": "advanced",
+          "series": [
+            [
+              1,
+              2
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Равновозможные точки на диаграмме",
+          "count": 1,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Продвинулся в закреплении. Ещё 2 самостоятельных решения подряд",
+          "change": "advanced",
+          "series": [
+            [
+              0,
+              1
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        }
+      ]
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "К итогу"
+      ]
+    ]
+  },
+  {
     "key": "reset-restored",
     "label": "Прерванная и восстановленная серии",
     "facts": {
       "totals": {
-        "issued": 4,
-        "completed": 4,
-        "solved": 4,
-        "independent": 3,
-        "wrong_tasks": 1,
+        "issued": 6,
+        "completed": 6,
+        "solved": 6,
+        "independent": 4,
+        "wrong_tasks": 2,
         "hinted": 0,
         "reviewed": 0,
         "skipped": 0,
         "review_only": 0,
-        "retry_only": 1,
+        "retry_only": 2,
         "hint_only": 0,
         "retry_and_hint": 0,
         "known_repeat": 0
@@ -818,16 +1231,21 @@
         "retry",
         "independent",
         "independent",
-        "independent"
+        "independent",
+        "independent",
+        "retry"
       ],
-      "planned": 4,
+      "planned": 6,
       "active_stop": false,
       "changes": [
         "diagnostic_signal",
         "independent_check_needed",
         "independent_success",
         "independent_success",
-        "gap_closed"
+        "independent_success",
+        "gap_closed",
+        "diagnostic_signal",
+        "independent_check_needed"
       ],
       "notes": ""
     },
@@ -845,11 +1263,86 @@
     "shown_reason": "",
     "buttons": [
       [
+        "Прогресс за тренировку"
+      ],
+      [
         "К тренировкам"
       ],
       [
         "Мой прогресс",
         "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "detail-reset-restored-1",
+    "label": "Прогресс · Прерванная и восстановленная серии · 1 из 1",
+    "facts": {
+      "scope": [
+        0,
+        6
+      ],
+      "changes": [
+        {
+          "label": "Диаграмма по числу исходов",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Восстановил серию",
+          "change": "restored",
+          "series": [
+            [
+              1,
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Вероятности областей диаграммы",
+          "count": 2,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Начал серию заново. Ещё 1 самостоятельное решение подряд",
+          "change": "restarted",
+          "series": [
+            [
+              2,
+              0,
+              2
+            ]
+          ],
+          "interruptions": 1,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Дерево вероятностей",
+          "count": 0,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Серия прервалась",
+          "change": "interrupted",
+          "series": [
+            [
+              1,
+              0
+            ]
+          ],
+          "interruptions": 1,
+          "earlier_milestone": ""
+        }
+      ]
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "К итогу"
       ]
     ]
   },
@@ -916,7 +1409,7 @@
     "shown_reason": "",
     "buttons": [
       [
-        "Все типы"
+        "Прогресс за тренировку"
       ],
       [
         "К тренировкам"
@@ -924,6 +1417,254 @@
       [
         "Мой прогресс",
         "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "many-eight",
+    "label": "Восемь изменившихся типов",
+    "facts": {
+      "totals": {
+        "issued": 8,
+        "completed": 8,
+        "solved": 8,
+        "independent": 7,
+        "wrong_tasks": 1,
+        "hinted": 0,
+        "reviewed": 0,
+        "skipped": 0,
+        "review_only": 0,
+        "retry_only": 1,
+        "hint_only": 0,
+        "retry_and_hint": 0,
+        "known_repeat": 0
+      },
+      "outcomes": [
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "independent",
+        "retry"
+      ],
+      "planned": 8,
+      "active_stop": false,
+      "changes": [
+        "skill_confirmed",
+        "independent_success",
+        "independent_success",
+        "gap_closed",
+        "independent_review",
+        "independent_success",
+        "independent_success",
+        "gap_opened",
+        "independent_check_needed"
+      ],
+      "notes": ""
+    },
+    "voice": {
+      "id": "BOP-012",
+      "text": "Ты сегодня в ударе.",
+      "asset": "phone-happy"
+    },
+    "pose": "phone-happy",
+    "next_step": [],
+    "voice_facts": [
+      "strong_result",
+      "mixed_verified"
+    ],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "Прогресс за тренировку"
+      ],
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ]
+  },
+  {
+    "key": "detail-many-eight-1",
+    "label": "Прогресс · Восемь изменившихся типов · 1 из 2",
+    "facts": {
+      "scope": [
+        0,
+        8
+      ],
+      "changes": [
+        {
+          "label": "Диаграмма по числу исходов",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Закрепил за тренировку",
+          "change": "new",
+          "series": [
+            [
+              2,
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Вероятности областей диаграммы",
+          "count": 1,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Продвинулся в закреплении. Ещё 2 самостоятельных решения подряд",
+          "change": "advanced",
+          "series": [
+            [
+              0,
+              1
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Вероятность случайного выбора",
+          "count": 1,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Продвинулся в закреплении. Ещё 2 самостоятельных решения подряд",
+          "change": "advanced",
+          "series": [
+            [
+              0,
+              1
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Равновозможные точки на диаграмме",
+          "count": 1,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Продвинулся в закреплении. Ещё 2 самостоятельных решения подряд",
+          "change": "advanced",
+          "series": [
+            [
+              0,
+              1
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Вероятность противоположного события",
+          "count": 1,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Продвинулся в закреплении. Ещё 2 самостоятельных решения подряд",
+          "change": "advanced",
+          "series": [
+            [
+              0,
+              1
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        }
+      ]
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "Дальше →"
+      ],
+      [
+        "К итогу"
+      ]
+    ]
+  },
+  {
+    "key": "detail-many-eight-2",
+    "label": "Прогресс · Восемь изменившихся типов · 2 из 2",
+    "facts": {
+      "scope": [
+        0,
+        8
+      ],
+      "changes": [
+        {
+          "label": "Диаграмма с вероятностями точек",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Восстановил серию",
+          "change": "restored",
+          "series": [
+            [
+              2,
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Дерево вероятностей",
+          "count": 3,
+          "target": 3,
+          "confirmed": true,
+          "status_override": "Подтвердил закрепление после перерыва",
+          "change": "review",
+          "series": [
+            [
+              3
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        },
+        {
+          "label": "Вероятность по частоте",
+          "count": 0,
+          "target": 3,
+          "confirmed": false,
+          "status_override": "Стоит повторить: трудности в разных задачах",
+          "change": "difficulty",
+          "series": [
+            [
+              0
+            ]
+          ],
+          "interruptions": 0,
+          "earlier_milestone": ""
+        }
+      ]
+    },
+    "voice": null,
+    "pose": "tablet-focused",
+    "next_step": [],
+    "voice_facts": [],
+    "recommendation": null,
+    "shown_reason": "",
+    "buttons": [
+      [
+        "← Назад"
+      ],
+      [
+        "К итогу"
       ]
     ]
   },
@@ -971,6 +1712,9 @@
     "recommendation": null,
     "shown_reason": "",
     "buttons": [
+      [
+        "Прогресс за тренировку"
+      ],
       [
         "К тренировкам"
       ],
@@ -1036,6 +1780,9 @@
     "buttons": [
       [
         "Диаграмма с вероятностями точек"
+      ],
+      [
+        "Прогресс за тренировку"
       ],
       [
         "К тренировкам"

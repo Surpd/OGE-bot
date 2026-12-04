@@ -57,20 +57,19 @@ class VisualBreakdown:
     def groups(self) -> tuple[tuple[str, int, str], ...]:
         """One outcome per issued task, with help and a retry counted together."""
         supported = self.retry_only + self.hint_only + self.retry_and_hint
-        help_label = "Верно с подсказкой или после ошибки"
+        help_label = "С подсказкой или после ошибки"
         if self.retry_only == supported:
-            help_label = "Верно после ошибки"
+            help_label = "После ошибки"
         elif self.hint_only == supported:
-            help_label = "Верно с подсказкой"
+            help_label = "С подсказкой"
         elif self.retry_and_hint == supported:
-            help_label = "Верно с подсказкой и после ошибки"
+            help_label = "С подсказкой и после ошибки"
         groups = (
             ("accent", self.independent,
              "С первой без подсказки" if self.first_pass_only else "Самостоятельно"),
             ("other", supported, help_label),
-            ("warm", self.known_repeat, "Верно на знакомой задаче"),
-            ("unknown", self.assisted - supported - self.known_repeat,
-             "Верно · самостоятельность неясна"),
+            ("warm", self.known_repeat, "Верно при повторении"),
+            ("unknown", self.assisted - supported - self.known_repeat, "Верно, без деталей"),
             ("unsolved", self.unsolved - self.reviewed - self.unfinished, "Не решено"),
             ("skip", self.reviewed, "Открыт разбор"),
             ("outline", self.unfinished, "Не завершено"),
@@ -96,6 +95,23 @@ class VisualPractice:
     confirmed: bool = False
     status_override: str = ""
     change: str = ""
+    # Each path contains contiguous states observed around this session's own events.
+    series: tuple[tuple[int, ...], ...] = ()
+    interruptions: int = 0
+    earlier_milestone: str = ""
+
+    @property
+    def before(self) -> int | None:
+        return self.series[0][0] if self.series else None
+
+    @property
+    def short_status(self) -> str:
+        status = self.status.split(". ", 1)[0]
+        if self.interruptions and self.change not in {"interrupted", "restarted"}:
+            status += " · серия прерывалась"
+        if self.earlier_milestone:
+            status += " · " + self.earlier_milestone
+        return status
 
     @property
     def show_meter(self) -> bool:
@@ -168,6 +184,7 @@ _SCREEN_POSES = {
     "progress_numbers": "peek-right-down",
     "number_progress": "tablet-focused",
     "progress_journal": "thinking",
+    "training_progress": "tablet-focused",
     "error_review": "thinking",
 }
 

@@ -5,8 +5,20 @@ from functools import lru_cache
 from typing import Concatenate
 
 from app.bot.bop_v3.raster import Canvas, artwork, font, px
-from app.bot.bop_v3.scene import Bands, Copy, Counters, Grid, Portrait, Rows, Scene, Score, Stats
+from app.bot.bop_v3.scene import (
+    Bands,
+    Copy,
+    Counters,
+    Grid,
+    Portrait,
+    PracticeRows,
+    Rows,
+    Scene,
+    Score,
+    Stats,
+)
 from app.bot.bop_v3.tokens import BODY, MAX_HEIGHT, PAD, SCALE
+from app.bot.result_cards import practice_note, practice_transition
 from app.bot.visual_models import VisualEntry, VisualTile
 
 type Paint = Callable[[Canvas], None]
@@ -208,6 +220,34 @@ class Layout:
                 y = self.actor(actor, x + 6, y + 2, width - 12, 116, side=True) + 9
         return y
 
+    def practice_rows(self, block: PracticeRows, y: float) -> float:
+        if block.title:
+            self.rule(y)
+            y = self.text(block.title, PAD, y + 8, BODY, 21, weight=650, display=True) + 8
+        for index, item in enumerate(block.entries):
+            if index or not block.title:
+                self.rule(y - 4)
+            transition = practice_transition(item)
+            right = min(147.0, max(79.0, max(
+                (measure(line, 13, 690) for line in transition.splitlines()), default=0.0,
+            ) + 6)) if transition else 0
+            width = BODY - right - 7
+            end = self.text(item.label, PAD, y, width, 15, weight=680)
+            if note := practice_note(item, grouped=block.grouped):
+                end = self.text(note, PAD, end + 2, width, 13.5, tone="muted")
+            if right:
+                x = PAD + BODY - right
+                edge = self.text(transition, x, y + 1, right, 13, weight=690, right=True)
+                if item.before is not None and item.before != item.count and len(item.series) == 1:
+                    half = (right - 14) / 2
+                    self.meter(x + 5, edge + 3, half, item.before, item.target)
+                    self.meter(x + half + 14, edge + 3, half, item.count, item.target)
+                else:
+                    self.meter(x + right - 54, edge + 3, 54, item.count, item.target)
+                end = max(end, edge + 9)
+            y = end + 8
+        return y
+
     def metrics(self, block: Stats | Counters, y: float) -> float:
         if isinstance(block, Counters):
             self.rule(y)
@@ -325,6 +365,8 @@ class Layout:
             if isinstance(block, Rows):
                 self.rule(y + 2)
                 y = self.rows(block, y + 10, scene.portrait)
+            elif isinstance(block, PracticeRows):
+                y = self.practice_rows(block, y + (3 if block.title else 0))
             elif isinstance(block, Stats | Counters):
                 y = self.metrics(block, y + 3)
             elif isinstance(block, Bands):

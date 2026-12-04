@@ -166,6 +166,16 @@ async def test_summary_keeps_position_delta_when_same_family_changes_elsewhere(b
         await sync(conn, row["owner"], rebuild=True)
     deltas = await session.summary_deltas(row["id"])
     assert deltas
+    stored = await bank_pool.fetchval(
+        "SELECT to_jsonb(a) FROM adaptive_sessions a WHERE a.id=$1", row["id"],
+    )
+    assert await session.result_deltas(row["id"], 0, 1) == deltas
+    assert await session.result_deltas(row["id"], 1, 5) == []
+    outsider = Session(PostgresRepository(bank_pool), 9999)
+    assert await outsider.result_deltas(row["id"], 0, 1) is None
+    assert await bank_pool.fetchval(
+        "SELECT to_jsonb(a) FROM adaptive_sessions a WHERE a.id=$1", row["id"],
+    ) == stored
     current = await bank_pool.fetchval(
         "SELECT state FROM adaptive_skills WHERE owner=$1 AND skill=$2", row["owner"], family
     )
@@ -571,6 +581,6 @@ async def test_result_detail_distinguishes_known_repeat_from_missing_attempt(ban
     card = _result_card("Итоги", totals, [])
     assert card.breakdown is not None
     assert {label: count for _, count, label in card.breakdown.groups()} == {
-        "Верно на знакомой задаче": 1,
-        "Верно · самостоятельность неясна": 1,
+        "Верно при повторении": 1,
+        "Верно, без деталей": 1,
     }

@@ -12,6 +12,17 @@ from app.bot.visual_models import (
     VisualSection,
 )
 
+TRAINING_PROGRESS = "Прогресс за тренировку"
+PRACTICE_PAGE_SIZE = 5
+_PRACTICE_GROUPS = (
+    ("Новые закрепления", {"new"}),
+    ("Продвижение", {"advanced"}),
+    ("Восстановление", {"restored", "restarted", "confirmed_again"}),
+    ("Подтверждение после перерыва", {"review"}),
+    ("Прерванные серии", {"interrupted"}),
+    ("Затруднения и проверка", {"difficulty", "check"}),
+)
+
 
 def result_card(
     heading: str, issued: int, solved: int, independent: int, skipped: int, *, subtitle: str = "",
@@ -66,9 +77,9 @@ def result_fallback(card: VisualCard, *, summarize_types: bool = False) -> Train
         if summarize_types:
             counts = "\n".join(f"{metric.label}: {metric.value}" for metric in
                                practice_metrics(card.practice))
-            blocks.append(("stats", f"{counts}\nПодробнее — «Все типы»."))
+            blocks.append(("stats", f"{counts}\nПодробнее — «{TRAINING_PROGRESS}»."))
         else:
-            blocks.extend(("stats", f"{item.label}\n{item.status}.") for item in card.practice)
+            blocks.extend(("stats", practice_row_text(item)) for item in card.practice)
     for section in card.sections:
         blocks.append(("section", section.title))
         blocks.extend(("recommendation", "\n".join(filter(None, (entry.label, entry.detail))))
@@ -78,15 +89,86 @@ def result_fallback(card: VisualCard, *, summarize_types: bool = False) -> Train
     return TrainingMessage(*blocks)
 
 
-def result_caption(card: VisualCard, intro: str = "") -> tuple[str | None, bool]:
-    """Keep the media caption short and expose every remaining type via its action."""
-    return intro or None, len(card.practice) > 3
+def practice_transition(item: VisualPractice, *, text: bool = False) -> str:
+    def value(count: int) -> str:
+        return f"{count} из {item.target}" if text else f"{count}/{item.target}"
+
+    if not item.series:
+        return value(item.count) if item.show_meter else ""
+    if len(item.series) <= 2 and max(map(len, item.series)) <= 4:
+        return "\n".join(" → ".join(map(value, path)) for path in item.series)
+    return f"До {value(item.series[0][0])}\nПосле {value(item.count)}"
+
+
+def practice_note(item: VisualPractice, *, grouped: bool = False) -> str:
+    has_detail = (
+        item.earlier_milestone or item.interruptions and item.change != "interrupted"
+        or item.change in {"restored", "confirmed_again", "difficulty", "check"}
+    )
+    if grouped and not has_detail:
+        return ""
+    return item.short_status if item.series else item.status
+
+
+def practice_row_text(item: VisualPractice, *, grouped: bool = False) -> str:
+    transition = practice_transition(item, text=True)
+    status = practice_note(item, grouped=grouped)
+    return "\n".join(filter(None, (item.label, transition, f"{status}." if status else "")))
+
+
+def featured_practice(items: tuple[VisualPractice, ...]) -> tuple[VisualPractice, ...]:
+    if len(items) <= 3:
+        return items
+    priority = ("advanced", "restarted", "restored", "new", "confirmed_again", "review",
+                "interrupted", "difficulty", "check")
+    return tuple(sorted(items, key=lambda item: (
+        priority.index(item.change) if item.change in priority else len(priority)
+    ))[:2])
+
+
+def practice_groups(
+    items: tuple[VisualPractice, ...],
+) -> tuple[tuple[str, tuple[VisualPractice, ...]], ...]:
+    groups = [(title, tuple(item for item in items if item.change in keys))
+              for title, keys in _PRACTICE_GROUPS]
+    return tuple((title, group) for title, group in groups if group)
+
+
+def practice_page(
+    items: tuple[VisualPractice, ...], page: int, first: int, end: int, *, whole: bool,
+) -> tuple[VisualCard, int] | None:
+    ordered = tuple(item for _, group in practice_groups(items) for item in group)
+    pages = max(1, (len(ordered) + PRACTICE_PAGE_SIZE - 1) // PRACTICE_PAGE_SIZE)
+    if not 0 <= page < pages:
+        return None
+    start = page * PRACTICE_PAGE_SIZE
+    position = f"Задание {end}" if first + 1 == end else f"Задания {first + 1}–{end}"
+    subtitle = f"{'Вся тренировка' if whole else 'Блок тренировки'} · {position.lower()}"
+    return VisualCard(
+        "training_progress", TRAINING_PROGRESS, subtitle,
+        practice=ordered[start:start + PRACTICE_PAGE_SIZE], personalized=True,
+        note="Серии и закрепление остались прежними." if not ordered else "",
+        hint=f"Страница {page + 1} из {pages}" if pages > 1 else "",
+    ), pages
+
+
+def practice_fallback(card: VisualCard) -> TrainingMessage:
+    blocks: list[tuple[Role, str]] = [("title", card.title), ("position", card.subtitle)]
+    for heading, items in practice_groups(card.practice):
+        blocks.append(("section", heading))
+        blocks.extend(("stats", practice_row_text(item, grouped=True)) for item in items)
+    if card.note:
+        blocks.append(("stats", card.note))
+    if card.hint:
+        blocks.append(("stats", card.hint))
+    return TrainingMessage(*blocks)
 
 
 def practice_metrics(items: tuple[VisualPractice, ...]) -> tuple[VisualMetric, ...]:
     labels = {
         "new": "Закрепил", "restored": "Восстановил серию", "confirmed_again": "Закрепил снова",
-        "review": "Подтвердил", "advanced": "Продвинулся", "interrupted": "Серия прервана",
+        "review": "Подтвердил", "advanced": "Продвинулся", "restarted": "Начал серию заново",
+        "interrupted": "Серия прервана",
         "difficulty": "Стоит повторить", "check": "Стоит проверить",
     }
     counts = Counter(item.change for item in items)

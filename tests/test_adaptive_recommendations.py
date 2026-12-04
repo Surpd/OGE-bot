@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 
@@ -54,7 +55,7 @@ async def test_progress_and_summary_match_personal_plan(monkeypatch, profile):
     await adaptive.progress_target(repository, learner, insights)
     await adaptive.trainings(message, repository)
     hub = sent.await_args
-    await adaptive.completion(message, repository, store, {"id": "done"})
+    await adaptive.completion(message, repository, store, {"id": uuid4()})
     summary = sent.await_args
     label, route = _summary_action(insights)
     assert plan[0] == GAP and route == f"train:family:{GAP}"
@@ -96,13 +97,15 @@ async def test_all_independent_answers_do_not_invent_a_problem(monkeypatch, prof
                         AsyncMock(return_value=(history[1:], {"numbers": {}})))
     sent = AsyncMock()
     monkeypatch.setattr(adaptive, "send_text", sent)
-    await adaptive.completion(object(), repository, store, {"id": "done"})
+    session_id = uuid4()
+    await adaptive.completion(object(), repository, store, {"id": session_id})
     assert "Решено верно: 5 из 5" in sent.await_args.args[2]
     assert "Самостоятельно: 5 из 5" in sent.await_args.args[2]
     assert "Что потренировать дальше" not in sent.await_args.args[2]
     assert [button.callback_data
             for row in sent.await_args.kwargs["reply_markup"].inline_keyboard
-            for button in row] == ["train:personal", "train:progress", "nav:main"]
+            for button in row] == [f"train:r:{session_id.hex}:0:5:0",
+                                   "train:personal", "train:progress", "nav:main"]
 
 
 def test_number_focus_links_to_practice_and_session_help_outranks_recent_success(profile):

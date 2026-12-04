@@ -558,6 +558,22 @@ class Session:
             )
             return rows
 
+    async def result_deltas(
+        self, session_id: UUID, first: int, end: int,
+    ) -> list[Any] | None:
+        """Read the result's saved slot events without rebuilding the learner projection."""
+        rows = await self.pool.fetch(
+            """SELECT d.position,d.ordinal,d.skill,d.before_state,d.after_state,d.reason
+            FROM adaptive_sessions a JOIN users u ON u.id=a.owner
+            LEFT JOIN adaptive_session_deltas d ON d.session_id=a.id
+              AND d.position >= $3 AND d.position < $4
+            WHERE a.id=$1 AND u.telegram_user_id=$2
+            ORDER BY d.position,d.ordinal""", session_id, self.learner, first, end,
+        )
+        if not rows:
+            return None
+        return [row for row in rows if row["position"] is not None]
+
     @asynccontextmanager
     async def result_voice_lock(self) -> AsyncIterator[asyncpg.Connection]:
         """Serialize choosing and confirming results for one learner across workers."""

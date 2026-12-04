@@ -19,13 +19,14 @@ from app.adaptive.engine import CURRENT, Evidence, Stage, State, apply
 from app.adaptive.planner import plan_with_trace
 from app.bot import adaptive, progress
 from app.bot.bop_v3.layout import render
-from app.bot.bop_v3.scene import Bands, Counters, Rows, project
+from app.bot.bop_v3.scene import project
 from app.bot.bop_voice import select_voice
 from app.bot.progress_image import overview_card
-from app.bot.result_cards import practice_metrics, result_card, result_fallback
-from app.bot.visual_models import VisualEntry
+from app.bot.result_cards import practice_fallback, practice_page, result_card, result_fallback
 from app.math.probability import (
+    COMPLEMENT,
     DRAW_CATEGORY,
+    EMPIRICAL,
     EQUAL_POINTS,
     EULER_COUNTS,
     EULER_MASSES,
@@ -44,6 +45,10 @@ PROBABILITY = (
     WEIGHTED_POINTS,
     PROBABILITY_TREE,
     EQUAL_POINTS,
+)
+PROGRESS_EXAMPLES = (
+    "reported", "continue-practice", "new-multiple", "advanced", "reset-restored", "many-eight",
+    "confirmed-again", "perfect",
 )
 
 
@@ -165,7 +170,7 @@ async def result_case(
             await adaptive.completion(None, repository, store, row, early=early)
     call = telegram.await_args
     kwargs = call.kwargs
-    scene = record(
+    record(
         rows,
         key,
         label,
@@ -182,8 +187,25 @@ async def result_case(
         controls=kwargs["reply_markup"],
         recommendation=recommendation,
     )
-    if key == "reported":
-        result_compositions(scene, kwargs["visual"].practice)
+    if key in PROGRESS_EXAMPLES:
+        practice = kwargs["visual"].practice
+        end = len(outcomes)
+        scope = f"{session_id.hex}:0:{end}"
+        current = practice_page(practice, 0, 0, end, whole=not checkpoint)
+        assert current is not None
+        _, pages = current
+        for page in range(pages):
+            current = practice_page(practice, page, 0, end, whole=not checkpoint)
+            assert current is not None
+            detail, _ = current
+            record(
+                rows, f"detail-{key}-{page + 1}", f"Прогресс · {label} · {page + 1} из {pages}",
+                detail, str(practice_fallback(detail)),
+                facts={"scope": [0, end], "changes": [asdict(item) for item in detail.practice]},
+                controls=adaptive.result_progress_keyboard(
+                    scope, page, pages, "a" if checkpoint else "t",
+                ),
+            )
 
 
 def record(rows, key, label, card, fallback, *, facts, controls=None, recommendation=None):
@@ -214,45 +236,6 @@ def record(rows, key, label, card, fallback, *, facts, controls=None, recommenda
         }
     )
     return scene
-
-
-def result_compositions(scene, practice):
-    variants = {
-        "reported": None,
-        "reported-rows": (
-            Rows("По типам за тренировку", tuple(
-                VisualEntry(item.label, detail=item.status,
-                            meter=(item.count, item.target)) for item in practice[:3]
-            )),
-            Counters("Остальные типы", practice_metrics(practice[3:])),
-        ),
-        "reported-segments": (Bands("По типам за тренировку", tuple(
-            (tone, int(metric.value), metric.label)
-            for tone, metric in zip(("accent", "other", "unsolved"), practice_metrics(practice),
-                                    strict=True)
-        ), results=True),),
-    }
-    panel = Image.new("RGB", (1078, 820), "#e8e9ed")
-    draw = ImageDraw.Draw(panel)
-    font = ImageFont.truetype("DejaVuSans.ttf", 14)
-    titles = ("A · Счётчики по типам", "B · Типы и счётчики", "C · Сегменты по типам")
-    bottom = 0
-    for index, (key, blocks) in enumerate(variants.items()):
-        path = DEST / f"{key}.png"
-        if blocks:
-            variant = replace(scene, blocks=tuple(
-                element for block in scene.blocks
-                for element in (blocks if isinstance(block, Counters) else (block,))
-            ))
-            path.write_bytes(render(variant))
-        x = 10 + index * 356
-        draw.text((x, 4), titles[index], fill="#1b1b20", font=font)
-        with Image.open(path) as png:
-            size = (346, round(png.height * 346 / png.width))
-            resized = png.resize(size, Image.Resampling.LANCZOS)
-            panel.paste(resized, (x, 26))
-        bottom = max(bottom, 36 + resized.height)
-    panel.crop((0, 0, panel.width, bottom)).save(DEST / "reported-compositions-346.png")
 
 
 def overview_cases(rows):
@@ -338,9 +321,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:18px}</style>
 <main><h1>bop Math · Смысловая приёмка</h1>
 <p>Штатные PNG V3 на контрольных данных. Ширина медиа до 346 px.
 Кнопки перечислены отдельно. Живой клиент Telegram в этом просмотре не используется.</p>
-<p>Итог 10 из 10: <a href="reported-compositions-346.png">три композиции при 346 px</a>,
-<a href="reported.png">A</a>, <a href="reported-rows.png">B</a>,
-<a href="reported-segments.png">C</a>.</p>
+<p>Итог 10 из 10: <a href="reported.png">карточка</a>,
+<a href="detail-reported-1.png">прогресс за занятие</a>,
+<a href="reported-compositions-346.png">предыдущие варианты композиции</a>.</p>
 <div class="grid"><article><h2>До · контрольное воспроизведение</h2>
 <a href="before.png"><img src="before.png" alt="Исходный проблемный итог"></a>
 <p><a href="before.txt">Текст до изменения</a></p></article>
@@ -350,8 +333,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:18px}</style>
         encoding="utf-8",
     )
 
-    # Read the actual media after resampling to the target width.
-    font = ImageFont.truetype("DejaVuSans.ttf", 12)
     selected = [
         "before",
         "reported",
@@ -362,7 +343,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:18px}</style>
         "progress-written",
         "progress-number",
     ]
-    selected.extend(row["key"] for row in rows if row["key"] not in selected)
+    selected.extend(row["key"] for row in rows
+                    if row["key"] not in selected and not row["key"].startswith("detail-"))
+    write_mobile_panels(selected, "mobile-346")
+    comparisons = [key for case in PROGRESS_EXAMPLES for key in (case, f"detail-{case}-1")]
+    comparisons.extend(row["key"] for row in rows if row["key"].startswith("detail-")
+                       and row["key"] not in comparisons)
+    write_mobile_panels(comparisons, "training-progress-346")
+
+
+def write_mobile_panels(selected, prefix):
+    font = ImageFont.truetype("DejaVuSans.ttf", 12)
     for start in range(0, len(selected), 4):
         keys = selected[start : start + 4]
         images = []
@@ -385,7 +376,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:18px}</style>
                 draw.text((x, y + 3), keys[line * 2 + col], font=font, fill="#24232a")
                 panel.paste(image, (x, y + 20))
             y += max(im.height for im in chunk) + 32
-        panel.save(DEST / f"mobile-346-{start // 4 + 1}.png")
+        panel.save(DEST / f"{prefix}-{start // 4 + 1}.png")
 
 
 def benchmark():
@@ -446,8 +437,13 @@ async def main():
         planned=10,
         notes="Смена направления после полного блока. Три серии дошли до трёх.",
     )
-    await cases("perfect", "Идеальный результат", good)
-    advancing, advanced = trace([(draw, "correct")], {})
+    already, _ = trace([(tree, "correct")] * 5, {
+        tree: State(stage=Stage.CONFIRMED, practice=3, last_independent=FIRST - 1),
+    })
+    await cases("perfect", "Идеальный результат · без изменений", good, deltas=already)
+    advancing, advanced = trace(
+        [(draw, "correct")], {draw: State(stage=Stage.PRACTICE, practice=1)},
+    )
     await cases(
         "continue-practice",
         "Хороший результат · продолжить закрепление",
@@ -491,15 +487,21 @@ async def main():
     }
     confirmed, _ = trace([(tree, "correct")], old)
     await cases("confirmed-again", "Подтверждён прежний тип", good, deltas=confirmed)
-    await cases("advanced", "Продвижение без новых закреплений", good, deltas=advancing)
+    advancing_two, _ = trace([(draw, "correct"), (equal, "correct")], {
+        draw: State(stage=Stage.PRACTICE, practice=1),
+    })
+    await cases("advanced", "Продвижение без новых закреплений", good, deltas=advancing_two)
     reset, _ = trace(
-        [(masses, "retry"), (counts, "correct"), (counts, "correct"), (counts, "correct")],
-        {masses: State(stage=Stage.PRACTICE, practice=2), counts: State(stage=Stage.GAP, opened=1)},
+        [(masses, "retry"), (masses, "correct"), (masses, "correct"),
+         (counts, "correct"), (counts, "correct"), (tree, "retry")],
+        {masses: State(stage=Stage.PRACTICE, practice=2),
+         counts: State(stage=Stage.GAP, practice=1, opened=1),
+         tree: State(stage=Stage.PRACTICE, practice=1)},
     )
     await cases(
         "reset-restored",
         "Прерванная и восстановленная серии",
-        ["retry", "independent", "independent", "independent"],
+        ["retry", "independent", "independent", "independent", "independent", "retry"],
         deltas=reset,
     )
     await cases(
@@ -507,6 +509,19 @@ async def main():
         "Больше трёх типов с изменениями",
         ["retry"] + ["independent"] * 9,
         deltas=deltas,
+    )
+    eight, _ = trace(
+        [(family, "correct") for family in (*PROBABILITY, COMPLEMENT)] + [(EMPIRICAL, "retry")],
+        {
+            counts: State(stage=Stage.PRACTICE, practice=2),
+            weights: State(stage=Stage.GAP, opened=1, practice=2),
+            EMPIRICAL: State(stage=Stage.CHECK, errors=(("old", "other-variant", FIRST - 20),)),
+            **old,
+        },
+    )
+    await cases(
+        "many-eight", "Восемь изменившихся типов",
+        ["independent"] * 7 + ["retry"], deltas=eight,
     )
     await cases(
         "no-recommendation",

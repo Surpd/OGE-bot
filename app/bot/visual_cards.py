@@ -13,7 +13,7 @@ from pathlib import Path
 from matplotlib import get_data_path
 from PIL import Image, ImageDraw, ImageFont
 
-from app.bot.result_cards import practice_metrics
+from app.bot.result_cards import featured_practice, practice_metrics, practice_transition
 from app.bot.visual_models import (
     VisualBreakdown,
     VisualCard,
@@ -920,25 +920,23 @@ def _result_practice(canvas: _Canvas, y: int, skills: tuple[VisualPractice, ...]
     y += 37
     if len(skills) > 3:
         y = _metrics(canvas, y, practice_metrics(skills), compact=True)
-        canvas.text(_PAD, y + 4, "Подробности — «Все типы».", 13, fill="muted")
-        return y + 24
-    for skill in skills:
+        y += 7
+    for skill in featured_practice(skills):
         if not (1 <= skill.target <= 16 and 0 <= skill.count <= skill.target
                 and skill.confirmed == (skill.count == skill.target)):
             raise CardLayoutError("Visual card practice count conflicts with its target or status")
-        marker_width = 6 * skill.target + 5 if canvas.v3 else 0
-        label = canvas.wrap(skill.label, _CONTENT - 56 - marker_width, 15, True)
-        if skill.show_meter:
-            canvas.text(_RIGHT, y, f"{skill.count}/{skill.target}", 16, bold=True, align="r",
+        transition = practice_transition(skill)
+        lines = canvas.wrap(transition, 144, 16, True)
+        right = max((_measure(line, _font(16, True)) for line in lines), default=0.0) + 10
+        for index, line in enumerate(lines):
+            canvas.text(_RIGHT, y + 19 * index, line, 16, bold=True, align="r",
                         fill="good" if skill.count else "muted")
-        if canvas.v3 and skill.show_meter:
-            for index in range(skill.target):
-                canvas.circle(_RIGHT - 49 - 6 * (skill.target - index - 1), y + 7, 2,
-                              "arc" if index < skill.count else "line")
-        y += canvas.paragraph(_PAD, y, label, 15, 18, bold=True, fill="graphite")
-        status = canvas.wrap(skill.status, _CONTENT, 13)
-        y += canvas.paragraph(_PAD, y + 2, status, 13, 16,
-                              fill="good" if skill.confirmed else "muted") + 8
+        label = canvas.wrap(skill.label, _CONTENT - right, 15, True)
+        height = canvas.paragraph(_PAD, y, label, 15, 18, bold=True, fill="graphite")
+        status = canvas.wrap(skill.short_status if skill.series else skill.status, _CONTENT, 13)
+        offset = max(height, 19 * len(lines)) + 2
+        y += offset + canvas.paragraph(_PAD, y + offset, status, 13, 16,
+                                       fill="good" if skill.confirmed else "muted") + 8
     return y
 
 

@@ -10,8 +10,14 @@ from typing import Any, cast
 from uuid import UUID, uuid4
 
 from aiogram.dispatcher.event.bases import SkipHandler
-from aiogram.exceptions import TelegramAPIError
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    ReplyParameters,
+)
 
 from app.adaptive.engine import CURRENT, Stage
 from app.adaptive.planner import (
@@ -37,7 +43,13 @@ from app.bot.menu import (
 )
 from app.bot.mixed_training import _is_correct, _scenario_question, _send_problem
 from app.bot.presentation import hint_message, send_text
-from app.bot.result_cards import result_caption, result_card, result_fallback
+from app.bot.result_cards import (
+    TRAINING_PROGRESS,
+    practice_fallback,
+    practice_page,
+    result_card,
+    result_fallback,
+)
 from app.bot.scenario_materials import send_scenario_materials
 from app.bot.scenario_training import STORY_NAMES, public_registry
 from app.bot.similar_practice import targeted_candidates
@@ -1020,21 +1032,33 @@ def _practice_changes(deltas: list[Any]) -> tuple[VisualPractice, ...]:
         by_family.setdefault(delta["skill"], []).append(delta)
     changes: list[VisualPractice] = []
     for family, events in by_family.items():
-        initial = json.loads(events[0]["before_state"] or "{}")
-        latest = json.loads(events[-1]["after_state"])
-        before = min(initial.get("practice", 0), target)
+        snapshots = [(json.loads(e["before_state"] or "{}"), json.loads(e["after_state"]))
+                     for e in events]
+        initial, latest = snapshots[0][0], snapshots[-1][1]
         count = min(latest["practice"], target)
         confirmed = latest.get("stage") == Stage.CONFIRMED
         reasons = {e.get("reason") for e in events}
-        interrupted = any(
-            json.loads(e["before_state"] or "{}").get("practice", 0)
-            > json.loads(e["after_state"])["practice"]
-            for e in events
-        )
+        series: list[list[int]] = []
+        interruptions = 0
+        advanced = False
+        for previous, following in snapshots:
+            start = min(previous.get("practice", 0), target)
+            end = min(following["practice"], target)
+            interruptions += end < start
+            advanced |= end > start
+            if not series or series[-1][-1] != start:
+                # Another activity may have changed the global series between slots.
+                series.append([start])
+            path = series[-1]
+            if len(path) > 1 and path[-2] < start < end:
+                path[-1] = end
+            elif start != end:
+                path.append(end)
         if confirmed and reasons & {"skill_confirmed", "gap_closed"}:
-            last = next(e for e in reversed(events)
-                        if e.get("reason") in {"skill_confirmed", "gap_closed"})
-            previous = json.loads(last["before_state"] or "{}")
+            last, (previous, _) = next(
+                (e, states) for e, states in reversed(list(zip(events, snapshots, strict=True)))
+                if e.get("reason") in {"skill_confirmed", "gap_closed"}
+            )
             if last["reason"] == "gap_closed":
                 change, copy = "restored", "Восстановил серию"
             elif (
@@ -1045,21 +1069,31 @@ def _practice_changes(deltas: list[Any]) -> tuple[VisualPractice, ...]:
                 change, copy = "new", "Закрепил за тренировку"
         elif confirmed and "independent_review" in reasons:
             change, copy = "review", "Подтвердил закрепление после перерыва"
-        elif count > 0 and not confirmed and (count > before or interrupted):
-            change = "advanced"
-            lead = "Начал серию заново" if interrupted else "Продвинулся в закреплении"
+        elif count > 0 and not confirmed and (advanced or interruptions):
+            change = "restarted" if interruptions else "advanced"
+            lead = "Начал серию заново" if interruptions else "Продвинулся в закреплении"
             copy = f"{lead}. {remaining_practice(target - count)}"
         elif not confirmed and reasons & {"gap_opened", "gap_reopened"}:
             change, copy = "difficulty", "Стоит повторить: трудности в разных задачах"
-        elif not confirmed and interrupted:
+        elif not confirmed and interruptions:
             change, copy = "interrupted", "Серия прервалась"
         elif latest.get("stage") == Stage.CHECK and initial.get("stage") != Stage.CHECK:
             change, copy = "check", "Стоит проверить на новой задаче"
         else:
             continue
-        changes.append(VisualPractice(title(family), count, target, confirmed, copy, change))
+        earlier = ""
+        if not confirmed and reasons & {"skill_confirmed", "gap_closed"}:
+            earlier = "успел закрепить в этом занятии"
+        elif not confirmed and "independent_review" in reasons:
+            earlier = "было подтверждение после перерыва"
+        elif change in {"advanced", "restarted"} and reasons & {"gap_opened", "gap_reopened"}:
+            earlier = "были затруднения"
+        changes.append(VisualPractice(
+            title(family), count, target, confirmed, copy, change,
+            tuple(tuple(path) for path in series), interruptions, earlier,
+        ))
     priority = ("new", "restored", "confirmed_again", "review", "difficulty", "interrupted",
-                "check", "advanced")
+                "check", "restarted", "advanced")
     return tuple(sorted(changes, key=lambda item: priority.index(item.change)))
 
 
@@ -1213,16 +1247,15 @@ async def checkpoint(message: Message, repository: Any, store: Session, row: Any
         result_id=f"{row['id']}:block:{completed}", result_scope="Последние 5 заданий",
         recommended=recommendation, voice_event=_saved_pointer_event(row, recommendation),
     )
-    caption, more_types = result_caption(card, _CONTINUE_PROMPT)
-    if more_types:
-        details = f"train:r:{UUID(str(row['id'])).hex}:{start_position}:{completed}:0"
-        rows.append([button("Все типы", details)])
+    details = f"train:r:{UUID(str(row['id'])).hex}:{start_position}:{completed}:0"
+    rows.append([button(TRAINING_PROGRESS, details)])
     text = TrainingMessage(*result_fallback(card).blocks, ("instruction", _CONTINUE_PROMPT))
     rows.append([button("В меню", f"ad:menu:{pid}")])
     markup = InlineKeyboardMarkup(inline_keyboard=rows)
     sent = await send_text(
         message, repository, text, reply_markup=markup, user_id_override=store.learner,
-        visual=card if visual_active else None, visual_caption=caption if visual_active else None,
+        visual=card if visual_active else None,
+        visual_caption=_CONTINUE_PROMPT if visual_active else None,
     )
     await store.set_prompt(store.learner, str(pid), sent.message_id)
 
@@ -1270,15 +1303,12 @@ async def completion(
         is_final=not partial, recommended=item, note=note,
         voice_event=_saved_pointer_event(row, item),
     )
-    caption, more_types = result_caption(card)
     text = result_fallback(card)
     text_limit = 1000 if edit_existing else 4000
     if card.practice and len(text.encode("utf-16-le")) // 2 > text_limit:
         text = result_fallback(card, summarize_types=True)
-        more_types = True
-    if more_types:
-        details = f"train:r:{UUID(str(row['id'])).hex}:0:{totals['issued']}:0"
-        rows.append([button("Все типы", details)])
+    details = f"train:r:{UUID(str(row['id'])).hex}:0:{totals['issued']}:0"
+    rows.append([button(TRAINING_PROGRESS, details)])
     if not (visual_active or edit_existing) and personal_available:
         rows.append([button("Персональная тренировка", "train:personal")])
     else:
@@ -1288,8 +1318,121 @@ async def completion(
     await send_text(
         message, repository, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
         user_id_override=store.learner, visual=card if visual_active else None,
-        edit_existing=edit_existing, visual_caption=caption if visual_active else None,
+        edit_existing=edit_existing,
     )
+
+
+def result_progress_keyboard(
+    scope: str, page: int, pages: int, origin: str,
+) -> InlineKeyboardMarkup:
+    pager = []
+    if page:
+        pager.append(button("← Назад", f"train:r:{scope}:{page - 1}"))
+    if page + 1 < pages:
+        pager.append(button("Дальше →", f"train:r:{scope}:{page + 1}"))
+    rows = [pager] if pager else []
+    rows.append([button("К итогу", f"train:b:{scope}:{origin}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _result_callbacks(message: Message) -> set[str]:
+    if not message.reply_markup:
+        return set()
+    return {(item.callback_data or "").partition("~")[0]
+            for row in message.reply_markup.inline_keyboard for item in row}
+
+
+async def _close_result_progress(message: Message) -> None:
+    try:
+        await message.delete()
+    except (TelegramAPIError, OSError) as error:
+        logger.info("training_progress_delete_failed type=%s", type(error).__name__)
+
+
+async def _training_progress_action(
+    cb: CallbackQuery, message: Message, repository: Any, parts: list[str],
+) -> None:
+    from app.bot.bop_v3 import visits
+    from app.bot.navigation import (
+        NavigationMessage,
+        navigation_revision,
+        navigation_screen,
+        prepare_navigation_markup,
+    )
+
+    learner = cb.from_user.id
+    back = parts[1] == "b"
+    try:
+        session_id = UUID(parts[2])
+        first, end = int(parts[3]), int(parts[4])
+        page = 0 if back else int(parts[5])
+        if not (0 <= first < end <= 2_147_483_647 and page >= 0
+                and len(":".join(parts).encode()) <= 51):
+            raise ValueError("Invalid result range")
+    except ValueError:
+        await answer_callback(cb, "Результат недоступен.")
+        return
+
+    scope = f"{session_id.hex}:{first}:{end}"
+    callbacks = _result_callbacks(message)
+    paging = bool(callbacks & {f"train:b:{scope}:a", f"train:b:{scope}:t"})
+    original = message.reply_to_message if paging else message
+    original_markup = original.reply_markup if original else None
+    original_screen = navigation_screen(original_markup)
+    variant = "a" if original_screen == "adaptive" else "t"
+    if (original is None or original_screen not in {"adaptive", "trainings"}
+            or f"train:r:{scope}:0" not in _result_callbacks(original)
+            or back and (not paging or parts[5] != variant)):
+        # A deleted origin cannot be recreated from live data or given a new reaction.
+        if screen := navigation_screen(message.reply_markup):
+            await repository.set_navigation_message(
+                learner, screen, message.message_id, navigation_revision(message.reply_markup),
+            )
+        await answer_callback(cb, "Исходный итог недоступен.")
+        return
+
+    view = NavigationMessage(message, cb, repository, edit_navigation=paging)
+    if back:
+        if visits.is_current():
+            markup = cast(InlineKeyboardMarkup,
+                          prepare_navigation_markup(original_markup, renew=True))
+            try:
+                await original.as_(message.bot).edit_reply_markup(reply_markup=markup)
+            except TelegramBadRequest:
+                await repository.set_navigation_message(
+                    learner, original_screen, message.message_id,
+                    navigation_revision(message.reply_markup),
+                )
+                await answer_callback(cb, "Не удалось вернуться к исходному итогу.")
+                return
+            if await repository.set_navigation_message(
+                learner, original_screen, original.message_id, navigation_revision(markup),
+            ):
+                await _close_result_progress(message)
+        await answer_callback(cb)
+        return
+
+    deltas = await Session(repository, learner).result_deltas(session_id, first, end)
+    result = practice_page(_practice_changes(deltas), page, first, end, whole=variant == "t") if (
+        deltas is not None
+    ) else None
+    if result is None:
+        await repository.set_navigation_message(
+            learner, original_screen, message.message_id, navigation_revision(message.reply_markup),
+        )
+        await answer_callback(cb, "Эта страница недоступна.")
+        return
+    card, pages = result
+    target = cast(Message, view)
+    sent = await send_text(
+        target, repository, practice_fallback(card), user_id_override=learner,
+        reply_markup=result_progress_keyboard(scope, page, pages, variant),
+        reply_parameters=ReplyParameters(message_id=original.message_id), edit_progress=paging,
+        visual=card if visual_enabled(card.screen, target, learner) else None,
+    )
+    if paging and sent.message_id != message.message_id:
+        await _close_result_progress(message)
+    await answer_callback(cb)
 
 
 async def callback(cb: CallbackQuery, repository: Any) -> None:
@@ -1308,47 +1451,12 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
             return
         parts = raw.split(":")
         action = parts[1] if len(parts) > 1 else ""
+        if action in {"r", "b"} and len(parts) == 6:
+            await _training_progress_action(cb, cb.message, repository, parts)
+            return
         view = NavigationMessage(cb.message, cb, repository, edit_navigation=False)
         actor_message = cast(Message, view)
-        if action == "r" and len(parts) == 6:
-            try:
-                session_id = UUID(parts[2])
-                first, end, page = (int(part) for part in parts[3:])
-                if not (0 <= first < end <= 2_147_483_647 and page >= 0
-                        and len(raw.encode()) <= 51):
-                    raise ValueError("Invalid result range")
-            except ValueError:
-                await answer_callback(cb, "Результат недоступен.")
-                return
-            deltas = await Session(repository, learner).summary_deltas(
-                session_id, from_position=first,
-            )
-            practice = _practice_changes([delta for delta in deltas if delta["position"] < end])
-            if not practice:
-                await answer_callback(cb, "Изменений типов в этом результате нет.")
-                return
-            pages = [practice[offset:offset + 8] for offset in range(0, len(practice), 8)]
-            if page >= len(pages):
-                await answer_callback(cb, "Эта страница недоступна.")
-                return
-            lines = ["Что изменилось по типам", f"Задачи тренировки с {first + 1} по {end}"]
-            lines.extend(
-                f"• {item.label}. {item.status}."
-                for item in pages[page]
-            )
-            controls = []
-            if page:
-                previous = f"train:r:{session_id.hex}:{first}:{end}:{page - 1}"
-                controls.append(button("← Назад", previous))
-            if page + 1 < len(pages):
-                following = f"train:r:{session_id.hex}:{first}:{end}:{page + 1}"
-                controls.append(button("Дальше →", following))
-            detail_rows = [controls] if controls else []
-            detail_rows.append([button("К тренировкам", "train:hub")])
-            await send_text(actor_message, repository, "\n".join(lines),
-                            reply_markup=InlineKeyboardMarkup(inline_keyboard=detail_rows),
-                            user_id_override=learner)
-        elif action == "hub":
+        if action == "hub":
             await trainings(actor_message, repository)
         elif action == "progress" and len(parts) == 2:
             from app.bot.router import show_progress
