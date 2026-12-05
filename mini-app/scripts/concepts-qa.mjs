@@ -29,6 +29,10 @@ try {
     for (const name of themes) {
       for (const screen of screens) {
         await page.goto(base + "#" + name + "/" + screen);
+        const surface =
+          { arcade: ".arc-", sport: ".sp-screen-", smart: ".sm-" }[name] +
+          screen;
+        await expect(page.locator(surface).first()).toBeVisible();
         await expect(
           page.getByRole("heading", { level: 1 }).first(),
         ).toBeVisible();
@@ -44,12 +48,9 @@ try {
           true,
           name + " / " + screen + " / " + width,
         );
-        assert.equal(
-          await page
-            .getByRole("navigation", { name: "Основная навигация" })
-            .count(),
-          Number(screen !== "solve"),
-        );
+        await expect(
+          page.getByRole("navigation", { name: "Основная навигация" }),
+        ).toHaveCount(Number(screen !== "solve"));
         if (width === 390 && capture)
           await page.screenshot({
             path: fileURLToPath(new URL(name + "-" + screen + ".png", output)),

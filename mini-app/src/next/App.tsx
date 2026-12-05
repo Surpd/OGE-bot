@@ -1,19 +1,23 @@
 import {
   lazy,
   Suspense,
+  startTransition,
+  useLayoutEffect,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { MotionConfig, motion, useReducedMotion } from "framer-motion";
 import {
-  AnimatePresence,
-  MotionConfig,
-  motion,
-  useReducedMotion,
-} from "framer-motion";
-import { ArrowLeft, BookOpen, House, Trophy, UserRound } from "lucide-react";
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  House,
+  Trophy,
+  UserRound,
+} from "lucide-react";
 import {
   bank,
   completeSession,
@@ -49,6 +53,7 @@ const Awards = lazy(() =>
 const Reveal = lazy(() =>
   import("./Awards").then((m) => ({ default: m.AwardReveal })),
 );
+const Studio = lazy(() => import("./Studio"));
 const Profile = lazy(() => import("./Profile"));
 const repo = mockRepository({
   getItem: () => localStorage.getItem("bop.next.training.v1"),
@@ -78,7 +83,7 @@ const tabs = [
 ] as const;
 function section(screen: NextScreen) {
   if (["season", "daily"].includes(screen)) return "league";
-  if (["awards", "progress"].includes(screen)) return "profile";
+  if (["awards", "progress", "studio"].includes(screen)) return "profile";
   if (["exam", "result"].includes(screen)) return "catalog";
   return screen;
 }
@@ -89,6 +94,15 @@ export default function App() {
   const [pending, setPending] = useState<SessionData | null>(null),
     [unlocks, setUnlocks] = useState<string[]>([]),
     [storageWarning, setStorageWarning] = useState(false);
+  const homeSeen = useRef(false);
+  const [returning] = useState(() => {
+    try {
+      const previous = Number(localStorage.getItem("bop.next.lastVisit"));
+      return previous > 0 && Date.now() - previous >= 86_400_000;
+    } catch {
+      return false;
+    }
+  });
   const visited = useRef<NextScreen[]>([getRoute()]);
   const lastDay = useRef(localDay());
   const focus = useRef<HTMLDivElement>(null);
@@ -104,20 +118,30 @@ export default function App() {
   }, [go]);
   useEffect(() => {
     telegram.ready();
+    try {
+      localStorage.setItem("bop.next.lastVisit", String(Date.now()));
+    } catch {
+      /* Visiting is optional when storage is unavailable. */
+    }
     const hash = () => {
       const s = getRoute();
       const trail = visited.current;
+      if (trail.at(-1) === "home") homeSeen.current = true;
       if (trail.length > 1 && trail.at(-2) === s) trail.pop();
       else if (trail.at(-1) !== s) trail.push(s);
-      setScreen(s);
-      setPending(null);
-      setUnlocks([]);
-      window.scrollTo(0, 0);
-      focus.current?.focus({ preventScroll: true });
+      startTransition(() => {
+        setScreen(s);
+        setPending(null);
+        setUnlocks([]);
+      });
     };
     window.addEventListener("hashchange", hash);
     return () => window.removeEventListener("hashchange", hash);
   }, []);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    focus.current?.focus({ preventScroll: true });
+  }, [screen]);
   useEffect(() => {
     document.title = titles[screen] + " · bop Math";
     return telegram.back(
@@ -223,56 +247,57 @@ export default function App() {
           tabIndex={-1}
           className={"nx-main nx-screen-" + screen}
         >
-          <AnimatePresence initial={false} mode="wait">
+          <Suspense
+            fallback={
+              <p className="nx-loading" role="status">
+                Загрузка…
+              </p>
+            }
+          >
             <motion.div
               key={screen}
-              initial={animate ? { opacity: 0, y: 6 } : false}
+              initial={animate ? { opacity: 0.8, y: 3 } : false}
               animate={{ opacity: 1, y: 0 }}
-              exit={animate ? { opacity: 0 } : undefined}
-              transition={{ duration: animate ? 0.13 : 0 }}
+              transition={{ duration: animate ? 0.14 : 0, ease: "easeOut" }}
             >
-              <Suspense
-                fallback={
-                  <p className="nx-loading" role="status">
-                    Загрузка…
-                  </p>
-                }
-              >
-                {screen === "home" && (
-                  <Today state={state} go={go} launch={launch} />
-                )}
-                {screen === "catalog" && <Catalog launch={launch} />}
-                {screen === "solve" &&
-                  (active ? (
-                    <Solve
-                      session={active}
-                      onChange={(s) => setState((v) => ({ ...v, active: s }))}
-                      onFinish={finish}
-                      exit={() => go("home")}
-                    />
-                  ) : (
-                    <div className="nx-empty">
-                      <h1>Время тренировки</h1>
-                      <p>Выбери тему, чтобы начать.</p>
-                      <Action onPress={() => go("catalog")}>
-                        Выбрать тему
-                      </Action>
-                    </div>
-                  ))}
-                {screen === "exam" && <Exams state={state} launch={launch} />}
-                {screen === "result" && (
-                  <>
-                    {state.lastAwards.length > 0 && (
+              {screen === "home" && (
+                <Today
+                  state={state}
+                  go={go}
+                  launch={launch}
+                  returning={returning}
+                  still={homeSeen.current}
+                />
+              )}
+              {screen === "studio" && <Studio />}
+              {screen === "catalog" && <Catalog launch={launch} />}
+              {screen === "solve" &&
+                (active ? (
+                  <Solve
+                    session={active}
+                    onChange={(s) => setState((v) => ({ ...v, active: s }))}
+                    onFinish={finish}
+                    exit={() => go("home")}
+                  />
+                ) : (
+                  <div className="nx-empty">
+                    <h1>Время тренировки</h1>
+                    <p>Выбери тему, чтобы начать.</p>
+                    <Action onPress={() => go("catalog")}>Выбрать тему</Action>
+                  </div>
+                ))}
+              {screen === "exam" && <Exams state={state} launch={launch} />}
+              {screen === "result" && (
+                <Result
+                  state={state}
+                  go={go}
+                  launch={launch}
+                  awardAction={
+                    state.lastAwards.length > 0 && (
                       <button
                         className="nx-award-alert"
                         onClick={() => setUnlocks(state.lastAwards)}
                       >
-                        <img
-                          alt=""
-                          src="./bop/win.webp"
-                          width="49"
-                          height="52"
-                        />
                         <span>
                           Открыта награда
                           <strong>
@@ -282,39 +307,35 @@ export default function App() {
                             }
                           </strong>
                         </span>
-                        <span>Получить →</span>
+                        <span>
+                          Получить <ArrowRight size={16} aria-hidden="true" />
+                        </span>
                       </button>
-                    )}
-                    <Result state={state} go={go} launch={launch} />
-                  </>
-                )}
-                {["league", "season", "daily", "progress"].includes(screen) && (
-                  <Arena
-                    screen={screen}
-                    state={state}
-                    go={go}
-                    launch={launch}
-                  />
-                )}
-                {screen === "awards" && (
-                  <Awards
-                    awards={awards}
-                    favorites={favorites}
-                    onFavorites={pins}
-                  />
-                )}
-                {screen === "profile" && (
-                  <Profile
-                    state={state}
-                    go={go}
-                    update={update}
-                    awards={awards}
-                    favorites={favorites}
-                  />
-                )}
-              </Suspense>
+                    )
+                  }
+                />
+              )}
+              {["league", "season", "daily", "progress"].includes(screen) && (
+                <Arena screen={screen} state={state} go={go} launch={launch} />
+              )}
+              {screen === "awards" && (
+                <Awards
+                  awards={awards}
+                  favorites={favorites}
+                  onFavorites={pins}
+                />
+              )}
+              {screen === "profile" && (
+                <Profile
+                  state={state}
+                  go={go}
+                  update={update}
+                  awards={awards}
+                  favorites={favorites}
+                />
+              )}
             </motion.div>
-          </AnimatePresence>
+          </Suspense>
         </main>
         {screen !== "solve" && (
           <Tabbar>

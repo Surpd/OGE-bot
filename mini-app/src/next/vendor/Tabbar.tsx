@@ -18,9 +18,15 @@ function TabbarItem({ selected, text, children, ...rest }: ItemProps) {
     </button>
   );
 }
-export function Tabbar({ children }: { children: ReactNode }) {
+export function Tabbar({
+  children,
+  label = "Основная навигация",
+}: {
+  children: ReactNode;
+  label?: string;
+}) {
   return (
-    <nav className="nx-tabbar" aria-label="Основная навигация">
+    <nav className="nx-tabbar" aria-label={label}>
       <div>{children}</div>
     </nav>
   );

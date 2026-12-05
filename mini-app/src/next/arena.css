@@ -116,23 +116,6 @@
 .arena-season .arena-kicker {
   color: #ffac89;
 }
-.arena-track {
-  position: absolute;
-  z-index: -1;
-  inset: -57% -54% auto auto;
-  width: 110%;
-  height: 145%;
-  border: 1px solid #7e4c3a;
-  border-radius: 44%;
-  background: repeating-radial-gradient(
-    ellipse at center,
-    transparent 0 16px,
-    #7d503e 17px 18px
-  );
-  transform: rotate(-35deg);
-  mask-image: linear-gradient(250deg, black 44%, transparent 85%);
-  pointer-events: none;
-}
 .arena-position {
   display: flex;
   align-items: flex-end;
@@ -198,21 +181,6 @@
   font-size: clamp(38px, 10vw, 54px);
   max-width: 11ch;
 }
-.arena-event-route {
-  position: absolute;
-  z-index: -1;
-  inset: auto -25px -30px auto;
-  padding: 12px;
-  color: #8c371b;
-  opacity: 0.46;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  transform: rotate(-9deg);
-  pointer-events: none;
-}
-.arena-event-route svg {
-  display: block;
-}
 .arena-scoreline {
   display: flex;
   align-items: center;
@@ -223,9 +191,6 @@
 .arena-season {
   background: #2b2420;
   color: #fff9f0;
-}
-.arena-season .arena-track {
-  inset: -48% -41% auto auto;
 }
 
 .arena-action {
@@ -617,4 +582,42 @@
 }
 .arena-calendar-detail li {
   color: var(--arena-ink);
+}
+.arena-insignia,
+.arena-season-art,
+.arena-day-number {
+  position: absolute;
+  right: 14px;
+  top: 15px;
+  width: clamp(68px, 19vw, 98px);
+  height: auto;
+  pointer-events: none;
+}
+.arena-day-number {
+  width: auto;
+  top: 6px;
+  color: #875439;
+  font:
+    550 76px/1 Oswald,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.arena-season-art {
+  top: 20px;
+  width: clamp(76px, 23vw, 115px);
+}
+.arena-season-art svg {
+  width: 100%;
+  height: auto;
+}
+.arena-event h2,
+.arena-race h2 {
+  max-width: calc(100% - 98px);
+}
+.arena-promoted {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 70px);
+  font-size: 13px;
 }

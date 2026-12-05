@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
+import { BopBeat } from "./BopBeat";
 import { Dialog } from "@base-ui/react/dialog";
 import useEmblaCarousel from "embla-carousel-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -164,9 +166,12 @@ export function AwardReveal({
               onClick={onClose}
               aria-label="Закрыть"
             >
-              ×
+              <X size={20} aria-hidden="true" />
             </button>
             <div className="nx-aw-reveal-art">
+              <div className="nx-aw-bop">
+                <BopBeat event={/^topicSpaced\d+-3$/.test(award.id) ? "mastery" : "award"} />
+              </div>
               <motion.div
                 initial={animate ? { rotate: -14, scale: 0.72 } : false}
                 animate={{ rotate: 0, scale: 1 }}
@@ -274,14 +279,14 @@ export function Awards({
               aria-label="Предыдущие коллекции"
               disabled={!scroll.back}
             >
-              ←
+              <ArrowLeft size={17} aria-hidden="true" />
             </button>
             <button
               onClick={() => emblaApi?.scrollNext()}
               aria-label="Следующие коллекции"
               disabled={!scroll.next}
             >
-              →
+              <ArrowRight size={17} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -363,7 +368,7 @@ export function Awards({
                     : rarityLabel[award.rarity]}
                   {award.earned && (
                     <span className="nx-aw-earned-mark" aria-label="Получена">
-                      ✓
+                      <Check size={13} aria-hidden="true" />
                     </span>
                   )}
                 </span>
@@ -425,7 +430,7 @@ export function Awards({
                   onClick={() => setSelected(null)}
                   aria-label="Закрыть"
                 >
-                  ×
+                  <X size={20} aria-hidden="true" />
                 </button>
                 <div className="nx-aw-detail-art">
                   <IndividualAwardArt award={selected} />

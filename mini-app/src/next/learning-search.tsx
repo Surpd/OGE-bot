@@ -1,7 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { ArrowUpRight, Search, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ChevronRight, Search, X } from "lucide-react";
 import { questions, topics } from "../questions";
 
 // Fuzzy match adapted from Kokonut UI Action Search Bar (MIT).
@@ -87,7 +86,6 @@ export function TopicSearch({ onSelect }: { onSelect: (no: number) => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
-  const reduce = useReducedMotion();
   const results = findTopics(query);
   const expanded = focused && query.trim().length > 0;
   const optionId = (index: number) => listId + "-option-" + index;
@@ -163,38 +161,30 @@ export function TopicSearch({ onSelect }: { onSelect: (no: number) => void }) {
           </button>
         )}
       </div>
-      <AnimatePresence>
-        {expanded && (
-          <motion.div
-            className="ln-search-results"
-            initial={reduce ? false : { opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduce ? undefined : { opacity: 0 }}
-            transition={{ duration: 0.14 }}
-          >
-            {results.length === 0 && <p role="status">Ничего не найдено</p>}
-            <div id={listId} role="listbox" aria-label="Темы">
-              {results.map(({ no, title }, index) => (
-                <button
-                  id={optionId(index)}
-                  key={no}
-                  type="button"
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={index === active}
-                  onPointerMove={() => setActive(index)}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => select(no)}
-                >
-                  <span className="ln-mini-number">{no}</span>
-                  <span>{title}</span>
-                  <ArrowUpRight size={16} aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {expanded && (
+        <div className="ln-search-results">
+          {results.length === 0 && <p role="status">Ничего не найдено</p>}
+          <div id={listId} role="listbox" aria-label="Темы">
+            {results.map(({ no, title }, index) => (
+              <button
+                id={optionId(index)}
+                key={no}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={index === active}
+                onPointerMove={() => setActive(index)}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => select(no)}
+              >
+                <span className="ln-mini-number">{no}</span>
+                <span>{title}</span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

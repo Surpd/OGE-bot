@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Switch } from "@astryxdesign/core/Switch";
-import { ArrowRight, Settings2, Star } from "lucide-react";
+import { ArrowRight, Settings2, Bookmark } from "lucide-react";
 import { AwardArt } from "./awardArt";
 import { Progress } from "./vendor/progress";
 import CountUp from "./vendor/CountUp";
@@ -78,7 +78,7 @@ export default function Profile({
       <section className="nx-pins">
         <header>
           <h2>Любимые награды</h2>
-          <Star size={19} />
+          <Bookmark size={19} />
         </header>
         {pins.length ? (
           <div className="nx-pin-grid">
@@ -142,6 +142,7 @@ export default function Profile({
         </div>
       </Sheet>
       <footer className="nx-profile-footer">
+        <a href="#studio">Дизайн-система</a>
         <a href="./concepts.html">Предыдущие концепции</a>
       </footer>
     </div>

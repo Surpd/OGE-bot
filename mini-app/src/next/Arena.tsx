@@ -8,7 +8,6 @@ import {
   ChevronDown,
   Flag,
   Flame,
-  Zap,
 } from "lucide-react";
 import { DayPicker } from "react-day-picker";
 import { ru } from "react-day-picker/locale";
@@ -31,6 +30,9 @@ type ArenaProps = {
   go: (screen: NextScreen) => void;
   launch: (mode: string, ids: string[], title: string) => void;
 };
+
+import { LeagueInsignia, StudioAward } from "./Insignia";
+import { BopBeat } from "./BopBeat";
 
 type ArenaPage = "league" | "daily" | "season";
 
@@ -104,12 +106,22 @@ function League({
   return (
     <>
       <section className="arena-race" aria-labelledby="arena-league-title">
-        <div className="arena-track" aria-hidden="true" />
+        <LeagueInsignia
+          league={league.title}
+          className="arena-insignia"
+          decorative
+        />
         <div className="arena-kicker">
           <Flag size={15} aria-hidden="true" />{" "}
           {shortDay.formatRange(weekStart, weekEnd)}
         </div>
         <h2 id="arena-league-title">{league.title}</h2>
+        {archive[0] && index > archive[0].index && (
+          <div className="arena-promoted">
+            <BopBeat event="promotion" />
+            Повышение за прошлую неделю
+          </div>
+        )}
         <div className="arena-position">
           <strong>{rank}</strong>
           <span>
@@ -305,9 +317,9 @@ function Daily({
   return (
     <>
       <section className="arena-event" aria-labelledby="arena-daily-title">
-        <div className="arena-event-route" aria-hidden="true">
-          <Zap size={152} strokeWidth={0.9} />
-        </div>
+        <span className="arena-day-number" aria-hidden="true">
+          {now.getDate().toString().padStart(2, "0")}
+        </span>
         <p className="arena-kicker">{dayFormat.format(now)}</p>
         <h2 id="arena-daily-title">Вызов дня</h2>
         {todayRun ? (
@@ -418,7 +430,9 @@ function Season({
         className="arena-event arena-season"
         aria-labelledby="arena-season-title"
       >
-        <div className="arena-track" aria-hidden="true" />
+        <div aria-hidden="true" className="arena-season-art">
+          <StudioAward family="season" level={4} />
+        </div>
         <p className="arena-kicker">
           <Flag size={15} aria-hidden="true" /> До {dayFormat.format(lastDay)}
         </p>

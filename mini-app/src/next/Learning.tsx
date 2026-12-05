@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Accordion } from "@base-ui/react/accordion";
 import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
@@ -6,25 +7,24 @@ import {
   ArrowDownRight,
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   CarFront,
   Check,
   ChevronDown,
   ChevronRight,
   Clock3,
-  Crosshair,
   House,
   RadioTower,
   Shuffle,
   X,
-  Zap,
 } from "lucide-react";
 import { questions, topics } from "../questions";
 import { Formula, MathText } from "../MathText";
 import { Materials, WorkedSolution } from "../Session";
+import { getNewAwards } from "../rewards";
 import { bank, recommended } from "../store";
 import type { AppState, Run, RunItem } from "../store";
 import type { Launch, NextScreen } from "./model";
+import { BopBeat } from "./BopBeat";
 import { TopicSearch } from "./learning-search";
 import "./learning.css";
 
@@ -99,9 +99,11 @@ function mixedPractice() {
 export function Catalog({ launch }: { launch: Launch }) {
   const [group, setGroup] = useState("algebra");
   const [selectedNo, setSelectedNo] = useState<number | null>(null);
+  const dialogOrigin = useRef<HTMLElement | null>(null);
   const variants = selectedNo === null ? [] : cardsFor(selectedNo);
 
-  function openNumber(no: number) {
+  function openNumber(no: number, origin = document.activeElement) {
+    dialogOrigin.current = origin instanceof HTMLElement ? origin : null;
     setGroup(
       groups.find(({ from, to }) => no >= from && no <= to)?.id ?? "stories",
     );
@@ -119,11 +121,12 @@ export function Catalog({ launch }: { launch: Launch }) {
         <div className="nx-catalog-title">
           <h1>Каталог</h1>
           <a href="#exam">
-            Пробники <ArrowRight size={16} />
+            Пробники <ArrowRight size={16} aria-hidden="true" />
           </a>
         </div>
-        <p>Выбери тему или начни с пяти разных заданий.</p>
       </header>
+
+      <TopicSearch onSelect={openNumber} />
 
       <button
         className="ln-feature ln-mix"
@@ -143,8 +146,6 @@ export function Catalog({ launch }: { launch: Launch }) {
           <ArrowRight size={20} aria-hidden="true" />
         </span>
       </button>
-
-      <TopicSearch onSelect={openNumber} />
 
       <Tabs.Root
         value={group}
@@ -201,7 +202,8 @@ export function Catalog({ launch }: { launch: Launch }) {
                   className="ln-topic-row"
                   type="button"
                   key={no}
-                  onClick={() => openNumber(no)}
+                  aria-haspopup="dialog"
+                  onClick={(event) => openNumber(no, event.currentTarget)}
                 >
                   <span className="ln-mini-number">{no}</span>
                   <span>
@@ -230,7 +232,7 @@ export function Catalog({ launch }: { launch: Launch }) {
       >
         <Dialog.Portal>
           <Dialog.Backdrop className="ln-backdrop" />
-          <Dialog.Popup className="ln-dialog">
+          <Dialog.Popup className="ln-dialog" finalFocus={dialogOrigin}>
             {selectedNo !== null && (
               <>
                 <div className="ln-dialog-top">
@@ -289,31 +291,26 @@ const examModes = [
     id: "full",
     title: "Полный вариант",
     description: "№1–25 · краткие ответы и развёрнутые решения",
-    icon: Clock3,
   },
   {
     id: "first",
     title: "Первая часть",
     description: "№1–19 · краткие ответы",
-    icon: Crosshair,
   },
   {
     id: "second",
     title: "Вторая часть",
     description: "№20–25 · развёрнутые решения",
-    icon: BookOpen,
   },
   {
     id: "adaptive",
     title: "Адаптивный пробник",
     description: "10 номеров с меньшим освоением",
-    icon: Shuffle,
   },
   {
     id: "weekly",
     title: "Вариант недели",
     description: "№1–25 · одна подборка на текущую неделю",
-    icon: Zap,
   },
 ];
 
@@ -378,9 +375,6 @@ export function Exams({ state, launch }: { state: AppState; launch: Launch }) {
             {taskCount(selected.length)} · до {totalPoints} баллов
           </p>
         </div>
-        <span className="ln-exam-mark" aria-hidden="true">
-          <Clock3 size={75} strokeWidth={1.35} />
-        </span>
         <button
           className="ln-primary"
           type="button"
@@ -402,7 +396,7 @@ export function Exams({ state, launch }: { state: AppState; launch: Launch }) {
         <h2>Формат пробника</h2>
       </div>
       <div className="ln-topic-list" role="group" aria-label="Формат пробника">
-        {examModes.map(({ id, title, description, icon: Icon }) => (
+        {examModes.map(({ id, title, description }) => (
           <button
             className="ln-topic-row ln-exam-mode"
             key={id}
@@ -410,9 +404,6 @@ export function Exams({ state, launch }: { state: AppState; launch: Launch }) {
             aria-pressed={id === selection}
             onClick={() => setSelection(id)}
           >
-            <span className="ln-mini-number">
-              <Icon size={18} aria-hidden="true" />
-            </span>
             <span>
               <strong>{title}</strong>
               <small>{description}</small>
@@ -457,8 +448,11 @@ function verdict(item: RunItem) {
       " · самооценка"
     );
   if (independent(item)) return "Верно с первой попытки";
-  if (item.correct)
-    return item.hinted ? "Верно с подсказкой" : "Верно со второй попытки";
+  if (item.correct) {
+    if (item.hinted) return "Верно с подсказкой";
+    if (item.attempts === 2) return "Верно со второй попытки";
+    return "Верно";
+  }
   if (item.outcome === "solution_viewed") return "Просмотрен разбор";
   if (item.outcome === "skipped") return "Пропущено";
   if (!item.attempts) return "Без ответа";
@@ -469,10 +463,12 @@ export function Result({
   state,
   go,
   launch,
+  awardAction,
 }: {
   state: AppState;
   go: (screen: NextScreen) => void;
   launch: Launch;
+  awardAction?: ReactNode;
 }) {
   const [run, ...history] = state.history;
   if (!run) {
@@ -505,16 +501,24 @@ export function Result({
   );
   const exam = run.mode === "exam";
   const points = examPoints(run);
+  const demo = run.id.startsWith("demo-");
   const prior = new Set(
     history.flatMap((past) =>
       past.items.filter(independent).map((item) => item.id),
     ),
   );
-  const newIndependent = new Set(
-    short
-      .filter((item) => independent(item) && !prior.has(item.id))
-      .map((item) => item.id),
+  const priorMisses = new Set(
+    history.flatMap((past) =>
+      past.items
+        .filter((item) => item.no <= 19 && item.attempts > 0 && !item.correct)
+        .map((item) => item.id),
+    ),
   );
+  const independentItems = short.filter(independent);
+  const independentIds = new Set(independentItems.map(({ id }) => id));
+  const newIndependent = [...independentIds].filter((id) => !prior.has(id));
+  const repaired = newIndependent.filter((id) => priorMisses.has(id)).length;
+  const repeated = independentIds.size - newIndependent.length;
   const review = short.filter((item) => !independent(item));
   const reviewIds = review.map((item) => item.id);
   const retryIds = reviewIds.length
@@ -522,11 +526,20 @@ export function Result({
     : written.length && !short.length
       ? written.map((item) => item.id)
       : recommended(state, 5);
-  const ratio = exam
-    ? run.score / points
-    : short.length
-      ? run.correct / short.length
-      : checked.length / written.length;
+  const shortCorrect = short.filter(({ correct }) => correct).length;
+  const supported = shortCorrect - independentItems.length;
+  const strong =
+    !demo &&
+    written.length === 0 &&
+    short.length > 0 &&
+    independentItems.length === short.length;
+  const mastered = demo
+    ? []
+    : getNewAwards({ ...state, history }, state).filter((award) =>
+        /^topicSpaced\d+-3$/.test(award.id),
+      );
+  const mastery = mastered.length > 0;
+  const resultEvent = strong ? "strong" : mastery ? "mastery" : "finish";
   const relevantExam = exam
     ? history.find(
         (past) =>
@@ -549,7 +562,7 @@ export function Result({
       <header className="ln-head">
         <h1>{exam ? "Пробник завершён" : "Тренировка завершена"}</h1>
         <p>
-          {run.id.startsWith("demo-") ? "Демотренировка · " : ""}
+          {demo ? "Демотренировка · " : ""}
           {run.title}
         </p>
       </header>
@@ -559,7 +572,7 @@ export function Result({
             <>
               <div className="ln-result-score">
                 {run.score}
-                <span> / {points}</span>
+                <span> из {points}</span>
               </div>
               <p>
                 {checked.length ? "Баллы с самооценкой" : "Баллы за пробник"}
@@ -568,8 +581,8 @@ export function Result({
           ) : short.length ? (
             <>
               <div className="ln-result-score">
-                {run.correct}
-                <span> / {short.length}</span>
+                {shortCorrect}
+                <span> из {short.length}</span>
               </div>
               <p>Кратких ответов верно</p>
             </>
@@ -577,68 +590,81 @@ export function Result({
             <>
               <div className="ln-result-score">
                 {checked.length}
-                <span> / {written.length}</span>
+                <span> из {written.length}</span>
               </div>
               <p>Работ сверено</p>
             </>
           )}
         </div>
-        <div
-          className="ln-result-gauge"
-          role="img"
-          aria-label={Math.round((ratio || 0) * 100) + "%"}
-        >
-          <svg viewBox="0 0 96 96" aria-hidden="true">
-            <circle cx="48" cy="48" r="39" />
-            <circle
-              cx="48"
-              cy="48"
-              r="39"
-              pathLength="100"
-              strokeDasharray={100 * (ratio || 0) + " 100"}
-            />
-          </svg>
-          <Check size={29} aria-hidden="true" />
+        <div className="ln-result-pose">
+          <BopBeat event={resultEvent} />
         </div>
       </div>
       <div className="ln-result-stats">
         <div>
-          <Check size={19} aria-hidden="true" />
-          <strong>{short.length ? run.independent : checked.length}</strong>
+          <strong>
+            {short.length ? independentItems.length : checked.length}
+          </strong>
           <small>{short.length ? "Самостоятельно" : "Сверено"}</small>
         </div>
         <div>
-          <Crosshair size={19} aria-hidden="true" />
           <strong>{run.attempts}</strong>
           <small>{short.length ? "Попыток" : "Решений отправлено"}</small>
         </div>
         <div>
-          <Zap size={19} aria-hidden="true" />
           <strong>+{run.xp}</strong>
           <small>Опыт, XP</small>
         </div>
       </div>
       {short.length > 0 && (
-        <div className="ln-comparison">
-          <h2>Уникальные самостоятельные решения</h2>
-          <div>
+        <div className="ln-comparison ln-result-evidence">
+          <h2>Закрепление</h2>
+          <div className="ln-evidence-total">
             <span>
               Было <b>{prior.size}</b>
             </span>
-            <ArrowRight size={17} aria-hidden="true" />
+            <ArrowRight size={16} aria-hidden="true" />
             <span>
-              Стало <b>{prior.size + newIndependent.size}</b>
+              Стало <b>{prior.size + newIndependent.length}</b>
             </span>
-            <strong>+{newIndependent.size}</strong>
           </div>
+          {mastered.map((award) => (
+            <p className="ln-mastered" key={award.id}>
+              {award.title} · три разных варианта и три дня практики
+            </p>
+          ))}
+          <dl>
+            <div>
+              <dt>Впервые самостоятельно</dt>
+              <dd>{newIndependent.length}</dd>
+            </div>
+            {repaired > 0 && (
+              <div>
+                <dt>Из них после прошлой ошибки</dt>
+                <dd>{repaired}</dd>
+              </div>
+            )}
+            {repeated > 0 && (
+              <div>
+                <dt>Повторно самостоятельно</dt>
+                <dd>{repeated}</dd>
+              </div>
+            )}
+            {supported > 0 && (
+              <div>
+                <dt>Верно после подсказки или повторной попытки</dt>
+                <dd>{supported}</dd>
+              </div>
+            )}
+          </dl>
         </div>
       )}
       {relevantExam && (
         <div className="ln-comparison">
           <h2>Сравнение с прошлым пробником</h2>
           <p>
-            {relevantExam.score} / {examPoints(relevantExam)} баллов · изменение{" "}
-            {Number(change) > 0 ? "+" : ""}
+            {relevantExam.score} из {examPoints(relevantExam)} баллов ·
+            изменение {Number(change) > 0 ? "+" : ""}
             {change}
           </p>
         </div>
@@ -652,21 +678,28 @@ export function Result({
           </p>
         </div>
       )}
+      {awardAction}
       {retryIds.length > 0 && (
-        <button
-          className="ln-primary"
-          type="button"
-          onClick={() =>
-            launch(
-              "practice",
-              retryIds,
-              reviewIds.length ? "Работа над ошибками" : "Закрепление",
-            )
-          }
-        >
-          {reviewIds.length ? "Разобрать ошибки" : "Продолжить практику"}{" "}
-          <ArrowRight size={19} />
-        </button>
+        <div className="ln-result-next">
+          <div className="ln-section-head">
+            <h2>Следующий шаг</h2>
+            <span>{taskCount(retryIds.length)}</span>
+          </div>
+          <button
+            className="ln-primary"
+            type="button"
+            onClick={() =>
+              launch(
+                "practice",
+                retryIds,
+                reviewIds.length ? "Работа над ошибками" : "Закрепление",
+              )
+            }
+          >
+            {reviewIds.length ? "Разобрать ошибки" : "Продолжить практику"}{" "}
+            <ArrowRight size={19} aria-hidden="true" />
+          </button>
+        </div>
       )}
       <div className="ln-section-head">
         <h2>Разбор по заданиям</h2>

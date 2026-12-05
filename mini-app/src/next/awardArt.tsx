@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import type { AwardProgress, Rarity } from "../rewards";
+import { StudioAward, type AwardFamily } from "./Insignia";
 
 const palette: Record<Rarity, { light: string; mid: string; dark: string }> = {
   common: { light: "#f6c98a", mid: "#c98b50", dark: "#78482d" },
@@ -1001,8 +1002,38 @@ function SecretObject({ id }: { id: string }) {
   }
 }
 
+const studioAwardGroups: { family: AwardFamily; ids: readonly string[] }[] = [
+  {
+    family: "algebra",
+    ids: ["topic11-1", "topic11-2", "topic11-3", "topicSpaced11-3"],
+  },
+  {
+    family: "geometry",
+    ids: ["topic15-1", "topic15-2", "topic15-3", "topicSpaced15-3"],
+  },
+  { family: "streak", ids: ["streak-2", "streak-3", "streak-7", "streak-14"] },
+];
+
 export function AwardArt({ award }: { award: AwardProgress }) {
   const instance = useId().replace(/[^a-z0-9]/gi, "");
+  for (const { family, ids } of studioAwardGroups) {
+    const level = ids.indexOf(award.id) + 1;
+    if (level > 0) {
+      return (
+        <StudioAward
+          family={family}
+          level={level}
+          className="nx-aw-art"
+          decorative
+        />
+      );
+    }
+  }
+  if (award.id === "cup12-150") {
+    return (
+      <StudioAward family="season" level={4} className="nx-aw-art" decorative />
+    );
+  }
   const secretHidden = award.rarity === "secret" && !award.earned;
   const colors = palette[award.rarity];
   const metric = award.id.slice(0, award.id.lastIndexOf("-"));

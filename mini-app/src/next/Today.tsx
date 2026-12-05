@@ -6,16 +6,15 @@ import {
   ChevronRight,
   Flame,
   ListOrdered,
-  Play,
-  Trophy,
   CalendarDays,
-  Target,
 } from "lucide-react";
 import { bank, recommended, type AppState } from "../store";
 import { getLeague, getDailyRankedRuns } from "../rewards";
 import { localDay } from "../store";
 import { topics } from "../questions";
 import type { Launch, NextScreen } from "./model";
+import { BopBeat } from "./BopBeat";
+import { LeagueInsignia } from "./Insignia";
 import { Action, Sheet } from "./controls";
 import {
   Stepper,
@@ -29,7 +28,11 @@ export default function Today({
   state,
   go,
   launch,
+  returning,
+  still,
 }: {
+  returning: boolean;
+  still: boolean;
   state: AppState;
   go: (s: NextScreen) => void;
   launch: Launch;
@@ -66,46 +69,30 @@ export default function Today({
         </span>
       </header>
       <div className="nx-home-layout">
-        <section className="nx-coach">
-          <div className="nx-arc" aria-hidden="true" />
-          <img
-            className="nx-coach-portrait"
-            src="./bop/coach.webp"
-            alt=""
-            width="380"
-            height="410"
-            fetchPriority="high"
-          />
-          <div className="nx-coach-copy">
-            <p className="nx-coach-tag">
-              <span /> {active ? "Тренировка начата" : "Подборка Бопа"}
+        <section className="nx-practice" aria-label="Твоя тренировка">
+          <div className="nx-practice-scene">
+            <p className="nx-practice-kind">
+              {active ? "Начатая тренировка" : "Твоя тренировка"}
             </p>
-            <h2>
-              {active ? (
-                "Продолжим?"
-              ) : (
-                <>
-                  Время
-                  <br />
-                  разминки
-                </>
-              )}
-            </h2>
-            <p>
+            <BopBeat
+              event={active ? "resume" : returning ? "return" : "welcome"}
+              still={still}
+            />
+            <p className="nx-practice-plan">
               {active
-                ? "Задание " + (active.index + 1) + " из " + ids.length
-                : ids.length + " задания по твоим результатам"}
+                ? `Задание ${active.index + 1} из ${ids.length}`
+                : `${ids.length} задания по твоим результатам`}
             </p>
           </div>
-          <div className="nx-coach-actions">
+          <div className="nx-practice-actions">
             <Action onPress={begin}>
-              <Play size={16} fill="currentColor" />
-              {active ? "Продолжить" : "Начать тренировку"}
+              {active ? "Продолжить" : "Начать тренировку"}{" "}
+              <ArrowRight size={18} />
             </Action>
             <button
+              className="nx-plan"
               onClick={() => setPlan(true)}
               aria-label="Состав тренировки"
-              title="Состав тренировки"
             >
               <ListOrdered size={21} />
             </button>
@@ -137,7 +124,9 @@ export default function Today({
                     color: "#ea5227",
                   },
                 ]}
-                label={<Target size={26} strokeWidth={1.7} />}
+                label={
+                  <span className="nx-ring-number">{state.todaySolved}</span>
+                }
               />
             </MantineProvider>
             <span>
@@ -153,7 +142,7 @@ export default function Today({
           </button>
         </section>
         <section className="nx-agenda">
-          <h2>В игре сегодня</h2>
+          <h2>События</h2>
           <button className="nx-event" onClick={() => go("daily")}>
             <CalendarDays size={25} />
             <span>
@@ -167,7 +156,11 @@ export default function Today({
             <ArrowRight size={20} />
           </button>
           <button className="nx-event" onClick={() => go("league")}>
-            <Trophy size={25} />
+            <LeagueInsignia
+              league={current.league.title}
+              className="nx-home-insignia"
+              decorative
+            />
             <span>
               <b>{current.league.title}</b>
               <small>

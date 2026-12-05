@@ -10,6 +10,7 @@ export const nextScreens = [
   "season",
   "awards",
   "profile",
+  "studio",
 ] as const;
 export type NextScreen = (typeof nextScreens)[number];
 export type Launch = (mode: string, ids: string[], title: string) => void;
@@ -25,4 +26,5 @@ export const titles: Record<NextScreen, string> = {
   season: "Сезон",
   awards: "Коллекция",
   profile: "Профиль",
+  studio: "Дизайн-система",
 };

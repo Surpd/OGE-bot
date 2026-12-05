@@ -13,6 +13,7 @@ import {
   Grid2X2,
   Lightbulb,
   SkipForward,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import Keyboard from "react-simple-keyboard";
@@ -23,6 +24,7 @@ import { Materials, WorkedSolution } from "../Session";
 import { byId, canonical, checkAnswer } from "../session-model";
 import type { SessionData, SessionEntry } from "../session-model";
 import type { Question } from "../questions";
+import { BopBeat } from "./BopBeat";
 
 type SolveProps = {
   session: SessionData;
@@ -43,9 +45,11 @@ function formatHint(question: Question) {
 function Card({
   question,
   compact = false,
+  atStart = false,
 }: {
   question: Question;
   compact?: boolean;
+  atStart?: boolean;
 }) {
   return (
     <article
@@ -54,6 +58,11 @@ function Card({
       <div className="ln-problem-head">
         <span className="ln-badge">№{question.no}</span>
         {compact ? <h2>{question.type}</h2> : <h1>{question.type}</h1>}
+        {atStart && (
+          <div className="ln-solve-start">
+            <BopBeat event="start" />
+          </div>
+        )}
       </div>
       <p className="ln-prompt">
         <MathText text={question.prompt} />
@@ -394,6 +403,7 @@ function ActiveQuestion({
     null,
   );
   const [message, setMessage] = useState("");
+  const [openedHint, setOpenedHint] = useState(false);
   const finishing = useRef(false);
   const entry = session.entries[question.id] ?? emptyEntry;
   const exam = session.mode === "exam";
@@ -454,7 +464,7 @@ function ActiveQuestion({
     return finishing.current;
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canAnswer || examExpired()) return;
     const normalized = canonical(question, draft);
@@ -484,6 +494,14 @@ function ActiveQuestion({
     }
     const correct = checkAnswer(question, answer) === true;
     const attempts = entry.attempts + 1;
+    if (!correct && attempts === 1) {
+      event.currentTarget
+        .querySelector<HTMLElement>(
+          '#next-answer, [role="radio"][aria-checked="true"]',
+        )
+        ?.focus({ preventScroll: true });
+    }
+    setOpenedHint(false);
     onChange(
       update({
         attempts,
@@ -535,7 +553,7 @@ function ActiveQuestion({
                     : "Тренировка"}
             </strong>
             <span>
-              {position} / {session.ids.length}
+              {position} из {session.ids.length}
             </span>
           </div>
           <Progress.Root
@@ -562,25 +580,59 @@ function ActiveQuestion({
           <Grid2X2 size={16} /> Все задания <span>{answered} сохранено</span>
         </button>
       )}
-      <Card question={question} />
+      <Card
+        question={question}
+        atStart={
+          !exam &&
+          position === 1 &&
+          canAnswer &&
+          !entry.attempts &&
+          !entry.hinted
+        }
+      />
       {!exam && entry.hinted && (
-        <div className="ln-note ln-hint">
-          <strong>
-            <Lightbulb size={17} aria-hidden="true" /> Подсказка
-          </strong>
-          <p>
-            <MathText text={question.hint} />
-          </p>
+        <div className="ln-solve-reaction">
+          <div className="ln-note ln-hint">
+            <strong>
+              <Lightbulb size={17} aria-hidden="true" /> Подсказка
+            </strong>
+            <p>
+              <MathText text={question.hint} />
+            </p>
+          </div>
+          {canAnswer && (entry.attempts === 0 || openedHint) && (
+            <div className="ln-solve-pose">
+              <BopBeat event="hint" />
+            </div>
+          )}
         </div>
       )}
-      {entry.outcome === "solved" && (
-        <div className="ln-verdict ln-correct" role="status">
-          <Check size={22} /> Верно! Ответ <MathText text={question.answer} />.
-        </div>
-      )}
-      {entry.outcome === "failed" && (
-        <div className="ln-verdict ln-wrong" role="status">
-          Две попытки использованы.
+      {(entry.outcome === "solved" || entry.outcome === "failed") && (
+        <div className="ln-solve-reaction">
+          {entry.outcome === "solved" ? (
+            <div className="ln-verdict ln-correct" role="status">
+              <Check size={21} aria-hidden="true" />
+              <span>
+                Верно! Ответ <MathText text={question.answer} />.
+              </span>
+            </div>
+          ) : (
+            <div className="ln-verdict ln-wrong" role="status">
+              <TriangleAlert size={20} aria-hidden="true" />
+              Две попытки использованы.
+            </div>
+          )}
+          <div className="ln-solve-pose">
+            <BopBeat
+              event={
+                entry.outcome === "failed"
+                  ? "review"
+                  : entry.attempts === 2
+                    ? "repair"
+                    : "correct"
+              }
+            />
+          </div>
         </div>
       )}
       {openWorked && <WorkedSolution question={question} />}
@@ -662,9 +714,16 @@ function ActiveQuestion({
               </p>
             )}
           {!message && !exam && !written && entry.attempts === 1 && (
-            <p className="ln-feedback" role="status">
-              Пока неверно. Осталась одна попытка.
-            </p>
+            <div className="ln-solve-reaction">
+              <p className="ln-feedback" role="status">
+                Пока неверно. Осталась одна попытка.
+              </p>
+              {!openedHint && (
+                <div className="ln-solve-pose">
+                  <BopBeat event="difficulty" />
+                </div>
+              )}
+            </div>
           )}
           <button className="ln-primary" type="submit">
             {exam
@@ -696,7 +755,10 @@ function ActiveQuestion({
             className="ln-text-button"
             type="button"
             disabled={entry.hinted}
-            onClick={() => onChange(update({ hinted: true }))}
+            onClick={() => {
+              setOpenedHint(true);
+              onChange(update({ hinted: true }));
+            }}
           >
             <Lightbulb size={17} /> Подсказка
           </button>
