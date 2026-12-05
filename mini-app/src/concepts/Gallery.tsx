@@ -28,7 +28,7 @@ export default function Gallery({ initial = "home" }: { initial?: Screen }) {
         >
           <img alt="bop Math" src="./bop/wordmark.png" />
         </a>
-        <span>Сравнение концепций · Декабрь 2026</span>
+        <a href="./next.html">Открыть новую версию ↗</a>
       </header>
       <section className="gal-intro">
         <div>
