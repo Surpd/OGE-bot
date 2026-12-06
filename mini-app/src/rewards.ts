@@ -1,4 +1,22 @@
-import { localDay, type AppState, type Run } from "./store";
+import { localDay, shiftedDate, type AppState, type Run } from "./store";
+
+export function getChallengeProgress(history: Run[], now: Date) {
+  const today = localDay(now);
+  const weekStart = localDay(shiftedDate(-((now.getDay() + 6) % 7), now));
+  const target = 3;
+  const independent = history
+    .filter((run) => run.day === today)
+    .reduce((sum, run) => sum + run.independent, 0);
+  const repaired = history
+    .filter((run) => run.day >= weekStart)
+    .flatMap((run) => run.items)
+    .filter((item) => item.correct && item.attempts > 1).length;
+  return {
+    daily: Math.min(target, independent),
+    weekly: Math.min(target, repaired),
+    target,
+  };
+}
 
 export type Rarity = "common" | "rare" | "epic" | "legendary" | "secret";
 export type AwardCategory =

@@ -6,7 +6,17 @@ import "./bop.css";
 import "./club.css";
 applyDeviceTheme(readDevice().theme);
 const root = createRoot(document.getElementById("root")!);
+// A hash-only link from the existing app must also enter (or leave) the gallery.
+addEventListener("hashchange", (event) => {
+  const gallery = (url: string) => new URL(url).hash === "#home-art";
+  if (gallery(event.oldURL) !== gallery(event.newURL)) location.reload();
+});
 async function start() {
+  if (location.hash === "#home-art") {
+    const { default: Gallery } = await import("./HomeArtGallery");
+    root.render(<Gallery />);
+    return;
+  }
   if (liveMode) await initializeHost();
   const { default: App } = liveMode
     ? await import("./LiveApp")

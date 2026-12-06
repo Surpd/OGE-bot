@@ -11,7 +11,7 @@ import {
 } from "./icons";
 import { DayPicker } from "react-day-picker";
 import { ru } from "react-day-picker/locale";
-import { getDailyRankedRuns, getLeague, SEASON_NAMES } from "../rewards";
+import { getChallengeProgress, getDailyRankedRuns, getLeague, SEASON_NAMES } from "../rewards";
 import {
   challengeIds,
   localDay,
@@ -629,6 +629,7 @@ function Progress({ now, state }: Pick<ArenaProps, "state"> & { now: Date }) {
 
 export function Arena({ screen, state, go, launch }: ArenaProps) {
   const now = new Date();
+  const challenges = screen === "challenges" ? getChallengeProgress(state.history, now) : null;
   if (screen === "progress")
     return (
       <div className="next-arena">
@@ -674,7 +675,7 @@ export function Arena({ screen, state, go, launch }: ArenaProps) {
             <LinkPractice go={go} />
           </section>
         ))}
-      {screen === "challenges" && (
+      {challenges && (
         <section className="club-feature">
           <img
             src="./club/icons/challenges.webp"
@@ -683,31 +684,8 @@ export function Arena({ screen, state, go, launch }: ArenaProps) {
             alt=""
           />
           <h2>Испытания</h2>
-          <p>
-            Самостоятельно сегодня ·{" "}
-            {Math.min(
-              3,
-              state.history
-                .filter((r) => r.day === localDay(now))
-                .reduce((n, r) => n + r.independent, 0),
-            )}{" "}
-            / 3
-          </p>
-          <p>
-            Исправлено за неделю ·{" "}
-            {Math.min(
-              3,
-              state.history
-                .filter(
-                  (r) =>
-                    r.day >=
-                    localDay(shiftedDate(-((now.getDay() + 6) % 7), now)),
-                )
-                .flatMap((r) => r.items)
-                .filter((i) => i.correct && i.attempts > 1).length,
-            )}{" "}
-            / 3
-          </p>
+          <p>Самостоятельно сегодня · {challenges.daily} / {challenges.target}</p>
+          <p>Исправлено за неделю · {challenges.weekly} / {challenges.target}</p>
           <LinkPractice go={go} />
         </section>
       )}

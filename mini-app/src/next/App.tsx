@@ -59,8 +59,15 @@ const Reveal = lazy(() =>
 );
 const Studio = lazy(() => import("./Studio"));
 const Profile = lazy(() => import("./Profile"));
+const HomeArt = lazy(() => import("./HomeArt"));
+import { artOptions, sceneState } from "./art-scenes";
+const art = artOptions(location.search);
 const seeded = new URLSearchParams(location.search).get("demo") === "1";
-const storageKey = seeded ? "bop.next.training.v1" : "bop.club.local.v1";
+const storageKey = art.direction
+  ? "bop.home-art." + art.scene
+  : seeded
+    ? "bop.next.training.v1"
+    : "bop.club.local.v1";
 const repo = mockRepository(
   {
     getItem: () => localStorage.getItem(storageKey),
@@ -86,7 +93,9 @@ function readPins() {
   }
 }
 export default function App() {
-  const [state, setState] = useState<AppState>(() => repo.load()),
+  const [state, setState] = useState<AppState>(() =>
+      art.direction ? sceneState(art.scene) : repo.load(),
+    ),
     screen = useNavigation(),
     [favorites, setFavorites] = useState<string[]>(readPins);
   const [pending, setPending] = useState<SessionData | null>(null),
@@ -117,8 +126,10 @@ export default function App() {
   }, [go]);
   useEffect(() => {
     telegram.ready();
+    if (art.direction) document.documentElement.dataset.theme = art.theme;
     try {
-      localStorage.setItem("bop.next.lastVisit", String(Date.now()));
+      if (!art.direction)
+        localStorage.setItem("bop.next.lastVisit", String(Date.now()));
     } catch {
       /* Visiting is optional when storage is unavailable. */
     }
@@ -147,7 +158,7 @@ export default function App() {
     );
   }, [screen, back, go]);
   useEffect(() => {
-    setStorageWarning(!repo.save(state));
+    if (!art.direction) setStorageWarning(!repo.save(state));
   }, [state]);
   useEffect(() => {
     const refresh = () => {
@@ -207,7 +218,11 @@ export default function App() {
   const active = state.active;
   return (
     <MotionConfig reducedMotion={animate ? "user" : "always"}>
-      <div className="nx" data-motion={animate ? "on" : "off"}>
+      <div
+        className="nx"
+        data-preview-art={art.direction}
+        data-motion={animate ? "on" : "off"}
+      >
         {screen !== "solve" && (
           <header className="nx-top">
             <div>
@@ -220,7 +235,11 @@ export default function App() {
                 />
               </a>
               <span className="club-mode">
-                {seeded ? "Демо с историей" : "Демо на устройстве"}
+                {art.direction
+                  ? "Превью · " + art.direction
+                  : seeded
+                    ? "Демо с историей"
+                    : "Демо на устройстве"}
               </span>
               <a
                 className="nx-avatar"
@@ -260,7 +279,17 @@ export default function App() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: animate ? 0.14 : 0, ease: "easeOut" }}
             >
-              {screen === "home" && (
+              {screen === "home" && art.direction && (
+                <HomeArt
+                  direction={art.direction}
+                  state={state}
+                  go={go}
+                  launch={launch}
+                  count={device.prefs.count}
+                  theme={art.theme}
+                />
+              )}
+              {screen === "home" && !art.direction && (
                 <Today
                   state={state}
                   go={go}
