@@ -3,6 +3,23 @@ import { expect as playwrightExpect, test } from "@playwright/test";
 const directions = ["sport", "adventure", "club"] as const;
 const scenes = ["new", "streak", "resume", "goal", "award"] as const;
 const expect = playwrightExpect.configure({ timeout: 12000 });
+const compositionSections = {
+  sport: {
+    goal: ".sport-score",
+    training: ".sport-start",
+    progress: ".sport-layout >",
+  },
+  adventure: {
+    goal: ".route-next",
+    training: ".route-camp",
+    progress: ".route-origin",
+  },
+  club: {
+    goal: ".club-session",
+    training: ".club-session",
+    progress: ".club-bill",
+  },
+};
 
 for (const direction of directions) {
   test(`${direction}: пять состояний на коротком мобильном экране`, async ({
@@ -22,12 +39,18 @@ for (const direction of directions) {
       await page.goto(`/next.html?art=${direction}&scene=${scene}&theme=${theme}#home`);
       const preview = page.locator(`.home-art[data-direction="${direction}"]`);
       await expect(preview).toBeVisible();
-      await expect(preview.locator(".home-art-hero")).toHaveCSS("display", "grid");
+      await expect(preview.locator(".composition-stage")).toHaveCSS("display", "grid");
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       const primary = preview.locator(".home-art-primary");
       await expect(primary).toHaveText(scene === "resume" ? /Продолжить/ : /Начать/);
       const goal = preview.locator(".home-art-goal");
       const progress = preview.locator(".home-art-progress");
+      if (scene === "streak") {
+        const sections = compositionSections[direction];
+        await expect(preview.locator(`${sections.goal} .home-art-goal`)).toHaveCount(1);
+        await expect(preview.locator(`${sections.training} .home-art-primary`)).toHaveCount(1);
+        await expect(preview.locator(`${sections.progress} .home-art-progress`)).toHaveCount(1);
+      }
       await expect(goal).toBeVisible();
       await expect(progress).toBeVisible();
       if (scene === "new") await expect(progress).toContainText("Первые результаты");

@@ -15,7 +15,7 @@ const viewportByScene = [
   standard,
   standard,
 ];
-const labels = ["Текущая версия", "Sport", "Adventure", "Club"];
+const labels = ["Sport", "Adventure", "Club"];
 
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
@@ -28,7 +28,7 @@ async function open(page, direction, scene, theme) {
   const root = page.locator(direction ? `.home-art[data-direction="${direction}"]` : "main.nx-screen-home");
   await expect(root).toBeVisible();
   if (direction) {
-    await expect(root.locator(".home-art-hero")).toHaveCSS("display", "grid");
+    await expect(root.locator(".composition-stage")).toHaveCSS("display", "grid");
   }
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -71,12 +71,15 @@ try {
     }
 
     await page.setViewportSize(standard);
-    await open(page, direction, "new", "light");
+    await open(page, direction, "streak", "light");
+    await screenshot(page, `${direction}-streak-390.jpg`);
     const nav = page.getByRole("navigation", { name: "Основная навигация" });
     await screenshot(nav, `${direction}-nav-light.jpg`);
+    await open(page, direction, "streak", "dark");
+    await screenshot(page, `${direction}-streak-dark-390.jpg`);
+    await screenshot(nav, `${direction}-nav-dark.jpg`);
     await open(page, direction, "new", "dark");
     await screenshot(page, `${direction}-new-dark-390.jpg`);
-    await screenshot(nav, `${direction}-nav-dark.jpg`);
     await page.setViewportSize({ width: 360, height: 640 });
     await open(page, direction, "resume", "dark");
     await page.addStyleTag({ content: "html { font-size: 125% !important; }" });
@@ -84,17 +87,19 @@ try {
   }
   await page.close();
 
-  const comparisonFiles = ["original-new-390.jpg", ...directions.map((direction) => `${direction}-new-390.jpg`)];
-  await compare(comparisonFiles.map((file, index) => ({ file, label: labels[index] })), "comparison-light.jpg");
+  await compare(directions.map((direction, index) => ({
+    file: `${direction}-streak-390.jpg`,
+    label: labels[index],
+  })), "comparison-light.jpg");
   for (const theme of ["light", "dark"]) {
     await compare(directions.map((direction, index) => ({
       file: `${direction}-nav-${theme}.jpg`,
-      label: labels[index + 1],
+      label: labels[index],
     })), `navigation-${theme}.jpg`);
   }
   await compare(directions.map((direction, index) => ({
-    file: `${direction}-new-dark-390.jpg`,
-    label: labels[index + 1],
+    file: `${direction}-streak-dark-390.jpg`,
+    label: labels[index],
   })), "comparison-dark.jpg");
 
   for (const direction of directions) {

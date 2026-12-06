@@ -15,7 +15,7 @@ const poses = {
 };
 export default function HomeArtGallery() {
   const [direction, select] = useState<Direction>("sport");
-  const [scene, setScene] = useState<Scene>("new");
+  const [scene, setScene] = useState<Scene>("streak");
   const [theme, setTheme] = useState("light");
   return (
     <main className="art-gallery">
