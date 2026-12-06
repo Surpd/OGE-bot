@@ -148,17 +148,18 @@ export function MaterialPreview({
   enlarged?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <div className="ln-material-preview">
         {children}
-        <Dialog.Trigger className="ln-material-expand">
+        <Dialog.Trigger className="ln-material-expand" ref={trigger}>
           <span aria-hidden="true">⤢</span> <span>На весь экран</span>
           <span className="ln-visually-hidden"> · {label}</span>
         </Dialog.Trigger>
       </div>
       <Dialog.Portal>
-        <Dialog.Popup className="ln-viewer">
+        <Dialog.Popup className="ln-viewer" finalFocus={trigger}>
           <header className="ln-viewer-bar">
             <Dialog.Title>{label}</Dialog.Title>
             <Dialog.Close className="ln-viewer-close" aria-label="Закрыть просмотр">×</Dialog.Close>

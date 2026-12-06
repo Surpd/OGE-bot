@@ -10,6 +10,8 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from app.math.diagram_font import diagram_font
+
 WIDTH, HEIGHT = 720, 540
 INK = (30, 30, 30)
 AUXILIARY = (210, 117, 20)
@@ -17,7 +19,7 @@ AUXILIARY = (210, 117, 20)
 
 @lru_cache(maxsize=1)
 def font() -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype("DejaVuSans.ttf", 28)
+    return diagram_font(28)
 
 
 def layout(d: dict[str, Any]) -> dict[str, tuple[float, float]]:

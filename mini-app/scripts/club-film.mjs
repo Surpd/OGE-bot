@@ -43,16 +43,25 @@ try {
   await expect(input).toBeFocused();
   await input.fill("10,5");
   await page.getByRole("button", { name: "Проверить", exact: true }).click();
-  for(const answer of ["18,87","3"]){
-    await page.getByRole("button",{name:"Следующее задание"}).click();
+  for (const answer of ["18,87", "3"]) {
+    await page.getByRole("button", { name: "Следующее задание" }).click();
     await input.fill(answer);
-    await page.getByRole("button",{name:"Проверить",exact:true}).click();
+    await page.getByRole("button", { name: "Проверить", exact: true }).click();
   }
   await page.getByRole("button", { name: "К результату" }).click();
   await page.getByRole("button", { name: /Открыта награда/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.waitForTimeout(800);
   await page.screenshot({ path: join(dir, "award-earned.png") });
+  const collect=page.getByRole("button",{name:"Забрать",exact:true});
+  for(let n=0;n<12&&await collect.isVisible();n++)await collect.click();
+  await page.getByRole("navigation",{name:"Основная навигация"}).getByRole("button",{name:"Практика",exact:true}).click();
+  await page.getByRole("button",{name:"Маршрут",exact:true}).click();
+  const changed=page.locator("#practice-node-6 button");
+  await changed.scrollIntoViewIfNeeded();
+  await expect(changed).toHaveClass(/pp-in-progress|pp-mastered/);
+  await page.waitForTimeout(600);
+  await page.screenshot({path:join(dir,"route-after-training.png")});
   await context.close();
   await video.saveAs(join(dir, "training-and-award.webm"));
 } finally {

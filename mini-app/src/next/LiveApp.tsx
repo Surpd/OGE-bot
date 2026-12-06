@@ -22,14 +22,19 @@ import type { PracticeRequest } from "./practice-model";
 import type { ServerSolveAction, ServerSolveSession } from "./server-solve";
 import type { AppState } from "../store";
 import { ClubNav, goScreen, useNavigation } from "./navigation";
-import { useDevice } from "./device";
-import { DeviceSettings } from "./DeviceSettings";
+import { setAccountHaptics, useDevice } from "./device";
+const DeviceSettings = lazy(() =>
+  import("./DeviceSettings").then((module) => ({
+    default: module.DeviceSettings,
+  })),
+);
 import { BopBeat } from "./BopBeat";
 import { Action, LinkRow, Sheet } from "./controls";
-import { ProductIcon, type ProductIconName } from "./icons";
+import { describeAward } from "./live-award-model";
+import { ChevronRight, ProductIcon, type ProductIconName } from "./icons";
 import { telegram } from "../telegram";
 import { titles, type NextScreen } from "./model";
-const LiveProgress = lazy(()=>import("./LiveProgress"));
+const LiveProgress = lazy(() => import("./LiveProgress"));
 const Collection = lazy(() => import("./LiveCollection"));
 const Shelf = lazy(() =>
   import("./LiveCollection").then((m) => ({ default: m.FavoriteShelf })),
@@ -76,7 +81,7 @@ function EventRow({
         <b>{label}</b>
         <small>{note}</small>
       </span>
-      <span aria-hidden="true">›</span>
+      <ChevronRight size={17} />
     </button>
   );
 }
@@ -114,6 +119,10 @@ export default function LiveApp() {
   const ids = useRef(new Map<string, string>()),
     draftRevision = useRef(0),
     locked = useRef(false);
+  useEffect(() => {
+    setAccountHaptics(data?.preferences.haptics);
+    return () => setAccountHaptics(undefined);
+  }, [data?.preferences.haptics]);
   const stableId = (key: string) => {
     const id = ids.current.get(key) ?? uuid();
     ids.current.set(key, id);
@@ -130,9 +139,23 @@ export default function LiveApp() {
       if (fresh.length) setNewAwards((q) => [...new Set([...q, ...fresh])]);
     }
     earned.current = earnedNow;
+    const resultId = location.hash.startsWith("#result?")
+      ? new URLSearchParams(location.hash.split("?")[1]).get("session")
+      : null;
+    const finished =
+      resultId && /^[0-9a-f-]{36}$/i.test(resultId)
+        ? await api<ServerSolveSession>(
+            "/sessions/" + resultId,
+            "GET",
+            undefined,
+            signal,
+          )
+        : null;
+    if (signal?.aborted) return;
     setData(next);
     setSession(
       (previous) =>
+        finished ??
         next.active_session ??
         (previous?.status === "completed" ? previous : null),
     );
@@ -245,7 +268,7 @@ export default function LiveApp() {
       setSession(next);
       setError("");
       if (next.status !== "active") {
-        goScreen("result");
+        location.hash = "result?session=" + encodeURIComponent(next.id);
         await refresh();
       }
     } catch (e) {
@@ -273,18 +296,29 @@ export default function LiveApp() {
     progress: data.progress,
     launch: start,
     personalAvailable: true,
-    recommendedNode: Object.entries(data.progress.families)
-      .filter(([, v]) => ["gap", "reopened", "practice"].includes(v.stage))
-      .map(([id]) =>
-        data.catalog.numbers
-          .find((n) => n.families.some((f) => f.id === id))
-          ?.number?.toString(),
-      )
-      .find(Boolean),
+    recommendedNode:
+      data.personal_plan?.[0]?.number?.toString() ??
+      Object.entries(data.progress.families)
+        .filter(([, v]) => ["gap", "reopened", "practice"].includes(v.stage))
+        .map(([id]) =>
+          data.catalog.numbers
+            .find((n) => n.families.some((f) => f.id === id))
+            ?.number?.toString(),
+        )
+        .find(Boolean),
   };
   const arenaScreen = (
     ["league", "season", "daily", "challenges"] as NextScreen[]
   ).includes(screen);
+  const targetAward = data?.awards
+    .filter((a) => !a.earned && a.target > 0)
+    .sort((a, b) => b.current / b.target - a.current / a.target)[0];
+  const leagueName = {
+    bronze: "Бронзовая лига",
+    silver: "Серебряная лига",
+    gold: "Золотая лига",
+    diamond: "Алмазная лига",
+  }[game?.league.tier ?? "bronze"];
   const obtained = data?.awards.find((a) => a.id === newAwards[0]);
   return (
     <MotionConfig
@@ -439,8 +473,19 @@ export default function LiveApp() {
                       />
                       <EventRow
                         icon="awards"
-                        label="Награды маршрута"
-                        note="За полное закрепление территории"
+                        label={
+                          targetAward
+                            ? describeAward(targetAward, data.awards).title
+                            : "Коллекция наград"
+                        }
+                        note={
+                          targetAward
+                            ? "Следующая награда · " +
+                              targetAward.current +
+                              " из " +
+                              targetAward.target
+                            : "Все текущие награды получены"
+                        }
                         onClick={() => jump("awards")}
                       />
                     </section>
@@ -516,11 +561,44 @@ export default function LiveApp() {
                   </nav>
                   {screen === "league" && (
                     <div className="club-feature">
-                      <ProductIcon name="league" size={86} />
-                      <h2>Недельная лига</h2>
-                      <p>
-                        До {game.league.ends_on} · {game.league.xp} XP за неделю
-                      </p>
+                      <header className="club-league-hero">
+                        <p>
+                          Недельный зачёт · до{" "}
+                          {new Date(
+                            game.league.ends_on + "T00:00:00+03:00",
+                          ).toLocaleDateString("ru-RU", {
+                            day: "numeric",
+                            month: "long",
+                            timeZone: "Europe/Moscow",
+                          })}
+                        </p>
+                        <h2>{leagueName}</h2>
+                        <strong>
+                          {game.league.xp} <small>XP за неделю</small>
+                        </strong>
+                        <img
+                          src={
+                            "./club/awards/league-" +
+                            (1 + (game.league.tier_index ?? 0)) +
+                            ".webp"
+                          }
+                          alt=""
+                          width="116"
+                          height="118"
+                        />
+                      </header>
+                      {game.league.rank && (
+                        <p className="club-position">
+                          {game.league.rank}
+                          <small>место из {game.league.participants}</small>
+                        </p>
+                      )}
+                      {game.league.promotion_boundary != null && (
+                        <p>
+                          Мест в зоне повышения ·{" "}
+                          {game.league.promotion_boundary}
+                        </p>
+                      )}
                       {game.league.entries.length ? (
                         <ol>
                           {game.league.entries.map((row) => (
@@ -725,10 +803,27 @@ export default function LiveApp() {
                       </button>
                     ))}
                   </fieldset>
-                  <DeviceSettings {...device} />
+                  <DeviceSettings
+                    prefs={{
+                      ...device.prefs,
+                      haptics: data.preferences.haptics ?? device.prefs.haptics,
+                    }}
+                    change={(patch) => {
+                      if (patch.haptics !== undefined)
+                        void preference({ haptics: patch.haptics });
+                      else device.change(patch);
+                    }}
+                  />
                 </section>
               )}
-              {screen==="progress" && <LiveProgress data={data} replay={(id)=>void start({mode:"mistakes",record_id:id})}/>}
+              {screen === "progress" && (
+                <LiveProgress
+                  data={data}
+                  replay={(id) =>
+                    void start({ mode: "mistakes", record_id: id })
+                  }
+                />
+              )}
               {screen === "awards" && (
                 <Collection
                   awards={data.awards}
@@ -742,7 +837,7 @@ export default function LiveApp() {
                   awards={data.awards}
                   close={() => {
                     setNewAwards((q) => q.slice(1));
-                    goScreen("awards");
+                    if (newAwards.length === 1) goScreen("awards");
                   }}
                 />
               )}
@@ -762,6 +857,20 @@ export default function LiveApp() {
               : device.prefs.count +
                 " заданий. Сервер подберёт типы по твоей истории и выдаст их по очереди."}
           </p>
+          {!active && data?.personal_plan?.length ? (
+            <ol className="club-plan">
+              {data.personal_plan
+                .slice(0, device.prefs.count)
+                .map((part, i) => (
+                  <li key={part.family_id + i}>
+                    <b>
+                      №{part.number} · {part.title}
+                    </b>
+                    <small>{part.reason}</small>
+                  </li>
+                ))}
+            </ol>
+          ) : null}
           <Action onPress={personal}>{active ? "Продолжить" : "Начать"}</Action>
         </Sheet>
         <Sheet

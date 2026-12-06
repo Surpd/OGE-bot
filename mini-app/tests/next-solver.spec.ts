@@ -220,7 +220,17 @@ async function openLive(page: Page, bootstrap: Bootstrap) {
   await page.goto("/next.html?mode=server#solve");
 }
 
-test("серверная письменная работа показывает ноль баллов, фото и объяснение", async ({ page }) => {
+test("серверная письменная работа показывает ноль баллов, фото и объяснение", async ({ page, browserName }) => {
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (target, options) => {
+      if (String(target).includes("/written-check") && options?.body instanceof Blob) {
+        const bytes = new Uint8Array(await options.body.arrayBuffer());
+        document.documentElement.dataset.writtenPhotoBytes = String(bytes.length);
+      }
+      return original(target, options);
+    };
+  });
   const condition = await readFile(new URL("../src/question-assets/23-1-condition.png", import.meta.url));
   const session: ServerSolveSession = {
     id: "fixture-session",
@@ -256,7 +266,13 @@ test("серверная письменная работа показывает 
     expect(url.searchParams.get("item_id")).toBe("fixture-item");
     expect(url.searchParams.get("revision")).toBe("1");
     expect(route.request().headers()["content-type"]).toBe("image/png");
-    expect(route.request().postDataBuffer()).toEqual(condition);
+    const upload = route.request().postDataBuffer();
+    if (upload === null) {
+      // WebKit's interception reports no buffer for a File-backed request body.
+      expect(browserName).toBe("webkit");
+    } else {
+      expect(upload).toEqual(condition);
+    }
     await route.fulfill({
       json: {
         ...session,
@@ -290,6 +306,7 @@ test("серверная письменная работа показывает 
   await page.getByLabel("Выбрать фотографию", { exact: true }).setInputFiles({ name: "written.png", buffer: condition, mimeType: "image/png" });
   await page.getByRole("button", { name: "Отправить на проверку" }).click();
   await expect(page.getByText("0 из 2 баллов")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-written-photo-bytes", String(condition.length));
   await expect(page.getByText("В записи отсутствует обоснование.")).toBeVisible();
   await page.getByRole("button", { name: "К результату" }).click();
   await expect(page.locator(".ln-result-score")).toHaveText("0 из 2");

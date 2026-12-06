@@ -17,8 +17,12 @@ import {
   goScreen,
   useNavigation,
 } from "./navigation";
-import { useDevice } from "./device";
-import { DeviceSettings } from "./DeviceSettings";
+import { allowsHaptics, useDevice } from "./device";
+const DeviceSettings = lazy(() =>
+  import("./DeviceSettings").then((module) => ({
+    default: module.DeviceSettings,
+  })),
+);
 import {
   bank,
   completeSession,
@@ -184,7 +188,7 @@ export default function App() {
       newAwards = getNewAwards(state, next).map((a) => a.id);
     setState({ ...next, lastAwards: newAwards });
     go("result");
-    if (newAwards.length) telegram.success();
+    if (newAwards.length && allowsHaptics()) telegram.success();
   };
   const pins = (ids: string[]) => {
     const next = [...new Set(ids)]

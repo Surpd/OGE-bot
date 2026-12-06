@@ -14,12 +14,14 @@ from fastapi import HTTPException
 
 from app.adaptive.engine import CURRENT
 from app.adaptive.mixed_rotation import preview_plan
+from app.adaptive.planner import PlanResult
 from app.adaptive.skills import title
 from app.adaptive.store import restore, sync
 from app.bot.adaptive import _select, catalog
 from app.bot.mixed_training import _is_correct
 from app.bot.task_view import answer_instruction
 from app.mini_app_economy import award, periods
+from app.mini_app_league import deposit, league_lock
 from app.mini_app_math import (
     STORIES,
     input_spec,
@@ -73,6 +75,18 @@ async def history(conn: asyncpg.Connection, owner: UUID) -> list[tuple[int, str,
     return [(row["number"], row["skill"], restore(row["state"]), row["latest"]) for row in rows]
 
 
+def personal_plan(
+    learner: int, owner: UUID, records: list[tuple[int, str, Any, datetime]],
+    insights: dict[str, Any], now: datetime, *, size: int = 5, number: int | None = None,
+    excluded: list[str] | None = None,
+) -> PlanResult:
+    day, *_ = periods(now)
+    return _select(
+        "personal", learner, records, insights, size=size, seed=f"{owner}:{day}",
+        number=number, excluded=excluded, as_of=now,
+    )
+
+
 async def receipt(
     conn: asyncpg.Connection, owner: UUID, request_id: UUID, action: str, data: dict[str, Any],
 ) -> tuple[UUID | None, str]:
@@ -108,6 +122,7 @@ async def present(conn: asyncpg.Connection, row: asyncpg.Record) -> dict[str, An
     state = json.loads(row["state"])
     status = state.get("status", "active")
     mode = state["mode"]
+    item: dict[str, Any] | None
     if mode == "written":
         item = present_written(row, state, await read_written(conn, row, state))
     else:
@@ -231,10 +246,19 @@ async def build_plan(
         selected = [requested[i % len(requested)] for i in range(count)]
     else:
         values = await history(conn, owner)
-        selected = list(_select(
-            mode, learner, values, insights, number=number, size=count, seed=str(seed),
-            excluded=list(set(available) - set(eligible)),
-        ).slots)
+        excluded = list(set(available) - set(eligible))
+        if mode == "personal":
+            now = await conn.fetchval("SELECT clock_timestamp()")
+            selection = personal_plan(
+                learner, owner, values, insights, now, number=number, size=count,
+                excluded=excluded,
+            )
+        else:
+            selection = _select(
+                mode, learner, values, insights, number=number, size=count, seed=str(seed),
+                excluded=excluded,
+            )
+        selected = list(selection.slots)
     if not selected:
         raise HTTPException(409, detail="no_training_available")
     rng = Random(seed)
@@ -314,7 +338,9 @@ async def issue(
                     _is_correct, number, snapshot, canonical,
                 ):
                     raise ValueError("The saved policy cannot verify its own answer")
-                context, photos = await asyncio.to_thread(saved_materials, number, serialized)
+                context, photos = await asyncio.to_thread(
+                    saved_materials, number, serialized, owner,
+                )
                 prompt_text(number, snapshot)
                 break
         except (ValueError, RuntimeError, KeyError, OSError):
@@ -490,7 +516,17 @@ async def record_answer(
         )
     if correct and mode not in {*SCORED_MODES, "mistakes"}:
         await project(conn, row["user_id"])
-        await award(conn, row["user_id"], item, attempt, now)
+        learner, ranked = await conn.fetchrow(
+            """SELECT telegram_user_id,preferences->>'mini_app_ranked'='true'
+               FROM users WHERE id=$1""", row["user_id"],
+        )
+        if ranked:
+            await league_lock(conn)
+            now = await conn.fetchval("SELECT clock_timestamp()")
+        points = await award(conn, row["user_id"], item, attempt, now)
+        if ranked and points:
+            _, _, week_start, _ = periods(now)
+            await deposit(conn, row["user_id"], learner, week_start.date(), points)
     if mode != "exam":
         await conn.execute(
             """INSERT INTO attempts(problem_id,user_id,attempt_no,raw_answer,is_correct,used_hint,

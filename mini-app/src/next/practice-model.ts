@@ -1,6 +1,7 @@
 import { questions, type Question } from "../questions";
 import { bank, recommended, type AppState } from "../store";
 import type { Launch, NextScreen } from "./model";
+import { scoreMatch } from "./vendor/action-search";
 import catalog from "./practice-catalog.json";
 
 export interface PracticeFamily {
@@ -156,9 +157,13 @@ export function findNodes(nodes: PracticeNode[], query: string) {
     return nodes.filter((node) => !node.number);
   }
   if (/^\d+$/.test(search)) return nodes.filter((node) => String(node.number) === search);
-  return nodes.filter((node) => normalized(node.title).includes(search)
+  const exact=nodes.filter((node) => normalized(node.title).includes(search)
     || node.families.some((family) => normalized(family.title).includes(search)
       || (family.group && normalized(family.group).includes(search))));
+  if(exact.length || search.length<3)return exact;
+  return nodes.map(node=>({node,score:scoreMatch(node.title,search)}))
+    .filter((entry):entry is {node:PracticeNode;score:number}=>entry.score!==null)
+    .sort((a,b)=>b.score-a.score).slice(0,6).map(entry=>entry.node);
 }
 
 export function projectPreview(state: AppState) {

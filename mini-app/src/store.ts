@@ -2,6 +2,7 @@ import { questions } from "./questions";
 import type { SessionData } from "./session-model";
 
 export interface Preferences {
+  alias?: string;
   avatar: string;
   title: string;
   goal: number;

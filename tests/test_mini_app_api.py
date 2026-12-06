@@ -3,7 +3,7 @@ import hmac
 import json
 import os
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from statistics import median
 from urllib.parse import urlencode
@@ -12,12 +12,17 @@ from uuid import uuid4
 import asyncpg
 import pytest
 from httpx import ASGITransport, AsyncClient
+from PIL import ImageFont
 
 from app.config import Settings, test_settings
 from app.main import _run_schema_migrations, create_app
+from app.math.diagram_font import diagram_font
 from app.mini_app import PREFIX
 from app.mini_app_auth import AUTH_MAX_AGE_SECONDS, telegram_learner
-from app.mini_app_economy import periods
+from app.mini_app_awards import achievement_progress
+from app.mini_app_economy import arena, periods
+from app.mini_app_league import deposit, honours, league_lock, standings, withdraw
+from app.mini_app_sessions import owner_id
 from app.persistence.part2_bank import import_bank
 from app.persistence.part2_training import Part2Training
 from app.persistence.repository import PostgresRepository
@@ -64,6 +69,18 @@ def test_arena_periods_switch_at_moscow_midnight() -> None:
     assert next_quarter == quarter_start
 
 
+def test_diagram_font_uses_bundled_dejavu_when_os_font_is_missing(monkeypatch) -> None:
+    load = ImageFont.truetype
+
+    def missing_system_font(font, size, *args, **kwargs):
+        if font == "DejaVuSans.ttf":
+            raise OSError("No system font")
+        return load(font, size, *args, **kwargs)
+
+    monkeypatch.setattr(ImageFont, "truetype", missing_system_font)
+    assert diagram_font(28).getname()[0] == "DejaVu Sans"
+
+
 @pytest.fixture
 async def api():
     url = os.environ.get("DATABASE_URL")
@@ -106,6 +123,9 @@ async def test_training_idempotency_archive_and_isolation(api) -> None:
     assert initial.headers["Cache-Control"] == "private, no-store"
     assert initial.json()["arena"]["xp"] == 0
     assert len(initial.json()["catalog"]["stories"]) >= 6
+    assert (await client.put(
+        "preferences", headers=headers, json={"ranked": True},
+    )).status_code == 200
     start = {"request_id": str(uuid4()), "mode": "number", "number": 6, "count": 1}
     starts = await asyncio.gather(
         *(client.post("sessions", json=start, headers=headers) for _ in range(2))
@@ -151,6 +171,7 @@ async def test_training_idempotency_archive_and_isolation(api) -> None:
     assert shared["numbers"][6]["first_correct"] == 1
     updated = (await client.get("bootstrap", headers=headers)).json()
     assert updated["arena"]["xp"] == 10
+    assert updated["arena"]["league"]["xp"] == 10
     assert updated["progress"]["families"][snapshot["family_id"]]["attempts"] == 1
     assert updated["active_session"] is None
     assert updated["progress"]["activity"][0]["independent"] == 1
@@ -335,7 +356,7 @@ async def test_exam_withholds_grades_while_active(api) -> None:
     for number in range(2, 20):
         task = current["item"]
         assert task["number"] == number
-        if number in {11, 15, 16, 17, 18}:
+        if number in {11, 16, 17, 18}:
             assert task["materials"], f"Missing material for №{number}"
             image = await client.get("http://localhost" + task["materials"][0]["url"],
                                      headers=headers)
@@ -371,3 +392,87 @@ async def test_concurrent_bootstraps(api) -> None:
 
     samples = sorted(await asyncio.gather(*(open_new_user() for _ in range(24))))
     print(f"bootstrap concurrency=24 p50={median(samples):.0f}ms p95={samples[22]:.0f}ms")
+
+
+@pytest.mark.asyncio
+async def test_league_closed_week_minimum_and_promotion(api) -> None:
+    _, pool, _ = api
+    async with pool.acquire() as conn:
+        tx = conn.transaction()
+        await tx.start()
+        try:
+            await league_lock(conn)
+            users = [learner() for _ in range(4)]
+            owners = [await owner_id(conn, user) for user in users]
+            sparse_week = date(2025, 1, 6)
+            eligible = sparse_week + timedelta(days=7)
+            following = eligible + timedelta(days=7)
+            new = await standings(conn, owners[0], users[0], sparse_week, False)
+            assert new["tier"] == "bronze"
+            assert new["rank"] is None
+            for owner, user in zip(owners[:2], users[:2], strict=True):
+                await deposit(conn, owner, user, sparse_week, 20)
+            sparse = await standings(conn, owners[0], users[0], sparse_week, True)
+            assert sparse["participants"] == 2
+            assert sparse["rank"] is None and sparse["promotion_boundary"] is None
+            assert sparse["entries"] == []
+            for points, owner, user in zip((40, 30, 20, 10), owners, users, strict=True):
+                await deposit(conn, owner, user, eligible, points)
+            assert await honours(conn, owners[0]) == []
+            live = await standings(conn, owners[0], users[0], eligible, True)
+            assert live["rank"] == 1
+            assert live["promotion_boundary"] == 1
+            assert live["promotion_tier"] == "silver"
+            assert all("owner" not in entry for entry in live["entries"])
+            promoted = await standings(conn, owners[0], users[0], following, True)
+            assert promoted["tier"] == "silver"
+            assert promoted["rank"] is None and promoted["participants"] == 0
+            expected = {"league-win-bronze", "league-promotion-silver"}
+            assert {award_id for award_id, _ in await honours(conn, owners[0])} == expected
+            assert (await standings(conn, owners[1], users[1], following, True))["tier"] == "bronze"
+            await withdraw(conn, owners[0], following)
+            assert {award_id for award_id, _ in await honours(conn, owners[0])} == expected
+        finally:
+            await tx.rollback()
+
+
+@pytest.mark.asyncio
+async def test_prior_daily_and_quarter_achievements_are_materialized_on_return(api) -> None:
+    _, pool, _ = api
+    async with pool.acquire() as conn:
+        tx = conn.transaction()
+        await tx.start()
+        try:
+            user = learner()
+            owner = await owner_id(conn, user)
+            await conn.execute(
+                """WITH sources AS (
+                       INSERT INTO issued_problems
+                           (user_id,family_id,generator_version,fingerprint,snapshot)
+                       SELECT $1,'OGE06-F001-ADD','test',n::text,'{}'
+                       FROM generate_series(0,51) n RETURNING id,fingerprint
+                   )
+                   INSERT INTO mini_app_xp(
+                       owner,source,variant,points,independent,corrected,occurred
+                   )
+                   SELECT $1,id,fingerprint,
+                          CASE WHEN fingerprint::int BETWEEN 10 AND 12 THEN 5 ELSE 10 END,
+                          fingerprint::int NOT BETWEEN 10 AND 12,
+                          fingerprint::int BETWEEN 10 AND 12,
+                          '2025-01-06 09:00:00+00'::timestamptz+
+                          make_interval(days=>fingerprint::int/10)
+                   FROM sources""",
+                owner,
+            )
+            now = datetime(2025, 4, 5, 12, 0, tzinfo=UTC)
+            game = await arena(conn, owner, user, {}, now)
+            game["territories"] = []
+            first = await achievement_progress(conn, owner, game, now)
+            second = await achievement_progress(conn, owner, game, now)
+            earned = {row["id"]: row["earned_at"] for row in first if row["earned"]}
+            assert earned == {row["id"]: row["earned_at"] for row in second if row["earned"]}
+            assert "daily:2025-01-06:independent_three" in earned
+            assert "weekly:2025-01-13:correct_three" in earned
+            assert "season:2025-Q1" in earned and "season:2025-Q2" not in earned
+        finally:
+            await tx.rollback()

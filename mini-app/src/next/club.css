@@ -310,4 +310,91 @@ body:has([role="dialog"][data-state="open"]) .nx-tabbar {
   }
 }
 
-.club-award-grid figcaption,.club-collectible b{overflow-wrap:anywhere;hyphens:auto}.club-asset-gallery figure{min-width:0}
+.club-award-grid figcaption,
+.club-collectible b {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.club-asset-gallery figure {
+  min-width: 0;
+}
+
+.club-plan {
+  padding-left: 24px;
+}
+.club-plan li {
+  margin-block: 10px;
+}
+.club-plan small {
+  display: block;
+  color: var(--muted);
+}
+
+.club-position {
+  font:
+    650 54px/1 Oswald,
+    sans-serif;
+  margin: 12px 0;
+}
+.club-position small {
+  display: block;
+  font:
+    550 14px/1.6 Onest,
+    sans-serif;
+  color: var(--muted);
+}
+
+.club-medal {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.club-medal img {
+  min-height: 0;
+  min-width: 0;
+  max-height: 100%;
+}
+.club-award-grid figure > .club-medal,
+.club-award-grid a > .club-medal {
+  height: 104px;
+}
+.club-league-hero {
+  position: relative;
+  isolation: isolate;
+  padding: 18px 34% 16px 18px;
+  background: #302a28;
+  color: #fff4de;
+  border-radius: 12px;
+  min-height: 145px;
+  overflow: hidden;
+}
+.club-league-hero p {
+  margin: 0 0 7px;
+  font-size: 12px;
+  color: #edcfad;
+}
+.club-league-hero h2 {
+  margin: 0;
+  font:
+    750 clamp(22px, 6vw, 34px) / 1.07 Onest,
+    sans-serif;
+}
+.club-league-hero strong {
+  display: block;
+  color: #ffaf66;
+  margin-top: 12px;
+  font:
+    550 32px/1 Oswald,
+    sans-serif;
+}
+.club-league-hero strong small {
+  font:
+    550 12px Onest,
+    sans-serif;
+}
+.club-league-hero img {
+  position: absolute;
+  object-fit: contain;
+  right: 4%;
+  bottom: 10%;
+  width: 29%;
+  height: 78%;
+}

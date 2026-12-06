@@ -54,7 +54,8 @@ export default function Profile({
         />
         <div>
           <p>Уровень {level}</p>
-          <h2>{state.prefs.title || "Участник клуба"}</h2>
+          <h2>{state.prefs.alias || state.prefs.title || "Участник клуба"}</h2>
+          {state.prefs.alias && <small>{state.prefs.title}</small>}
           <strong>
             {reduced || !state.prefs.motion ? (
               state.xp
@@ -123,6 +124,49 @@ export default function Profile({
         onOpenChange={setSettings}
         title="Настройки профиля"
       >
+        <form
+          className="club-settings"
+          onSubmit={(e) => {
+            e.preventDefault();
+            update({
+              alias: String(new FormData(e.currentTarget).get("alias") ?? "")
+                .trim()
+                .slice(0, 24),
+            });
+          }}
+        >
+          <label>
+            Игровое имя{" "}
+            <input
+              name="alias"
+              maxLength={24}
+              defaultValue={state.prefs.alias ?? ""}
+            />
+          </label>
+          <button type="submit" className="nx-inline">
+            Сохранить имя
+          </button>
+        </form>
+        <fieldset className="nx-goal-choices">
+          <legend>Аватар</legend>
+          {["avatar", "coach", "phone", "win", "think"].map((pose, i) => (
+            <button
+              key={pose}
+              aria-label={
+                ["Портрет", "Тренер", "С телефоном", "Победа", "Размышление"][i]
+              }
+              aria-pressed={state.prefs.avatar === pose}
+              onClick={() => update({ avatar: pose })}
+            >
+              <img
+                width="32"
+                height="34"
+                src={"./bop/" + pose + ".webp"}
+                alt=""
+              />
+            </button>
+          ))}
+        </fieldset>
         <fieldset className="nx-goal-choices">
           <legend>Задач в день</legend>
           {[3, 5, 10, 15].map((n) => (

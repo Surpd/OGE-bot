@@ -3,7 +3,7 @@
 import json
 from functools import lru_cache
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.adaptive.skills import title, written
 from app.adaptive.sources import scenario_variant
@@ -89,7 +89,8 @@ def ordinary_question(family: str, seen: list[str]) -> dict[str, Any] | None:
 
 
 @lru_cache(maxsize=12)
-def saved_materials(number: int, serialized: str) -> tuple[str, tuple[bytes, ...]]:
+def saved_materials(number: int, serialized: str, owner: UUID) -> tuple[str, tuple[bytes, ...]]:
+    # Keep the cache scoped to the owner even when participants share a challenge.
     snapshot = json.loads(serialized)
     if number <= 5:
         scene = ScenarioSnapshot.from_snapshot(snapshot["scenario_snapshot"])

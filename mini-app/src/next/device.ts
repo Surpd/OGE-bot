@@ -28,14 +28,19 @@ export function readDevice(): DevicePrefs {
     return defaults;
   }
 }
-export function applyDeviceTheme(theme:DevicePrefs["theme"]){
- document.documentElement.dataset.theme=theme==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):theme;
+export function applyDeviceTheme(theme: DevicePrefs["theme"]) {
+  document.documentElement.dataset.theme =
+    theme === "system"
+      ? matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light"
+      : theme;
 }
 export function useDevice() {
   const [prefs, set] = useState(readDevice);
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
-    const apply=()=>applyDeviceTheme(prefs.theme);
+    const apply = () => applyDeviceTheme(prefs.theme);
     apply();
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
@@ -52,9 +57,16 @@ export function useDevice() {
   return { prefs, change };
 }
 let audio: AudioContext | undefined;
+let accountHaptics: boolean | undefined;
+export function setAccountHaptics(value: boolean | undefined) {
+  accountHaptics = value;
+}
+export function allowsHaptics() {
+  return accountHaptics ?? readDevice().haptics;
+}
 export function tapFeedback() {
   const prefs = readDevice();
-  if (prefs.haptics)
+  if (accountHaptics ?? prefs.haptics)
     try {
       window.Telegram?.WebApp?.HapticFeedback?.selectionChanged?.();
     } catch {

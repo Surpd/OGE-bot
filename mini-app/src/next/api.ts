@@ -10,11 +10,18 @@ export type LiveAward = {
   earned: boolean;
 };
 export interface Bootstrap {
+  personal_plan?: {
+    family_id: string;
+    number: number;
+    title: string;
+    reason: string;
+  }[];
   awards: LiveAward[];
   preferences: {
     alias: string;
     avatar: string;
     motion: boolean;
+    haptics?: boolean;
     favorites: string[];
   };
   catalog: LivePractice["catalog"];
@@ -33,6 +40,9 @@ export interface Bootstrap {
       rank: number | null;
       xp: number;
       ends_on: string;
+      tier?: "bronze" | "silver" | "gold" | "diamond";
+      tier_index?: number;
+      promotion_boundary?: number | null;
       entries: { name: string; xp: number; rank: number; is_you: boolean }[];
     };
     season: Meter & { id: string; ends_on: string };
@@ -61,7 +71,10 @@ export function setLocalKey(value: string) {
   if (supportsLocal) localKey = value;
 }
 export async function initializeHost() {
-  if (!launchParams.has("tgWebAppVersion") && !telegramData) return;
+  const resumeTelegram =
+    new URLSearchParams(location.search).get("host") === "telegram";
+  if (!launchParams.has("tgWebAppVersion") && !telegramData && !resumeTelegram)
+    return;
   if (!window.Telegram?.WebApp) {
     await new Promise<void>((resolve) => {
       const script = document.createElement("script");
@@ -75,12 +88,13 @@ export async function initializeHost() {
     });
   }
   telegramData = window.Telegram?.WebApp?.initData || telegramData;
-  if (launchParams.has("tgWebAppData"))
-    history.replaceState(
-      null,
-      "",
-      location.pathname + location.search + "#home",
-    );
+  if (launchParams.has("tgWebAppData")) {
+    const url = new URL(location.href);
+    url.searchParams.set("mode", "server");
+    url.searchParams.set("host", "telegram");
+    url.hash = "home";
+    history.replaceState(null, "", url);
+  }
 }
 export function uuid() {
   if (crypto.randomUUID) return crypto.randomUUID();
@@ -171,6 +185,10 @@ export function errorLabel(e: unknown) {
       return "Пока нет ошибок для повторения.";
     if (e.detail === "active_session_exists")
       return "У тебя уже есть занятие. Его можно продолжить с главной.";
+    if (e.detail === "invalid_answer_format")
+      return "Проверь формат записи ответа.";
+    if (e.detail === "resume_current_written_work")
+      return "Сначала заверши уже начатую письменную работу в боте.";
     if (e.status === 409)
       return "Состояние занятия изменилось. Обнови данные и продолжи с текущего задания.";
     if (e.status === 429) return "Лимит запросов исчерпан. Повтори позже.";

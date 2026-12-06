@@ -11,7 +11,9 @@ test("пустая история, четыре раздела и выбор о�
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await dialog.getByRole("button", { name: "Закрыть" }).click();
   await page.reload();
-  await expect(page.getByRole("heading",{name:"Профиль",exact:true})).toBeVisible({timeout:15000});
+  await expect(
+    page.getByRole("heading", { name: "Профиль", exact: true }),
+  ).toBeVisible({ timeout: 15000 });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("main")).not.toContainText("Дизайн-система");
   await nav.getByRole("button", { name: "Арена" }).click();
@@ -53,4 +55,17 @@ test("серверная ошибка не открывает локальную
   await expect(
     page.getByRole("button", { name: "Начать тренировку" }),
   ).toHaveCount(0);
+});
+
+test("практика восстанавливает меню после посещения профиля", async ({
+  page,
+}) => {
+  await page.goto("/next.html#practice");
+  await page.getByRole("button", { name: "Тренировки", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Основная навигация" });
+  await nav.getByRole("button", { name: "Профиль" }).click();
+  await nav.getByRole("button", { name: "Практика" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Персональная тренировка" }),
+  ).toBeVisible();
 });

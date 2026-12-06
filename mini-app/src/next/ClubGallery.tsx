@@ -124,10 +124,46 @@ export default function ClubGallery() {
       <h2>Новые позы Бопа</h2>
       <p>Кандидаты на художественную приёмку.</p>
       <div className="club-poses">
-        {["walk","point","sit","lean","map","drawing","notebook","think","wait","approve","support","mastery","trophy","promote","season"].map((p, i) => (
+        {[
+          "walk",
+          "point",
+          "sit",
+          "lean",
+          "map",
+          "drawing",
+          "notebook",
+          "think",
+          "wait",
+          "approve",
+          "support",
+          "mastery",
+          "trophy",
+          "promote",
+          "season",
+        ].map((p, i) => (
           <figure key={p}>
             <img loading="lazy" src={"./club/poses/" + p + ".webp"} alt="" />
-            <figcaption>{["В пути","Направление","Привал","Указатель","Карта","Чертёж","Тетрадь","Размышление","Ожидание","Одобрение","Поддержка","Закрепление","Трофей","Повышение","Сезон"][i]}</figcaption>
+            <figcaption>
+              {
+                [
+                  "В пути",
+                  "Направление",
+                  "Привал",
+                  "Указатель",
+                  "Карта",
+                  "Чертёж",
+                  "Тетрадь",
+                  "Размышление",
+                  "Ожидание",
+                  "Одобрение",
+                  "Поддержка",
+                  "Закрепление",
+                  "Трофей",
+                  "Повышение",
+                  "Сезон",
+                ][i]
+              }
+            </figcaption>
           </figure>
         ))}
       </div>

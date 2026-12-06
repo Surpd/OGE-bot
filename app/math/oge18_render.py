@@ -8,6 +8,8 @@ from typing import cast
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
+from app.math.diagram_font import diagram_font
+
 VERSION = "oge18-pillow-1"
 VERSION_V2 = "oge18-pillow-2"
 VERSION_V3 = "oge18-pillow-3"
@@ -23,7 +25,7 @@ def screen(point: Point) -> tuple[int, int]:
 
 @lru_cache(maxsize=1)
 def _font() -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype("DejaVuSans.ttf", 44)
+    return diagram_font(44)
 
 
 def render(points: tuple[Point, ...], triangle: bool) -> bytes:
@@ -115,7 +117,7 @@ def audit(png: bytes, points: tuple[Point, ...], triangle: bool) -> None:
             ImageDraw.Draw(glyph).text(
                 (2 * (x + offset[0]), 2 * (y + offset[1])),
                 letter,
-                font=ImageFont.truetype("DejaVuSans.ttf", 44),
+                font=_font(),
                 fill=255,
             )
             glyph = glyph.resize((720, 640), Image.Resampling.LANCZOS)

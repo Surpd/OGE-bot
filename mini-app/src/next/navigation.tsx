@@ -49,18 +49,26 @@ export function useNavigation() {
   }, [screen]);
   return screen;
 }
+const tabLocations = new Map<string, string>();
+function rememberLocation(hash: string) {
+  const key = hash.slice(1).split("?")[0] as NextScreen;
+  if (
+    nextScreens.includes(key) &&
+    !["solve", "result", "studio", "catalog"].includes(key)
+  )
+    tabLocations.set(parentTab(key), hash);
+}
 export function ClubNav({ screen }: { screen: NextScreen }) {
-  const last = useRef(new Map<string, string>());
   const tab = parentTab(screen);
   useLayoutEffect(() => {
-    const remember = () => {
-      if (parentTab(currentScreen()) === tab)
-        last.current.set(tab, location.hash);
+    rememberLocation(location.hash);
+    const change = (e: HashChangeEvent) => {
+      rememberLocation(new URL(e.oldURL).hash);
+      rememberLocation(location.hash);
     };
-    remember();
-    addEventListener("hashchange", remember);
-    return () => removeEventListener("hashchange", remember);
-  }, [tab, screen]);
+    addEventListener("hashchange", change);
+    return () => removeEventListener("hashchange", change);
+  }, [screen]);
   return (
     <Tabbar>
       {tabs.map((item) => (
@@ -70,7 +78,8 @@ export function ClubNav({ screen }: { screen: NextScreen }) {
           text={item.label}
           onClick={() => {
             haptic();
-            const remembered = last.current.get(item.screen);
+            rememberLocation(location.hash);
+            const remembered = tabLocations.get(item.screen);
             location.hash =
               tab !== item.screen &&
               remembered &&

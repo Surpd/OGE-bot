@@ -10,11 +10,13 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.adaptive.engine import Stage, family_status
+from app.adaptive.skills import title
 from app.bot.adaptive import catalog
 from app.config import Settings
 from app.mini_app_auth import authenticate
 from app.mini_app_awards import achievement_progress
-from app.mini_app_economy import arena
+from app.mini_app_economy import arena, periods
+from app.mini_app_league import league_lock, withdraw
 from app.mini_app_math import public_catalog, saved_materials, story_question
 from app.mini_app_progress import activity, exams
 from app.mini_app_sessions import (
@@ -26,6 +28,7 @@ from app.mini_app_sessions import (
     issue,
     lock_owner,
     owner_id,
+    personal_plan,
     present,
     read_item,
     receipt,
@@ -211,6 +214,7 @@ def router(settings: Settings) -> APIRouter:
                                       for f in families)]
             ]
             awards = await achievement_progress(conn, owner, game, now)
+            plan = personal_plan(learner, owner, records, insights, now)
             return {
                 "catalog": public_catalog(subtypes),
                 "progress": {"families": progress, "numbers": insights["numbers"],
@@ -223,6 +227,11 @@ def router(settings: Settings) -> APIRouter:
                 "arena": game,
                 "awards": awards,
                 "preferences": public_preferences(prefs),
+                "personal_plan": [
+                    {"family_id": part.family, "number": part.number,
+                     "title": title(part.family), "reason": part.reason}
+                    for part in plan.reasons
+                ],
                 "active_session": await present(conn, active) if active else None,
                 "capabilities": {"written": bool(subtypes), "exam_max": 19},
             }
@@ -358,7 +367,7 @@ def router(settings: Settings) -> APIRouter:
     ) -> Response:
         repo, learner = repo_learner(request, settings)
         row = await repo._pool.fetchrow(
-            """SELECT p.snapshot FROM issued_problems p JOIN users u ON u.id=p.user_id
+            """SELECT p.snapshot,p.user_id FROM issued_problems p JOIN users u ON u.id=p.user_id
                JOIN sessions s ON s.id=p.session_id AND s.user_id=p.user_id
                WHERE u.telegram_user_id=$1 AND s.id=$2 AND p.id=$3 AND s.mode='mini_app'""",
             learner, session_id, item_id,
@@ -380,7 +389,9 @@ def router(settings: Settings) -> APIRouter:
         snapshot = json.loads(row["snapshot"])
         try:
             number = _number_from_snapshot(snapshot)
-            _, photos = await asyncio.to_thread(saved_materials, number, row["snapshot"])
+            _, photos = await asyncio.to_thread(
+                saved_materials, number, row["snapshot"], row["user_id"],
+            )
             return Response(photos[index], media_type="image/png")
         except (IndexError, ValueError, RuntimeError, KeyError, OSError) as exc:
             raise HTTPException(404, detail="material_not_found") from exc
@@ -411,6 +422,11 @@ def router(settings: Settings) -> APIRouter:
                 )
                 if earned != len(payload.favorites):
                     raise HTTPException(422, detail="unearned_favorite")
+            if payload.ranked is False:
+                await league_lock(conn)
+                now = await conn.fetchval("SELECT clock_timestamp()")
+                _, _, week, _ = periods(now)
+                await withdraw(conn, owner, week.date())
             prefs = await conn.fetchval(
                 "UPDATE users SET preferences=preferences || $2 WHERE id=$1 RETURNING preferences",
                 owner, json.dumps(data),

@@ -77,8 +77,20 @@ test("ученик открывает реальное задание, сохр�
   await expect(
     page.getByRole("heading", { name: "Тренировка завершена" }),
   ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Тренировка завершена" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "К практике" }).click();
   await expect(
     page.getByRole("heading", { name: "Практика", exact: true }),
   ).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "awards";
+  });
+  const medal = page.locator(".club-collectible").first();
+  await expect(medal).toBeVisible();
+  const box = await medal.locator("img").boundingBox(),
+    label = await medal.locator("b").boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(label!.y + 1);
 });

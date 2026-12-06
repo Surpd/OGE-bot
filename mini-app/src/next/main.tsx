@@ -1,4 +1,4 @@
-import {applyDeviceTheme,readDevice} from "./device";
+import { applyDeviceTheme, readDevice } from "./device";
 import { createRoot } from "react-dom/client";
 import { initializeHost, liveMode } from "./api";
 import "./next.css";

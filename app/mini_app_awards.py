@@ -6,6 +6,8 @@ from uuid import UUID
 
 import asyncpg
 
+from app.mini_app_league import TIERS, honours
+
 
 async def achievement_progress(
     conn: asyncpg.Connection, owner: UUID, game: dict[str, Any], now: datetime,
@@ -66,6 +68,10 @@ async def achievement_progress(
         "id": f"season:{game['season']['id']}", "current": game["season"]["progress"],
         "target": game["season"]["target"],
     })
+    for tier in TIERS:
+        progress.append({"id": f"league-win-{tier}", "current": 0, "target": 1})
+    for tier in TIERS[1:]:
+        progress.append({"id": f"league-promotion-{tier}", "current": 0, "target": 1})
     goals_met = [
         (owner, entry["id"], now)
         for entry in progress if entry["current"] >= entry["target"] > 0
@@ -92,6 +98,7 @@ async def achievement_progress(
         owner,
     )
     goals_met.extend((owner, entry["id"], entry["earned_at"]) for entry in historical)
+    goals_met.extend((owner, award_id, at) for award_id, at in await honours(conn, owner))
     await conn.executemany(
         "INSERT INTO mini_app_awards VALUES($1,$2,$3) ON CONFLICT DO NOTHING", goals_met,
     )
@@ -100,6 +107,8 @@ async def achievement_progress(
     for entry in progress:
         entry["earned"] = entry["id"] in earned
         entry["earned_at"] = earned.pop(entry["id"], None)
+        if entry["earned"] and entry["id"].startswith("league-"):
+            entry["current"] = 1
     for award_id, earned_at in earned.items():
         progress.append({"id": award_id, "current": 1, "target": 1, "earned": True,
                          "earned_at": earned_at})

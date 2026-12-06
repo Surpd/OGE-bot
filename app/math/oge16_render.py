@@ -6,8 +6,9 @@ from io import BytesIO
 from math import hypot
 from typing import Any, cast
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
+from app.math.diagram_font import diagram_font
 from app.math.oge16_model import CircleGeometry, Point
 
 RENDERER_VERSION = "oge16-pillow-2"
@@ -39,7 +40,7 @@ def render(scene: CircleGeometry) -> tuple[bytes, dict[str, Any]]:
         px, py = pixel(point)
         draw.ellipse((px - 3, py - 3, px + 3, py + 3), fill="black")
     shape = image.copy()
-    font = ImageFont.truetype("DejaVuSans.ttf", 28)
+    font = diagram_font(28)
     boxes: dict[str, list[int]] = {}
     for name, point in scene.points:
         if name in scene.hidden_labels:
