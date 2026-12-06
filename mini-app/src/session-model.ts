@@ -28,6 +28,7 @@ export type SessionData = {
   startedAt: number;
   deadline: number | null;
   finishedAt?: number;
+  selectedMaterials?: Record<string, string>;
 };
 
 export const byId = new Map(

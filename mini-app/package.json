@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:next": "playwright test -c playwright.next.config.ts"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.19",
@@ -31,7 +32,8 @@
     "react-dom": "19.3.1",
     "react-simple-keyboard": "3.8.304",
     "recharts": "3.11.3",
-    "vaul": "1.1.2"
+    "vaul": "1.1.2",
+    "@gravity-ui/icons": "2.24.1"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

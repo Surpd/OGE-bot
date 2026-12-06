@@ -329,6 +329,7 @@ function validRun(r: Run) {
 }
 export function mockRepository(
   storage: Pick<Storage, "getItem" | "setItem"> | null,
+  fallback = initialState,
 ) {
   return {
     load() {
@@ -355,7 +356,7 @@ export function mockRepository(
                 !s.active.ids.every((id) => bank.has(id)) ||
                 !s.active.entries ||
                 !Number.isFinite(s.active.startedAt) ||
-                !["practice", "exam", "daily", "season"].includes(
+                !["practice", "exam", "daily", "season","scene","mixed","mistakes"].includes(
                   s.active.mode,
                 ) ||
                 typeof s.active.title !== "string" ||
@@ -370,7 +371,7 @@ export function mockRepository(
       } catch {
         /* An unavailable or stale browser store starts a fresh local demo. */
       }
-      return initialState();
+      return fallback();
     },
     save(s: AppState) {
       try {

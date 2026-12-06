@@ -3,7 +3,7 @@ import hmac
 import logging
 import re
 import traceback
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any
@@ -12,6 +12,7 @@ import asyncpg
 from aiogram import Bot, Dispatcher
 from aiogram.types import Update
 from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 
 from app.admin.identities import LearnerProfiles
 from app.admin.repository import AdminRepository
@@ -265,6 +266,36 @@ def create_app(
                 await pool.close()
 
     application = FastAPI(title="OGE Trainer", lifespan=lifespan)
+    if settings.mini_app_enabled:
+        from app.mini_app import PREFIX, router
+        from app.mini_app_auth import authenticate
+
+        application.include_router(router(settings))
+
+        @application.middleware("http")
+        async def protect_mini_app(
+            request: Request, call_next: Callable[[Request], Awaitable[Response]],
+        ) -> Response:
+            response: Response
+            if not request.url.path.startswith(PREFIX + "/"):
+                return await call_next(request)
+            try:
+                # Authenticate before reading any JSON or photo bytes.
+                request.state.mini_app_learner = authenticate(request, settings)
+                length = request.headers.get("content-length", "")
+                maximum = 4_000_000 if request.url.path.endswith("/written-check") else 96_000
+                if length and (not length.isascii() or not length.isdecimal()
+                               or len(length) > 10 or int(length) > maximum):
+                    raise HTTPException(413, detail="request_too_large")
+                response = await call_next(request)
+            except HTTPException as error:
+                response = JSONResponse({"detail": error.detail}, status_code=error.status_code)
+            except Exception as error:
+                logger.error("mini_app_request_failed traceback=%s", _safe_traceback(error))
+                response = JSONResponse({"detail": "backend_unavailable"}, status_code=500)
+            response.headers["Cache-Control"] = "private, no-store"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            return response
 
     @application.get("/health")
     async def health() -> dict[str, str]:

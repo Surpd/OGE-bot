@@ -8,7 +8,7 @@ import {
   ChevronDown,
   Flag,
   Flame,
-} from "lucide-react";
+} from "./icons";
 import { DayPicker } from "react-day-picker";
 import { ru } from "react-day-picker/locale";
 import { getDailyRankedRuns, getLeague, SEASON_NAMES } from "../rewards";
@@ -34,11 +34,12 @@ type ArenaProps = {
 import { LeagueInsignia, StudioAward } from "./Insignia";
 import { BopBeat } from "./BopBeat";
 
-type ArenaPage = "league" | "daily" | "season";
+type ArenaPage = "league" | "daily" | "season" | "challenges";
 
 const arenaPages: { id: ArenaPage; title: string }[] = [
   { id: "league", title: "Лига" },
   { id: "daily", title: "Вызов дня" },
+  { id: "challenges", title: "Испытания" },
   { id: "season", title: "Сезон" },
 ];
 const dayFormat = new Intl.DateTimeFormat("ru-RU", {
@@ -336,7 +337,7 @@ function Daily({
       <Action onClick={() => launch("daily", ids, "Вызов дня")}>
         {todayRun ? "Повторить вне зачёта" : "Начать вызов"}
       </Action>
-      <section className="arena-section" aria-labelledby="arena-daily-ranking">
+      {new URLSearchParams(location.search).get("demo")==="1" &&       <section className="arena-section" aria-labelledby="arena-daily-ranking">
         <div className="arena-section-lead">
           <h2 id="arena-daily-ranking">Рейтинг дня</h2>
           <p>
@@ -369,7 +370,7 @@ function Daily({
           })}
         </ol>
         <p className="arena-note">Соперники демонстрационные.</p>
-      </section>
+      </section>}
       <section className="arena-section" aria-labelledby="arena-daily-calendar">
         <div className="arena-section-lead">
           <h2 id="arena-daily-calendar">Календарь вызовов</h2>
@@ -634,7 +635,12 @@ export function Arena({ screen, state, go, launch }: ArenaProps) {
         <Progress state={state} now={now} />
       </div>
     );
-  if (screen !== "league" && screen !== "daily" && screen !== "season")
+  if (
+    screen !== "league" &&
+    screen !== "daily" &&
+    screen !== "season" &&
+    screen !== "challenges"
+  )
     return null;
 
   return (
@@ -654,11 +660,69 @@ export function Arena({ screen, state, go, launch }: ArenaProps) {
           </button>
         ))}
       </nav>
-      {screen === "league" && <League state={state} go={go} now={now} />}
+      {screen === "league" &&
+        (new URLSearchParams(location.search).get("demo") === "1" ? (
+          <League state={state} go={go} now={now} />
+        ) : (
+          <section className="club-feature">
+            <img src="./club/icons/league.webp" width="82" height="82" alt="" />
+            <h2>Недельная лига</h2>
+            <p>
+              Для участия открой bop Math в Telegram. Здесь сохраняется личная
+              практика на устройстве.
+            </p>
+            <LinkPractice go={go} />
+          </section>
+        ))}
+      {screen === "challenges" && (
+        <section className="club-feature">
+          <img
+            src="./club/icons/challenges.webp"
+            width="82"
+            height="82"
+            alt=""
+          />
+          <h2>Испытания</h2>
+          <p>
+            Самостоятельно сегодня ·{" "}
+            {Math.min(
+              3,
+              state.history
+                .filter((r) => r.day === localDay(now))
+                .reduce((n, r) => n + r.independent, 0),
+            )}{" "}
+            / 3
+          </p>
+          <p>
+            Исправлено за неделю ·{" "}
+            {Math.min(
+              3,
+              state.history
+                .filter(
+                  (r) =>
+                    r.day >=
+                    localDay(shiftedDate(-((now.getDay() + 6) % 7), now)),
+                )
+                .flatMap((r) => r.items)
+                .filter((i) => i.correct && i.attempts > 1).length,
+            )}{" "}
+            / 3
+          </p>
+          <LinkPractice go={go} />
+        </section>
+      )}
       {screen === "daily" && <Daily state={state} launch={launch} now={now} />}
       {screen === "season" && (
         <Season state={state} launch={launch} now={now} />
       )}
     </div>
+  );
+}
+
+function LinkPractice({ go }: Pick<ArenaProps, "go">) {
+  return (
+    <button className="arena-action" onClick={() => go("practice")}>
+      К практике <ArrowRight />
+    </button>
   );
 }

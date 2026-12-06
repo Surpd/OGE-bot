@@ -7,7 +7,10 @@ import {
   Flame,
   ListOrdered,
   CalendarDays,
-} from "lucide-react";
+} from "./icons";
+import { ProductIcon } from "./icons";
+import { getAwardProgress } from "../rewards";
+import { launchPersonalPractice } from "./practice-model";
 import { bank, recommended, type AppState } from "../store";
 import { getLeague, getDailyRankedRuns } from "../rewards";
 import { localDay } from "../store";
@@ -30,7 +33,9 @@ export default function Today({
   launch,
   returning,
   still,
+  count,
 }: {
+  count: number;
   returning: boolean;
   still: boolean;
   state: AppState;
@@ -39,7 +44,7 @@ export default function Today({
 }) {
   const [plan, setPlan] = useState(false),
     [slot, setSlot] = useState(1);
-  const ids = state.active?.ids ?? recommended(state),
+  const ids = state.active?.ids ?? recommended(state, count),
     active = state.active;
   const date = new Date(),
     current = getLeague(state, date).current;
@@ -47,8 +52,11 @@ export default function Today({
   const begin = () => {
     setPlan(false);
     if (active) go("solve");
-    else launch("practice", ids, "Тренировка с Бопом");
+    else launchPersonalPractice(state, go, launch, count);
   };
+  const nextAward = getAwardProgress(state)
+    .filter((a) => !a.earned && a.rarity !== "secret")
+    .sort((a, b) => b.current / b.target - a.current / a.target)[0];
   const left = Math.max(0, state.prefs.goal - state.todaySolved);
   return (
     <div className="nx-today">
@@ -162,13 +170,36 @@ export default function Today({
               decorative
             />
             <span>
-              <b>{current.league.title}</b>
+              <b>Недельная лига</b>
               <small>
-                {current.rank}-е место · {current.xp} XP за неделю
+                {new URLSearchParams(location.search).get("demo") === "1"
+                  ? "Демо-лига"
+                  : "Личная практика"}{" "}
+                · {current.xp} XP за неделю
               </small>
             </span>
             <ArrowRight size={20} />
           </button>
+          <button className="nx-event" onClick={() => go("practice")}>
+            <ProductIcon name="practice" />
+            <span>
+              <b>Маршрут практики</b>
+              <small>Сюжеты, номера и типы ОГЭ</small>
+            </span>
+            <ArrowRight size={19} />
+          </button>
+          {nextAward && (
+            <button className="nx-event" onClick={() => go("awards")}>
+              <ProductIcon name="awards" />
+              <span>
+                <b>{nextAward.title}</b>
+                <small>
+                  Ближайшая награда · {nextAward.current} из {nextAward.target}
+                </small>
+              </span>
+              <ArrowRight size={19} />
+            </button>
+          )}
         </section>
       </div>
       <Sheet

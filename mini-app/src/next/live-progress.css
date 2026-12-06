@@ -1,0 +1,201 @@
+.lp-progress { max-width: 720px; margin-inline: auto; }
+.lp-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.lp-heading h1 {
+  font:700 clamp(2rem,7vw,3.2rem)/1.07 Oswald,Onest,sans-serif;
+  letter-spacing:-.02em;
+  margin:8px 0;
+}
+.lp-totals {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  border-block:1px solid var(--line);
+  padding-block:12px;
+  margin:12px 0 16px;
+}
+.lp-totals > div { display:grid; align-content:start; gap:3px; padding-inline:9px; }
+.lp-totals > div + div { border-inline-start:1px solid var(--line); }
+.lp-totals dt { font-size:.72rem; color:var(--muted); line-height:1.13; }
+.lp-totals dd {
+  margin:0;
+  font:650 clamp(1.35rem,6.6vw,2.1rem)/1.1 Oswald,Onest,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.lp-totals dd small { color:var(--muted); font-size:.62em; }
+.lp-segment {
+  display:flex;
+  gap:4px;
+  margin:9px 0;
+  padding:4px;
+  border-radius:11px;
+  background:color-mix(in srgb,var(--line),var(--paper) 40%);
+}
+.lp-segment button {
+  flex:1;
+  background:none;
+  border:0;
+  border-radius:7px;
+  min-height:44px;
+  padding:0 6px;
+  font-weight:710;
+  font-size:.81rem;
+  color:var(--ink);
+}
+.lp-segment button[aria-pressed=true] { background:var(--ink); color:var(--paper); }
+.lp-segment-main { margin-bottom:13px; }
+.lp-card {
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:14px;
+  margin-bottom:10px;
+  padding:14px;
+}
+.lp-card h2 {
+  margin:0;
+  font:650 clamp(1.24rem,4.7vw,1.56rem)/1.13 Oswald,Onest,sans-serif;
+}
+.lp-card h3 { margin:13px 0 5px; font-size:.83rem; }
+.lp-section-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.lp-section-head p,.lp-muted { color:var(--muted); font-size:.8rem; margin:4px 0 7px; }
+.lp-streak { display:inline-flex; align-items:center; gap:3px; font-weight:730; font-size:.86rem; white-space:nowrap; }
+.lp-chart, .lp-calendar, .lp-focus, .lp-types ul, .lp-journal, .lp-exams { margin:0; padding:0; list-style:none; }
+.lp-chart, .lp-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.lp-chart button,.lp-calendar button {
+  display:grid;
+  place-items:center;
+  gap:3px;
+  width:100%;
+  border:1px solid transparent;
+  background:transparent;
+  padding:4px 0;
+  border-radius:8px;
+  font-size:.75rem;
+  font-variant-numeric:tabular-nums;
+}
+.lp-chart button[aria-pressed=true],.lp-calendar button[aria-pressed=true] { border-color:var(--rust); }
+.lp-chart-track {
+  position:relative;
+  display:block;
+  height:59px;
+  width:64%;
+  border-block-end:1px solid var(--line);
+}
+.lp-chart-track span {
+  position:absolute;
+  inset:auto 0 0;
+  background:#eac39e;
+  border-radius:4px 4px 0 0;
+}
+.lp-chart-track span + span { background:#467d58; inset-inline:22%; }
+.lp-chart-legend { display:flex; gap:11px; margin:3px 0; color:var(--muted); font-size:.7rem; }
+.lp-chart-legend span { display:inline-flex; gap:4px; align-items:center; }
+.lp-chart-legend span::before { content:""; width:9px; height:9px; border-radius:2px; background:#eac39e; }
+.lp-chart-legend span + span::before { background:#467d58; }
+.lp-calendar button {
+  min-height:38px;
+  background:color-mix(in srgb,var(--line),var(--surface) 44%);
+  color:var(--muted);
+}
+.lp-calendar button[data-active=true] { background:#d3e6d3; color:#244b32; font-weight:760; }
+.lp-day-detail { display:grid; gap:3px; margin:8px 0 0; font-size:.75rem; }
+.lp-day-detail strong:first-letter { text-transform:uppercase; }
+.lp-day-detail span { color:var(--muted); }
+.lp-territories > div {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:5px 8px;
+  font-size:.83rem;
+  margin-top:11px;
+}
+.lp-territories progress, .lp-exams progress {
+  grid-column:1 / -1;
+  width:100%;
+  height:8px;
+  appearance:none;
+  border:0;
+  border-radius:7px;
+  accent-color:#36774d;
+  background:var(--line);
+}
+.lp-territories progress::-webkit-progress-bar,.lp-exams progress::-webkit-progress-bar {
+  border-radius:7px;
+  background:var(--line);
+}
+.lp-territories progress::-webkit-progress-value,.lp-exams progress::-webkit-progress-value {
+  border-radius:7px;
+  background:#36774d;
+}
+.lp-territories progress::-moz-progress-bar,.lp-exams progress::-moz-progress-bar {
+  border-radius:7px;
+  background:#36774d;
+}
+.lp-focus { margin-top:8px; }
+.lp-focus a {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-height:44px;
+  border-top:1px solid var(--line);
+  font-size:.8rem;
+  text-decoration:none;
+}
+.lp-types { margin-top:8px; }
+.lp-types details { border-top:1px solid var(--line); }
+.lp-types summary {
+  display:list-item;
+  min-height:44px;
+  padding:7px 0;
+  font-size:.85rem;
+  line-height:1.22;
+  cursor:pointer;
+}
+.lp-types summary small {
+  display:block;
+  margin-inline-start:13px;
+  font-size:.72rem;
+  color:var(--muted);
+}
+.lp-types ul { display:grid; gap:7px; padding:0 0 0 13px; }
+.lp-types li {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,auto);
+  gap:8px;
+  font-size:.79rem;
+  border-bottom:1px solid var(--line);
+  padding:0 0 6px;
+}
+.lp-types li small { text-align:end; color:var(--muted); max-width:20ch; }
+.lp-detail-metric { margin:4px 0 7px 13px; color:var(--muted); font-size:.76rem; }
+.lp-link {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  min-height:44px;
+  padding:0 3px;
+  text-align:start;
+  font-size:.77rem;
+  font-weight:730;
+  color:var(--rust);
+  background:none;
+  border:0;
+  text-decoration:none;
+}
+.lp-link:hover, .lp-focus a:hover { text-decoration:underline; text-underline-offset:.2em; }
+.lp-journal li,.lp-exams li {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  border-top:1px solid var(--line);
+  padding:9px 0;
+  font-size:.84rem;
+  overflow-wrap:anywhere;
+}
+.lp-journal time,.lp-journal small,.lp-exams time { display:block; font-size:.72rem; color:var(--muted); }
+.lp-exams li { display:grid; }
+.lp-exams li > span { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+@media (min-width:540px) {
+  .lp-calendar { grid-template-columns:repeat(14,minmax(0,1fr)); }
+  .lp-chart-track { height:86px; }
+}

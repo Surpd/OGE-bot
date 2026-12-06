@@ -1,0 +1,420 @@
+"""Versioned, same-origin Mini App API."""
+
+import asyncio
+import json
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+import asyncpg
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.adaptive.engine import Stage, family_status
+from app.bot.adaptive import catalog
+from app.config import Settings
+from app.mini_app_auth import authenticate
+from app.mini_app_awards import achievement_progress
+from app.mini_app_economy import arena
+from app.mini_app_math import public_catalog, saved_materials, story_question
+from app.mini_app_progress import activity, exams
+from app.mini_app_sessions import (
+    SESSION_ROW,
+    apply_action,
+    build_plan,
+    current,
+    history,
+    issue,
+    lock_owner,
+    owner_id,
+    present,
+    read_item,
+    receipt,
+    remember,
+)
+from app.mini_app_written import (
+    WRITTEN_NOTE_LIMIT,
+    act_written,
+    available_subtypes,
+    grade,
+    new_state,
+    read_written,
+    written_material,
+)
+from app.persistence.error_replay import _number_from_snapshot, load_replay_source
+from app.persistence.part2_insights import summary
+from app.persistence.part2_training import Part2Training
+from app.persistence.repository import PostgresRepository
+from app.persistence.training_insights import training_insights
+
+PREFIX = "/api/mini-app/v1"
+MAX_ANSWER = 256
+AnswerText = Annotated[str, Field(max_length=MAX_ANSWER)]
+
+
+class Payload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Start(Payload):
+    request_id: UUID
+    mode: Literal[
+        "personal", "mixed", "number", "custom", "scenario", "exam", "challenge",
+        "mistakes", "written",
+    ]
+    number: int | None = Field(default=None, ge=1, le=25)
+    count: int | None = Field(default=None, ge=1, le=20)
+    family_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
+        default_factory=list, max_length=50,
+    )
+    scenario_id: str | None = Field(default=None, min_length=1, max_length=30)
+    record_id: str | None = Field(default=None, min_length=1, max_length=80)
+
+
+class Action(Payload):
+    request_id: UUID
+    item_id: UUID
+
+
+class Answer(Action):
+    answer: AnswerText
+    attempt: int = Field(ge=0, le=1)
+
+
+class Draft(Payload):
+    item_id: UUID
+    answer: str = Field(max_length=WRITTEN_NOTE_LIMIT)
+    revision: int = Field(ge=1, le=2**31 - 1)
+
+
+class Preferences(Payload):
+    ranked: bool | None = None
+    daily_goal: Literal[3, 5, 10] | None = None
+    alias: str | None = Field(default=None, max_length=24)
+    avatar: Literal["avatar", "win", "coach", "think", "phone"] | None = None
+    motion: bool | None = None
+    haptics: bool | None = None
+    favorites: list[Annotated[str, Field(min_length=1, max_length=80)]] | None = Field(
+        default=None, max_length=3,
+    )
+
+
+def public_preferences(data: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "ranked": data.get("mini_app_ranked", False),
+        "daily_goal": data.get("mini_app_goal", 5),
+        "alias": data.get("mini_app_alias", ""),
+        "avatar": data.get("mini_app_avatar", "avatar"),
+        "motion": data.get("mini_app_motion", True),
+        "haptics": data.get("mini_app_haptics", True),
+        "favorites": data.get("mini_app_favorites", []),
+    }
+
+
+def repo_learner(request: Request, settings: Settings) -> tuple[PostgresRepository, int]:
+    learner: int = getattr(request.state, "mini_app_learner", 0)
+    if not learner:
+        learner = authenticate(request, settings)
+    repo = request.app.state.repository
+    if not isinstance(repo, PostgresRepository):
+        raise HTTPException(503, detail="database_unavailable")
+    return repo, learner
+
+
+async def require_session(
+    conn: asyncpg.Connection, owner: UUID, session_id: UUID,
+) -> asyncpg.Record:
+    row = await conn.fetchrow(SESSION_ROW, owner, session_id)
+    if row is None:
+        raise HTTPException(404, detail="session_not_found")
+    return row
+
+
+async def require_active_item(
+    conn: asyncpg.Connection, owner: UUID, session_id: UUID, item_id: UUID,
+) -> tuple[asyncpg.Record, asyncpg.Record]:
+    row = await require_session(conn, owner, session_id)
+    item = await read_item(conn, row)
+    if row["finished_at"] or item is None or item["id"] != item_id:
+        raise HTTPException(409, detail="stale_item")
+    return row, item
+
+
+async def require_written(
+    conn: asyncpg.Connection, row: asyncpg.Record, item_id: UUID,
+) -> tuple[dict[str, Any], asyncpg.Record]:
+    state = json.loads(row["state"])
+    if row["finished_at"] or state.get("item_id") != str(item_id):
+        raise HTTPException(409, detail="stale_item")
+    return state, await read_written(conn, row, state)
+
+
+async def replay_snapshot(
+    repo: PostgresRepository, learner: int, record_id: str | None,
+) -> tuple[dict[str, Any], int]:
+    if record_id is None:
+        records = await training_insights(repo, learner, "errors")
+        if not records["errors"]:
+            raise HTTPException(409, detail="no_errors_to_review")
+        record_id = records["errors"][0]["record_id"]
+    try:
+        source = await load_replay_source(repo, learner, record_id)
+        if source.scenario_snapshot:
+            snapshot = story_question(source.scenario_snapshot, source.number)
+        else:
+            snapshot = source.snapshot
+    except ValueError as exc:
+        raise HTTPException(404, detail="error_record_not_found") from exc
+    return snapshot, source.number
+
+
+def router(settings: Settings) -> APIRouter:
+    routes = APIRouter(prefix=PREFIX)
+
+    @routes.get("/bootstrap")
+    async def bootstrap(request: Request) -> dict[str, Any]:
+        repo, learner = repo_learner(request, settings)
+        pool = repo._pool
+        insights, recent, errors = await asyncio.gather(
+            training_insights(repo, learner, "numbers"),
+            training_insights(repo, learner, "history"),
+            training_insights(repo, learner, "errors"),
+        )
+        subtypes = await available_subtypes(pool) if settings.oge_part2_enabled else set()
+        written = await summary(pool, learner) if settings.oge_part2_enabled else {}
+        async with pool.acquire() as conn, conn.transaction():
+            owner = await owner_id(conn, learner)
+            records = await history(conn, owner)
+            counts = {row["family_id"]: row for row in insights["families"]}
+            progress = {}
+            for number, family, state, _ in records:
+                status = family_status(state)
+                progress[family] = {
+                    "number": number, "stage": status.key, "practice": status.practice,
+                    "target": status.target, "attempts": counts.get(family, {}).get("attempts", 0),
+                }
+            prefs = json.loads(await conn.fetchval(
+                "SELECT preferences FROM users WHERE id=$1", owner
+            ))
+            now = await conn.fetchval("SELECT clock_timestamp()")
+            active = await current(conn, owner)
+            game = await arena(conn, owner, learner, prefs, now)
+            topics = catalog()
+            game["territories"] = [
+                {"id": area, "confirmed": confirmed, "target": len(families),
+                 "earned": confirmed == len(families) > 0}
+                for area, numbers in [
+                    ("scenarios", range(1, 6)), ("algebra", range(6, 15)),
+                    ("geometry", range(15, 20)),
+                ]
+                for families in [[f for f, n in topics.items() if n in numbers]]
+                for confirmed in [sum(progress.get(f, {}).get("stage") == Stage.CONFIRMED
+                                      for f in families)]
+            ]
+            awards = await achievement_progress(conn, owner, game, now)
+            return {
+                "catalog": public_catalog(subtypes),
+                "progress": {"families": progress, "numbers": insights["numbers"],
+                             "total": insights["total"], "written": written,
+                             "history": recent["history"], "errors": errors["errors"],
+                             "history_total": recent["page_total"],
+                             "errors_total": errors["page_total"],
+                             "activity": await activity(conn, owner),
+                             "exams": await exams(conn, owner)},
+                "arena": game,
+                "awards": awards,
+                "preferences": public_preferences(prefs),
+                "active_session": await present(conn, active) if active else None,
+                "capabilities": {"written": bool(subtypes), "exam_max": 19},
+            }
+
+    @routes.get("/sessions/{session_id}")
+    async def get_session(request: Request, session_id: UUID) -> dict[str, Any]:
+        repo, learner = repo_learner(request, settings)
+        async with repo._pool.acquire() as conn:
+            owner = await owner_id(conn, learner)
+            return await present(conn, await require_session(conn, owner, session_id))
+
+    @routes.post("/sessions")
+    async def start(request: Request, payload: Start) -> dict[str, Any]:
+        repo, learner = repo_learner(request, settings)
+        data = payload.model_dump(exclude={"request_id"})
+        if payload.mode == "written" and not settings.oge_part2_enabled:
+            raise HTTPException(409, detail="written_training_available_in_bot")
+        replay = (
+            await replay_snapshot(repo, learner, payload.record_id)
+            if payload.mode == "mistakes" else None
+        )
+        insights = (
+            await training_insights(repo, learner, "numbers")
+            if payload.mode in {"personal", "number", "custom"} else {}
+        )
+        async with repo._pool.acquire() as conn, conn.transaction():
+            owner = await owner_id(conn, learner)
+            await lock_owner(conn, owner)
+            reused, digest = await receipt(conn, owner, payload.request_id, "start", data)
+            if reused:
+                return await present(conn, await require_session(conn, owner, reused))
+            if await current(conn, owner):
+                raise HTTPException(409, detail="active_session_exists")
+            if payload.mode == "written":
+                bank = Part2Training(repo._pool, bot_id=repo.bot_id)
+                state = await new_state(bank, conn, learner, data, settings)
+            else:
+                if replay:
+                    plan = [["replay"]]
+                    scope = {"replay": replay[0], "replay_number": replay[1]}
+                else:
+                    plan, scope = await build_plan(conn, owner, learner, data, insights)
+                state = {"mode": payload.mode, "plan": plan, "position": 0, **scope}
+            row = await conn.fetchrow(
+                """INSERT INTO sessions(user_id,mode,state) VALUES($1,'mini_app',$2) RETURNING *""",
+                owner, json.dumps(state, ensure_ascii=False),
+            )
+            if payload.mode != "written":
+                await issue(conn, row, state)
+            await remember(conn, owner, payload.request_id, "start", digest, row["id"])
+            return await present(conn, await require_session(conn, owner, row["id"]))
+
+    @routes.put("/sessions/{session_id}/draft")
+    async def draft(request: Request, session_id: UUID, payload: Draft) -> dict[str, Any]:
+        repo, learner = repo_learner(request, settings)
+        async with repo._pool.acquire() as conn, conn.transaction():
+            owner = await owner_id(conn, learner)
+            await lock_owner(conn, owner)
+            row = await require_session(conn, owner, session_id)
+            state = json.loads(row["state"])
+            if state["mode"] == "written":
+                _, work = await require_written(conn, row, payload.item_id)
+                if work["closed"] or work["solution_viewed_at"]:
+                    raise HTTPException(409, detail="item_already_completed")
+            else:
+                row, item = await require_active_item(conn, owner, session_id, payload.item_id)
+                if item["outcome"] != "issued" or str(item["id"]) in state.get("exam_entries", {}):
+                    raise HTTPException(409, detail="item_already_completed")
+                if len(payload.answer) > MAX_ANSWER:
+                    raise HTTPException(422, detail="draft_too_long")
+            if "\x00" in payload.answer:
+                raise HTTPException(422, detail="invalid_draft")
+            if payload.revision > state.get("draft_revision", 0):
+                state.update(draft=payload.answer, draft_revision=payload.revision)
+                row = await conn.fetchrow(
+                    "UPDATE sessions SET state=$2 WHERE id=$1 RETURNING *",
+                    session_id, json.dumps(state, ensure_ascii=False),
+                )
+            return await present(conn, row)
+
+    async def act(
+        request: Request, session_id: UUID, payload: Action, action: str,
+    ) -> dict[str, Any]:
+        repo, learner = repo_learner(request, settings)
+        data = {"session_id": session_id, **payload.model_dump(exclude={"request_id"})}
+        async with repo._pool.acquire() as conn, conn.transaction():
+            owner = await owner_id(conn, learner)
+            await lock_owner(conn, owner)
+            reused, digest = await receipt(conn, owner, payload.request_id, action, data)
+            if not reused:
+                row = await require_session(conn, owner, session_id)
+                if json.loads(row["state"])["mode"] == "written":
+                    state, work = await require_written(conn, row, payload.item_id)
+                    await act_written(conn, row, state, work, action)
+                else:
+                    row, item = await require_active_item(conn, owner, session_id, payload.item_id)
+                    await apply_action(conn, row, item, action, data)
+                await remember(conn, owner, payload.request_id, action, digest, session_id)
+            return await present(conn, await require_session(conn, owner, session_id))
+
+    @routes.post("/sessions/{session_id}/answer")
+    async def answer(request: Request, session_id: UUID, payload: Answer) -> dict[str, Any]:
+        return await act(request, session_id, payload, "answer")
+
+    @routes.post("/sessions/{session_id}/written-check")
+    async def written_check(
+        request: Request, session_id: UUID, item_id: UUID, revision: Annotated[int, Field(ge=1)],
+    ) -> dict[str, Any]:
+        repo, learner = repo_learner(request, settings)
+        if not settings.oge_part2_enabled:
+            raise HTTPException(409, detail="written_training_available_in_bot")
+        async with repo._pool.acquire() as conn:
+            owner = await owner_id(conn, learner)
+            row = await require_session(conn, owner, session_id)
+            state, _ = await require_written(conn, row, item_id)
+        await grade(
+            Part2Training(repo._pool, bot_id=repo.bot_id), settings, learner,
+            state["issue"], revision, request,
+        )
+        async with repo._pool.acquire() as conn:
+            return await present(conn, await require_session(conn, owner, session_id))
+
+    @routes.post("/sessions/{session_id}/{action}")
+    async def action_endpoint(
+        request: Request, session_id: UUID, payload: Action,
+        action: Literal["next", "hint", "skip", "solution", "abandon"],
+    ) -> dict[str, Any]:
+        return await act(request, session_id, payload, action)
+
+    @routes.get("/sessions/{session_id}/items/{item_id}/materials/{index}")
+    async def material(
+        request: Request, session_id: UUID, item_id: UUID, index: int,
+    ) -> Response:
+        repo, learner = repo_learner(request, settings)
+        row = await repo._pool.fetchrow(
+            """SELECT p.snapshot FROM issued_problems p JOIN users u ON u.id=p.user_id
+               JOIN sessions s ON s.id=p.session_id AND s.user_id=p.user_id
+               WHERE u.telegram_user_id=$1 AND s.id=$2 AND p.id=$3 AND s.mode='mini_app'""",
+            learner, session_id, item_id,
+        )
+        if index < 0:
+            raise HTTPException(404, detail="material_not_found")
+        if not row:
+            async with repo._pool.acquire() as conn:
+                owner = await owner_id(conn, learner)
+                session = await require_session(conn, owner, session_id)
+                state = json.loads(session["state"])
+                if state["mode"] != "written" or state["item_id"] != str(item_id):
+                    raise HTTPException(404, detail="material_not_found")
+                work = await read_written(conn, session, state)
+            try:
+                return Response(await written_material(work, index), media_type="image/png")
+            except (IndexError, ValueError, RuntimeError, KeyError, OSError) as exc:
+                raise HTTPException(404, detail="material_not_found") from exc
+        snapshot = json.loads(row["snapshot"])
+        try:
+            number = _number_from_snapshot(snapshot)
+            _, photos = await asyncio.to_thread(saved_materials, number, row["snapshot"])
+            return Response(photos[index], media_type="image/png")
+        except (IndexError, ValueError, RuntimeError, KeyError, OSError) as exc:
+            raise HTTPException(404, detail="material_not_found") from exc
+
+    @routes.put("/preferences")
+    async def save_preferences(request: Request, payload: Preferences) -> dict[str, Any]:
+        repo, learner = repo_learner(request, settings)
+        data = {
+            f"mini_app_{key}": val for key, val in
+            payload.model_dump(exclude_none=True, exclude={"daily_goal"}).items()
+        }
+        if payload.alias is not None:
+            alias = payload.alias.strip()
+            if any(not (char.isalnum() or char in " _-") for char in alias):
+                raise HTTPException(422, detail="invalid_alias")
+            data["mini_app_alias"] = alias
+        if payload.ranked is not None:
+            data["mini_app_ranked"] = payload.ranked
+        if payload.daily_goal is not None:
+            data["mini_app_goal"] = payload.daily_goal
+        async with repo._pool.acquire() as conn, conn.transaction():
+            owner = await owner_id(conn, learner)
+            await lock_owner(conn, owner)
+            if payload.favorites is not None and payload.favorites:
+                earned = await conn.fetchval(
+                    """SELECT count(*) FROM mini_app_awards
+                       WHERE owner=$1 AND award_id=ANY($2::text[])""", owner, payload.favorites,
+                )
+                if earned != len(payload.favorites):
+                    raise HTTPException(422, detail="unearned_favorite")
+            prefs = await conn.fetchval(
+                "UPDATE users SET preferences=preferences || $2 WHERE id=$1 RETURNING preferences",
+                owner, json.dumps(data),
+            )
+        return {"saved": True, "preferences": public_preferences(json.loads(prefs))}
+
+    return routes

@@ -1,3 +1,4 @@
+import { ClubMedal, type ArtFamily } from "./ClubGallery";
 import { useId, type ReactNode } from "react";
 import type { AwardProgress, Rarity } from "../rewards";
 import { StudioAward, type AwardFamily } from "./Insignia";
@@ -1016,6 +1017,11 @@ const studioAwardGroups: { family: AwardFamily; ids: readonly string[] }[] = [
 
 export function AwardArt({ award }: { award: AwardProgress }) {
   const instance = useId().replace(/[^a-z0-9]/gi, "");
+  const group = award.id.split("-")[0];
+  const art:Record<string,ArtFamily>={independent:"independent",streak:"streak",season:"season",perfect:"exam"};
+  const tiers=metricSeries.find(series=>series.key===group)?.targets;
+  if(art[group] && tiers)return <ClubMedal family={art[group]} tier={1+tiers.findIndex(n=>n===award.target)} title={award.title}/>;
+  if(/^topic(11|15)-/.test(award.id)||/^topicSpaced(11|15)-/.test(award.id))return <ClubMedal family="math" tier={group.includes("Spaced")?4:Number(award.id.split("-")[1])} title={award.title}/>;
   for (const { family, ids } of studioAwardGroups) {
     const level = ids.indexOf(award.id) + 1;
     if (level > 0) {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, X } from "./icons";
 import { BopBeat } from "./BopBeat";
 import { Dialog } from "@base-ui/react/dialog";
 import useEmblaCarousel from "embla-carousel-react";

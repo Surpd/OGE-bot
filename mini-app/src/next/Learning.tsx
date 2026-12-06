@@ -16,10 +16,10 @@ import {
   RadioTower,
   Shuffle,
   X,
-} from "lucide-react";
+} from "./icons";
 import { questions, topics } from "../questions";
 import { Formula, MathText } from "../MathText";
-import { Materials, WorkedSolution } from "../Session";
+import { LocalDrawing, LocalSolution, LocalStory } from "./local-materials";
 import { getNewAwards } from "../rewards";
 import { bank, recommended } from "../store";
 import type { AppState, Run, RunItem } from "../store";
@@ -481,9 +481,9 @@ export function Result({
         <button
           className="ln-primary"
           type="button"
-          onClick={() => go("catalog")}
+          onClick={() => go("practice")}
         >
-          К заданиям <ArrowRight size={18} />
+          К практике <ArrowRight size={18} />
         </button>
       </section>
     );
@@ -725,7 +725,8 @@ export function Result({
                   <MathText text={question.prompt} />
                 </p>
                 {question.formula && <Formula value={question.formula} block />}
-                <Materials question={question} />
+                {question.scene && <LocalStory story={question.scene} />}
+                <LocalDrawing question={question} />
                 {question.options && (
                   <ol>
                     {question.options.map((option) => (
@@ -742,7 +743,7 @@ export function Result({
                     <MathText text={item.answer} />
                   </p>
                 )}
-                <WorkedSolution question={question} />
+                <LocalSolution question={question} />
               </Accordion.Panel>
             </Accordion.Item>
           );
@@ -751,9 +752,9 @@ export function Result({
       <button
         type="button"
         className="ln-text-button"
-        onClick={() => go(exam ? "exam" : "catalog")}
+        onClick={() => go(exam ? "exam" : "practice")}
       >
-        {exam ? "К пробникам" : "К каталогу"} <ArrowDownRight size={17} />
+        {exam ? "К пробникам" : "К практике"} <ArrowDownRight size={17} />
       </button>
     </section>
   );

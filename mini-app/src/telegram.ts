@@ -5,10 +5,11 @@ interface BackButton {
   offClick(cb: () => void): void;
 }
 interface WebApp {
+  initData?: string;
   ready?(): void;
   expand?(): void;
   BackButton?: BackButton;
-  HapticFeedback?: { notificationOccurred(type: "success"): void };
+  HapticFeedback?: { selectionChanged?(): void; notificationOccurred(type: "success"): void };
 }
 declare global {
   interface Window {

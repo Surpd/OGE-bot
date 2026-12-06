@@ -10,33 +10,33 @@ import {
   useState,
 } from "react";
 import { MotionConfig, motion, useReducedMotion } from "framer-motion";
+import { ArrowLeft, ArrowRight } from "./icons";
 import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  House,
-  Trophy,
-  UserRound,
-} from "lucide-react";
+  ClubNav,
+  currentScreen as getRoute,
+  goScreen,
+  useNavigation,
+} from "./navigation";
+import { useDevice } from "./device";
+import { DeviceSettings } from "./DeviceSettings";
 import {
   bank,
   completeSession,
   derive,
   localDay,
   mockRepository,
+  initialState,
   type AppState,
   type Preferences,
 } from "../store";
 import { createSession, type SessionData } from "../session-model";
 import { getAwardProgress, getNewAwards } from "../rewards";
 import { telegram } from "../telegram";
-import { nextScreens, titles, type NextScreen, type Launch } from "./model";
-import { Tabbar } from "./vendor/Tabbar";
-import { Action, Sheet, haptic } from "./controls";
+import { titles, type NextScreen, type Launch } from "./model";
+
+import { Action, Sheet } from "./controls";
 import Today from "./Today";
-const Catalog = lazy(() =>
-  import("./Learning").then((m) => ({ default: m.Catalog })),
-);
+const Practice = lazy(() => import("./Practice"));
 const Solve = lazy(() =>
   import("./Learning").then((m) => ({ default: m.Solve })),
 );
@@ -55,18 +55,24 @@ const Reveal = lazy(() =>
 );
 const Studio = lazy(() => import("./Studio"));
 const Profile = lazy(() => import("./Profile"));
-const repo = mockRepository({
-  getItem: () => localStorage.getItem("bop.next.training.v1"),
-  setItem: (_key, value) => localStorage.setItem("bop.next.training.v1", value),
-});
-function getRoute(): NextScreen {
-  const value = location.hash.slice(1) as NextScreen;
-  return nextScreens.includes(value) ? value : "home";
-}
+const seeded = new URLSearchParams(location.search).get("demo") === "1";
+const storageKey = seeded ? "bop.next.training.v1" : "bop.club.local.v1";
+const repo = mockRepository(
+  {
+    getItem: () => localStorage.getItem(storageKey),
+    setItem: (_key, value) => localStorage.setItem(storageKey, value),
+  },
+  () => {
+    const initial = initialState();
+    return seeded
+      ? initial
+      : derive({ ...initial, history: [], lastAwards: [], active: null });
+  },
+);
 function readPins() {
   try {
     const ids: unknown = JSON.parse(
-      localStorage.getItem("bop.next.favorites") ?? "[]",
+      localStorage.getItem(storageKey + ".favorites") ?? "[]",
     );
     return Array.isArray(ids)
       ? ids.filter((id): id is string => typeof id === "string").slice(0, 3)
@@ -75,25 +81,14 @@ function readPins() {
     return [];
   }
 }
-const tabs = [
-  ["home", "Сегодня", House],
-  ["catalog", "Задачи", BookOpen],
-  ["league", "Арена", Trophy],
-  ["profile", "Профиль", UserRound],
-] as const;
-function section(screen: NextScreen) {
-  if (["season", "daily"].includes(screen)) return "league";
-  if (["awards", "progress", "studio"].includes(screen)) return "profile";
-  if (["exam", "result"].includes(screen)) return "catalog";
-  return screen;
-}
 export default function App() {
   const [state, setState] = useState<AppState>(() => repo.load()),
-    [screen, setScreen] = useState(getRoute),
+    screen = useNavigation(),
     [favorites, setFavorites] = useState<string[]>(readPins);
   const [pending, setPending] = useState<SessionData | null>(null),
     [unlocks, setUnlocks] = useState<string[]>([]),
     [storageWarning, setStorageWarning] = useState(false);
+  const device = useDevice();
   const homeSeen = useRef(false);
   const [returning] = useState(() => {
     try {
@@ -110,7 +105,7 @@ export default function App() {
   const reduced = useReducedMotion();
   const animate = state.prefs.motion && !reduced;
   const go = useCallback((s: NextScreen) => {
-    if (getRoute() !== s) location.hash = s;
+    goScreen(s);
   }, []);
   const back = useCallback(() => {
     if (visited.current.length > 1) window.history.back();
@@ -130,7 +125,6 @@ export default function App() {
       if (trail.length > 1 && trail.at(-2) === s) trail.pop();
       else if (trail.at(-1) !== s) trail.push(s);
       startTransition(() => {
-        setScreen(s);
         setPending(null);
         setUnlocks([]);
       });
@@ -139,7 +133,6 @@ export default function App() {
     return () => window.removeEventListener("hashchange", hash);
   }, []);
   useLayoutEffect(() => {
-    window.scrollTo(0, 0);
     focus.current?.focus({ preventScroll: true });
   }, [screen]);
   useEffect(() => {
@@ -199,7 +192,7 @@ export default function App() {
       .slice(0, 3);
     setFavorites(next);
     try {
-      localStorage.setItem("bop.next.favorites", JSON.stringify(next));
+      localStorage.setItem(storageKey + ".favorites", JSON.stringify(next));
     } catch {
       setStorageWarning(true);
     }
@@ -222,6 +215,9 @@ export default function App() {
                   height="38"
                 />
               </a>
+              <span className="club-mode">
+                {seeded ? "Демо с историей" : "Демо на устройстве"}
+              </span>
               <a
                 className="nx-avatar"
                 href="#profile"
@@ -265,12 +261,26 @@ export default function App() {
                   state={state}
                   go={go}
                   launch={launch}
+                  count={device.prefs.count}
                   returning={returning}
                   still={homeSeen.current}
                 />
               )}
               {screen === "studio" && <Studio />}
-              {screen === "catalog" && <Catalog launch={launch} />}
+              {screen === "practice" && (
+                <Practice
+                  state={state}
+                  go={go}
+                  launch={launch}
+                  personalCount={device.prefs.count}
+                />
+              )}
+              {screen === "settings" && (
+                <section>
+                  <h1>Настройки</h1>
+                  <DeviceSettings {...device} />
+                </section>
+              )}
               {screen === "solve" &&
                 (active ? (
                   <Solve
@@ -315,7 +325,9 @@ export default function App() {
                   }
                 />
               )}
-              {["league", "season", "daily", "progress"].includes(screen) && (
+              {["league", "season", "daily", "challenges", "progress"].includes(
+                screen,
+              ) && (
                 <Arena screen={screen} state={state} go={go} launch={launch} />
               )}
               {screen === "awards" && (
@@ -329,6 +341,7 @@ export default function App() {
                 <Profile
                   state={state}
                   go={go}
+                  device={device}
                   update={update}
                   awards={awards}
                   favorites={favorites}
@@ -337,23 +350,7 @@ export default function App() {
             </motion.div>
           </Suspense>
         </main>
-        {screen !== "solve" && (
-          <Tabbar>
-            {tabs.map(([s, text, Icon]) => (
-              <Tabbar.Item
-                key={s}
-                selected={section(screen) === s}
-                text={text}
-                onClick={() => {
-                  haptic();
-                  go(s);
-                }}
-              >
-                <Icon size={22} strokeWidth={1.85} />
-              </Tabbar.Item>
-            ))}
-          </Tabbar>
-        )}
+        {screen !== "solve" && <ClubNav screen={screen} />}
         <Sheet
           title="Начать новую тренировку?"
           description="Текущий подход можно продолжить или заменить выбранной подборкой."

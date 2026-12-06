@@ -1,3 +1,4 @@
+import ClubGallery from "./ClubGallery";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -8,7 +9,7 @@ import {
   Trophy,
   UserRound,
   X,
-} from "lucide-react";
+} from "./icons";
 import { LEAGUES } from "../rewards";
 import { BopBeat } from "./BopBeat";
 import { Action, LinkRow, Sheet } from "./controls";
@@ -32,8 +33,8 @@ const gallerySections = [
 ];
 
 const productTabs = [
-  { label: "Сегодня", Icon: House },
-  { label: "Задачи", Icon: BookOpen },
+  { label: "Главная", Icon: House },
+  { label: "Практика", Icon: BookOpen },
   { label: "Арена", Icon: Trophy },
   { label: "Профиль", Icon: UserRound },
 ];
@@ -46,7 +47,7 @@ const bopEvents = [
 
 export default function Studio() {
   const [level, setLevel] = useState(4);
-  const [tab, setTab] = useState("Сегодня");
+  const [tab, setTab] = useState("Главная");
   const [sheet, setSheet] = useState(false);
   const [answer, setAnswer] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
@@ -75,6 +76,7 @@ export default function Studio() {
         </div>
       </header>
 
+      <ClubGallery/>
       <nav className="studio-jumps" aria-label="Разделы студии">
         {gallerySections.map(({ id, label }) => (
           <button

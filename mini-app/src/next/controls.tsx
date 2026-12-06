@@ -1,19 +1,11 @@
 import { Button, type ButtonProps } from "@heroui/button";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "./icons";
 import { lazy, Suspense, useRef } from "react";
 import type { SheetProps } from "./Sheet";
 const SheetBody = lazy(() => import("./Sheet"));
 
-export function haptic() {
-  const feedback = window.Telegram?.WebApp?.HapticFeedback as
-    | { selectionChanged?: () => void }
-    | undefined;
-  try {
-    feedback?.selectionChanged?.();
-  } catch {
-    /* Older Telegram webviews may omit haptics. */
-  }
-}
+import { tapFeedback } from "./device";
+export const haptic = tapFeedback;
 export function Action({ children, onPress, ...rest }: ButtonProps) {
   return (
     <Button

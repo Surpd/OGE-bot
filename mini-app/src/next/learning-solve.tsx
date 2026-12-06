@@ -15,12 +15,10 @@ import {
   SkipForward,
   TriangleAlert,
   X,
-} from "lucide-react";
-import Keyboard from "react-simple-keyboard";
-import type { KeyboardReactInterface } from "react-simple-keyboard";
-import "react-simple-keyboard/build/css/index.css";
+} from "./icons";
+import { MatchingAnswer, NumberAnswer } from "./answer-input";
 import { Formula, MathText } from "../MathText";
-import { Materials, WorkedSolution } from "../Session";
+import { LocalDrawing, LocalSolution, LocalStory, storyNames } from "./local-materials";
 import { byId, canonical, checkAnswer } from "../session-model";
 import type { SessionData, SessionEntry } from "../session-model";
 import type { Question } from "../questions";
@@ -40,6 +38,18 @@ function formatHint(question: Question) {
   if (question.no === 19) return "Номера верных утверждений без разделителей.";
   if (question.format === "code") return "Цифры подряд, без пробелов.";
   return "Число с запятой или точкой.";
+}
+
+function inputPolicy(question: Question) {
+  const code = question.format === "code" || question.no === 11 || question.no === 19;
+  return {
+    instruction: formatHint(question),
+    digits: question.no === 11 || question.no === 19
+      ? "123"
+      : question.id === "1-2" ? "12345678" : undefined,
+    minus: !code,
+    decimal: !code,
+  };
 }
 
 function Card({
@@ -68,7 +78,7 @@ function Card({
         <MathText text={question.prompt} />
       </p>
       {question.formula && <Formula value={question.formula} block />}
-      <Materials question={question} />
+      <LocalDrawing question={question} />
     </article>
   );
 }
@@ -125,7 +135,7 @@ function Rubric({
           <MathText text={answer} />
         </p>
       </div>
-      <WorkedSolution question={question} />
+      <LocalSolution question={question} />
       <div className="ln-note">
         <h3>Оцени своё решение</h3>
         <ul className="ln-criteria">
@@ -268,105 +278,6 @@ function ExamTimer({
   );
 }
 
-const layout = {
-  number: ["7 8 9 {bksp}", "4 5 6 -", "1 2 3 ,", "0"],
-  digits: ["7 8 9 {bksp}", "4 5 6", "1 2 3", "0"],
-  three: ["1 2 3 {bksp}"],
-};
-const keyDisplay = { "{bksp}": "⌫", "-": "−" };
-const keyAttributes = [
-  {
-    attribute: "type",
-    value: "button",
-    buttons: "0 1 2 3 4 5 6 7 8 9 - , {bksp}",
-  },
-  { attribute: "aria-label", value: "Удалить символ", buttons: "{bksp}" },
-  { attribute: "aria-label", value: "Минус", buttons: "-" },
-  { attribute: "aria-label", value: "Запятая", buttons: "," },
-];
-
-function NumberAnswer({
-  question,
-  value,
-  onChange,
-}: {
-  question: Question;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const keyboard = useRef<KeyboardReactInterface | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const layoutName =
-    question.no === 11 || question.no === 19
-      ? "three"
-      : question.format === "code"
-        ? "digits"
-        : "number";
-  useEffect(() => {
-    const current = keyboard.current;
-    const input = inputRef.current;
-    if (!current || !input || current.getInput() === value) return;
-    current.setInput(value);
-    current.setCaretPosition(
-      input.selectionStart ?? value.length,
-      input.selectionEnd ?? value.length,
-    );
-  }, [value]);
-
-  return (
-    <>
-      <label className="ln-field-label" htmlFor="next-answer">
-        Ответ
-      </label>
-      <input
-        id="next-answer"
-        ref={inputRef}
-        className="ln-answer-input"
-        value={value}
-        inputMode="none"
-        autoComplete="off"
-        maxLength={48}
-        placeholder="Введи ответ"
-        aria-describedby="next-answer-help"
-        onChange={(event) => onChange(event.target.value)}
-        onSelect={(event) => {
-          const input = event.currentTarget;
-          keyboard.current?.setCaretPosition(
-            input.selectionStart,
-            input.selectionEnd,
-          );
-        }}
-      />
-      <p className="ln-format" id="next-answer-help">
-        {formatHint(question)}
-      </p>
-      <div className="ln-keypad" role="group" aria-label="Клавиатура">
-        <Keyboard
-          useButtonTag
-          preventMouseDownDefault
-          keyboardRef={(instance: KeyboardReactInterface) => {
-            keyboard.current = instance;
-            instance.setInput(value);
-          }}
-          layout={layout}
-          layoutName={layoutName}
-          display={keyDisplay}
-          mergeDisplay
-          buttonAttributes={keyAttributes}
-          maxLength={48}
-          onChange={(answer) => {
-            onChange(answer);
-            const caret = keyboard.current?.getCaretPosition() ?? answer.length;
-            requestAnimationFrame(() =>
-              inputRef.current?.setSelectionRange(caret, caret),
-            );
-          }}
-        />
-      </div>
-    </>
-  );
-}
-
 export function Solve(props: SolveProps) {
   if (props.session.finishedAt !== undefined)
     return <WrittenReview {...props} />;
@@ -405,12 +316,26 @@ function ActiveQuestion({
   const [message, setMessage] = useState("");
   const [openedHint, setOpenedHint] = useState(false);
   const finishing = useRef(false);
+  const mainAction = useRef<HTMLButtonElement>(null);
+  const taskHeading = useRef<HTMLHeadingElement>(null);
+  const story = question.scene;
+  const storySlots = story
+    ? session.ids.flatMap((id, index) => byId.get(id)?.scene === story ? [{ id, index, no: byId.get(id)!.no }] : [])
+    : [];
+
+  useEffect(() => {
+    taskHeading.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, []);
   const entry = session.entries[question.id] ?? emptyEntry;
   const exam = session.mode === "exam";
   const written = question.format === "written";
   const terminal = !!entry.outcome;
   const draft = entry.draft ?? entry.answer ?? "";
-  const last = session.index === session.ids.length - 1;
+  const nextUnfinished = story
+    ? session.ids.findIndex((id, index) => index > session.index && !session.entries[id]?.outcome)
+    : session.index + 1;
+  const last = exam ? session.index === session.ids.length - 1 : nextUnfinished < 0 || nextUnfinished >= session.ids.length;
   const position = session.index + 1;
   const answered = session.ids.filter(
     (id) => session.entries[id]?.answer,
@@ -497,9 +422,11 @@ function ActiveQuestion({
     if (!correct && attempts === 1) {
       event.currentTarget
         .querySelector<HTMLElement>(
-          '#next-answer, [role="radio"][aria-checked="true"]',
+          '#next-answer, fieldset select, [role="radio"][aria-checked="true"]',
         )
         ?.focus({ preventScroll: true });
+    } else {
+      mainAction.current?.focus({ preventScroll: true });
     }
     setOpenedHint(false);
     onChange(
@@ -526,12 +453,13 @@ function ActiveQuestion({
       finishing.current = true;
       onFinish({ ...updated, finishedAt: Date.now() });
     } else {
-      onChange({ ...updated, index: session.index + 1 });
+      onChange({ ...updated, index: nextUnfinished });
     }
   }
 
   return (
     <section className="ln-screen ln-solve">
+      <h2 className="ln-visually-hidden" tabIndex={-1} ref={taskHeading}>Задание №{question.no} · {question.type}</h2>
       <div className="ln-solve-nav">
         <button
           type="button"
@@ -558,7 +486,7 @@ function ActiveQuestion({
           </div>
           <Progress.Root
             className="ln-progress"
-            value={exam ? answered : session.index + Number(terminal)}
+            value={exam ? answered : session.ids.filter((id) => session.entries[id]?.outcome).length}
             max={session.ids.length}
             aria-label={exam ? "Сохранённые ответы" : "Прогресс тренировки"}
           >
@@ -579,6 +507,49 @@ function ActiveQuestion({
         >
           <Grid2X2 size={16} /> Все задания <span>{answered} сохранено</span>
         </button>
+      )}
+      {story && (
+        <div className="ln-story-block">
+          <div className="ln-story-heading">
+            <h2>{storyNames[story] ?? "Сюжет №1–5"}</h2>
+            <span>Задание {question.no} из 5</span>
+          </div>
+          {storySlots.length > 1 && (
+            <nav className="ln-story-steps" aria-label="Задания сюжета">
+              {storySlots.map(({ id, index, no }) => {
+                const state = session.entries[id];
+                const done = exam ? Boolean(state?.answer) : Boolean(state?.outcome);
+                const unvisited = !exam && index > session.index && !state?.outcome && !state?.attempts;
+                const current = index === session.index;
+                const label = exam && done ? "ответ сохранён"
+                  : state?.outcome === "solved" ? "верно"
+                  : state?.outcome === "failed" ? "неверно"
+                  : state?.outcome === "skipped" ? "пропущено"
+                  : state?.outcome === "solution_viewed" ? "разбор просмотрен"
+                  : state?.attempts ? "есть попытка" : "без ответа";
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={current ? "step" : undefined}
+                    aria-label={`№${no}, ${label}`}
+                    data-answered={done || undefined}
+                    data-outcome={!exam ? state?.outcome : undefined}
+                    disabled={unvisited}
+                    onClick={() => { if (!current) jump(index); }}
+                  >{no}{done && (exam || state?.outcome === "solved"
+                      ? <Check size={12} aria-hidden="true" />
+                      : <span aria-hidden="true">·</span>)}</button>
+                );
+              })}
+            </nav>
+          )}
+          <LocalStory
+            story={story}
+            selected={session.selectedMaterials?.[story]}
+            onSelect={(material) => onChange({ ...session, selectedMaterials: { ...session.selectedMaterials, [story]: material } })}
+          />
+        </div>
       )}
       <Card
         question={question}
@@ -635,7 +606,7 @@ function ActiveQuestion({
           </div>
         </div>
       )}
-      {openWorked && <WorkedSolution question={question} />}
+      {openWorked && <LocalSolution question={question} />}
       {entry.awaitingScore && (
         <Rubric
           question={question}
@@ -659,7 +630,7 @@ function ActiveQuestion({
       )}
 
       {canAnswer && (
-        <form className="ln-answer" onSubmit={submit}>
+        <form className="ln-answer" id="next-local-answer" onSubmit={submit}>
           {question.options ? (
             <RadioGroup
               className="ln-options"
@@ -693,9 +664,11 @@ function ActiveQuestion({
                 onChange={(event) => setDraft(event.target.value)}
               />
             </>
+          ) : question.no === 11 ? (
+            <MatchingAnswer policy={inputPolicy(question)} value={draft} onChange={setDraft} />
           ) : (
             <NumberAnswer
-              question={question}
+              policy={inputPolicy(question)}
               value={draft}
               onChange={setDraft}
             />
@@ -725,14 +698,6 @@ function ActiveQuestion({
               )}
             </div>
           )}
-          <button className="ln-primary" type="submit">
-            {exam
-              ? "Сохранить ответ"
-              : written
-                ? "Сверить решение"
-                : "Проверить"}{" "}
-            <Check size={19} aria-hidden="true" />
-          </button>
           {exam && entry.answer && (
             <button
               className="ln-text-button ln-clear-answer"
@@ -778,15 +743,6 @@ function ActiveQuestion({
           </button>
         </div>
       )}
-      {!exam && terminal && (
-        <button
-          className="ln-primary ln-next"
-          type="button"
-          onClick={() => advance()}
-        >
-          {last ? "К результату" : "Следующее задание"} <ArrowRight size={20} />
-        </button>
-      )}
       {exam && (
         <div className="ln-exam-actions">
           <button
@@ -823,6 +779,21 @@ function ActiveQuestion({
               Сдать пробник
             </button>
           )}
+        </div>
+      )}
+
+      {!entry.awaitingScore && (
+        <div className="ln-solve-dock">
+          <button
+            ref={mainAction}
+            className="ln-primary"
+            type={!exam && terminal ? "button" : "submit"}
+            form={!exam && terminal ? undefined : "next-local-answer"}
+            onClick={!exam && terminal ? () => advance() : undefined}
+          >
+            {exam ? "Сохранить ответ" : terminal ? last ? "К результату" : "Следующее задание" : written ? "Сверить решение" : "Проверить"}
+            {terminal ? <ArrowRight size={19} aria-hidden="true" /> : <Check size={19} aria-hidden="true" />}
+          </button>
         </div>
       )}
 
@@ -894,3 +865,6 @@ function ActiveQuestion({
     </section>
   );
 }
+
+export { ServerSolve } from "./server-solve";
+export type { ServerSolveAction, ServerSolveSession } from "./server-solve";

@@ -94,7 +94,8 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
                    substring(s.mode from '^task([0-9]+)$')::int,
                    substring(p.snapshot->>'number' from '^([1-5])$')::int,0) number,
                    CASE WHEN p.family_id !~ '^OGE' THEN p.snapshot->'scenario_snapshot' END scene,
-                   EXISTS(SELECT FROM adaptive_slots a WHERE a.problem=p.id) personal
+                   EXISTS(SELECT FROM adaptive_slots a WHERE a.problem=p.id) personal,
+                   s.mode='mini_app' AS mini_app
                    FROM issued_problems p LEFT JOIN sessions s ON s.id=p.session_id
                    WHERE p.user_id=$1 AND p.id=$2""",
                 *args,
@@ -133,7 +134,10 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
     facts = [Fact(row["issued_at"], "issued", 0)]
     for a in await conn.fetch(attempt_sql + " ORDER BY attempt_no", *args):
         at = a["created_at"]
-        helped = a["used_hint"] if a["telegram_message_id"] is not None else None
+        helped = (
+            a["used_hint"]
+            if a["telegram_message_id"] is not None or row.get("mini_app") else None
+        )
         solution = bool(row["solution_viewed_at"] and row["solution_viewed_at"] <= at)
         facts.append(
             Fact(

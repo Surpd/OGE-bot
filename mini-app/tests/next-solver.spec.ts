@@ -1,0 +1,368 @@
+import { readFile } from "node:fs/promises";
+import type { Bootstrap } from "../src/next/api";
+import type { ServerSolveSession } from "../src/next/server-solve";
+import { expect, test, type Page } from "@playwright/test";
+import { join } from "node:path";
+import type { AppState } from "../src/store";
+
+async function openSession(page: Page, ids: string[], mode = "practice") {
+  const now = Date.now();
+  const snapshot: AppState = {
+    version: 1,
+    prefs: { avatar: "avatar", title: "Новичок", goal: 5, motion: false },
+    xp: 0,
+    weekXp: 0,
+    streak: 0,
+    todaySolved: 0,
+    history: [],
+    mastery: [],
+    active: {
+      mode,
+      ids,
+      index: 0,
+      title: "Проверка решателя",
+      entries: {},
+      startedAt: now,
+      deadline: mode === "exam" ? now + 235 * 60_000 : null,
+    },
+    lastAwards: [],
+  };
+  await page.addInitScript((state) => {
+    if (sessionStorage.getItem("test-seeded")) return;
+    sessionStorage.setItem("test-seeded", "1");
+    localStorage.setItem("bop.next.training.v1", JSON.stringify(state));
+  }, snapshot);
+  await page.goto("/next.html?demo=1#solve");
+  await expect(page.locator(".ln-solve")).toBeVisible({ timeout: 15_000 });
+}
+
+async function capture(page: Page, name: string) {
+  const directory = process.env.BOP_SOLVER_QA_PATH;
+  if (!directory) return;
+  const browser = test.info().project.name === "webkit" ? "webkit" : "";
+  await page.evaluate(async () => {
+    await Promise.allSettled([document.fonts.ready, ...Array.from(document.images, (image) => image.decode())]);
+  });
+  await page.screenshot({ path: join(directory, browser, name + ".png"), animations: "disabled" });
+}
+
+test.describe("Решатель next.html", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("короткая задача сохраняет положение основной кнопки и фокус при проверке", async ({ page }) => {
+    await openSession(page, ["6-1", "9-1"]);
+    const field = page.getByRole("textbox", { name: "Ответ" });
+    const check = page.getByRole("button", { name: "Проверить" });
+    await expect(check).toBeInViewport();
+    await capture(page, "01-short-answer");
+    await expect(page.getByRole("group", { name: "Клавиатура" })).toHaveCount(0);
+    await field.fill("8");
+    const y = (await check.boundingBox())!.y;
+    await check.click();
+    await expect(page.getByText("Пока неверно. Осталась одна попытка.")).toBeVisible();
+    await expect(field).toBeFocused();
+    expect((await check.boundingBox())!.y).toBeCloseTo(y, 0);
+    await field.fill("10,5");
+    await check.click();
+    const next = page.getByRole("button", { name: "Следующее задание" });
+    await expect(next).toBeFocused();
+    expect((await next.boundingBox())!.y).toBeCloseTo(y, 0);
+    await next.click();
+    await expect(page.getByRole("heading", { name: "Задание №9 · Квадратное уравнение" })).toBeFocused();
+  });
+
+  test("графики открываются в оригинале, увеличиваются и перемещаются", async ({ page }) => {
+    await openSession(page, ["11-1"]);
+    const image = page.getByRole("img", { name: "Графики функций" });
+    await expect(image).toBeVisible();
+    const source = await image.getAttribute("src");
+    const open = page.getByRole("button", { name: /На весь экран.*Графики функций/ });
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "Графики функций" });
+    const enlarged = dialog.getByRole("img", { name: "Графики функций" });
+    await expect(enlarged).toHaveAttribute("src", source!);
+    const start = (await enlarged.boundingBox())!;
+    for (let count = 0; count < 4; count++) await dialog.getByRole("button", { name: "Увеличить", exact: true }).click();
+    const zoomed = (await enlarged.boundingBox())!;
+    expect(zoomed.width).toBeGreaterThan(start.width * 4);
+    await capture(page, "05-graphs-zoom");
+    await dialog.getByRole("region").press("ArrowRight");
+    expect((await enlarged.boundingBox())!.x).toBeLessThan(zoomed.x);
+    await dialog.getByRole("button", { name: "Закрыть просмотр" }).click();
+    await expect(open).toBeFocused();
+    await page.getByRole("combobox", { name: "Соответствие для А" }).selectOption("3");
+    await page.getByRole("combobox", { name: "Соответствие для Б" }).selectOption("1");
+    await page.getByRole("combobox", { name: "Соответствие для В" }).selectOption("2");
+    await page.getByRole("button", { name: "Проверить" }).click();
+    await expect(page.getByRole("button", { name: "К результату" })).toBeVisible();
+  });
+
+  test("два касания увеличивают исходный график", async ({ page, context, browserName }) => {
+    test.skip(browserName !== "chromium", "CDP нужен для синтеза двух независимых касаний");
+    await openSession(page, ["11-1"]);
+    await page.getByRole("button", { name: /На весь экран.*Графики функций/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Графики функций" });
+    const stage = await dialog.getByRole("region").boundingBox();
+    expect(stage).not.toBeNull();
+    const middle = { x: stage!.x + stage!.width / 2, y: stage!.y + stage!.height / 2 };
+    const cdp = await context.newCDPSession(page);
+    const touchPoints = (radius: number) => [
+      { x: middle.x - radius, y: middle.y, id: 1 },
+      { x: middle.x + radius, y: middle.y, id: 2 },
+    ];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchPoints(30) });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchPoints(100) });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(dialog.getByRole("button", { name: "Сбросить масштаб" })).not.toHaveText("100%");
+  });
+
+  test("материалы сюжета и ответы остаются при переходе между задачами", async ({ page }) => {
+    await openSession(page, ["1-1", "2-1", "3-1", "4-1", "5-1"], "exam");
+    const tableTab = page.getByRole("tab", { name: "Таблица" });
+    await tableTab.click();
+    await expect(page.getByRole("table", { name: "Допустимые размеры шин по ширине и диаметру диска" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "График" })).toHaveCount(0);
+    await capture(page, "03-tyres-table");
+    const viewer = page.getByRole("button", { name: /На весь экран.*Таблица размеров шин/ });
+    await viewer.click();
+    await expect(page.getByRole("dialog").getByRole("table")).toBeVisible();
+    await page.getByRole("button", { name: "Закрыть просмотр" }).click();
+    await page.getByRole("textbox", { name: "Ответ" }).fill("195");
+    await page.getByRole("button", { name: "Сохранить ответ" }).click();
+    const taskTwo = page.getByRole("button", { name: "№2, без ответа", exact: true });
+    await taskTwo.click();
+    await expect(tableTab).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("button", { name: "№1, ответ сохранён", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Ответ" })).toHaveValue("195");
+    await page.reload();
+    await expect(tableTab).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("план квартиры и таблица тарифов сохраняют исходные изображения", async ({ page }) => {
+    await openSession(page, ["1-2", "1-3"], "exam");
+    await page.getByRole("tab", { name: "План", exact: true }).click();
+    await expect(page.getByRole("img", { name: "План квартиры из условия" })).toBeVisible();
+    await capture(page, "04-flat-plan");
+    await page.getByRole("tab", { name: "Схема", exact: true }).click();
+    await expect(page.getByRole("img", { name: "План квартиры с обозначениями" })).toBeVisible();
+    await page.getByRole("button", { name: "Следующее", exact: true }).click();
+    await page.getByRole("tab", { name: "График", exact: true }).click();
+    await expect(page.getByRole("img", { name: /Расход минут/ })).toBeVisible();
+    await page.getByRole("tab", { name: "Тарифы", exact: true }).click();
+    await expect(page.getByRole("img", { name: "Тарифы домашнего интернета" })).toBeVisible();
+  });
+
+  for (const width of [360, 390, 430, 1440]) {
+    test(`геометрический чертёж и форма помещаются при ширине ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
+      await openSession(page, ["15-1"]);
+      const open = page.getByRole("button", { name: /На весь экран.*Рисунок к заданию №15/ });
+      await expect(open).toBeVisible();
+      const bounds = await page.evaluate(() => [document.documentElement.clientWidth, document.documentElement.scrollWidth]);
+      expect(bounds[1]).toBeLessThanOrEqual(bounds[0]);
+      await capture(page, `02-geometry-${width}`);
+      await open.click();
+      const dialog = page.getByRole("dialog", { name: "Рисунок к заданию №15" });
+      await dialog.getByRole("button", { name: "Увеличить", exact: true }).click();
+      await expect(dialog.getByRole("button", { name: "Сбросить масштаб" })).toHaveText("150%");
+      await dialog.press("Escape");
+      await expect(open).toBeFocused();
+    });
+  }
+
+  test("письменная самооценка подписана отдельно от кратких ответов", async ({ page }) => {
+    await openSession(page, ["6-1", "21-1"], "exam");
+    await page.getByRole("textbox", { name: "Ответ" }).fill("10,5");
+    await page.getByRole("button", { name: "Сохранить ответ" }).click();
+    await page.getByRole("button", { name: "Следующее", exact: true }).click();
+    await capture(page, "06-written-work");
+    await page.getByRole("textbox", { name: "Твоё решение" }).fill("Развёрнутое решение для самопроверки");
+    await page.getByRole("button", { name: "Сохранить ответ" }).click();
+    await page.getByRole("button", { name: "Сдать пробник" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Сдать пробник" }).click();
+    await page.getByRole("button", { name: "2 балла" }).click();
+    await expect(page.getByText("Баллы с самооценкой")).toBeVisible();
+    await expect(page.getByText("Самооценка письменных решений")).toBeVisible();
+    await expect(page.getByText("2 из 2 баллов · сверено 1 из 1")).toBeVisible();
+    await expect(page.locator(".ln-result-score")).toHaveText("3 из 3");
+    await capture(page, "07-exam-result");
+  });
+});
+
+function liveBootstrap(session: ServerSolveSession): Bootstrap {
+  return {
+    catalog: { numbers: [], stories: [] },
+    progress: { families: {}, history: [], errors: [] },
+    arena: {
+      day: "2026-12-06",
+      xp: 0,
+      streak: 0,
+      daily_goal: { progress: 0, target: 5 },
+      daily_challenges: [],
+      weekly_challenges: [],
+      daily_challenge: { played: false, correct: null },
+      league: { opted_in: false, participants: 0, rank: null, xp: 0, ends_on: "2026-12-07", entries: [] },
+      season: { id: "fixture-season", ends_on: "2026-12-07", progress: 0, target: 1 },
+      territories: [],
+    },
+    active_session: session,
+    awards: [],
+    preferences: { alias: "", avatar: "avatar", motion: false, favorites: [] },
+    capabilities: { written: true, exam_max: 19 },
+  };
+}
+async function openLive(page: Page, bootstrap: Bootstrap) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    window.Telegram = { WebApp: { initData: "test-solver-session" } };
+  });
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: bootstrap }));
+  await page.goto("/next.html?mode=server#solve");
+}
+
+test("серверная письменная работа показывает ноль баллов, фото и объяснение", async ({ page }) => {
+  const condition = await readFile(new URL("../src/question-assets/23-1-condition.png", import.meta.url));
+  const session: ServerSolveSession = {
+    id: "fixture-session",
+    mode: "written",
+    status: "active",
+    position: 1,
+    count: 1,
+    item: {
+      id: "fixture-item",
+      number: 23,
+      family_id: "fixture-written-family",
+      title: "Геометрическая задача",
+      prompt: "Условие проверяемой письменной работы.",
+      instruction: "Приложи фотографию решения.",
+      input: "written",
+      materials: [{ kind: "image", id: "0", title: "Чертёж к условию", url: "/api/mini-app/v1/sessions/fixture-session/items/fixture-item/materials/0" }],
+      outcome: "issued",
+      attempts: 0,
+      hints_used: 0,
+      has_hint: true,
+      draft: "",
+      draft_revision: 10,
+      written: { allow_photo: true, score: null, max_score: 2, status: null, revision: 1 },
+    },
+  };
+  const bootstrap = liveBootstrap(session);
+  await page.route("**/api/mini-app/v1/sessions/*/items/*/materials/*", async (route) => {
+    expect(route.request().headers().authorization).toBe("tma test-solver-session");
+    await route.fulfill({ body: condition, contentType: "image/png" });
+  });
+  await page.route("**/api/mini-app/v1/sessions/*/written-check?*", async (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("item_id")).toBe("fixture-item");
+    expect(url.searchParams.get("revision")).toBe("1");
+    expect(route.request().headers()["content-type"]).toBe("image/png");
+    expect(route.request().postDataBuffer()).toEqual(condition);
+    await route.fulfill({
+      json: {
+        ...session,
+        item: {
+          ...session.item,
+          written: { allow_photo: true, score: 0, max_score: 2, status: "graded", revision: 2 },
+          feedback: { explanation: "В записи отсутствует обоснование." },
+        },
+      },
+    });
+  });
+  await page.route("**/api/mini-app/v1/sessions/*/next", async (route) => {
+    bootstrap.active_session = null;
+    await route.fulfill({
+      json: {
+        ...session, status: "completed", result: { correct: 0, total: 1, independent: 0, xp: 0, written_score: 0, written_max: 2 },
+      },
+    });
+  });
+  await openLive(page, bootstrap);
+  const title = page.getByRole("heading", { name: "Геометрическая задача" });
+  await expect(title).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("img", { name: "Чертёж к условию" })).toHaveAttribute("src", /^blob:/);
+  await expect(page.getByText("0 из 2 баллов")).toHaveCount(0);
+  await page.getByLabel("Выбрать фотографию", { exact: true }).setInputFiles({ name: "written.png", buffer: condition, mimeType: "image/png" });
+  await expect(page.getByRole("img", { name: "Предпросмотр фотографии решения" })).toBeVisible();
+  await page.getByRole("img", { name: "Предпросмотр фотографии решения" }).scrollIntoViewIfNeeded();
+  await capture(page, "08-live-written-photo-fixture");
+  await page.getByRole("button", { name: "Удалить фотографию" }).click();
+  await expect(page.getByRole("img", { name: "Предпросмотр фотографии решения" })).toHaveCount(0);
+  await page.getByLabel("Выбрать фотографию", { exact: true }).setInputFiles({ name: "written.png", buffer: condition, mimeType: "image/png" });
+  await page.getByRole("button", { name: "Отправить на проверку" }).click();
+  await expect(page.getByText("0 из 2 баллов")).toBeVisible();
+  await expect(page.getByText("В записи отсутствует обоснование.")).toBeVisible();
+  await page.getByRole("button", { name: "К результату" }).click();
+  await expect(page.locator(".ln-result-score")).toHaveText("0 из 2");
+  await expect(page.getByText("Верных ответов")).toHaveCount(0);
+});
+
+
+test("серверная практика показывает реакции и изменение освоения типа", async ({ page }) => {
+  const item: NonNullable<ServerSolveSession["item"]> = {
+    id: "number-item",
+    number: 9,
+    family_id: "fixture-equation",
+    title: "Квадратное уравнение",
+    prompt: "Найдите больший корень уравнения x² − 4x − 5 = 0.",
+    instruction: "Введите число.",
+    input: "numeric",
+    allow_minus: true,
+    allow_decimal: true,
+    materials: [],
+    outcome: "issued",
+    attempts: 0,
+    hints_used: 0,
+    draft: "",
+    draft_revision: 10,
+  };
+  const session: ServerSolveSession = {
+    id: "test-number",
+    mode: "number",
+    status: "active",
+    position: 1,
+    count: 1,
+    item,
+  };
+  const bootstrap = liveBootstrap(session);
+  await page.route("**/api/mini-app/v1/sessions/*/draft", (route) => route.fulfill({ json: {} }));
+  await page.route("**/api/mini-app/v1/sessions/*/answer", async (route) => {
+    const body = route.request().postDataJSON() as { attempt: number; answer: string };
+    if (body.attempt === 0) {
+      expect(body.answer).toBe("4");
+      await route.fulfill({ json: { ...session, item: { ...item, attempts: 1, feedback: { correct: false } } } });
+    } else {
+      expect(body.attempt).toBe(1);
+      expect(body.answer).toBe("5");
+      await route.fulfill({ json: { ...session, item: { ...item, attempts: 2, outcome: "solved", feedback: { correct: true } } } });
+    }
+  });
+  await page.route("**/api/mini-app/v1/sessions/*/next", async (route) => {
+    bootstrap.active_session = null;
+    await route.fulfill({
+      json: {
+        ...session,
+        status: "completed",
+        result: {
+          correct: 1, total: 1, independent: 0, xp: 0,
+          learning_changes: [{ family_id: item.family_id, title: item.title, before: "check", after: "practice", practice: 1 }],
+        },
+      },
+    });
+  });
+  await openLive(page, bootstrap);
+  const field = page.getByRole("textbox", { name: "Ответ" });
+  await expect(field).toBeVisible({ timeout: 15_000 });
+  await field.fill("4");
+  await page.getByRole("button", { name: "Проверить" }).click();
+  await expect(page.getByText("Пока неверно. Осталась одна попытка.")).toBeVisible();
+  await expect(page.locator('[data-bop-event="difficulty"]')).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("");
+  await field.fill("5");
+  await page.getByRole("button", { name: "Проверить" }).click();
+  await expect(page.locator('[data-bop-event="repair"]')).toBeVisible();
+  await page.getByRole("button", { name: "К результату" }).click();
+  await expect(page.getByRole("heading", { name: "Изменения по типам" })).toBeVisible();
+  await expect(page.getByText("Было «Нужно проверить» · Стало «Закрепляется»")).toBeVisible();
+  await capture(page, "09-live-learning-result-fixture");
+});

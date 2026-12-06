@@ -1,0 +1,473 @@
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { Tabs } from "@base-ui/react/tabs";
+import { MathText } from "../MathText";
+import { MatchingAnswer, NumberAnswer } from "./answer-input";
+import { BopBeat } from "./BopBeat";
+import { ArrowLeft, ArrowRight, BookOpen, Check, Lightbulb, SkipForward } from "./icons";
+import { MaterialImage } from "./material-viewer";
+import type { MaterialLoader } from "./material-viewer";
+import "./learning.css";
+
+type ServerMaterial = { kind: "image"; id: string; title: string; url: string };
+
+export type ServerSolveItem = {
+  id: string;
+  number: number;
+  family_id: string;
+  title: string;
+  prompt: string;
+  context?: string;
+  materials: ServerMaterial[];
+  instruction: string;
+  input: "numeric" | "choice" | "code" | "matching" | "written";
+  allowed_digits?: string;
+  allow_minus?: boolean;
+  allow_decimal?: boolean;
+  letters?: string[];
+  choices?: string[];
+  attempts: number;
+  hints_used: number;
+  has_hint?: boolean;
+  hint?: string;
+  outcome: "issued" | "solved" | "failed" | "skipped" | "solution_viewed" | "submitted";
+  draft: string;
+  draft_revision?: number;
+  feedback?: { answer?: string; solution?: string[]; correct?: boolean; explanation?: string } | null;
+  written?: {
+    allow_photo: boolean;
+    allow_text?: boolean;
+    score?: number | null;
+    max_score: number;
+    status?: string | null;
+    revision?: number;
+    notice?: string | null;
+    explanation?: string;
+    bot_url?: string;
+    bot_command?: string;
+  };
+};
+export type ServerSolveSession = {
+  id: string;
+  mode: string;
+  status: "active" | "completed" | "abandoned";
+  position: number;
+  count: number;
+  item?: ServerSolveItem | null;
+  story?: { id: string; title: string } | null;
+  result?: {
+    correct: number;
+    total: number;
+    independent: number;
+    xp: number;
+    exam_score?: number;
+    exam_max?: number;
+    written_score?: number | null;
+    written_max?: number;
+    learning_changes?: { family_id: string; title: string; before: string; after: string; practice: number }[];
+  } | null;
+};
+
+export type ServerSolveAction = {
+  type: "answer" | "next" | "hint" | "skip" | "solution" | "draft" | "photo";
+  itemId: string;
+  answer?: string;
+  attempt?: number;
+  revision?: number;
+  file?: File;
+};
+
+type ServerSolveProps = {
+  session: ServerSolveSession;
+  onAction: (action: ServerSolveAction) => Promise<void>;
+  loadMaterial: MaterialLoader;
+  refresh?: () => Promise<void>;
+  exit: () => void;
+};
+
+function RemoteStory({
+  context,
+  materials,
+  loadMaterial,
+  storageKey,
+}: {
+  context: string;
+  materials: ServerMaterial[];
+  loadMaterial: MaterialLoader;
+  storageKey?: string;
+}) {
+  const [preferred, setPreferred] = useState(() => {
+    try {
+      return storageKey ? sessionStorage.getItem(storageKey) : null;
+    } catch {
+      return null;
+    }
+  });
+  const selected = materials.find((material) => material.title === preferred)?.id ?? "description";
+  function select(value: string) {
+    const title = materials.find((material) => material.id === value)?.title ?? "";
+    setPreferred(title);
+    if (!storageKey) return;
+    try {
+      sessionStorage.setItem(storageKey, title);
+    } catch {
+      // The selected material still stays available on this screen.
+    }
+  }
+  return (
+    <Tabs.Root value={selected} onValueChange={(value) => select(String(value))} className="ln-story-block">
+      <Tabs.List className="ln-material-tabs" aria-label="Общие материалы">
+        <Tabs.Tab value="description">Описание</Tabs.Tab>
+        {materials.map((material) => <Tabs.Tab value={material.id} key={material.id}>{material.title}</Tabs.Tab>)}
+      </Tabs.List>
+      <Tabs.Panel value="description" className="ln-material-text"><MathText text={context} /></Tabs.Panel>
+      {materials.map((material) => (
+        <Tabs.Panel value={material.id} key={material.id}>
+          <MaterialImage src={material.url} label={material.title} load={loadMaterial} />
+        </Tabs.Panel>
+      ))}
+    </Tabs.Root>
+  );
+}
+
+function PhotoInput({ file, onChange }: { file: File | null; onChange: (file: File | null) => void }) {
+  const [preview, setPreview] = useState<{ file: File; url: string }>();
+  const [previewError, setPreviewError] = useState<File>();
+  useEffect(() => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setPreview({ file, url });
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return (
+    <div className="ln-photo-input">
+      {file && preview?.file === file && previewError !== file && (
+        <img src={preview.url} alt="Предпросмотр фотографии решения" onError={() => setPreviewError(file)} />
+      )}
+      {file && previewError === file && <p className="ln-feedback" role="status">Предпросмотр снимка недоступен.</p>}
+      <label className="ln-secondary ln-photo-label">
+        {file ? "Заменить фотографию" : "Выбрать фотографию"}
+        <input type="file" accept="image/*" onChange={(event) => {
+          const selected = event.target.files?.[0];
+          if (selected) onChange(selected);
+          event.target.value = "";
+        }} />
+      </label>
+      <label className="ln-secondary ln-photo-label">
+        Сделать снимок
+        <input type="file" accept="image/*" capture="environment" onChange={(event) => {
+          const selected = event.target.files?.[0];
+          if (selected) onChange(selected);
+          event.target.value = "";
+        }} />
+      </label>
+      {file && <button className="ln-text-button" type="button" onClick={() => onChange(null)}>Удалить фотографию</button>}
+    </div>
+  );
+}
+
+function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit }: ServerSolveProps & { item: ServerSolveItem }) {
+  const [edit, setEdit] = useState({ value: item.draft, attempt: item.attempts });
+  const draft = edit.attempt === item.attempts ? edit.value : item.draft;
+  const setDraft = (value: string) => setEdit({ value, attempt: item.attempts });
+  const [pending, setPending] = useState<ServerSolveAction["type"]>();
+  const [error, setError] = useState("");
+  const [confirmSolution, setConfirmSolution] = useState(false);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [draftError, setDraftError] = useState(false);
+  const inFlight = useRef(false);
+  const transport = useRef(onAction);
+  const answerForm = useRef<HTMLFormElement>(null);
+  function focusAnswer() {
+    const form = answerForm.current;
+    const target = form?.querySelector<HTMLElement>("input:checked")
+      ?? form?.querySelector<HTMLElement>("#next-answer, select, textarea, input");
+    target?.focus({ preventScroll: true });
+  }
+  const heading = useRef<HTMLHeadingElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
+  const terminal = item.outcome !== "issued";
+  const exam = session.mode === "exam";
+  const scored = exam || session.mode === "challenge";
+  const written = item.input === "written";
+  const canWrite = Boolean(item.written?.allow_text);
+  const allowPhoto = Boolean(item.written?.allow_photo);
+  const writtenScore = item.written?.score;
+  const hasGrade = typeof writtenScore === "number";
+  const waitingForGrade = item.written?.status === "pending";
+  const canAnswer = !terminal && !waitingForGrade;
+  const canSubmit = canAnswer && (!written || allowPhoto || canWrite);
+  const itemId = item.id;
+  const choices = item.choices ?? [...(item.allowed_digits ?? "")];
+  const code = item.input === "code" || item.input === "matching";
+  const policy = {
+    instruction: item.instruction,
+    digits: item.allowed_digits,
+    minus: item.allow_minus ?? !code,
+    decimal: item.allow_decimal ?? !code,
+  };
+
+  useEffect(() => { transport.current = onAction; }, [onAction]);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, []);
+  useEffect(() => {
+    if (item.attempts && !terminal && !scored) focusAnswer();
+    if (terminal) action.current?.focus({ preventScroll: true });
+  }, [scored, item.attempts, terminal]);
+  useEffect(() => {
+    if (terminal || pending || draft === item.draft) return;
+    const timeout = window.setTimeout(() => {
+      void transport.current({ type: "draft", itemId, answer: draft }).then(
+        () => setDraftError(false),
+        () => setDraftError(true),
+      );
+    }, 350);
+    return () => window.clearTimeout(timeout);
+  }, [terminal, draft, item.draft, itemId, pending]);
+
+  async function send(type: ServerSolveAction["type"], options: Pick<ServerSolveAction, "answer" | "attempt" | "file" | "revision"> = {}) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setError("");
+    setPending(type);
+    try {
+      await onAction({ type, itemId, ...options });
+      if (type === "photo") setPhoto(null);
+    } catch (reason) {
+      if (reason instanceof Error && reason.message === "invalid_answer_format") {
+        setError(item.instruction || "Проверь формат ответа.");
+        focusAnswer();
+      } else {
+        setError("Не удалось выполнить действие. Попробуй ещё раз.");
+      }
+    } finally {
+      inFlight.current = false;
+      setPending(undefined);
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canSubmit) return;
+    if (photo) void send("photo", { file: photo, revision: item.written?.revision });
+    else if (written && !canWrite) setError("Выбери фотографию решения.");
+    else if (draft.trim()) void send("answer", { answer: draft, attempt: item.attempts });
+    else {
+      setError(item.instruction || "Введи ответ.");
+      focusAnswer();
+    }
+  }
+
+  async function leave() {
+    if (!terminal && draft !== item.draft) {
+      try {
+        await onAction({ type: "draft", itemId, answer: draft });
+      } catch {
+        setDraftError(true);
+        return;
+      }
+    }
+    exit();
+  }
+
+  return (
+    <section className="ln-screen ln-solve">
+      <div className="ln-solve-nav">
+        <button type="button" className="ln-icon ln-solve-back" aria-label="Выйти из занятия" onClick={() => void leave()}><ArrowLeft size={22} /></button>
+        <div className="ln-solve-progress">
+          <div><strong>{exam ? "Пробник" : "Тренировка"}</strong><span>{session.position} из {session.count}</span></div>
+          <div className="ln-progress"><div><div style={{ width: `${100 * (session.position - Number(!terminal)) / session.count}%` }} /></div></div>
+        </div>
+      </div>
+      {session.story && item.number <= 5 && (
+        <div className="ln-story-heading">
+          <h2>{session.story.title}</h2><span>Задание {item.number} из 5</span>
+        </div>
+      )}
+      {item.context && <RemoteStory
+        context={item.context}
+        materials={item.materials}
+        loadMaterial={loadMaterial}
+        storageKey={session.story ? `bop-material:${session.id}:${session.story.id}` : undefined}
+      />}
+      <article className="ln-problem">
+        <div className="ln-problem-head">
+          <span className="ln-badge">№{item.number}</span>
+          <h1 ref={heading} tabIndex={-1}>{item.title}</h1>
+        </div>
+        <p className="ln-prompt ln-remote-prompt"><MathText text={item.prompt} /></p>
+        {!item.context && item.materials.map((material) => <MaterialImage key={material.id} src={material.url} label={material.title} load={loadMaterial} />)}
+      </article>
+      {item.hint && <div className="ln-note ln-hint"><strong>Подсказка</strong><p><MathText text={item.hint} /></p></div>}
+      {!scored && item.attempts === 1 && !terminal && !written && (
+        <div className="ln-solve-reaction">
+          <p className="ln-feedback" role="status">Пока неверно. Осталась одна попытка.</p>
+          <div className="ln-solve-pose"><BopBeat event="difficulty" /></div>
+        </div>
+      )}
+      {terminal && (
+        <div className="ln-solve-reaction">
+          <p className={item.outcome === "failed" ? "ln-verdict ln-wrong" : "ln-verdict ln-correct"} role="status">
+            {item.outcome === "submitted" ? "Ответ сохранён" : item.outcome === "solved" ? "Верно" : item.outcome === "failed" ? "Попытки закончились" : item.outcome === "solution_viewed" ? "Открыт разбор" : "Пропущено"}
+          </p>
+          {!scored && item.outcome !== "skipped" && (
+            <div className="ln-solve-pose"><BopBeat event={item.outcome === "solved" ? item.attempts > 1 ? "repair" : "correct" : "review"} /></div>
+          )}
+        </div>
+      )}
+      {item.feedback?.answer && <p className="ln-note">Ответ <MathText text={item.feedback.answer} /></p>}
+      {item.feedback?.solution?.length ? (
+        <div className="ln-note"><strong>Разбор</strong><ol>{item.feedback.solution.map((step, index) => <li key={index}><MathText text={step} /></li>)}</ol></div>
+      ) : null}
+      {hasGrade && (
+        <div className="ln-note" role="status">
+          <strong>{writtenScore} из {item.written?.max_score} баллов</strong>
+          {(item.feedback?.explanation || item.written?.explanation) && (
+            <p><MathText text={item.feedback?.explanation || item.written?.explanation || ""} /></p>
+          )}
+        </div>
+      )}
+      {written && !allowPhoto && !terminal && !waitingForGrade && (
+        <div className="ln-note">
+          <p>{item.written?.notice && /\s/.test(item.written.notice) ? item.written.notice : "Проверка по фотографии сейчас недоступна."}</p>
+          {item.written?.bot_url && <a className="ln-text-button" href={item.written.bot_url}>Открыть бота <ArrowRight size={17} /></a>}
+          {item.written?.bot_command && <p>Команда <code>{item.written.bot_command}</code></p>}
+        </div>
+      )}
+      {waitingForGrade && (
+        <div className="ln-note" role="status">
+          <p>Письменное решение проверяется.</p>
+          {refresh && <button className="ln-secondary" type="button" onClick={() => void refresh().catch(() => setError("Не удалось обновить состояние проверки."))}>Обновить статус</button>}
+        </div>
+      )}
+      {written && item.written?.status === "error" && (
+        <p className="ln-feedback" role="status">Не удалось проверить снимок. Попробуй загрузить его снова.</p>
+      )}
+      {!terminal && !waitingForGrade && (
+        <form ref={answerForm} className="ln-answer" id="next-server-answer" onSubmit={submit}>
+          {item.input === "choice" ? (
+            <fieldset className="ln-options ln-server-options">
+              <legend>Выбери вариант ответа</legend>
+              {choices.map((choice, index) => (
+                <label key={index} className="ln-option" data-checked={draft === String(index + 1) || undefined}>
+                  <input type="radio" name="next-server-choice" value={index + 1} checked={draft === String(index + 1)} onChange={(event) => setDraft(event.target.value)} />
+                  <MathText text={choice} />
+                </label>
+              ))}
+            </fieldset>
+          ) : item.input === "matching" ? (
+            <MatchingAnswer policy={policy} letters={item.letters} options={item.allowed_digits?.split("")} value={draft} onChange={setDraft} />
+          ) : !written ? (
+            <NumberAnswer policy={policy} value={draft} onChange={setDraft} />
+          ) : (
+            <>
+              <label className="ln-field-label" htmlFor="next-server-field">{canWrite ? "Твоё решение" : "Твои записи"}</label>
+              <textarea className="ln-answer-input" id="next-server-field" maxLength={6000} rows={5} value={draft} onChange={(event) => setDraft(event.target.value)} />
+              {!canWrite && <p className="ln-format">Текст остаётся в черновике. Для оценки приложи фотографию.</p>}
+              {allowPhoto && <PhotoInput file={photo} onChange={setPhoto} />}
+            </>
+          )}
+
+        </form>
+      )}
+      {error && <p className="ln-feedback" role="alert">{error}</p>}
+      {draftError && <p className="ln-feedback" role="status">Черновик пока не сохранился.</p>}
+      {!terminal && !waitingForGrade && (
+        <div className="ln-help-actions">
+          {!scored && <button type="button" className="ln-text-button" disabled={Boolean(pending) || !(item.has_hint ?? !item.hint)} onClick={() => void send("hint")}><Lightbulb size={17} /> Подсказка</button>}
+          {!scored && <button type="button" className="ln-text-button" disabled={Boolean(pending)} aria-expanded={confirmSolution} onClick={() => setConfirmSolution(!confirmSolution)}><BookOpen size={17} /> Разбор</button>}
+          <button type="button" className="ln-text-button" disabled={Boolean(pending)} onClick={() => void send("skip")}><SkipForward size={17} /> Пропустить</button>
+        </div>
+      )}
+      {confirmSolution && !terminal && (
+        <div className="ln-note">
+          <p>После просмотра разбора задание завершится.</p>
+          <button type="button" className="ln-secondary" disabled={Boolean(pending)} onClick={() => void send("solution")}>Открыть разбор</button>
+        </div>
+      )}
+      {(terminal || canSubmit || hasGrade) && (
+        <div className="ln-solve-dock">
+          <button
+            ref={action}
+            type={terminal || (hasGrade && !photo) ? "button" : "submit"}
+            form={terminal || (hasGrade && !photo) ? undefined : "next-server-answer"}
+            className="ln-primary"
+            aria-busy={Boolean(pending)}
+            aria-disabled={Boolean(pending)}
+            onClick={terminal || (hasGrade && !photo) ? () => void send("next") : undefined}
+          >
+            {pending === "photo" ? "Проверяем решение…" : pending ? "Подожди…" : terminal || (hasGrade && !photo) ? session.position >= session.count ? "К результату" : "Следующее задание" : written ? "Отправить на проверку" : scored ? "Сохранить ответ" : "Проверить"}
+            {terminal || (hasGrade && !photo) ? <ArrowRight size={19} aria-hidden="true" /> : <Check size={19} aria-hidden="true" />}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const stageLabel: Record<string, string> = {
+  unchecked: "Нет данных",
+  check: "Нужно проверить",
+  gap: "Нужно потренировать",
+  practice: "Закрепляется",
+  confirmed: "Закреплено",
+  reopened: "Нужно потренировать снова",
+};
+
+export function ServerSolve(props: ServerSolveProps) {
+  const { session, exit } = props;
+  if (session.status === "active" && session.item) {
+    return <ServerQuestion {...props} item={session.item} key={session.item.id} />;
+  }
+  const result = session.result;
+  const score = result?.exam_score ?? result?.written_score;
+  const scoreMaximum = result?.exam_max ?? result?.written_max;
+  const hasWrittenResult = result?.written_max !== undefined;
+  const changes = result?.learning_changes ?? [];
+  const mastered = changes.some((change) => change.after === "confirmed");
+  const strong = result && result.total > 0 && result.total === result.independent;
+  return (
+    <section className="ln-screen ln-result">
+      <header className="ln-head">
+        <h1>{session.status === "abandoned" ? "Занятие закрыто" : session.status === "completed" ? session.mode === "exam" ? "Пробник завершён" : "Тренировка завершена" : "Задание недоступно"}</h1>
+      </header>
+      {result && (
+        <>
+          <div className="ln-result-hero">
+            <div>
+              {hasWrittenResult && score == null ? (
+                <p>Работа завершена без оценки.</p>
+              ) : (
+                <>
+                  <div className="ln-result-score">{score ?? result.correct}<span> из {scoreMaximum ?? result.total}</span></div>
+                  <p>{scoreMaximum === undefined ? "Верных ответов" : "Баллы ОГЭ"}</p>
+                </>
+              )}
+            </div>
+            <div className="ln-result-pose"><BopBeat event={mastered ? "mastery" : strong ? "strong" : "finish"} /></div>
+          </div>
+          {!hasWrittenResult && <div className="ln-result-summary">
+            <p>{result.independent} решено с первой попытки без подсказки</p>
+            {result.xp > 0 && <p>+{result.xp} XP</p>}
+          </div>}
+          {changes.length > 0 && (
+            <section className="ln-comparison ln-result-evidence">
+              <h2>Изменения по типам</h2>
+              <ul className="ln-skill-changes">
+                {changes.map((change) => (
+                  <li key={change.family_id}>
+                    <strong>{change.title}</strong>
+                    <span>Было «{stageLabel[change.before] ?? "Нет данных"}» · Стало «{stageLabel[change.after] ?? "Нет данных"}»</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+      <button className="ln-primary" type="button" onClick={exit}>К практике <ArrowRight size={18} /></button>
+    </section>
+  );
+}

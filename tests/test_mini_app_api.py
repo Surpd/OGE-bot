@@ -1,0 +1,373 @@
+import asyncio
+import hmac
+import json
+import os
+import time
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from statistics import median
+from urllib.parse import urlencode
+from uuid import uuid4
+
+import asyncpg
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app.config import Settings, test_settings
+from app.main import _run_schema_migrations, create_app
+from app.mini_app import PREFIX
+from app.mini_app_auth import AUTH_MAX_AGE_SECONDS, telegram_learner
+from app.mini_app_economy import periods
+from app.persistence.part2_bank import import_bank
+from app.persistence.part2_training import Part2Training
+from app.persistence.repository import PostgresRepository
+from app.persistence.training_insights import training_insights
+
+TOKEN = "123456:unit-test-only"
+
+
+def init_data(user: int, timestamp: int | None = None) -> str:
+    fields = {
+        "auth_date": str(timestamp if timestamp is not None else int(time.time())),
+        "user": json.dumps({"id": user, "first_name": "Иван"}, ensure_ascii=False),
+        "signature": "opaque-test-signature",
+    }
+    data = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", TOKEN.encode(), sha256).digest()
+    return urlencode({**fields, "hash": hmac.new(secret, data.encode(), sha256).hexdigest()})
+
+
+def auth(user: int) -> dict[str, str]:
+    return {"Authorization": f"tma {init_data(user)}"}
+
+
+def test_telegram_init_data() -> None:
+    now = int(time.time())
+    valid = init_data(1234, now)
+    assert telegram_learner(valid, TOKEN, now) == 1234
+    with pytest.raises(ValueError):
+        telegram_learner(valid.replace("1234", "4321"), TOKEN, now)
+    with pytest.raises(ValueError):
+        telegram_learner(valid + "&auth_date=20", TOKEN, now)
+    with pytest.raises(ValueError):
+        telegram_learner(valid, TOKEN, now + AUTH_MAX_AGE_SECONDS + 1)
+
+
+def test_arena_periods_switch_at_moscow_midnight() -> None:
+    sunday = datetime(2026, 12, 6, 20, 59, 59, tzinfo=UTC)
+    day, daily_start, monday_start, quarter_start = periods(sunday)
+    next_day, next_daily, next_monday, next_quarter = periods(sunday + timedelta(seconds=1))
+    assert day.isoformat() == "2026-12-06"
+    assert next_day.isoformat() == "2026-12-07"
+    assert next_daily - daily_start == timedelta(days=1)
+    assert next_monday - monday_start == timedelta(days=7)
+    assert next_quarter == quarter_start
+
+
+@pytest.fixture
+async def api():
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        pytest.skip("DATABASE_URL not configured")
+    pool = await asyncpg.create_pool(url, min_size=1, max_size=5)
+    try:
+        await _run_schema_migrations(pool)
+        settings = test_settings.set(Settings(
+            telegram_bot_token=TOKEN, mini_app_enabled=True, oge_part2_enabled=True,
+        ))
+        try:
+            application = create_app()
+        finally:
+            test_settings.reset(settings)
+        application.state.repository = PostgresRepository(pool)
+        async with AsyncClient(
+            transport=ASGITransport(app=application), base_url=f"http://localhost{PREFIX}/"
+        ) as client:
+            yield client, pool, application.state.repository
+    finally:
+        await pool.close()
+
+
+def learner() -> int:
+    return 1 + uuid4().int % (2**51 - 1)
+
+
+def action(item: str, **values: object) -> dict[str, object]:
+    return {"item_id": item, "request_id": str(uuid4()), **values}
+
+
+@pytest.mark.asyncio
+async def test_training_idempotency_archive_and_isolation(api) -> None:
+    client, pool, repository = api
+    user = learner()
+    headers = auth(user)
+    initial = await client.get("bootstrap", headers=headers)
+    assert initial.status_code == 200, initial.text
+    assert initial.headers["Cache-Control"] == "private, no-store"
+    assert initial.json()["arena"]["xp"] == 0
+    assert len(initial.json()["catalog"]["stories"]) >= 6
+    start = {"request_id": str(uuid4()), "mode": "number", "number": 6, "count": 1}
+    starts = await asyncio.gather(
+        *(client.post("sessions", json=start, headers=headers) for _ in range(2))
+    )
+    assert [r.status_code for r in starts] == [200, 200], [r.text for r in starts]
+    session = starts[0].json()
+    assert starts[1].json()["id"] == session["id"]
+    path = f"sessions/{session['id']}"
+    item = session["item"]["id"]
+    assert session["item"]["feedback"] is None
+    assert "correct_answer" not in json.dumps(session)
+    assert (await client.get(path, headers=auth(learner()))).status_code == 404
+    for rev, value in ((2, "321"), (1, "123")):
+        draft = await client.put(
+            f"{path}/draft", json={"item_id": item, "revision": rev, "answer": value},
+            headers=headers,
+        )
+        assert draft.status_code == 200, draft.text
+        assert draft.json()["item"]["draft"] == "321"
+    boot = await client.get("bootstrap", headers=headers)
+    assert boot.json()["active_session"]["item"]["draft"] == "321"
+    invalid = await client.post(
+        f"{path}/answer", json=action(item, answer="текст", attempt=0), headers=headers
+    )
+    assert invalid.status_code == 422
+    snapshot = json.loads(await pool.fetchval(
+        "SELECT snapshot FROM issued_problems WHERE id=$1", item,
+    ))
+    right = snapshot["correct_answer"]
+    responses = await asyncio.gather(
+        *(client.post(f"{path}/answer", json=action(item, answer=right, attempt=0),
+                      headers=headers) for _ in range(2))
+    )
+    assert sorted(r.status_code for r in responses) == [200, 409], [r.text for r in responses]
+    assert await pool.fetchval("SELECT count(*) FROM attempts WHERE problem_id=$1", item) == 1
+    next_action = action(item)
+    finishes = await asyncio.gather(
+        *(client.post(f"{path}/next", json=next_action, headers=headers) for _ in range(2))
+    )
+    assert all(r.status_code == 200 for r in finishes), [r.text for r in finishes]
+    assert all(r.json()["result"]["correct"] == 1 for r in finishes)
+    shared = await training_insights(repository, user, "numbers")
+    assert shared["numbers"][6]["first_correct"] == 1
+    updated = (await client.get("bootstrap", headers=headers)).json()
+    assert updated["arena"]["xp"] == 10
+    assert updated["progress"]["families"][snapshot["family_id"]]["attempts"] == 1
+    assert updated["active_session"] is None
+    assert updated["progress"]["activity"][0]["independent"] == 1
+    earned = next(award for award in updated["awards"] if award["id"] == "independent-1")
+    assert earned["earned"] is True
+    prefs = {"favorites": ["independent-1"], "ranked": True, "haptics": False, "alias": "Комета"}
+    response = await client.put("preferences", headers=headers, json=prefs)
+    assert response.status_code == 200, response.text
+    owner_preferences = response.json()["preferences"]
+    assert all(owner_preferences[key] == value for key, value in prefs.items())
+    stranger = auth(learner())
+    assert (
+        await client.put("preferences", headers=stranger, json={"favorites": ["independent-1"]})
+    ).status_code == 422
+    other_preferences = (await client.get("bootstrap", headers=stranger)).json()["preferences"]
+    assert other_preferences["alias"] == ""
+    assert other_preferences["haptics"] is True
+    assert other_preferences["favorites"] == []
+
+
+@pytest.mark.asyncio
+async def test_numeric_training_does_not_replace_active_bot_session(api) -> None:
+    client, pool, repository = api
+    user = learner()
+    await repository.register_user(user)
+    bot_session = await repository.ensure_task6_session(user)
+    await repository.save_user_state(user, "task6")
+    response = await client.post(
+        "sessions", headers=auth(user),
+        json={"request_id": str(uuid4()), "mode": "number", "number": 6, "count": 1},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] != bot_session
+    assert await repository.user_state(user) == "task6"
+    assert await repository.ensure_task6_session(user) == bot_session
+    assert await pool.fetchval("SELECT finished_at FROM sessions WHERE id=$1", bot_session) is None
+
+
+@pytest.mark.asyncio
+async def test_same_daily_snapshot_and_first_result(api) -> None:
+    client, pool, _ = api
+    a, b = auth(learner()), auth(learner())
+
+    async def begin(headers):
+        response = await client.post(
+            "sessions", json={"request_id": str(uuid4()), "mode": "challenge"}, headers=headers
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    left, right = await asyncio.gather(begin(a), begin(b))
+    assert left["item"]["prompt"] == right["item"]["prompt"]
+    assert left["item"]["id"] != right["item"]["id"]
+    answer = await pool.fetchval(
+        "SELECT snapshot->>'correct_answer' FROM issued_problems WHERE id=$1", left["item"]["id"],
+    )
+
+    async def play(session, accepted):
+        item = session["item"]["id"]
+        path = f"sessions/{session['id']}"
+        submitted = await client.post(
+            f"{path}/answer", json=action(item, answer=accepted, attempt=0), headers=a
+        )
+        assert submitted.status_code == 200, submitted.text
+        assert submitted.json()["item"]["outcome"] == "submitted"
+        assert submitted.json()["item"]["feedback"] is None
+        finished = await client.post(f"{path}/next", json=action(item), headers=a)
+        assert finished.status_code == 200, finished.text
+        return finished.json()
+
+    wrong = "1" if answer == "0" else "0"
+    assert (await play(left, wrong))["result"]["correct"] == 0
+    assert (await play(await begin(a), answer))["result"]["correct"] == 1
+    assert (await client.get("bootstrap", headers=a)).json()["arena"]["daily_challenge"] == {
+        "played": True, "correct": False,
+    }
+
+
+@pytest.mark.asyncio
+async def test_saved_apartment_png_requires_owner(api) -> None:
+    client, _, _ = api
+    headers = auth(learner())
+    response = await client.post(
+        "sessions", headers=headers,
+        json={"request_id": str(uuid4()), "mode": "scenario", "scenario_id": "FLAT"},
+    )
+    assert response.status_code == 200, response.text
+    session = response.json()
+    assert session["count"] == 5
+    assert session["story"]["id"] == "FLAT"
+    url = "http://localhost" + session["item"]["materials"][0]["url"]
+    image = await client.get(url, headers=headers)
+    assert image.status_code == 200, image.text[:150] if image.status_code != 200 else ""
+    assert image.content.startswith(bytes.fromhex("89504e470d0a1a0a"))
+    assert (await client.get(url, headers=auth(learner()))).status_code == 404
+    resumed = (await client.get(f"sessions/{session['id']}", headers=headers)).json()
+    assert resumed == session
+
+
+@pytest.mark.asyncio
+async def test_written_bank_draft_and_score_contract(api) -> None:
+    client, pool, repository = api
+    async with pool.acquire() as conn:
+        await import_bank(conn)
+    user = learner()
+    await repository.register_user(user)
+    headers = auth(user)
+    bank = Part2Training(pool)
+    telegram_issue = await bank.open(user, 20)
+    assert telegram_issue
+    conflicting_issue = await client.post(
+        "sessions", headers=headers,
+        json={"request_id": str(uuid4()), "mode": "written", "number": 21},
+    )
+    assert conflicting_issue.status_code == 409
+    assert conflicting_issue.json()["detail"] == "resume_current_written_work"
+    response = await client.post(
+        "sessions", headers=headers,
+        json={"request_id": str(uuid4()), "mode": "written", "number": 20},
+    )
+    assert response.status_code == 200, response.text
+    session = response.json()
+    item = session["item"]
+    path = f"sessions/{session['id']}"
+    assert (await bank.current(user))["id"] == telegram_issue
+    assert (await client.get(path, headers=auth(learner()))).status_code == 404
+    assert item["input"] == "written"
+    assert item["written"]["max_score"] == 2
+    assert item["written"]["allow_photo"] is False
+    assert item["feedback"] is None
+    draft = await client.put(
+        f"{path}/draft", headers=headers,
+        json={"item_id": item["id"], "revision": 1, "answer": "x = 5"},
+    )
+    assert draft.status_code == 200, draft.text
+    assert draft.json()["item"]["draft"] == "x = 5"
+    check = await client.post(
+        f"{path}/written-check", headers=headers, content=b"arbitrary",
+        params={"item_id": item["id"], "revision": item["written"]["revision"]},
+    )
+    assert check.status_code == 503, check.text
+    solution = await client.post(f"{path}/solution", headers=headers, json=action(item["id"]))
+    assert solution.status_code == 200, solution.text
+    assert solution.json()["item"]["feedback"]["solution"]
+    completed = await client.post(f"{path}/next", headers=headers, json=action(item["id"]))
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["result"]["written_score"] is None
+    assert completed.json()["result"]["correct"] == 0
+
+
+@pytest.mark.asyncio
+async def test_exam_withholds_grades_while_active(api) -> None:
+    client, pool, repository = api
+    user = learner()
+    headers = auth(user)
+    response = await client.post(
+        "sessions", headers=headers,
+        json={"request_id": str(uuid4()), "mode": "exam", "scenario_id": "FLAT"},
+    )
+    assert response.status_code == 200, response.text
+    session = response.json()
+    assert session["count"] == 19
+    path = f"sessions/{session['id']}"
+    item = session["item"]["id"]
+    answer = await pool.fetchval(
+        "SELECT snapshot->>'correct_answer' FROM issued_problems WHERE id=$1", item,
+    )
+    graded = await client.post(
+        f"{path}/answer", headers=headers, json=action(item, answer=answer, attempt=0),
+    )
+    assert graded.status_code == 200, graded.text
+    assert graded.json()["item"]["outcome"] == "submitted"
+    assert graded.json()["item"]["feedback"] is None
+    assert (await training_insights(repository, user, "numbers"))["total"]["correct"] == 0
+    assert (await client.post(
+        f"{path}/hint", headers=headers, json=action(item),
+    )).status_code == 409
+    forwarded = await client.post(f"{path}/next", headers=headers, json=action(item))
+    assert forwarded.status_code == 200, forwarded.text
+    assert forwarded.json()["item"]["number"] == 2
+    current = forwarded.json()
+    for number in range(2, 20):
+        task = current["item"]
+        assert task["number"] == number
+        if number in {11, 15, 16, 17, 18}:
+            assert task["materials"], f"Missing material for №{number}"
+            image = await client.get("http://localhost" + task["materials"][0]["url"],
+                                     headers=headers)
+            assert image.status_code == 200, image.text[:150]
+            assert image.content.startswith(bytes.fromhex("89504e470d0a1a0a"))
+        skipped = await client.post(f"{path}/skip", headers=headers, json=action(task["id"]))
+        assert skipped.status_code == 200, skipped.text
+        forwarded = await client.post(f"{path}/next", headers=headers, json=action(task["id"]))
+        assert forwarded.status_code == 200, forwarded.text
+        current = forwarded.json()
+    assert current["result"]["exam_score"] == 1
+    assert current["result"]["exam_max"] == 19
+    assert (await training_insights(repository, user, "numbers"))["total"]["correct"] == 1
+    exams = (await client.get("bootstrap", headers=headers)).json()["progress"]["exams"]
+    assert len(exams) == 1
+    assert exams[0]["id"] == session["id"]
+    assert exams[0]["score"] == 1
+    assert exams[0]["max_points"] == 19
+
+
+@pytest.mark.asyncio
+async def test_concurrent_bootstraps(api) -> None:
+    if not os.environ.get("MINI_APP_LOAD_CHECK"):
+        pytest.skip("Set MINI_APP_LOAD_CHECK=1 for the isolated concurrency probe")
+    client, _, _ = api
+
+    async def open_new_user() -> float:
+        started = time.perf_counter()
+        response = await client.get("bootstrap", headers=auth(learner()))
+        assert response.status_code == 200, response.text
+        assert response.json()["arena"]["xp"] == 0
+        return (time.perf_counter() - started) * 1000
+
+    samples = sorted(await asyncio.gather(*(open_new_user() for _ in range(24))))
+    print(f"bootstrap concurrency=24 p50={median(samples):.0f}ms p95={samples[22]:.0f}ms")

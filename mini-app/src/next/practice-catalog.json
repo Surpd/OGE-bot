@@ -1,0 +1,2221 @@
+{
+  "numbers": [
+    {
+      "number": 6,
+      "title": "Вычисления",
+      "families": [
+        {
+          "id": "OGE06-F003-UNIT-SUM",
+          "title": "Обратная величина суммы двух единичных дробей",
+          "available": true
+        },
+        {
+          "id": "OGE06-F004-DEC-DIV",
+          "title": "Деление десятичных дробей, записанных дробной чертой",
+          "available": true
+        },
+        {
+          "id": "OGE06-F001-ADD",
+          "title": "Сложение двух обыкновенных дробей",
+          "available": true
+        },
+        {
+          "id": "OGE06-F001-SUB",
+          "title": "Вычитание двух обыкновенных дробей, отрицательный результат",
+          "available": true
+        },
+        {
+          "id": "OGE06-F002-MUL",
+          "title": "Умножение двух обыкновенных дробей",
+          "available": true
+        },
+        {
+          "id": "OGE06-F002-DIV",
+          "title": "Деление обыкновенных дробей",
+          "available": true
+        },
+        {
+          "id": "OGE06-F004-DEC-ADD",
+          "title": "Сложение десятичных дробей",
+          "available": true
+        },
+        {
+          "id": "OGE06-F004-DEC-SUB",
+          "title": "Вычитание десятичных дробей",
+          "available": true
+        },
+        {
+          "id": "OGE06-F004-DEC-MUL",
+          "title": "Умножение десятичных дробей",
+          "available": true
+        },
+        {
+          "id": "OGE06-F006-MIXED-MINUS-DECIMAL",
+          "title": "Вычитание десятичной дроби из смешанного числа",
+          "available": true
+        },
+        {
+          "id": "OGE06-F008-REDUCED-NUMERATOR",
+          "title": "Вычислить разность, сократить дробь, указать числитель",
+          "available": true
+        },
+        {
+          "id": "OGE06-F009-PRESCRIBED-NUMERATOR",
+          "title": "Привести разность к указанному знаменателю и записать числитель",
+          "available": true
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "title": "Числа и координатная прямая",
+      "families": [
+        {
+          "id": "OGE07-C01",
+          "title": "Отрезок, содержащий дробь",
+          "available": true
+        },
+        {
+          "id": "OGE07-C02",
+          "title": "Между какими целыми лежит корень",
+          "available": true
+        },
+        {
+          "id": "OGE07-C03",
+          "title": "Какой корень принадлежит отрезку",
+          "available": true
+        },
+        {
+          "id": "OGE07-C04",
+          "title": "Какая дробь принадлежит отрезку",
+          "available": true
+        },
+        {
+          "id": "OGE07-C06",
+          "title": "Между какими целыми лежит дробь",
+          "available": true
+        },
+        {
+          "id": "OGE07-N01",
+          "title": "Какая точка изображает заданный корень",
+          "available": true
+        },
+        {
+          "id": "OGE07-N04",
+          "title": "Какой корень изображён точкой A",
+          "available": true
+        },
+        {
+          "id": "OGE07-C05",
+          "title": "Другой формат выбора на числовой прямой",
+          "available": false
+        },
+        {
+          "id": "OGE07-N02",
+          "title": "Координата точки по рисунку",
+          "available": false
+        },
+        {
+          "id": "OGE07-N03",
+          "title": "Сопоставление чисел и точек",
+          "available": false
+        },
+        {
+          "id": "OGE07-N05",
+          "title": "Сравнение координат",
+          "available": false
+        },
+        {
+          "id": "OGE07-N06",
+          "title": "Числа на координатной прямой",
+          "available": false
+        },
+        {
+          "id": "OGE07-I01",
+          "title": "Сравнение чисел",
+          "available": false
+        },
+        {
+          "id": "OGE07-I02",
+          "title": "Упорядочивание чисел",
+          "available": false
+        },
+        {
+          "id": "OGE07-I03",
+          "title": "Верные числовые утверждения",
+          "available": false
+        },
+        {
+          "id": "OGE07-I04",
+          "title": "Сравнение числовых выражений",
+          "available": false
+        },
+        {
+          "id": "OGE07-HISTORICAL",
+          "title": "Архивный формат числовой прямой",
+          "available": false
+        }
+      ]
+    },
+    {
+      "number": 8,
+      "title": "Степени и корни",
+      "families": [
+        {
+          "id": "OGE08-R01",
+          "title": "Действия со степенями",
+          "available": true
+        },
+        {
+          "id": "OGE08-R02",
+          "title": "Степень степени",
+          "available": true
+        },
+        {
+          "id": "OGE08-R03",
+          "title": "Составное основание степени",
+          "available": true
+        },
+        {
+          "id": "OGE08-R04",
+          "title": "Произведение квадратных корней",
+          "available": true
+        },
+        {
+          "id": "OGE08-R05",
+          "title": "Частное квадратных корней",
+          "available": true
+        },
+        {
+          "id": "OGE08-R06",
+          "title": "Разность квадратов",
+          "available": true
+        },
+        {
+          "id": "OGE08-R08",
+          "title": "Квадрат суммы с квадратным корнем",
+          "available": true
+        },
+        {
+          "id": "OGE08-R09",
+          "title": "Деление на квадрат корня с коэффициентом",
+          "available": true
+        },
+        {
+          "id": "OGE08-R07",
+          "title": "Умножение суммы корней на корень",
+          "available": false
+        },
+        {
+          "id": "OGE08-R10",
+          "title": "Степени с буквенным основанием",
+          "available": false
+        },
+        {
+          "id": "OGE08-R11",
+          "title": "Степени с двумя переменными",
+          "available": false
+        },
+        {
+          "id": "OGE08-R12",
+          "title": "Квадратный корень из квадрата двучлена",
+          "available": false
+        },
+        {
+          "id": "OGE08-R13",
+          "title": "Квадратный корень из одночлена",
+          "available": false
+        },
+        {
+          "id": "OGE08-R14",
+          "title": "Корни с буквенными выражениями",
+          "available": false
+        },
+        {
+          "id": "OGE08-R15",
+          "title": "Выбор верного преобразования",
+          "available": false
+        },
+        {
+          "id": "OGE08-R16",
+          "title": "Освобождение от иррациональности в знаменателе",
+          "available": false
+        },
+        {
+          "id": "OGE08-R17",
+          "title": "Преобразование рациональных выражений",
+          "available": false
+        }
+      ]
+    },
+    {
+      "number": 9,
+      "title": "Уравнения",
+      "families": [
+        {
+          "id": "OGE09-L1",
+          "title": "Простое линейное ax+b=c",
+          "available": true
+        },
+        {
+          "id": "OGE09-L2",
+          "title": "Переменная с двух сторон ax+b=cx+d",
+          "available": true
+        },
+        {
+          "id": "OGE09-L3",
+          "title": "Одна скобка a(x+b)=c",
+          "available": true
+        },
+        {
+          "id": "OGE09-L4A",
+          "title": "Линейное уравнение со скобками и переменной вне скобок",
+          "available": true
+        },
+        {
+          "id": "OGE09-L4B",
+          "title": "Линейное уравнение со скобками в обеих частях",
+          "available": true
+        },
+        {
+          "id": "OGE09-K2",
+          "title": "Приведённое полное квадратное x²+bx+c=0",
+          "available": true
+        },
+        {
+          "id": "OGE09-K3",
+          "title": "Неприведённое полное квадратное ax²+bx+c=0",
+          "available": true
+        },
+        {
+          "id": "OGE09-K5",
+          "title": "Произведение линейных множителей равно нулю",
+          "available": true
+        },
+        {
+          "id": "OGE09-K6",
+          "title": "Неполное квадратное ax²-c=0",
+          "available": true
+        }
+      ]
+    },
+    {
+      "number": 10,
+      "title": "Вероятность",
+      "families": [
+        {
+          "id": "OGE10-F001-DRAW-CATEGORY",
+          "title": "Один случайный выбор: один отмеченный класс исходов",
+          "available": true
+        },
+        {
+          "id": "OGE10-F002-COMPLEMENT",
+          "title": "Противоположное событие при одном случайном выборе",
+          "available": true
+        },
+        {
+          "id": "OGE10-F008-REMAINDER-CATEGORY",
+          "title": "Остаточная категория при выборе одного объекта",
+          "available": true
+        },
+        {
+          "id": "OGE10-F007-DISJOINT-UNION-RESIDUAL",
+          "title": "Остаток партии, разделённый между категориями, и объединение несовместимых событий",
+          "available": true
+        },
+        {
+          "id": "OGE10-F009-OVERLAPPING-GROUPS",
+          "title": "Вероятность объединённой группы с пересечением признаков",
+          "available": true
+        },
+        {
+          "id": "OGE10-F006-EMPIRICAL-FREQUENCY",
+          "title": "Частоты и вероятность по наблюдениям",
+          "available": true
+        },
+        {
+          "id": "OGE10-F005-EULER-COUNTS",
+          "title": "Диаграмма Эйлера: количества",
+          "available": true
+        },
+        {
+          "id": "OGE10-F005-EULER-MASSES",
+          "title": "Диаграмма Эйлера: вероятности областей",
+          "available": true
+        },
+        {
+          "id": "OGE10-F005-TREE",
+          "title": "Дерево вероятностей",
+          "available": true
+        },
+        {
+          "id": "OGE10-F005-WEIGHTED-POINTS",
+          "title": "Диаграмма Эйлера: вероятности точек",
+          "available": true
+        },
+        {
+          "id": "OGE10-F005-EQUAL-POINTS",
+          "title": "Диаграммы с равновозможными точками",
+          "available": true
+        }
+      ]
+    },
+    {
+      "number": 11,
+      "title": "Графики функций",
+      "families": [
+        {
+          "id": "OGE11-F01",
+          "title": "Сопоставление формул и графиков разных функций",
+          "available": true
+        },
+        {
+          "id": "OGE11-F02",
+          "title": "Сопоставление графиков и формул разных функций",
+          "available": true
+        },
+        {
+          "id": "OGE11-F03",
+          "title": "Прямые: признаки k и b",
+          "available": true
+        },
+        {
+          "id": "OGE11-F04",
+          "title": "Параболы: знаки a и c",
+          "available": true
+        },
+        {
+          "id": "OGE11-F05",
+          "title": "Прямые через начало координат: направление и крутизна",
+          "available": true
+        },
+        {
+          "id": "OGE11-F06",
+          "title": "Линейные функции со сдвигом, равные/противоположные наклоны",
+          "available": true
+        },
+        {
+          "id": "OGE11-F07",
+          "title": "Горизонтальная постоянная функция в сравнении с прямыми",
+          "available": true
+        },
+        {
+          "id": "OGE11-F08",
+          "title": "Гиперболы: знак и масштаб k/x",
+          "available": true
+        },
+        {
+          "id": "OGE11-F09",
+          "title": "Смешанная задача: парабола общего вида, вершина не на Oy",
+          "available": false
+        },
+        {
+          "id": "OGE11-F10",
+          "title": "График квадратного корня (базовый) среди других",
+          "available": false
+        },
+        {
+          "id": "OGE11-F11",
+          "title": "Графики вида sqrt(x-h)+v, k/(x-h)+v",
+          "available": false
+        }
+      ]
+    },
+    {
+      "number": 12,
+      "title": "Формулы",
+      "families": [
+        {
+          "id": "OGE12-R001",
+          "title": "Электрическая мощность",
+          "available": true
+        },
+        {
+          "id": "OGE12-R002",
+          "title": "Центростремительное ускорение",
+          "available": true
+        },
+        {
+          "id": "OGE12-R003",
+          "title": "Температура: прямая подстановка",
+          "available": true
+        },
+        {
+          "id": "OGE12-R004",
+          "title": "Температура: обратное преобразование и округление",
+          "available": true
+        },
+        {
+          "id": "OGE12-R005",
+          "title": "Площадь выпуклого четырёхугольника через диагонали и синус",
+          "available": true
+        },
+        {
+          "id": "OGE12-R010",
+          "title": "Кинетическая энергия",
+          "available": true
+        },
+        {
+          "id": "OGE12-R011",
+          "title": "Потенциальная энергия",
+          "available": true
+        },
+        {
+          "id": "OGE12-R012",
+          "title": "Сила Архимеда",
+          "available": true
+        },
+        {
+          "id": "OGE12-R014",
+          "title": "Фиксированная и переменная стоимость колодца",
+          "available": true
+        },
+        {
+          "id": "OGE12-R006",
+          "title": "Площадь ромба",
+          "available": false
+        },
+        {
+          "id": "OGE12-R007",
+          "title": "Площадь треугольника по стороне и высоте",
+          "available": false
+        },
+        {
+          "id": "OGE12-R008",
+          "title": "Площадь трапеции",
+          "available": false
+        },
+        {
+          "id": "OGE12-R009",
+          "title": "Объём пирамиды",
+          "available": false
+        },
+        {
+          "id": "OGE12-R013",
+          "title": "Энергия конденсатора",
+          "available": false
+        },
+        {
+          "id": "OGE12-R015",
+          "title": "Тариф поездки после порогового времени",
+          "available": false
+        },
+        {
+          "id": "OGE12-R016",
+          "title": "Площадь треугольника через две стороны и синус",
+          "available": false
+        },
+        {
+          "id": "OGE12-R017",
+          "title": "Площадь треугольника через радиус вписанной окружности",
+          "available": false
+        }
+      ]
+    },
+    {
+      "number": 13,
+      "title": "Неравенства",
+      "families": [
+        {
+          "id": "OGE13-L01",
+          "title": "Решить линейное неравенство, выбрать текстовый промежуток",
+          "available": true
+        },
+        {
+          "id": "OGE13-L02",
+          "title": "Линейное неравенство, четыре изображения лучей",
+          "available": true
+        },
+        {
+          "id": "OGE13-Q01",
+          "title": "Квадратное неравенство с корнем 0, строгий промежуток",
+          "available": true
+        },
+        {
+          "id": "OGE13-Q02",
+          "title": "Произведение x и x+r, нестрогое объединение лучей",
+          "available": true
+        },
+        {
+          "id": "OGE13-Q03",
+          "title": "Отрицательный старший коэффициент, нестрогое сравнение",
+          "available": true
+        },
+        {
+          "id": "OGE13-Q04",
+          "title": "Разложенное произведение двух линейных множителей",
+          "available": true
+        },
+        {
+          "id": "OGE13-S01",
+          "title": "Система двух линейных неравенств: ограниченный отрезок",
+          "available": true
+        },
+        {
+          "id": "OGE13-S02",
+          "title": "Пересечение двух однонаправленных лучей",
+          "available": true
+        },
+        {
+          "id": "OGE13-S03",
+          "title": "Система двух строгих границ: открытый интервал",
+          "available": true
+        },
+        {
+          "id": "OGE13-Q05",
+          "title": "По рисунку выбрать одно из четырёх квадратных неравенств",
+          "available": false
+        },
+        {
+          "id": "OGE13-Q06",
+          "title": "Квадрат числа ограничен константой",
+          "available": false
+        },
+        {
+          "id": "OGE13-S04",
+          "title": "Система с противоречащими границами, нет решений",
+          "available": false
+        }
+      ]
+    },
+    {
+      "number": 14,
+      "title": "Прогрессии",
+      "families": [
+        {
+          "id": "OGE14-A01",
+          "title": "Член арифметической прогрессии в задаче про амфитеатр",
+          "available": true
+        },
+        {
+          "id": "OGE14-A02",
+          "title": "Последний ряд как член арифметической прогрессии",
+          "available": true
+        },
+        {
+          "id": "OGE14-A03",
+          "title": "Сумма мест в амфитеатре",
+          "available": true
+        },
+        {
+          "id": "OGE14-A05",
+          "title": "Равномерное охлаждение",
+          "available": true
+        },
+        {
+          "id": "OGE14-A06",
+          "title": "Торможение до остановки",
+          "available": true
+        },
+        {
+          "id": "OGE14-A07",
+          "title": "Торможение за первые n секунд",
+          "available": true
+        },
+        {
+          "id": "OGE14-A08",
+          "title": "Разгон поезда, десятичные метры",
+          "available": true
+        },
+        {
+          "id": "OGE14-A09",
+          "title": "По сумме и первому+последнему найти n",
+          "available": true
+        },
+        {
+          "id": "OGE14-A10",
+          "title": "Разность и заданный член арифметической прогрессии",
+          "available": true
+        },
+        {
+          "id": "OGE14-G01",
+          "title": "Остаток радиоактивного изотопа",
+          "available": true
+        },
+        {
+          "id": "OGE14-G02",
+          "title": "Рост массы микроорганизмов",
+          "available": true
+        },
+        {
+          "id": "OGE14-G03",
+          "title": "Продукт превращения А в Б",
+          "available": true
+        },
+        {
+          "id": "OGE14-G04",
+          "title": "Первый отскок ниже строгого порога",
+          "available": true
+        },
+        {
+          "id": "OGE14-A04",
+          "title": "Путь камня за секунды, старая рубрика Д12",
+          "available": false
+        },
+        {
+          "id": "OGE14-A11",
+          "title": "Постоянное накопление осадка",
+          "available": false
+        }
+      ]
+    },
+    {
+      "number": 15,
+      "title": "Треугольники",
+      "families": [
+        {
+          "id": "OGE15-F01",
+          "title": "Сумма углов треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE15-F02",
+          "title": "Биссектриса угла",
+          "available": true
+        },
+        {
+          "id": "OGE15-F03",
+          "title": "Внешний угол треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE15-F04",
+          "title": "Высота и углы",
+          "available": true
+        },
+        {
+          "id": "OGE15-F05",
+          "title": "Внешний угол равнобедренного треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE15-F06",
+          "title": "Медиана равностороннего треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE15-F07",
+          "title": "Медиана, равная половине стороны",
+          "available": true
+        },
+        {
+          "id": "OGE15-F08",
+          "title": "Медиана, высота и отрезки",
+          "available": true
+        },
+        {
+          "id": "OGE15-F09",
+          "title": "Медиана, высота и углы",
+          "available": true
+        },
+        {
+          "id": "OGE15-F10",
+          "title": "Биссектриса и равные отрезки",
+          "available": true
+        },
+        {
+          "id": "OGE15-F11",
+          "title": "Средняя линия треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE15-F12",
+          "title": "Средняя линия и площади",
+          "available": true
+        },
+        {
+          "id": "OGE15-F13",
+          "title": "Подобие и площади",
+          "available": true
+        },
+        {
+          "id": "OGE15-F14",
+          "title": "Теорема Пифагора",
+          "available": true
+        },
+        {
+          "id": "OGE15-F15",
+          "title": "Тригонометрические отношения по сторонам",
+          "available": true
+        },
+        {
+          "id": "OGE15-F16",
+          "title": "Сторона по синусу",
+          "available": true
+        },
+        {
+          "id": "OGE15-F17",
+          "title": "Сторона по тангенсу",
+          "available": true
+        },
+        {
+          "id": "OGE15-F18",
+          "title": "Острые углы прямоугольного треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE15-F19",
+          "title": "Площадь прямоугольного треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE15-F20",
+          "title": "Площадь по основанию и высоте",
+          "available": true
+        },
+        {
+          "id": "OGE15-F21",
+          "title": "Площадь через синус",
+          "available": true
+        },
+        {
+          "id": "OGE15-F22",
+          "title": "Высота к гипотенузе и синус",
+          "available": true
+        }
+      ]
+    },
+    {
+      "number": 16,
+      "title": "Окружности",
+      "families": [
+        {
+          "id": "OGE16-A01",
+          "title": "Два диаметра: равные углы при основаниях",
+          "available": true
+        },
+        {
+          "id": "OGE16-A02",
+          "title": "Центральный и вписанный углы",
+          "available": true
+        },
+        {
+          "id": "OGE16-A03",
+          "title": "Два диаметра: прямой и обратный вопрос",
+          "available": true
+        },
+        {
+          "id": "OGE16-A04",
+          "title": "Точки по разные стороны диаметра",
+          "available": true
+        },
+        {
+          "id": "OGE16-A05",
+          "title": "Центр на стороне треугольника: угол",
+          "available": true
+        },
+        {
+          "id": "OGE16-A06",
+          "title": "Центр на стороне треугольника: длина",
+          "available": true
+        },
+        {
+          "id": "OGE16-B01",
+          "title": "Касательная по радиусу и внешнему отрезку",
+          "available": true
+        },
+        {
+          "id": "OGE16-B02",
+          "title": "Угол между двумя касательными",
+          "available": true
+        },
+        {
+          "id": "OGE16-B03",
+          "title": "Хорда по радиусу и расстоянию до центра",
+          "available": true
+        },
+        {
+          "id": "OGE16-B04",
+          "title": "Касательная и секущая: степень точки",
+          "available": true
+        },
+        {
+          "id": "OGE16-B05",
+          "title": "Угол касательной с хордой",
+          "available": true
+        },
+        {
+          "id": "OGE16-C01",
+          "title": "Окружность в квадрате: площадь, диагональ, радиус",
+          "available": true
+        },
+        {
+          "id": "OGE16-C02",
+          "title": "Окружность в трапеции: высота",
+          "available": true
+        },
+        {
+          "id": "OGE16-C03",
+          "title": "Окружность в треугольнике: площадь",
+          "available": true
+        },
+        {
+          "id": "OGE16-C04",
+          "title": "Равносторонний треугольник: r, h, a",
+          "available": true
+        },
+        {
+          "id": "OGE16-C05",
+          "title": "Описанные четырёхугольник и трапеция: сторона",
+          "available": true
+        },
+        {
+          "id": "OGE16-C06",
+          "title": "Ромб: диагональ, тангенс и радиус",
+          "available": true
+        },
+        {
+          "id": "OGE16-D01",
+          "title": "Вписанные четырёхугольник и трапеция: угол",
+          "available": true
+        },
+        {
+          "id": "OGE16-D02",
+          "title": "Описанная окружность равностороннего треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE16-D03",
+          "title": "Описанная окружность квадрата",
+          "available": true
+        },
+        {
+          "id": "OGE16-D04",
+          "title": "Радиус по теореме синусов",
+          "available": true
+        },
+        {
+          "id": "OGE16-D05",
+          "title": "Центр окружности в середине стороны квадрата",
+          "available": true
+        },
+        {
+          "id": "OGE16-D06",
+          "title": "Прямоугольник: диаметр и синус угла",
+          "available": true
+        }
+      ]
+    },
+    {
+      "number": 17,
+      "title": "Четырёхугольники",
+      "families": [
+        {
+          "id": "OGE17-R03",
+          "title": "Ромб: смежный угол и биссектриса",
+          "available": true
+        },
+        {
+          "id": "OGE17-E03",
+          "title": "Диагональ прямоугольника по её половине",
+          "available": true
+        },
+        {
+          "id": "OGE17-P01",
+          "title": "Площадь параллелограмма с составным основанием",
+          "available": true
+        },
+        {
+          "id": "OGE17-P07",
+          "title": "Диагональ параллелограмма по её половине",
+          "available": true
+        },
+        {
+          "id": "OGE17-T04",
+          "title": "Больший отрезок средней линии трапеции",
+          "available": true
+        },
+        {
+          "id": "OGE17-T06",
+          "title": "Площадь трапеции",
+          "available": true
+        },
+        {
+          "id": "OGE17-R02",
+          "title": "Больший угол ромба",
+          "available": true
+        },
+        {
+          "id": "OGE17-P06",
+          "title": "Больший угол параллелограмма",
+          "available": true
+        },
+        {
+          "id": "OGE17-R04",
+          "title": "Высота ромба",
+          "available": true
+        },
+        {
+          "id": "OGE17-E01",
+          "title": "Угол диагоналей прямоугольника",
+          "available": true
+        },
+        {
+          "id": "OGE17-E02",
+          "title": "Диагональ квадрата",
+          "available": true
+        },
+        {
+          "id": "OGE17-P03",
+          "title": "Площадь части параллелограмма",
+          "available": true
+        },
+        {
+          "id": "OGE17-T02",
+          "title": "Сумма углов трапеции",
+          "available": true
+        },
+        {
+          "id": "OGE17-T05",
+          "title": "Средняя линия трапеции",
+          "available": true
+        },
+        {
+          "id": "OGE17-T07",
+          "title": "Больший угол равнобедренной трапеции",
+          "available": true
+        },
+        {
+          "id": "OGE17-T08",
+          "title": "Больший угол прямоугольной трапеции",
+          "available": true
+        },
+        {
+          "id": "OGE17-R01",
+          "title": "Ромб: высота делит сторону на два отрезка",
+          "available": false
+        },
+        {
+          "id": "OGE17-R05",
+          "title": "Ромб: перпендикуляр из пересечения диагоналей",
+          "available": false
+        },
+        {
+          "id": "OGE17-R06",
+          "title": "Ромб: угол высоты с большей диагональю",
+          "available": false
+        },
+        {
+          "id": "OGE17-R07",
+          "title": "Ромб: сторона и меньшая диагональ",
+          "available": false
+        },
+        {
+          "id": "OGE17-P02",
+          "title": "Углы диагонали со сторонами",
+          "available": false
+        },
+        {
+          "id": "OGE17-P04",
+          "title": "Биссектриса и параллельные стороны",
+          "available": false
+        },
+        {
+          "id": "OGE17-P05",
+          "title": "Две высоты по площади и сторонам",
+          "available": false
+        },
+        {
+          "id": "OGE17-T01",
+          "title": "Углы равнобедренной трапеции через диагональ",
+          "available": false
+        },
+        {
+          "id": "OGE17-T03",
+          "title": "Основания и высота через угол 45°",
+          "available": false
+        },
+        {
+          "id": "OGE17-T09",
+          "title": "Диагональ-биссектриса, углы",
+          "available": false
+        },
+        {
+          "id": "OGE17-T10",
+          "title": "Угол диагонали с меньшим основанием",
+          "available": false
+        }
+      ]
+    },
+    {
+      "number": 18,
+      "title": "Фигуры на клетчатой сетке",
+      "families": [
+        {
+          "id": "OGE18-M01",
+          "title": "Средняя линия треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE18-M02",
+          "title": "Средняя линия трапеции",
+          "available": true
+        },
+        {
+          "id": "OGE18-D05",
+          "title": "Расстояние между двумя точками",
+          "available": true
+        },
+        {
+          "id": "OGE18-L02",
+          "title": "Больший катет прямоугольного треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE18-A01",
+          "title": "Площадь трапеции",
+          "available": true
+        },
+        {
+          "id": "OGE18-A03",
+          "title": "Площадь треугольника",
+          "available": true
+        },
+        {
+          "id": "OGE18-A04",
+          "title": "Площадь параллелограмма",
+          "available": true
+        },
+        {
+          "id": "OGE18-A05",
+          "title": "Площадь ромба",
+          "available": true
+        },
+        {
+          "id": "OGE18-L01",
+          "title": "Большая диагональ ромба",
+          "available": true
+        },
+        {
+          "id": "OGE18-H01",
+          "title": "Медиана к гипотенузе по клеткам",
+          "available": true
+        },
+        {
+          "id": "OGE18-A06",
+          "title": "Площадь вычитанием двух треугольников",
+          "available": true
+        },
+        {
+          "id": "OGE18-A07",
+          "title": "Площадь фигуры с выемкой",
+          "available": true
+        },
+        {
+          "id": "OGE18-C01",
+          "title": "Отношение площадей двух кругов",
+          "available": true
+        }
+      ]
+    },
+    {
+      "number": 19,
+      "title": "Геометрические утверждения",
+      "families": [
+        {
+          "id": "OGE19-MIXED",
+          "title": "Выбор верных утверждений по разным темам геометрии",
+          "available": true
+        },
+        {
+          "id": "OGE19-TRIANGLES",
+          "title": "Выбор верных утверждений о треугольниках",
+          "available": true
+        },
+        {
+          "id": "OGE19-QUADRILATERALS",
+          "title": "Выбор верных утверждений о четырёхугольниках",
+          "available": true
+        },
+        {
+          "id": "OGE19-CIRCLES",
+          "title": "Выбор верных утверждений об окружностях",
+          "available": true
+        },
+        {
+          "id": "OGE19-LINES-ANGLES",
+          "title": "Выбор верных утверждений о прямых и углах",
+          "available": true
+        },
+        {
+          "id": "OGE19-AREAS-METRICS",
+          "title": "Выбор верных утверждений о площадях и длинах",
+          "available": true
+        }
+      ]
+    },
+    {
+      "number": 20,
+      "title": "Уравнения и неравенства",
+      "families": [
+        {
+          "id": "OGE20-poly-factor",
+          "title": "Многочлен и разложение",
+          "available": true,
+          "group": "Целые уравнения",
+          "ids": []
+        },
+        {
+          "id": "OGE20-poly-quadratic",
+          "title": "Приведение к квадратному",
+          "available": true,
+          "group": "Целые уравнения",
+          "ids": [
+            "20-1"
+          ]
+        },
+        {
+          "id": "OGE20-poly-substitution",
+          "title": "Замена переменной",
+          "available": false,
+          "group": "Целые уравнения",
+          "ids": []
+        },
+        {
+          "id": "OGE20-power-sums",
+          "title": "Сумма неотрицательных степеней",
+          "available": false,
+          "group": "Целые уравнения",
+          "ids": []
+        },
+        {
+          "id": "OGE20-power-equality",
+          "title": "Равенство степеней",
+          "available": false,
+          "group": "Целые уравнения",
+          "ids": []
+        },
+        {
+          "id": "OGE20-rational-clear",
+          "title": "Дробно-рациональное уравнение",
+          "available": false,
+          "group": "Уравнения с ограничением области",
+          "ids": []
+        },
+        {
+          "id": "OGE20-rational-substitution",
+          "title": "Дробная замена",
+          "available": false,
+          "group": "Уравнения с ограничением области",
+          "ids": []
+        },
+        {
+          "id": "OGE20-radical-cancel",
+          "title": "Сокращение одинаковых радикалов",
+          "available": false,
+          "group": "Уравнения с ограничением области",
+          "ids": []
+        },
+        {
+          "id": "OGE20-poly-inequality",
+          "title": "Целое квадратное или факторизуемое",
+          "available": false,
+          "group": "Неравенства",
+          "ids": []
+        },
+        {
+          "id": "OGE20-rational-inequality",
+          "title": "Рациональная дробь",
+          "available": false,
+          "group": "Неравенства",
+          "ids": []
+        },
+        {
+          "id": "OGE20-system-elimination",
+          "title": "Исключение переменной или квадрата",
+          "available": false,
+          "group": "Системы",
+          "ids": []
+        },
+        {
+          "id": "OGE20-system-substitution",
+          "title": "Два выражения для одной переменной",
+          "available": false,
+          "group": "Системы",
+          "ids": []
+        }
+      ]
+    },
+    {
+      "number": 21,
+      "title": "Текстовые задачи",
+      "families": [
+        {
+          "id": "OGE21-mix-ratio",
+          "title": "Смесь двух известных составов",
+          "available": true,
+          "group": "Концентрации и проценты",
+          "ids": [
+            "21-1"
+          ]
+        },
+        {
+          "id": "OGE21-mix-two-experiments",
+          "title": "Два режима смешивания",
+          "available": true,
+          "group": "Концентрации и проценты",
+          "ids": []
+        },
+        {
+          "id": "OGE21-mass-invariant",
+          "title": "Сушка и сохранение сухого вещества",
+          "available": false,
+          "group": "Концентрации и проценты",
+          "ids": []
+        },
+        {
+          "id": "OGE21-finish-gap",
+          "title": "Два участника на одной дистанции",
+          "available": false,
+          "group": "Движение по суше",
+          "ids": []
+        },
+        {
+          "id": "OGE21-meeting-pause",
+          "title": "Встреча с остановкой",
+          "available": false,
+          "group": "Движение по суше",
+          "ids": []
+        },
+        {
+          "id": "OGE21-meeting-arrivals",
+          "title": "Встреча и разница прибытия",
+          "available": false,
+          "group": "Движение по суше",
+          "ids": []
+        },
+        {
+          "id": "OGE21-out-back-pause",
+          "title": "Туда и обратно с остановкой",
+          "available": false,
+          "group": "Движение по суше",
+          "ids": []
+        },
+        {
+          "id": "OGE21-split-equal-time",
+          "title": "Участки пути и одинаковое время",
+          "available": false,
+          "group": "Движение по суше",
+          "ids": []
+        },
+        {
+          "id": "OGE21-average-speed",
+          "title": "Средняя скорость",
+          "available": false,
+          "group": "Движение по суше",
+          "ids": []
+        },
+        {
+          "id": "OGE21-relative-motion",
+          "title": "Обгон и движение с задержкой",
+          "available": false,
+          "group": "Движение по суше",
+          "ids": []
+        },
+        {
+          "id": "OGE21-loop",
+          "title": "Один круг и разное время",
+          "available": false,
+          "group": "Движение по суше",
+          "ids": []
+        },
+        {
+          "id": "OGE21-river-total",
+          "title": "Суммарное время двух плеч",
+          "available": false,
+          "group": "Движение по воде",
+          "ids": []
+        },
+        {
+          "id": "OGE21-river-gap",
+          "title": "Разность времён против и по течению",
+          "available": false,
+          "group": "Движение по воде",
+          "ids": []
+        },
+        {
+          "id": "OGE21-river-raft",
+          "title": "Плот и лодка с задержанным выходом",
+          "available": false,
+          "group": "Движение по воде",
+          "ids": []
+        },
+        {
+          "id": "OGE21-rate-compare",
+          "title": "Сравнение двух производительностей",
+          "available": false,
+          "group": "Работа и производительность",
+          "ids": []
+        },
+        {
+          "id": "OGE21-joint-sum",
+          "title": "Совместная работа, даны времена пар",
+          "available": false,
+          "group": "Работа и производительность",
+          "ids": []
+        }
+      ]
+    },
+    {
+      "number": 22,
+      "title": "Графики",
+      "families": [
+        {
+          "id": "OGE22-hole-parabola-level",
+          "title": "Парабола и горизонталь y=m",
+          "available": true,
+          "group": "Сокращение и выколотые точки",
+          "ids": [
+            "22-1"
+          ]
+        },
+        {
+          "id": "OGE22-hole-parabola-slope",
+          "title": "Парабола и пучок y=kx",
+          "available": true,
+          "group": "Сокращение и выколотые точки",
+          "ids": []
+        },
+        {
+          "id": "OGE22-hole-hyperbola-slope",
+          "title": "Гипербола и пучок y=kx",
+          "available": false,
+          "group": "Сокращение и выколотые точки",
+          "ids": []
+        },
+        {
+          "id": "OGE22-hole-hyperbola-level",
+          "title": "Сдвинутая гипербола и горизонталь",
+          "available": false,
+          "group": "Сокращение и выколотые точки",
+          "ids": []
+        },
+        {
+          "id": "OGE22-hole-modulus",
+          "title": "Сокращение вместе с модулем",
+          "available": false,
+          "group": "Сокращение и выколотые точки",
+          "ids": []
+        },
+        {
+          "id": "OGE22-piecewise-lines",
+          "title": "Ломаная из кусочно-линейных ветвей",
+          "available": false,
+          "group": "Кусочно заданные функции",
+          "ids": []
+        },
+        {
+          "id": "OGE22-piecewise-parabola-line",
+          "title": "Парабола и прямая",
+          "available": false,
+          "group": "Кусочно заданные функции",
+          "ids": []
+        },
+        {
+          "id": "OGE22-piecewise-parabola-hyperbola",
+          "title": "Парабола и гипербола",
+          "available": false,
+          "group": "Кусочно заданные функции",
+          "ids": []
+        },
+        {
+          "id": "OGE22-modulus-inside",
+          "title": "Модуль линейного выражения в формуле",
+          "available": false,
+          "group": "Построение через модуль",
+          "ids": []
+        },
+        {
+          "id": "OGE22-modulus-outside",
+          "title": "Внешний модуль квадратной функции",
+          "available": false,
+          "group": "Построение через модуль",
+          "ids": []
+        },
+        {
+          "id": "OGE22-max-form",
+          "title": "Полусумма с модулем разности",
+          "available": false,
+          "group": "Построение через модуль",
+          "ids": []
+        }
+      ]
+    },
+    {
+      "number": 23,
+      "title": "Геометрические вычисления",
+      "families": [
+        {
+          "id": "OGE23-angle-height-bisector",
+          "title": "Высота и биссектриса в треугольнике",
+          "available": true,
+          "group": "Углы",
+          "ids": []
+        },
+        {
+          "id": "OGE23-angle-tangent-arc",
+          "title": "Касательная, радиус и дуга",
+          "available": true,
+          "group": "Углы",
+          "ids": [
+            "23-1"
+          ]
+        },
+        {
+          "id": "OGE23-right-median",
+          "title": "Медиана к гипотенузе",
+          "available": false,
+          "group": "Прямоугольная конфигурация",
+          "ids": []
+        },
+        {
+          "id": "OGE23-right-projection",
+          "title": "Катет и его проекция",
+          "available": false,
+          "group": "Прямоугольная конфигурация",
+          "ids": []
+        },
+        {
+          "id": "OGE23-right-bisectors",
+          "title": "Две биссектрисы при боковой стороне",
+          "available": false,
+          "group": "Прямоугольная конфигурация",
+          "ids": []
+        },
+        {
+          "id": "OGE23-right-circle-rectangle",
+          "title": "Окружность на высоте как диаметре",
+          "available": false,
+          "group": "Прямоугольная конфигурация",
+          "ids": []
+        },
+        {
+          "id": "OGE23-parallel-segment",
+          "title": "Сечение треугольника",
+          "available": false,
+          "group": "Подобие при параллельных прямых",
+          "ids": []
+        },
+        {
+          "id": "OGE23-parallel-diagonals",
+          "title": "Пересекающиеся диагонали между параллелями",
+          "available": false,
+          "group": "Подобие при параллельных прямых",
+          "ids": []
+        },
+        {
+          "id": "OGE23-trapezoid-area",
+          "title": "Площадь равнобедренной трапеции",
+          "available": false,
+          "group": "Четырёхугольники",
+          "ids": []
+        },
+        {
+          "id": "OGE23-trapezoid-midpoints",
+          "title": "Отрезок между серединами диагоналей",
+          "available": false,
+          "group": "Четырёхугольники",
+          "ids": []
+        },
+        {
+          "id": "OGE23-rhombus",
+          "title": "Ромб и прямоугольный вспомогательный треугольник",
+          "available": false,
+          "group": "Четырёхугольники",
+          "ids": []
+        },
+        {
+          "id": "OGE23-parallelogram-bisectors",
+          "title": "Вычисление с биссектрисой параллелограмма",
+          "available": false,
+          "group": "Четырёхугольники",
+          "ids": []
+        },
+        {
+          "id": "OGE23-trapezoid-trig",
+          "title": "Боковая сторона трапеции через общую высоту",
+          "available": false,
+          "group": "Четырёхугольники",
+          "ids": []
+        },
+        {
+          "id": "OGE23-sine-rule",
+          "title": "Вычисление хорды или радиуса по теореме синусов",
+          "available": false,
+          "group": "Описанная окружность",
+          "ids": []
+        }
+      ]
+    },
+    {
+      "number": 24,
+      "title": "Доказательства",
+      "families": [
+        {
+          "id": "OGE24-cyclic-external",
+          "title": "Подобие у внешней точки двух секущих",
+          "available": true,
+          "group": "Доказательства через вписанность",
+          "ids": [
+            "24-1"
+          ]
+        },
+        {
+          "id": "OGE24-cyclic-converse",
+          "title": "Равные углы → вписанность → новые равные углы",
+          "available": true,
+          "group": "Доказательства через вписанность",
+          "ids": []
+        },
+        {
+          "id": "OGE24-cyclic-altitudes",
+          "title": "Окружность через основания высот",
+          "available": false,
+          "group": "Доказательства через вписанность",
+          "ids": []
+        },
+        {
+          "id": "OGE24-similar-parallels",
+          "title": "Подобие через параллельность / известные стороны",
+          "available": false,
+          "group": "Подобие и равенство",
+          "ids": []
+        },
+        {
+          "id": "OGE24-rigid-motion",
+          "title": "Равенство отрезков через равенство треугольников или симметрию",
+          "available": false,
+          "group": "Подобие и равенство",
+          "ids": []
+        },
+        {
+          "id": "OGE24-midline-proof",
+          "title": "Средними линиями доказать равносторонность",
+          "available": false,
+          "group": "Подобие и равенство",
+          "ids": []
+        },
+        {
+          "id": "OGE24-quadrilateral-test",
+          "title": "Обоснование вида четырёхугольника",
+          "available": false,
+          "group": "Свойства четырёхугольников",
+          "ids": []
+        },
+        {
+          "id": "OGE24-bisector-distance",
+          "title": "Равноудалённость от трёх прямых",
+          "available": false,
+          "group": "Биссектрисы",
+          "ids": []
+        },
+        {
+          "id": "OGE24-bisector-isosceles",
+          "title": "Биссектриса и равнобедренный треугольник при параллельных сторонах",
+          "available": false,
+          "group": "Биссектрисы",
+          "ids": []
+        },
+        {
+          "id": "OGE24-area-proof",
+          "title": "Доказательство равенства или отношения площадей",
+          "available": false,
+          "group": "Площади",
+          "ids": []
+        },
+        {
+          "id": "OGE24-common-chord",
+          "title": "Линия центров перпендикулярна общей хорде",
+          "available": false,
+          "group": "Две окружности",
+          "ids": []
+        },
+        {
+          "id": "OGE24-common-tangent-ratio",
+          "title": "Отношение радиусов через внутреннюю касательную",
+          "available": false,
+          "group": "Две окружности",
+          "ids": []
+        }
+      ]
+    },
+    {
+      "number": 25,
+      "title": "Сложная геометрия",
+      "families": [
+        {
+          "id": "OGE25-trapezoid-bisector-area",
+          "title": "Биссектриса через середину боковой стороны",
+          "available": true,
+          "group": "Трапеции и параллелограммы",
+          "ids": [
+            "25-1"
+          ]
+        },
+        {
+          "id": "OGE25-trapezoid-parallel-section",
+          "title": "Сечение, параллельное основаниям",
+          "available": true,
+          "group": "Трапеции и параллелограммы",
+          "ids": []
+        },
+        {
+          "id": "OGE25-trapezoid-midpoint-segments",
+          "title": "Восстановить основания через середины сторон",
+          "available": false,
+          "group": "Трапеции и параллелограммы",
+          "ids": []
+        },
+        {
+          "id": "OGE25-parallelogram-bisectors",
+          "title": "Площадь параллелограмма с биссектрисами",
+          "available": false,
+          "group": "Трапеции и параллелограммы",
+          "ids": []
+        },
+        {
+          "id": "OGE25-tangent-trapezoid",
+          "title": "Трапеция, описанная около окружности",
+          "available": false,
+          "group": "Вписанные и вневписанные окружности",
+          "ids": []
+        },
+        {
+          "id": "OGE25-incircle-excircle",
+          "title": "Вписанная и вневписанная окружности",
+          "available": false,
+          "group": "Вписанные и вневписанные окружности",
+          "ids": []
+        },
+        {
+          "id": "OGE25-incircle-similarity",
+          "title": "Радиусы вписанных окружностей подобных треугольников",
+          "available": false,
+          "group": "Вписанные и вневписанные окружности",
+          "ids": []
+        },
+        {
+          "id": "OGE25-incenter-distance",
+          "title": "Инцентр, расстояния и высота",
+          "available": false,
+          "group": "Вписанные и вневписанные окружности",
+          "ids": []
+        },
+        {
+          "id": "OGE25-cyclic-diagonals",
+          "title": "Диагонали вписанного четырёхугольника",
+          "available": false,
+          "group": "Вписанные фигуры и описанные окружности",
+          "ids": []
+        },
+        {
+          "id": "OGE25-circumradius-hidden",
+          "title": "Восстановление хорды или радиуса через углы",
+          "available": false,
+          "group": "Вписанные фигуры и описанные окружности",
+          "ids": []
+        },
+        {
+          "id": "OGE25-circumcenter-chord",
+          "title": "Центр описанной окружности и дополнительный перпендикуляр",
+          "available": false,
+          "group": "Вписанные фигуры и описанные окружности",
+          "ids": []
+        },
+        {
+          "id": "OGE25-secant-tangent",
+          "title": "Касательная и секущая / хорда",
+          "available": false,
+          "group": "Касание, секущие и две окружности",
+          "ids": []
+        },
+        {
+          "id": "OGE25-two-circle-tangents",
+          "title": "Две касающиеся окружности и общие касательные",
+          "available": false,
+          "group": "Касание, секущие и две окружности",
+          "ids": []
+        },
+        {
+          "id": "OGE25-orthocenter-semicircle",
+          "title": "Ортоцентр и полуокружность на стороне",
+          "available": false,
+          "group": "Комбинированные конструкции в треугольнике",
+          "ids": []
+        },
+        {
+          "id": "OGE25-median-bisector",
+          "title": "Медиана и биссектриса перпендикулярны",
+          "available": false,
+          "group": "Комбинированные конструкции в треугольнике",
+          "ids": []
+        },
+        {
+          "id": "OGE25-median-area",
+          "title": "Медиана, деление отрезка и отношение площадей",
+          "available": false,
+          "group": "Комбинированные конструкции в треугольнике",
+          "ids": []
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "id": "TYRES",
+      "title": "Шины",
+      "families": [
+        {
+          "id": "TYRES-TABLE-EXTREME",
+          "title": "Чтение таблицы размеров шин",
+          "available": true,
+          "number": 1
+        },
+        {
+          "id": "TYRES-SIDEWALL",
+          "title": "Высота боковины шины",
+          "available": true,
+          "number": 2
+        },
+        {
+          "id": "TYRES-DIAMETER",
+          "title": "Диаметр колеса",
+          "available": true,
+          "number": 3
+        },
+        {
+          "id": "TYRES-RADIUS-DELTA",
+          "title": "Изменение радиуса колеса",
+          "available": true,
+          "number": 4
+        },
+        {
+          "id": "TYRES-PERCENT-ROTATION",
+          "title": "Процентное изменение пути колеса",
+          "available": true,
+          "number": 5
+        },
+        {
+          "id": "TYRES-DIAMETER-DELTA",
+          "title": "Изменение диаметра колеса",
+          "available": false,
+          "number": 4
+        }
+      ]
+    },
+    {
+      "id": "FLAT",
+      "title": "Квартиры",
+      "families": [
+        {
+          "id": "FLAT-01-ROOM-MATCH",
+          "title": "Помещения на плане",
+          "available": true,
+          "number": 1
+        },
+        {
+          "id": "FLAT-02-TILE-PACK",
+          "title": "Упаковки плитки",
+          "available": true,
+          "number": 2
+        },
+        {
+          "id": "FLAT-02-PARQUET-PACK",
+          "title": "Упаковки паркета",
+          "available": true,
+          "number": 2
+        },
+        {
+          "id": "FLAT-03-RECT-AREA",
+          "title": "Площадь помещения",
+          "available": true,
+          "number": 3
+        },
+        {
+          "id": "FLAT-04-RECT-PERCENT",
+          "title": "Сравнение площадей в процентах",
+          "available": true,
+          "number": 4
+        },
+        {
+          "id": "FLAT-05-WASHER-MIN",
+          "title": "Полная стоимость покупки",
+          "available": true,
+          "number": 5
+        },
+        {
+          "id": "FLAT-05-INTERNET-MIN",
+          "title": "Выгодный тариф",
+          "available": true,
+          "number": 5
+        },
+        {
+          "id": "FLAT-04-COMPOSITE-PERCENT",
+          "title": "Доля площади составной фигуры",
+          "available": false,
+          "number": 4
+        },
+        {
+          "id": "FLAT-ALT-TOPOLOGY",
+          "title": "Расположение комнат на другом плане",
+          "available": false,
+          "number": 1
+        },
+        {
+          "id": "FLAT-02-CUTTING-WASTE",
+          "title": "Расход материала с учётом обрезков",
+          "available": false,
+          "number": 2
+        }
+      ]
+    },
+    {
+      "id": "TARIFF",
+      "title": "Тарифы",
+      "families": [
+        {
+          "id": "TARIFF-F02-MONTHS-GB",
+          "title": "Месяцы и расход интернета",
+          "available": false,
+          "number": 1
+        },
+        {
+          "id": "TARIFF-F03-TRENDS",
+          "title": "Чтение изменений на графике",
+          "available": false,
+          "number": 3
+        },
+        {
+          "id": "TARIFF-F06-COUNT-ONE-LIMIT",
+          "title": "Число месяцев с превышением одного лимита",
+          "available": false,
+          "number": 3
+        },
+        {
+          "id": "TARIFF-F07-COUNT-BOTH-LIMITS",
+          "title": "Число месяцев с превышением двух лимитов",
+          "available": false,
+          "number": 3
+        },
+        {
+          "id": "TARIFF-F08-COUNT-BASE-PRICE",
+          "title": "Число месяцев с базовой платой",
+          "available": false,
+          "number": 3
+        },
+        {
+          "id": "TARIFF-F10-PERCENT-TRAFFIC",
+          "title": "Изменение интернет-трафика в процентах",
+          "available": false,
+          "number": 4
+        },
+        {
+          "id": "TARIFF-F11-ANNUAL-SWITCH",
+          "title": "Годовые расходы при смене тарифа",
+          "available": false,
+          "number": 5
+        },
+        {
+          "id": "TARIFF-F13-SMARTPHONE-CREDIT",
+          "title": "Покупка смартфона в кредит",
+          "available": false,
+          "number": 5
+        },
+        {
+          "id": "TARIFF-F14-LEGACY-STANDALONE",
+          "title": "Отдельная задача на тариф",
+          "available": false,
+          "number": 5
+        },
+        {
+          "id": "TARIFF-F15-SMS-MONTHLY-OVERAGE",
+          "title": "Доплата за SMS",
+          "available": false,
+          "number": 2
+        },
+        {
+          "id": "TARIFF-F01-MONTHS-MINUTES",
+          "title": "Месяцы и расход минут",
+          "available": true,
+          "number": 1
+        },
+        {
+          "id": "TARIFF-F04-MONTHLY-BILL",
+          "title": "Плата за месяц",
+          "available": true,
+          "number": 2
+        },
+        {
+          "id": "TARIFF-F05-EXTREMUM",
+          "title": "Экстремум по диаграмме",
+          "available": true,
+          "number": 3
+        },
+        {
+          "id": "TARIFF-F09-PERCENT-FEE",
+          "title": "Изменение абонентской платы",
+          "available": true,
+          "number": 4
+        },
+        {
+          "id": "TARIFF-F12-HOME-ISP",
+          "title": "Сравнение тарифов интернета",
+          "available": true,
+          "number": 5
+        }
+      ]
+    },
+    {
+      "id": "PAPER",
+      "title": "Бумага",
+      "families": [
+        {
+          "id": "PAPER-F01",
+          "title": "Размеры листов по таблице",
+          "available": true,
+          "number": 1
+        },
+        {
+          "id": "PAPER-F02",
+          "title": "Деление бумажного листа",
+          "available": true,
+          "number": 2
+        },
+        {
+          "id": "PAPER-F03",
+          "title": "Размер листа и округление",
+          "available": true,
+          "number": 3
+        },
+        {
+          "id": "PAPER-F04",
+          "title": "Отношение сторон листа",
+          "available": true,
+          "number": 4
+        },
+        {
+          "id": "PAPER-F05",
+          "title": "Отношение площадей листов",
+          "available": false,
+          "number": 4
+        },
+        {
+          "id": "PAPER-F06",
+          "title": "Отношение диагонали к стороне",
+          "available": true,
+          "number": 4
+        },
+        {
+          "id": "PAPER-F07",
+          "title": "Масштабирование шрифта",
+          "available": true,
+          "number": 5
+        },
+        {
+          "id": "PAPER-F08",
+          "title": "Площадь листа",
+          "available": false,
+          "number": 3
+        },
+        {
+          "id": "PAPER-F09",
+          "title": "Масса листа",
+          "available": false,
+          "number": 5
+        }
+      ]
+    },
+    {
+      "id": "GARDEN",
+      "title": "Участки",
+      "families": [
+        {
+          "id": "GARDEN-01-IDENTIFY",
+          "title": "Объекты на плане участка",
+          "available": true,
+          "number": 1
+        },
+        {
+          "id": "GARDEN-02-TILES-PACKS",
+          "title": "Плитка для участка",
+          "available": true,
+          "number": 2
+        },
+        {
+          "id": "GARDEN-04-PERIMETER-POLYGON",
+          "title": "Периметр по плану",
+          "available": true,
+          "number": 3
+        },
+        {
+          "id": "GARDEN-07-PERCENT-BUILDINGS",
+          "title": "Доля площади застройки",
+          "available": true,
+          "number": 4
+        },
+        {
+          "id": "GARDEN-09-HEAT-BREAKEVEN",
+          "title": "Окупаемость отопления",
+          "available": true,
+          "number": 5
+        },
+        {
+          "id": "GARDEN-03-AREA-BUILDING",
+          "title": "Площадь постройки",
+          "available": false,
+          "number": 3
+        },
+        {
+          "id": "GARDEN-05-DISTANCE-ORTHOGONAL",
+          "title": "Расстояние по дорожкам",
+          "available": false,
+          "number": 4
+        },
+        {
+          "id": "GARDEN-06-DISTANCE-DIAGONAL",
+          "title": "Расстояние по диагонали",
+          "available": false,
+          "number": 4
+        },
+        {
+          "id": "GARDEN-08-PERCENT-GREENHOUSE",
+          "title": "Доля площади теплицы",
+          "available": false,
+          "number": 4
+        },
+        {
+          "id": "GARDEN-10-PAINT-CHEAPEST",
+          "title": "Выбор выгодной покупки краски",
+          "available": false,
+          "number": 5
+        },
+        {
+          "id": "GARDEN-11-OPEN-SOIL",
+          "title": "Площадь открытого грунта",
+          "available": false,
+          "number": 3
+        },
+        {
+          "id": "GARDEN-12-PERCENT-AREA-DIFF",
+          "title": "Процентная разница площадей",
+          "available": false,
+          "number": 4
+        }
+      ]
+    },
+    {
+      "id": "STOVE",
+      "title": "Печи",
+      "families": [
+        {
+          "id": "STOVE-F01-CAPACITY-LIMITS",
+          "title": "Характеристики печей по таблице",
+          "available": true,
+          "number": 1
+        },
+        {
+          "id": "STOVE-F02-ATTRIBUTE-MATCH",
+          "title": "Сопоставление характеристик печей",
+          "available": true,
+          "number": 1
+        },
+        {
+          "id": "STOVE-F03-VOLUME",
+          "title": "Объём помещения",
+          "available": true,
+          "number": 2
+        },
+        {
+          "id": "STOVE-F04-FLOOR-AREA",
+          "title": "Площадь пола",
+          "available": true,
+          "number": 3
+        },
+        {
+          "id": "STOVE-F05-WALL-AREA-NET",
+          "title": "Площадь стен с проёмами",
+          "available": true,
+          "number": 3
+        },
+        {
+          "id": "STOVE-F06-PURCHASE-EXTRA-COSTS",
+          "title": "Дополнительные расходы на печь",
+          "available": true,
+          "number": 3
+        },
+        {
+          "id": "STOVE-F07-FIT-WOOD-DELIVERY",
+          "title": "Выбор печи с доставкой",
+          "available": true,
+          "number": 3
+        },
+        {
+          "id": "STOVE-F08-COST-COMPARISON",
+          "title": "Сравнение стоимости печей",
+          "available": true,
+          "number": 3
+        },
+        {
+          "id": "STOVE-F09-DIRECT-DISCOUNT",
+          "title": "Цена после скидки",
+          "available": true,
+          "number": 4
+        },
+        {
+          "id": "STOVE-F10-REVERSE-DISCOUNT",
+          "title": "Цена до скидки",
+          "available": true,
+          "number": 4
+        },
+        {
+          "id": "STOVE-F11-CONDITIONAL-TWO-DISCOUNTS",
+          "title": "Последовательные скидки",
+          "available": true,
+          "number": 4
+        },
+        {
+          "id": "STOVE-F12-ARCH-RADIUS",
+          "title": "Радиус арки",
+          "available": true,
+          "number": 5
+        }
+      ]
+    },
+    {
+      "id": "ROUTE",
+      "title": "Маршруты",
+      "families": [
+        {
+          "id": "ROUTE-F01-GRID-MATCH",
+          "title": "Населённые пункты на схеме",
+          "available": false,
+          "number": 1
+        },
+        {
+          "id": "ROUTE-F03-ROAD-SUM",
+          "title": "Длина пути по дорогам",
+          "available": false,
+          "number": 2
+        },
+        {
+          "id": "ROUTE-F05-PYTHAGORAS",
+          "title": "Прямое расстояние между пунктами",
+          "available": false,
+          "number": 3
+        },
+        {
+          "id": "ROUTE-F06-HIGHWAY-TIME",
+          "title": "Время движения по шоссе",
+          "available": false,
+          "number": 4
+        },
+        {
+          "id": "ROUTE-F09-SHOPPING-MIN",
+          "title": "Выбор выгодной покупки по маршруту",
+          "available": false,
+          "number": 5
+        }
+      ]
+    }
+  ]
+}

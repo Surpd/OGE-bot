@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str | None = None
     telegram_bot_token: str | None = None
+    mini_app_enabled: bool = False
+    mini_app_local_token: SecretStr | None = None
     # Optional companion settings are validated only in its background startup.
     telegram_test_bot_token: SecretStr | None = None
     telegram_test_owner_ids: str = ""

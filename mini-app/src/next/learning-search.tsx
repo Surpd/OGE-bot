@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { ChevronRight, Search, X } from "lucide-react";
+import { ChevronRight, Search, X } from "./icons";
 import { questions, topics } from "../questions";
 
 // Fuzzy match adapted from Kokonut UI Action Search Bar (MIT).

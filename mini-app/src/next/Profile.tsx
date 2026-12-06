@@ -1,6 +1,8 @@
+import { DeviceSettings } from "./DeviceSettings";
+import type { useDevice } from "./device";
 import { useState } from "react";
 import { Switch } from "@astryxdesign/core/Switch";
-import { ArrowRight, Settings2, Bookmark } from "lucide-react";
+import { ArrowRight, Settings2, Bookmark } from "./icons";
 import { AwardArt } from "./awardArt";
 import { Progress } from "./vendor/progress";
 import CountUp from "./vendor/CountUp";
@@ -15,7 +17,9 @@ export default function Profile({
   favorites,
   go,
   update,
+  device,
 }: {
+  device: ReturnType<typeof useDevice>;
   state: AppState;
   awards: AwardProgress[];
   favorites: string[];
@@ -140,11 +144,8 @@ export default function Profile({
             onChange={(motion) => update({ motion })}
           />
         </div>
+        <DeviceSettings {...device} />
       </Sheet>
-      <footer className="nx-profile-footer">
-        <a href="#studio">Дизайн-система</a>
-        <a href="./concepts.html">Предыдущие концепции</a>
-      </footer>
     </div>
   );
 }

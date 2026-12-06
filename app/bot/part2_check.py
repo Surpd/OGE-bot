@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from aiogram.exceptions import TelegramAPIError
@@ -12,9 +13,10 @@ from PIL import UnidentifiedImageError
 from app.bot.explicit_math import display_feedback
 from app.bot.part2 import controls, image_bytes
 from app.bot.presentation import has_mathematics, send_text
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.part2_grading import (
     Assessment,
+    Grade,
     assess,
     available,
     check_size,
@@ -26,6 +28,40 @@ from app.part2_grading import (
 from app.persistence.part2_grades import finish, mark_dispatched, reserve
 from app.persistence.part2_training import Part2Training
 from app.persistence.repository import Repository
+
+
+async def grade_saved_work(
+    bank: Part2Training, settings: Settings, row: dict[str, Any],
+    photos: Callable[[], Awaitable[list[bytes]]],
+) -> tuple[Grade | None, str | None]:
+    issue, revision = row["id"], row["revision"]
+    reason = None
+    dispatched = False
+    result = None
+    try:
+        async with asyncio.timeout(settings.oge_grading_timeout_seconds):
+            uploaded = await photos()
+            references = [
+                await asyncio.to_thread(image_bytes, visual)
+                for visual in row["card"]["visuals"]
+                if visual["role"] == "condition"
+            ]
+            content = await asyncio.to_thread(inputs, row["card"], references, [], uploaded)
+            async with open_client(settings) as client:
+                await check_size(client, settings, content)
+                await mark_dispatched(bank.pool, issue, revision)
+                dispatched = True
+                result = await assess(client, settings, row["card"], content)
+    except (APIError, TelegramAPIError, ValueError, TimeoutError, OSError,
+            UnidentifiedImageError) as exc:
+        reason = failure_reason(exc)
+    finally:
+        if result and result.assessment.status == "error":
+            reason = result.assessment.feedback
+        await finish(
+            bank.pool, settings, issue, revision, result, dispatched=dispatched, reason=reason,
+        )
+    return result, reason
 
 
 async def check(
@@ -58,47 +94,22 @@ async def check(
     if notice:
         await send_text(message, repo, notice, reply_markup=controls(row))
         return
-    reason = None
-    dispatched = False
-    result = None
-    try:
+    async def download_photos() -> list[bytes]:
+        photos = []
         await message.answer("Проверяю решение…")
-        async with asyncio.timeout(s.oge_grading_timeout_seconds):
-            photos = []
-            for item in work:
-                if item["photo"]:
-                    if not message.bot:
-                        raise ValueError("Missing bot")
-                    file = await message.bot.get_file(item["photo"])
-                    if not file.file_path or not file.file_size or file.file_size > 4_000_000:
-                        raise ValueError("Photo unavailable")
-                    buf = io.BytesIO()
-                    await message.bot.download_file(file.file_path, destination=buf)
-                    photos.append(await asyncio.to_thread(clean_photo, buf.getvalue()))
-            refs = [
-                await asyncio.to_thread(image_bytes, v)
-                for v in row["card"]["visuals"]
-                if v["role"] == "condition"
-            ]
-            content = await asyncio.to_thread(inputs, row["card"], refs, [], photos)
-            async with open_client(s) as client:
-                await check_size(client, s, content)
-                await mark_dispatched(bank.pool, issue, revision)
-                dispatched = True
-                result = await assess(client, s, row["card"], content)
-    except (
-        APIError,
-        TelegramAPIError,
-        ValueError,
-        TimeoutError,
-        OSError,
-        UnidentifiedImageError,
-    ) as exc:
-        reason = failure_reason(exc)
-    finally:
-        if result and result.assessment.status == "error":
-            reason = result.assessment.feedback
-        await finish(bank.pool, s, issue, revision, result, dispatched=dispatched, reason=reason)
+        for item in work:
+            if item["photo"]:
+                if not message.bot:
+                    raise ValueError("Missing bot")
+                file = await message.bot.get_file(item["photo"])
+                if not file.file_path or not file.file_size or file.file_size > 4_000_000:
+                    raise ValueError("Photo unavailable")
+                buf = io.BytesIO()
+                await message.bot.download_file(file.file_path, destination=buf)
+                photos.append(await asyncio.to_thread(clean_photo, buf.getvalue()))
+        return photos
+
+    result, reason = await grade_saved_work(bank, s, row, download_photos)
     reply = (
         f"{reason} Работа сохранена, балл не выставлен."
         if result is None
