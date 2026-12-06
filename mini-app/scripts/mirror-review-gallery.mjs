@@ -14,6 +14,7 @@ try {
 }
 await mkdir(join(destination, "polish"), { recursive: true });
 await Promise.all([
+  cp(join(source, "home-final"), join(destination, "home-final"), { recursive: true }),
   cp(join(source, "home-art"), join(destination, "home-art"), { recursive: true }),
   cp(join(source, "club"), join(destination, "club"), { recursive: true }),
   ...["home.png", "catalog.png"].map((file) =>

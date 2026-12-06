@@ -31,6 +31,8 @@ const DeviceSettings = lazy(() =>
 import { BopBeat } from "./BopBeat";
 import { Action, LinkRow, Sheet } from "./controls";
 import { describeAward } from "./live-award-model";
+import { StreakBadge } from "./HybridStreak";
+import { hybridOptions, liveHybridData } from "./hybrid-data";
 import { ChevronRight, ProductIcon, type ProductIconName } from "./icons";
 import { telegram } from "../telegram";
 import { titles, type NextScreen } from "./model";
@@ -47,6 +49,8 @@ const ServerSolve = lazy(() =>
   import("./server-solve").then((m) => ({ default: m.ServerSolve })),
 );
 const Studio = lazy(() => import("./Studio"));
+const HybridHome = lazy(() => import("./HybridHome"));
+const hybrid = hybridOptions(location.search);
 type Start =
   | PracticeRequest
   | { mode: "challenge" }
@@ -115,7 +119,12 @@ export default function LiveApp() {
     [authKey, keyInput] = useState("");
   const [pending, setPending] = useState<Start | null>(null);
   const [newAwards, setNewAwards] = useState<string[]>([]);
+  const [recommendationChanged, setRecommendationChanged] = useState(false);
   const earned = useRef<Set<string> | null>(null);
+  const lastRecommendation = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (hybrid.enabled && hybrid.theme) document.documentElement.dataset.theme = hybrid.theme;
+  }, []);
   const ids = useRef(new Map<string, string>()),
     draftRevision = useRef(0),
     locked = useRef(false);
@@ -153,6 +162,11 @@ export default function LiveApp() {
         : null;
     if (signal?.aborted) return;
     setData(next);
+    if (hybrid.enabled && next.personal_plan?.length) {
+      const signature = JSON.stringify(next.personal_plan.map((item) => item.family_id));
+      setRecommendationChanged(lastRecommendation.current !== undefined && lastRecommendation.current !== signature);
+      lastRecommendation.current = signature;
+    }
     setSession(
       (previous) =>
         finished ??
@@ -320,11 +334,12 @@ export default function LiveApp() {
     diamond: "Алмазная лига",
   }[game?.league.tier ?? "bronze"];
   const obtained = data?.awards.find((a) => a.id === newAwards[0]);
+  const hybridHome = hybrid.enabled && screen === "home";
   return (
     <MotionConfig
       reducedMotion={data?.preferences.motion === false ? "always" : "user"}
     >
-      <div className="nx">
+      <div className="nx" data-preview-art={hybridHome ? "hybrid" : undefined}>
         {screen !== "solve" && (
           <header className="nx-top">
             <div>
@@ -336,7 +351,7 @@ export default function LiveApp() {
                   height="38"
                 />
               </a>
-              <span className="club-mode">Учётная запись</span>
+              {hybridHome ? <StreakBadge days={game?.streak} /> : <span className="club-mode">Учётная запись</span>}
               <a className="nx-avatar" href="#profile" aria-label="Профиль">
                 <img
                   src={
@@ -386,7 +401,15 @@ export default function LiveApp() {
             ) : null)}
           {data && game && progress && dailyGoal && (
             <Suspense fallback={<p role="status">Открываем раздел…</p>}>
-              {screen === "home" && (
+              {hybridHome && (
+                <HybridHome
+                  data={liveHybridData(data, session, device.prefs.count, busy, newAwards, recommendationChanged)}
+                  go={jump}
+                  onPersonal={personal}
+                  motion={data.preferences.motion}
+                />
+              )}
+              {screen === "home" && !hybridHome && (
                 <div className="nx-today">
                   <header className="nx-pageheading">
                     <div>

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>bop Math · Финальная главная</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+      body { margin: 0 auto; max-width: 860px; padding: 1.25rem; }
+      img, video { display: block; max-width: 100%; height: auto; border-radius: .6rem; }
+      figure { margin: 1rem 0; }
+      figcaption { margin-top: .5rem; }
+      a { color: inherit; }
+      .links { display: flex; flex-wrap: wrap; gap: .75rem; }
+      .themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+      .themes figure { margin: 0; }
+      summary { cursor: pointer; margin: .75rem 0; }
+    </style>
+  </head>
+  <body>
+    <nav class="links" aria-label="Интерактивные превью">
+      <a href="../../next.html?home=final&amp;scene=streak#home">Открыть главную</a>
+      <a href="../../next.html#home-final-studio">Открыть студию компонентов</a>
+    </nav>
+    <h1>Финальная главная bop Math</h1>
+    <p>Снимки сделаны в браузере с демонстрационными данными и высотой окна 640–715 px.</p>
+
+    <h2>До и после</h2>
+    <figure>
+      <a href="comparison-new.jpg"><img src="comparison-new.jpg" alt="Исходная и финальная главные для нового ученика"></a>
+      <figcaption>Новый ученик · 390 × 680</figcaption>
+    </figure>
+    <details>
+      <summary>Сравнение с предыдущим вариантом Sport</summary>
+      <figure>
+        <a href="comparison-streak.jpg"><img loading="lazy" src="comparison-streak.jpg" alt="Предыдущий Sport и финальная главная при активной серии"></a>
+        <figcaption>Активная серия · 390 × 680</figcaption>
+      </figure>
+    </details>
+
+    <h2>Компоненты в одном состоянии</h2>
+    <p>Окно 390 × 680 · активная серия · светлая тема</p>
+    <div id="components"></div>
+
+    <h2>Состояния в обеих темах</h2>
+    <div id="states"></div>
+    <p class="links">
+      <a href="resume-dark-large-text-360.jpg">Текст 125% · 360 px</a>
+      <a href="training-plan-390.jpg">Панель состава тренировки</a>
+      <a href="studio-390.jpg">Снимок студии</a>
+    </p>
+
+    <h2>Продолжение тренировки</h2>
+    <figure>
+      <video controls playsinline preload="none" width="390" poster="resume-light-360.jpg" aria-label="Открытие состава и продолжение текущей тренировки">
+        <source src="resume-interaction.webm" type="video/webm">
+      </video>
+      <figcaption><a href="resume-interaction.webm">Открыть запись</a></figcaption>
+    </figure>
+    <script type="module">
+      const components = [
+        ["training", "Персональная тренировка"], ["goal", "Цель дня"],
+        ["study", "Учебный прогресс"], ["events", "События"],
+      ];
+      const componentList = document.querySelector("#components");
+      for (const [component, title] of components) {
+        const detail = document.createElement("details");
+        detail.innerHTML = `<summary>${title}</summary><div class="themes">${[
+          ["before", "Предыдущий Sport"], ["after", "Финальная главная"],
+        ].map(([version, label]) => {
+          const file = `component-${component}-${version}.jpg`;
+          return `<figure><a href="${file}"><img loading="lazy" src="${file}" alt="${title} · ${label}"></a><figcaption>${label}</figcaption></figure>`;
+        }).join("")}</div>`;
+        componentList.append(detail);
+      }
+
+      const states = [
+        ["new", "Новый ученик", 360],
+        ["streak", "Активная серия", 390],
+        ["resume", "Незавершённая тренировка", 360],
+        ["goal", "Дневная цель выполнена", 430],
+        ["award", "Получено достижение", 390],
+        ["long", "Длинные названия", 360],
+        ["partial", "Частично недоступные данные", 430],
+      ];
+      const list = document.querySelector("#states");
+      for (const [state, title, width] of states) {
+        const detail = document.createElement("details");
+        detail.innerHTML = `<summary>${title} · ${width} px</summary><div class="themes">${[
+          ["light", "Светлая"], ["dark", "Тёмная"],
+        ].map(([theme, label]) => {
+          const file = `${state}-${theme}-${width}.jpg`;
+          return `<figure><a href="${file}"><img loading="lazy" src="${file}" alt="${title}, ${label.toLowerCase()} тема"></a><figcaption>${label}</figcaption></figure>`;
+        }).join("")}</div>`;
+        list.append(detail);
+      }
+    </script>
+  </body>
+</html>

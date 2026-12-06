@@ -60,8 +60,14 @@ const Reveal = lazy(() =>
 const Studio = lazy(() => import("./Studio"));
 const Profile = lazy(() => import("./Profile"));
 const HomeArt = lazy(() => import("./HomeArt"));
+const HybridHome = lazy(() => import("./HybridHome"));
+import { StreakBadge } from "./HybridStreak";
+import { hybridFixture, hybridOptions, offlineHybridData } from "./hybrid-data";
+import { launchPersonalPractice } from "./practice-model";
 import { artOptions, sceneState } from "./art-scenes";
-const art = artOptions(location.search);
+const hybrid = hybridOptions(location.search);
+const art = artOptions(hybrid.enabled ? "" : location.search);
+const preview = !!(art.direction || hybrid.fixture);
 const seeded = new URLSearchParams(location.search).get("demo") === "1";
 const storageKey = art.direction
   ? "bop.home-art." + art.scene
@@ -94,7 +100,7 @@ function readPins() {
 }
 export default function App() {
   const [state, setState] = useState<AppState>(() =>
-      art.direction ? sceneState(art.scene) : repo.load(),
+      hybrid.fixture ? hybridFixture(hybrid.fixture) : art.direction ? sceneState(art.scene) : repo.load(),
     ),
     screen = useNavigation(),
     [favorites, setFavorites] = useState<string[]>(readPins);
@@ -126,9 +132,10 @@ export default function App() {
   }, [go]);
   useEffect(() => {
     telegram.ready();
-    if (art.direction) document.documentElement.dataset.theme = art.theme;
+    if (hybrid.enabled && hybrid.theme) document.documentElement.dataset.theme = hybrid.theme;
+    else if (art.direction) document.documentElement.dataset.theme = art.theme;
     try {
-      if (!art.direction)
+      if (!preview)
         localStorage.setItem("bop.next.lastVisit", String(Date.now()));
     } catch {
       /* Visiting is optional when storage is unavailable. */
@@ -158,7 +165,7 @@ export default function App() {
     );
   }, [screen, back, go]);
   useEffect(() => {
-    if (!art.direction) setStorageWarning(!repo.save(state));
+    if (!preview) setStorageWarning(!repo.save(state));
   }, [state]);
   useEffect(() => {
     const refresh = () => {
@@ -206,6 +213,7 @@ export default function App() {
       .filter((id) => awards.some((a) => a.id === id && a.earned))
       .slice(0, 3);
     setFavorites(next);
+    if (hybrid.fixture) return;
     try {
       localStorage.setItem(storageKey + ".favorites", JSON.stringify(next));
     } catch {
@@ -216,11 +224,12 @@ export default function App() {
   const update = (p: Partial<Preferences>) =>
     setState((s) => ({ ...s, prefs: { ...s.prefs, ...p } }));
   const active = state.active;
+  const hybridHome = hybrid.enabled && screen === "home";
   return (
     <MotionConfig reducedMotion={animate ? "user" : "always"}>
       <div
         className="nx"
-        data-preview-art={art.direction}
+        data-preview-art={hybridHome ? "hybrid" : art.direction}
         data-motion={animate ? "on" : "off"}
       >
         {screen !== "solve" && (
@@ -234,9 +243,12 @@ export default function App() {
                   height="38"
                 />
               </a>
-              <span className="club-mode">
-                {art.direction
+              {hybridHome && <StreakBadge days={state.streak} />}
+              <span className="club-mode" data-hybrid-mode={hybridHome || undefined} title={hybridHome ? hybrid.fixture || seeded ? "Демонстрационные данные" : "Автономные данные на устройстве" : undefined}>
+                {hybridHome ? hybrid.fixture || seeded ? "Демо" : "На устройстве" : art.direction
                   ? "Превью · " + art.direction
+                  : hybrid.fixture
+                    ? "Демонстрационные данные"
                   : seeded
                     ? "Демо с историей"
                     : "Демо на устройстве"}
@@ -279,7 +291,17 @@ export default function App() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: animate ? 0.14 : 0, ease: "easeOut" }}
             >
-              {screen === "home" && art.direction && (
+              {hybridHome && (
+                <HybridHome
+                  data={offlineHybridData(state, device.prefs.count, new Date(), hybrid.fixture)}
+                  go={go}
+                  onPersonal={() => active
+                    ? go("solve")
+                    : launchPersonalPractice(state, go, launch, device.prefs.count)}
+                  motion={animate}
+                />
+              )}
+              {screen === "home" && !hybridHome && art.direction && (
                 <HomeArt
                   direction={art.direction}
                   state={state}
@@ -289,7 +311,7 @@ export default function App() {
                   theme={art.theme}
                 />
               )}
-              {screen === "home" && !art.direction && (
+              {screen === "home" && !hybridHome && !art.direction && (
                 <Today
                   state={state}
                   go={go}

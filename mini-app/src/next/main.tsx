@@ -8,10 +8,18 @@ applyDeviceTheme(readDevice().theme);
 const root = createRoot(document.getElementById("root")!);
 // A hash-only link from the existing app must also enter (or leave) the gallery.
 addEventListener("hashchange", (event) => {
-  const gallery = (url: string) => new URL(url).hash === "#home-art";
+  const gallery = (url: string) => {
+    const hash = new URL(url).hash;
+    return ["#home-art", "#home-final-studio"].includes(hash) ? hash : "";
+  };
   if (gallery(event.oldURL) !== gallery(event.newURL)) location.reload();
 });
 async function start() {
+  if (location.hash === "#home-final-studio") {
+    const { default: Studio } = await import("./HybridStudio");
+    root.render(<Studio />);
+    return;
+  }
   if (location.hash === "#home-art") {
     const { default: Gallery } = await import("./HomeArtGallery");
     root.render(<Gallery />);

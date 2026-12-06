@@ -1,0 +1,116 @@
+.hy-studio {
+  --studio-rule: #c9c4bb;
+  --studio-bg: #f8f6f1;
+  --studio-surface: #fffdf9;
+  --studio-ink: #211e1b;
+  max-width: 1180px;
+  margin: auto;
+  padding: 18px clamp(14px, 4vw, 48px) 48px;
+  background: var(--studio-bg);
+  color: var(--studio-ink);
+  min-height: 100vh;
+  font:
+    500 1rem/1.45 Onest,
+    sans-serif;
+}
+[data-theme="dark"] .hy-studio {
+  --studio-rule: #555458;
+  --studio-bg: #222225;
+  --studio-surface: #29292c;
+  --studio-ink: #fff8f1;
+}
+.hy-studio header,
+.hy-studio footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hy-studio h1 {
+  font-size: clamp(2rem, 4.2vw, 3.8rem);
+  line-height: 1.04;
+  letter-spacing: -0.05em;
+  margin: 24px 0;
+}
+.hy-studio h2 {
+  font-size: 1.5rem;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.hy-studio section[data-library] {
+  padding: 16px 0;
+  border-top: 1px solid var(--studio-rule);
+  margin-top: 20px;
+}
+.hy-studio a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+.hy-studio-controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 14px;
+}
+.hy-studio-controls label {
+  display: grid;
+  font-size: 0.81rem;
+  gap: 4px;
+  font-weight: 650;
+}
+.hy-studio-controls select,
+.hy-studio-trigger {
+  font: inherit;
+  color: var(--studio-ink);
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-rule);
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  max-width: 100%;
+}
+.hy-studio-stage {
+  width: min(100%, 390px);
+  min-height: 130px;
+  margin: 12px 0 16px;
+}
+.hy-studio-assets {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.hy-studio-assets figure {
+  margin: 0;
+  width: 120px;
+}
+.hy-studio-assets img {
+  display: block;
+  width: 100%;
+  height: 90px;
+  object-fit: contain;
+}
+.hy-studio-assets figure:first-child {
+  width: 205px;
+}
+.hy-studio-assets figure:first-child img {
+  object-fit: cover;
+  border-radius: 8px;
+}
+.hy-studio-assets figcaption {
+  font-size: 0.875rem;
+  padding: 6px 0;
+}
+.hy-studio footer {
+  margin-top: 28px;
+}
+.hy-studio nav {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.hy-studio-stage .hy-studio-trigger {
+  cursor: pointer;
+}
