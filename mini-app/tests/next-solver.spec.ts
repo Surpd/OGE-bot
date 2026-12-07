@@ -241,13 +241,101 @@ function liveBootstrap(session: ServerSolveSession): Bootstrap {
     capabilities: { written: true, exam_max: 19 },
   };
 }
-async function openLive(page: Page, bootstrap: Bootstrap) {
+async function openLive(page: Page, bootstrap: Bootstrap, destination = "solve") {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     window.Telegram = { WebApp: { initData: "test-solver-session" } };
   });
   await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: bootstrap }));
-  await page.goto("/next.html?mode=server#solve");
+  await page.goto("/next.html?mode=server#" + destination);
+}
+
+const launchOrigins = [
+  { origin: "home", label: "главной", mode: "personal", start: "Начать тренировку" },
+  { origin: "practice?view=training", label: "Практики", mode: "personal", start: "Начать" },
+  { origin: "league", label: "Арены", mode: "challenge", start: "Принять вызов" },
+  { origin: "home", label: "главной после возобновления пробника", mode: "exam", start: "Продолжить" },
+];
+
+const navigationItem: NonNullable<ServerSolveSession["item"]> = {
+  id: "fixture-item",
+  number: 6,
+  family_id: "fixture-number",
+  title: "Вычисления",
+  prompt: "Вычислите 2 + 3.",
+  instruction: "Введите число.",
+  input: "numeric",
+  materials: [],
+  attempts: 0,
+  hints_used: 0,
+  outcome: "issued",
+  draft: "",
+};
+
+test("запоздавший ответ сервера не подменяет свежий черновик", async ({ page }) => {
+  const item = navigationItem;
+  const session: ServerSolveSession = {
+    id: "fixture-session", mode: "personal", status: "active", position: 1, count: 1, item,
+  };
+  let releaseOldResponse!: () => void;
+  const oldResponse = new Promise<void>((resolve) => { releaseOldResponse = resolve; });
+  await page.route("**/api/mini-app/v1/sessions/*/draft", async (route) => {
+    const body = route.request().postDataJSON() as { answer: string; revision: number };
+    if (body.answer === "7") await oldResponse;
+    await route.fulfill({ json: { ...session, item: { ...item, draft: body.answer, draft_revision: body.revision } } });
+  });
+  await openLive(page, liveBootstrap(session), "home");
+  await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+  const answer = page.getByRole("textbox", { name: "Ответ", exact: true });
+  const oldRequest = page.waitForRequest((request) => request.url().endsWith("/draft") && request.postDataJSON().answer === "7");
+  await answer.fill("7");
+  await oldRequest;
+  try {
+    await answer.fill("19");
+    await page.getByRole("button", { name: "Выйти из занятия" }).click();
+    await expect(page).toHaveURL(/#home$/);
+  } finally {
+    const response = page.waitForResponse((response) =>
+      response.url().endsWith("/draft") && response.request().postDataJSON().answer === "7");
+    releaseOldResponse();
+    await (await response).finished();
+  }
+  await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await expect(answer).toHaveValue("19");
+});
+
+for (const { origin, mode, start, label } of launchOrigins) {
+  test(`итог занятия с ${label} открывает раздел, указанный на кнопке`, async ({ page }) => {
+    const item = navigationItem;
+    const session: ServerSolveSession = {
+      id: "fixture-session", mode, status: "active", position: 1, count: 1, item,
+    };
+    const bootstrap = liveBootstrap(session);
+    bootstrap.active_session = mode === "exam" ? session : null;
+    await page.route("**/api/mini-app/v1/sessions", async (route) => {
+      expect(route.request().postDataJSON().mode).toBe(mode);
+      bootstrap.active_session = session;
+      await route.fulfill({ json: session });
+    });
+    await page.route("**/api/mini-app/v1/sessions/*/skip", (route) =>
+      route.fulfill({ json: { ...session, item: { ...item, outcome: "skipped" } } }));
+    await page.route("**/api/mini-app/v1/sessions/*/next", async (route) => {
+      bootstrap.active_session = null;
+      await route.fulfill({
+        json: { ...session, status: "completed", result: { correct: 0, total: 1, independent: 0, xp: 0 } },
+      });
+    });
+    await openLive(page, bootstrap, origin);
+    if (mode === "challenge") await page.getByRole("link", { name: "Вызов дня", exact: true }).click();
+    await page.getByRole("button", { name: start, exact: true }).click();
+    await expect(page).toHaveURL(/#solve$/);
+    await page.getByRole("button", { name: "Пропустить" }).click();
+    await page.getByRole("button", { name: "К результату" }).click();
+    const exam = mode === "exam";
+    await page.getByRole("button", { name: exam ? "К пробникам" : "К практике" }).click();
+    await expect(page).toHaveURL(exam ? /#exam$/ : /#practice$/);
+    await expect(page.getByRole("heading", { name: exam ? "Пробники" : "Практика", exact: true })).toBeVisible();
+  });
 }
 
 test("серверная письменная работа показывает ноль баллов, фото и объяснение", async ({ page, browserName }) => {
@@ -398,10 +486,14 @@ test("серверная практика показывает реакции и
       },
     });
   });
+  await page.route("**/api/mini-app/v1/awards/seen", (route) => route.fulfill({ json: { saved: true } }));
   await openLive(page, bootstrap);
   const field = page.getByRole("textbox", { name: "Ответ" });
   await expect(field).toBeVisible({ timeout: 15_000 });
-  await field.fill("4");
+  await page.getByRole("button", { name: "Показать клавиши" }).click();
+  await page.getByRole("group", { name: "Клавиатура" }).getByRole("button", { name: "4", exact: true }).click();
+  await expect(field).toHaveValue("4");
+  await capture(page, "award-keypad-fixture");
   await page.getByRole("button", { name: "Проверить" }).click();
   await expect(page.getByText("Пока неверно. Осталась одна попытка.")).toBeVisible();
   await expect(page.locator('[data-bop-event="difficulty"]')).toBeVisible();
@@ -417,7 +509,8 @@ test("серверная практика показывает реакции и
   await page.getByRole("button", { name: /Открыта награда/ }).click();
   const reveal = page.getByRole("dialog", { name: "Новая награда" });
   await expect(reveal).toBeVisible({ timeout: 15_000 });
-  await reveal.getByRole("button", { name: "Забрать" }).click();
+  await capture(page, "award-reveal-fixture");
+  await reveal.getByRole("button", { name: "Готово" }).click();
   await expect(reveal).toBeHidden();
   await expect(page.getByRole("heading", { name: "Тренировка завершена" })).toBeVisible();
 });

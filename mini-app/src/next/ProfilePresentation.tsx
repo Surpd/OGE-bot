@@ -33,7 +33,7 @@ export function FavoriteRack({ children, count, onOpen }: {children?: ReactNode;
   return <section className="sport-rack">
     <header><h2>Любимые награды</h2></header>
     {children || <div className="sport-empty-rack" aria-label="Любимых наград пока нет">
-      <span /><ProductIcon name="awards" size={52} /><span />
+      <p>Выбери до трёх наград в коллекции</p>
     </div>}
     <button type="button" className="sport-profile-link" onClick={onOpen}>
       <strong>Коллекция</strong><small>{count}</small><ChevronRight size={17} />

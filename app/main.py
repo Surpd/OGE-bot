@@ -243,6 +243,18 @@ def create_app(
             from app.persistence.part2_grades import maintain_work
 
             maintenance = asyncio.create_task(maintain_work(pool))
+        game_maintenance = None
+        game_pool = repo._pool if isinstance(repo, PostgresRepository) else None
+        if settings.mini_app_enabled and game_pool is not None:
+            from app.mini_app_awards import season_activation
+            from app.mini_app_economy import maintain_game
+
+            try:
+                async with game_pool.acquire() as conn:
+                    await season_activation(conn, await conn.fetchval("SELECT clock_timestamp()"))
+            except Exception as error:
+                logger.warning("game_startup_unavailable type=%s", type(error).__name__)
+            game_maintenance = asyncio.create_task(maintain_game(game_pool))
         from app.companion.runtime import Companion
 
         analytics = AdminRepository(repo._pool) if isinstance(repo, PostgresRepository) else None
@@ -256,6 +268,10 @@ def create_app(
             yield
         finally:
             await companion.close()
+            if game_maintenance:
+                game_maintenance.cancel()
+                with suppress(asyncio.CancelledError):
+                    await game_maintenance
             if maintenance:
                 maintenance.cancel()
                 with suppress(asyncio.CancelledError):

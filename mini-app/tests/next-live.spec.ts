@@ -29,7 +29,17 @@ test("ученик открывает реальное задание, сохр�
   );
   const auth = fields.toString();
   await page.addInitScript((value) => {
-    window.Telegram = { WebApp: { initData: value } };
+    let back: (() => void) | undefined;
+    window.Telegram = { WebApp: {
+      initData: value,
+      BackButton: {
+        show() {},
+        hide() {},
+        onClick(callback) { back = callback; },
+        offClick(callback) { if (back === callback) back = undefined; },
+      },
+    } };
+    window.addEventListener("test-telegram-back", () => back?.());
   }, auth);
   const base = origin + "/api/mini-app/v1";
   await page.goto(origin + "/next.html?mode=server#home");
@@ -50,25 +60,36 @@ test("ученик открывает реальное задание, сохр�
   await expect(
     page.getByRole("navigation", { name: "Основная навигация" }),
   ).toHaveCount(0);
-  await page.getByRole("textbox", { name: "Ответ", exact: true }).fill("17");
-  await expect
-    .poll(async () => {
-      const r = await request.get(base + "/sessions/" + session.id, {
-        headers: { Authorization: "tma " + auth },
-      });
-      return (await r.json()).item?.draft;
-    })
-    .toBe("17");
-  await page.reload();
-  await expect(
-    page.getByRole("textbox", { name: "Ответ", exact: true }),
-  ).toHaveValue("17");
-  if (process.env.CLUB_CAPTURE_DIR) {
-    await mkdir(process.env.CLUB_CAPTURE_DIR, { recursive: true });
+  const field = page.getByRole("textbox", { name: "Ответ", exact: true });
+  async function storedDraft() {
+    const r = await request.get(base + "/sessions/" + session.id, {
+      headers: { Authorization: "tma " + auth },
+    });
+    expect(r.ok()).toBeTruthy();
+    return (await r.json()).item?.draft;
+  }
+  await field.fill("17");
+  await page.getByRole("button", { name: "Выйти из занятия" }).click();
+  await expect(page).toHaveURL(/#home$/);
+  expect(await storedDraft()).toBe("17");
+  await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await expect(field).toHaveValue("17");
+
+  await field.fill("23");
+  await page.evaluate(() => window.dispatchEvent(new Event("test-telegram-back")));
+  await expect(page).toHaveURL(/#home$/);
+  expect(await storedDraft()).toBe("23");
+  await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await expect(field).toHaveValue("23");
+  const capture = process.env.CLUB_CAPTURE_DIR;
+  if (capture) {
+    await mkdir(capture, { recursive: true });
     await page.screenshot({
-      path: process.env.CLUB_CAPTURE_DIR + "/live-snapshot.png",
+      path: capture + "/live-draft-resumed.png",
     });
   }
+  await page.reload();
+  await expect(field).toHaveValue("23");
   await page.getByRole("button", { name: "Пропустить" }).click();
   await page
     .getByRole("button", { name: /К результату|Завершить|К итогу|Итог/ })
@@ -77,6 +98,7 @@ test("ученик открывает реальное задание, сохр�
   await expect(
     page.getByRole("heading", { name: "Тренировка завершена" }),
   ).toBeVisible();
+  if (capture) await page.screenshot({ path: capture + "/live-result.png" });
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Тренировка завершена" }),

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { FormEvent, ReactNode, RefObject } from "react";
 import { Tabs } from "@base-ui/react/tabs";
 import { MathText } from "../MathText";
 import { MatchingAnswer, NumberAnswer } from "./answer-input";
@@ -84,6 +84,7 @@ type ServerSolveProps = {
   loadMaterial: MaterialLoader;
   refresh?: () => Promise<void>;
   awardAction?: ReactNode;
+  backHandler: RefObject<(() => void) | null>;
   exit: () => void;
 };
 
@@ -177,10 +178,13 @@ function PhotoInput({
   );
 }
 
-function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit }: ServerSolveProps & { item: ServerSolveItem }) {
+function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, backHandler }: ServerSolveProps & { item: ServerSolveItem }) {
   const [edit, setEdit] = useState({ value: item.draft, attempt: item.attempts });
   const draft = edit.attempt === item.attempts ? edit.value : item.draft;
-  const setDraft = (value: string) => setEdit({ value, attempt: item.attempts });
+  const leaving = useRef(false);
+  const setDraft = (value: string) => {
+    if (!leaving.current) setEdit({ value, attempt: item.attempts });
+  };
   const [pending, setPending] = useState<ServerSolveAction["type"]>();
   const [error, setError] = useState("");
   const [confirmSolution, setConfirmSolution] = useState(false);
@@ -188,6 +192,16 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit }
   const [draftError, setDraftError] = useState(false);
   const inFlight = useRef(false);
   const transport = useRef(onAction);
+  const saving = useRef<{ value: string; promise: Promise<void> } | null>(null);
+  function save(value: string) {
+    if (saving.current?.value === value) return saving.current.promise;
+    const request = transport.current({ type: "draft", itemId: item.id, answer: value });
+    saving.current = { value, promise: request };
+    void request.finally(() => {
+      if (saving.current?.promise === request) saving.current = null;
+    }).catch(() => {});
+    return request;
+  }
   const answerForm = useRef<HTMLFormElement>(null);
   function focusAnswer() {
     const form = answerForm.current;
@@ -228,9 +242,9 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit }
     if (terminal) action.current?.focus({ preventScroll: true });
   }, [scored, item.attempts, terminal]);
   useEffect(() => {
-    if (terminal || pending || draft === item.draft) return;
+    if (terminal || pending || (draft === item.draft && !saving.current)) return;
     const timeout = window.setTimeout(() => {
-      void transport.current({ type: "draft", itemId, answer: draft }).then(
+      void save(draft).then(
         () => setDraftError(false),
         () => setDraftError(true),
       );
@@ -280,21 +294,27 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit }
 
   async function leave() {
     if (inFlight.current) return;
-    if (!terminal && draft !== item.draft) {
+    if (canAnswer && (draft !== item.draft || saving.current)) {
+      leaving.current = true;
       inFlight.current = true;
       setPending("draft");
       try {
-        await onAction({ type: "draft", itemId, answer: draft });
+        await save(draft);
       } catch {
         setDraftError(true);
         return;
       } finally {
+        leaving.current = false;
         inFlight.current = false;
         setPending(undefined);
       }
     }
     exit();
   }
+  useLayoutEffect(() => {
+    backHandler.current = () => void leave();
+    return () => { backHandler.current = null; };
+  });
 
   return (
     <section className="ln-screen ln-solve">

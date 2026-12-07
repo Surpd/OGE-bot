@@ -74,13 +74,20 @@ function League({ league, busy, toggleRank }: {
       <div>
         <h2>{league.opted_in ? "Стартовая группа" : "Вступай в лигу"}</h2>
         <p>{league.opted_in
-          ? "Таблица откроется, когда ты наберёшь XP и в группе будет три участника."
-          : "Сравни недельный XP под псевдонимом."}</p>
+          ? league.participants < 3
+            ? `В группе ${league.participants} из 3 участников для старта. Очки уже идут в зачёт.`
+            : "Группа собралась. Таблица появится после первых зачётных решений."
+          : "После вступления решения в боте и приложении принесут очки до конца недели."}</p>
       </div>
     </section>}
     <Action className="sport-arena-action" isDisabled={busy} onPress={toggleRank}>
-      {league.opted_in ? "Выйти из рейтинга" : "Участвовать"}
+      {league.opted_in ? "Выйти из рейтинга" : "Участвовать на этой неделе"}
     </Action>
+    {league.last_result && <section className="arena-section">
+      <h2>Последняя неделя участия</h2>
+      <p>С {eventDate.format(moscowMidnight(league.last_result.week))} · {league.last_result.xp} XP
+        {league.last_result.rank != null && ` · ${league.last_result.rank} место`}</p>
+    </section>}
   </>;
 }
 
@@ -154,6 +161,8 @@ function Season({ season, awards }: { season: ArenaData["season"]; awards: LiveA
     </EventHero>
     <section className="arena-section sport-season-course">
       <h2>Дистанция сезона</h2>
+      {season.starts_on && <p>Личная цель с {eventDate.format(moscowMidnight(season.starts_on))}.
+        Опыт из тренировок в боте и приложении суммируется.</p>}
       <MetricRail progress={season.progress} target={season.target} label="Опыт сезона" checkpoints />
       <div className="sport-season-finish" data-earned={seasonAward?.earned ?? false}>
         <img src={trophy} alt="" width="68" height="68" />

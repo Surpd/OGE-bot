@@ -324,7 +324,7 @@ async def start(
         message,
         repository,
         "Выберите раздел в меню.",
-        reply_markup=main_menu(has_session=has_session),
+        reply_markup=main_menu(has_session=has_session, message=message),
         visual=(build_visual("welcome", lambda: welcome_card(has_session=has_session))
                 if visual_enabled("welcome", message) else None),
     )
@@ -345,7 +345,7 @@ async def cancel(
         message,
         repository,
         "Текущий раздел закрыт.",
-        reply_markup=main_menu(has_session=has_session),
+        reply_markup=main_menu(has_session=has_session, message=message),
         visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
         visual_caption="Текущий раздел закрыт.",
     )
@@ -2673,7 +2673,7 @@ async def return_to_menu(
         repository,
         "Главное меню.",
         user_id_override=user_id,
-        reply_markup=main_menu(has_session=has_session),
+        reply_markup=main_menu(has_session=has_session, message=message),
         visual=main_menu_visual(message, has_session=has_session, user_id=user_id),
     )
 

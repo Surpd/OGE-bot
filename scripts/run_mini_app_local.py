@@ -1,6 +1,7 @@
 """Serve a built Mini App and real API together on loopback for local review."""
 
 import argparse
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -16,10 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database-url", required=True, help="Disposable loopback PostgreSQL URL")
+    parser.add_argument("--database-url", default=os.environ.get("MINI_APP_REVIEW_DATABASE_URL"),
+                        help="Disposable loopback PostgreSQL URL (or MINI_APP_REVIEW_DATABASE_URL)")
     parser.add_argument("--port", type=int, default=8019)
     parser.add_argument("--dist", type=Path, default=ROOT / "mini-app" / "dist")
     args = parser.parse_args()
+    if not args.database_url:
+        parser.error("Provide a disposable local PostgreSQL URL.")
     database = urlsplit(args.database_url)
     if (
         database.scheme not in {"postgresql", "postgres"}

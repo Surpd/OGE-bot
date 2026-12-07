@@ -1,4 +1,6 @@
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from urllib.parse import urlsplit
+
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
 from app.bot.bop_copy import LABELS
 from app.bot.bop_voice import restore_voice
@@ -14,10 +16,11 @@ def _button(text: str, data: str) -> InlineKeyboardButton:
     return InlineKeyboardButton(text=text, callback_data=data)
 
 
-def main_menu(*, has_session: bool = False) -> InlineKeyboardMarkup:
+def main_menu(*, has_session: bool = False, message: Message | None = None) -> InlineKeyboardMarkup:
     from app.config import get_settings
 
-    if get_settings().oge_adaptive_enabled:
+    settings = get_settings()
+    if settings.oge_adaptive_enabled:
         rows = [[_button("🎯 Тренировки", "nav:trainings")]]
     else:
         rows = [
@@ -26,6 +29,16 @@ def main_menu(*, has_session: bool = False) -> InlineKeyboardMarkup:
         ]
     rows.append([_button(LABELS["progress"], "nav:progress")])
     rows.append([_button("⚙️ Настройки", "nav:display")])
+    if (settings.mini_app_enabled and settings.mini_app_public_url and message is not None
+            and message.chat.type == "private" and not message.business_connection_id):
+        try:
+            target = urlsplit(settings.mini_app_public_url)
+            if target.scheme == "https" and target.hostname and not target.username:
+                rows.append([InlineKeyboardButton(
+                    text="Открыть bop Math", web_app=WebAppInfo(url=settings.mini_app_public_url),
+                )])
+        except ValueError:
+            pass  # An invalid optional launch URL must not interrupt training.
     if has_session:
         rows.insert(0, [_button("▶ Продолжить", "nav:resume")])
     return InlineKeyboardMarkup(inline_keyboard=rows)

@@ -34,7 +34,7 @@ export function goScreen(screen: NextScreen) {
       ? new URLSearchParams(location.hash.split("?")[1]).get("view") === "training"
         ? "#practice?view=training"
         : "#practice"
-      : location.hash;
+      : location.hash || "#home";
   }
   location.hash = screen === "catalog" ? "practice" : screen;
 }

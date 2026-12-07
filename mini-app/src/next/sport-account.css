@@ -174,9 +174,11 @@
   justify-content: center;
   align-items: center;
   gap: 11px;
-  height: 55px;
+  min-height: 55px;
+  border-block: 1px dashed var(--nx-line, #ada59b);
+  text-align: center;
 }
-.sport-empty-rack > span { width: 40px; height: 38px; border: 1px dashed currentColor; opacity: .28; border-radius: 8px; }
+.sport-empty-rack p { margin: .75rem; font-size: .875rem; }
 .sport-profile-link {
   display: flex;
   align-items: center;

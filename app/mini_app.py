@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import date, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -14,9 +15,9 @@ from app.adaptive.skills import title
 from app.bot.adaptive import catalog
 from app.config import Settings
 from app.mini_app_auth import authenticate
-from app.mini_app_awards import achievement_progress
-from app.mini_app_economy import arena, periods
-from app.mini_app_league import league_lock, withdraw
+from app.mini_app_awards import TERRITORIES, achievement_progress, mark_seen
+from app.mini_app_economy import arena, periods, try_sync_game
+from app.mini_app_league import join, league_lock, withdraw
 from app.mini_app_math import public_catalog, saved_materials, story_question
 from app.mini_app_progress import activity, exams
 from app.mini_app_sessions import (
@@ -85,12 +86,23 @@ class Answer(Action):
 
 class Draft(Payload):
     item_id: UUID
+    attempt: int | None = Field(default=None, ge=0)
     answer: str = Field(max_length=WRITTEN_NOTE_LIMIT)
     revision: int = Field(ge=1, le=2**31 - 1)
 
 
+class Membership(Payload):
+    participate: bool
+    ends_on: date
+
+
+class SeenAwards(Payload):
+    ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
+        min_length=1, max_length=50,
+    )
+
+
 class Preferences(Payload):
-    ranked: bool | None = None
     daily_goal: Literal[3, 5, 10] | None = None
     alias: str | None = Field(default=None, max_length=24)
     avatar: Literal["avatar", "win", "coach", "think", "phone"] | None = None
@@ -103,7 +115,6 @@ class Preferences(Payload):
 
 def public_preferences(data: dict[str, Any]) -> dict[str, Any]:
     return {
-        "ranked": data.get("mini_app_ranked", False),
         "daily_goal": data.get("mini_app_goal", 5),
         "alias": data.get("mini_app_alias", ""),
         "avatar": data.get("mini_app_avatar", "avatar"),
@@ -186,6 +197,7 @@ def router(settings: Settings) -> APIRouter:
         written = await summary(pool, learner) if settings.oge_part2_enabled else {}
         async with pool.acquire() as conn, conn.transaction():
             owner = await owner_id(conn, learner)
+            await try_sync_game(conn, owner)
             records = await history(conn, owner)
             counts = {row["family_id"]: row for row in insights["families"]}
             progress = {}
@@ -205,10 +217,7 @@ def router(settings: Settings) -> APIRouter:
             game["territories"] = [
                 {"id": area, "confirmed": confirmed, "target": len(families),
                  "earned": confirmed == len(families) > 0}
-                for area, numbers in [
-                    ("scenarios", range(1, 6)), ("algebra", range(6, 15)),
-                    ("geometry", range(15, 20)),
-                ]
+                for area, numbers in TERRITORIES.items()
                 for families in [[f for f, n in topics.items() if n in numbers]]
                 for confirmed in [sum(progress.get(f, {}).get("stage") == Stage.CONFIRMED
                                       for f in families)]
@@ -300,6 +309,8 @@ def router(settings: Settings) -> APIRouter:
                 row, item = await require_active_item(conn, owner, session_id, payload.item_id)
                 if item["outcome"] != "issued" or str(item["id"]) in state.get("exam_entries", {}):
                     raise HTTPException(409, detail="item_already_completed")
+                if payload.attempt is not None and payload.attempt != item["attempts"]:
+                    raise HTTPException(409, detail="stale_attempt")
                 if len(payload.answer) > MAX_ANSWER:
                     raise HTTPException(422, detail="draft_too_long")
             if "\x00" in payload.answer:
@@ -396,6 +407,30 @@ def router(settings: Settings) -> APIRouter:
         except (IndexError, ValueError, RuntimeError, KeyError, OSError) as exc:
             raise HTTPException(404, detail="material_not_found") from exc
 
+    @routes.put("/league/membership")
+    async def membership(request: Request, payload: Membership) -> dict[str, bool]:
+        repo, learner = repo_learner(request, settings)
+        async with repo._pool.acquire() as conn, conn.transaction():
+            owner = await owner_id(conn, learner)
+            await league_lock(conn)
+            now = await conn.fetchval("SELECT clock_timestamp()")
+            if payload.ends_on != periods(now)[2].date() + timedelta(days=7):
+                raise HTTPException(409, detail="league_week_changed")
+            if payload.participate:
+                await join(conn, owner, learner, now)
+            else:
+                await withdraw(conn, owner, now)
+        return {"saved": True}
+
+    @routes.post("/awards/seen")
+    async def seen(request: Request, payload: SeenAwards) -> dict[str, bool]:
+        repo, learner = repo_learner(request, settings)
+        async with repo._pool.acquire() as conn, conn.transaction():
+            owner = await owner_id(conn, learner)
+            now = await conn.fetchval("SELECT clock_timestamp()")
+            await mark_seen(conn, owner, payload.ids, now)
+        return {"saved": True}
+
     @routes.put("/preferences")
     async def save_preferences(request: Request, payload: Preferences) -> dict[str, Any]:
         repo, learner = repo_learner(request, settings)
@@ -408,8 +443,6 @@ def router(settings: Settings) -> APIRouter:
             if any(not (char.isalnum() or char in " _-") for char in alias):
                 raise HTTPException(422, detail="invalid_alias")
             data["mini_app_alias"] = alias
-        if payload.ranked is not None:
-            data["mini_app_ranked"] = payload.ranked
         if payload.daily_goal is not None:
             data["mini_app_goal"] = payload.daily_goal
         async with repo._pool.acquire() as conn, conn.transaction():
@@ -422,11 +455,6 @@ def router(settings: Settings) -> APIRouter:
                 )
                 if earned != len(payload.favorites):
                     raise HTTPException(422, detail="unearned_favorite")
-            if payload.ranked is False:
-                await league_lock(conn)
-                now = await conn.fetchval("SELECT clock_timestamp()")
-                _, _, week, _ = periods(now)
-                await withdraw(conn, owner, week.date())
             prefs = await conn.fetchval(
                 "UPDATE users SET preferences=preferences || $2 WHERE id=$1 RETURNING preferences",
                 owner, json.dumps(data),

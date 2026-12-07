@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CollectionScore, FavoriteRack } from "./ProfilePresentation";
 import { MetricRail } from "./ArenaPresentation";
 import { ClubMedal } from "./ClubGallery";
@@ -28,14 +28,19 @@ export default function LiveCollection({
   awards,
   favorites,
   onPin,
+  onSeen,
 }: {
   awards: LiveAward[];
   favorites: string[];
+  onSeen: (id: string) => Promise<void>;
   onPin: (ids: string[]) => Promise<void>;
 }) {
   const [selectedId, select] = useState<string>(),
     [filter, setFilter] = useState("all");
   const selected = awards.find((award) => award.id === selectedId);
+  useEffect(() => {
+    if (selected?.earned && !selected.seen_at) void onSeen(selected.id);
+  }, [selected?.id, selected?.earned, selected?.seen_at, onSeen]);
   const art = selected && describeAward(selected, awards);
   const shown = awards.filter((award) => filter === "all" ||
     (filter === "earned" ? award.earned : favorites.includes(award.id)));
@@ -126,12 +131,17 @@ export function NewAward({
   award,
   awards,
   close,
+  openCollection,
+  onSeen,
 }: {
   award: LiveAward;
   awards: LiveAward[];
   close: () => void;
+  openCollection: () => void;
+  onSeen: (id: string) => Promise<void>;
 }) {
   const art = describeAward(award, awards);
+  useEffect(() => { if (!award.seen_at) void onSeen(award.id); }, [award.id, award.seen_at, onSeen]);
   return (
     <Sheet
       title="Новая награда"
@@ -145,7 +155,8 @@ export function NewAward({
       </div>
       <h2>{art.title}</h2>
       <BopBeat event="award" />
-      <Action onPress={close}>Забрать</Action>
+      <Action onPress={close}>Готово</Action>
+      <button className="nx-inline" onClick={openCollection}>Открыть коллекцию</button>
     </Sheet>
   );
 }

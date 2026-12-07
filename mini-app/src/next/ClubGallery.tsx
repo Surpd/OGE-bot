@@ -15,17 +15,19 @@ export function ClubMedal({
   family,
   tier,
   title = "",
+  collectible,
 }: {
   family: ArtFamily;
   tier: number;
   title?: string;
+  collectible?: string;
 }) {
   return (
-    <span className="club-medal nx-aw-art" data-master={tier === 5}>
+    <span className="club-medal nx-aw-art" data-master={!collectible && tier === 5}>
       <img
         alt={title}
         loading="lazy"
-        src={
+        src={collectible ? `./club/awards/${collectible}.webp` :
           "./club/awards/" +
           family +
           "-" +

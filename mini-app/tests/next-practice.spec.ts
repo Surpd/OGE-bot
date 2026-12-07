@@ -54,9 +54,68 @@ test("the personal branch resumes a run and restores the map on exit", async ({ 
   await page.getByRole("button", { name: "Выйти из занятия" }).click();
   await expect(page).toHaveURL(/#practice$/);
   await expect(personal).toBeInViewport();
-  await expect(personal).toHaveText("Продолжить");
+  await expect(personal).toHaveText("Продолжить персональную тренировку");
   await personal.click();
   await expect(page).toHaveURL(/#solve$/);
+});
+
+test("the route follows its stations at narrow widths, in both themes and with enlarged text", async ({ page }) => {
+  for (const theme of ["light", "dark"]) {
+    await page.goto(`/next.html?demo=1&theme=${theme}#practice`);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.locator(".pp-node")).toHaveCount(27);
+    await expect(page.locator(".pp-in-progress").first()).toBeVisible();
+    await expect(page.locator(".pp-unavailable").first()).toBeVisible();
+    await expect(page.locator(".pp-map-bop")).toHaveCount(0);
+
+    for (const fontSize of ["100%", "125%"]) {
+      await page.evaluate(async (size) => {
+        document.documentElement.style.fontSize = size;
+        await document.fonts.ready;
+      }, fontSize);
+      for (const width of [360, 390, 430]) {
+        await page.setViewportSize({ width, height: 565 });
+        await expect.poll(() => page.evaluate(() => {
+          if (document.documentElement.scrollWidth > innerWidth + 1) return "page overflows";
+          for (const map of document.querySelectorAll(".pp-path")) {
+            const bounds = map.getBoundingClientRect();
+            const path = map.querySelector(".pp-track-base")?.getAttribute("d") ?? "";
+            const endpoints = path.split(" C ").slice(1).map((curve) =>
+              curve.split(", ").at(-1)?.split(" ").map(Number) ?? []);
+            const pins = [...map.querySelectorAll(".pp-pin, .pp-personal-node")];
+            if (endpoints.length !== pins.length + 1) return "track points missing";
+            let previousBottom = bounds.top;
+            for (const row of map.querySelectorAll("li")) {
+              const rowBounds = row.getBoundingClientRect();
+              const copy = row.querySelector(".pp-node-copy") as HTMLElement;
+              const box = copy.getBoundingClientRect();
+              if (box.top < previousBottom - 1 || box.bottom > rowBounds.bottom + 1)
+                return `label crosses its row: ${copy.textContent}`;
+              if (box.left < bounds.left - 1 || box.right > bounds.right + 1)
+                return `label crosses the map: ${copy.textContent}`;
+              if (copy.scrollWidth > copy.clientWidth + 1)
+                return `label overflows by ${copy.scrollWidth - copy.clientWidth}px: ${copy.textContent}`;
+              previousBottom = rowBounds.bottom;
+            }
+            for (const [index, pin] of pins.entries()) {
+              const box = pin.getBoundingClientRect();
+              const [x, y] = endpoints[index];
+              if (Math.abs(x + bounds.left - (box.left + box.width / 2)) > 1 ||
+                Math.abs(y + bounds.top - (box.top + box.height / 2)) > 1)
+                return "track detached from a station";
+            }
+          }
+          return "aligned";
+        }), { message: `${width}px, ${theme}, text ${fontSize}` }).toBe("aligned");
+      }
+    }
+
+    await page.setViewportSize({ width: 360, height: 565 });
+    await page.getByRole("button", { name: "Перейти к разделу или номеру" }).click();
+    await page.getByLabel("К номеру").selectOption("21");
+    await page.locator("#practice-node-21 .pp-node").click();
+    await expect(page.getByRole("dialog").getByRole("checkbox").first()).toBeInViewport();
+  }
 });
 
 test("personal launch and custom type selection reach the shared solver", async ({ page }) => {

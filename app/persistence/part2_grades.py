@@ -138,13 +138,14 @@ async def reserve(
             return notice + " Работа сохранена.", []
         await conn.execute(
             """INSERT INTO part2_grades(issue_id,revision,model,prompt_version,rubric_version,
-            status,reserved_usd) VALUES ($1,$2,$3,$4,$5,'pending',$6)""",
+            status,reserved_usd,game_channel) VALUES ($1,$2,$3,$4,$5,'pending',$6,$7)""",
             issue,
             revision,
             s.oge_grading_model,
             PROMPT_VERSION,
             version,
             ceiling(s),
+            "mini_app" if web_photo else "bot",
         )
         await conn.execute("UPDATE part2_issues SET revision=revision+1 WHERE id=$1", issue)
         return "", list(work)

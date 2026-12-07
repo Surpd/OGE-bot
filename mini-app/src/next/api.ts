@@ -8,6 +8,8 @@ export type LiveAward = {
   current: number;
   target: number;
   earned: boolean;
+  seen_at?: string | null;
+  earned_at?: string | null;
 };
 export interface Bootstrap {
   personal_plan?: {
@@ -42,10 +44,11 @@ export interface Bootstrap {
       ends_on: string;
       tier?: "bronze" | "silver" | "gold" | "diamond";
       tier_index?: number;
+      last_result?: { week: string; rank: number | null; xp: number; participants: number } | null;
       promotion_boundary?: number | null;
       entries: { name: string; xp: number; rank: number; is_you: boolean }[];
     };
-    season: Meter & { id: string; ends_on: string };
+    season: Meter & { id: string; starts_on?: string; ends_on: string };
     territories: {
       id: string;
       confirmed: number;
@@ -181,6 +184,8 @@ export function errorLabel(e: unknown) {
   if (e instanceof ApiError) {
     if (e.status === 401 || e.status === 403)
       return "Открой приложение из Telegram, чтобы подтвердить учётную запись.";
+    if (e.detail === "league_week_changed")
+      return "Началась новая неделя. Проверь условия и подтверди участие.";
     if (e.detail === "no_errors_to_review")
       return "Пока нет ошибок для повторения.";
     if (e.detail === "active_session_exists")

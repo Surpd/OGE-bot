@@ -9,13 +9,13 @@ import asyncpg
 async def activity(conn: asyncpg.Connection, owner: UUID) -> list[dict[str, Any]]:
     rows = await conn.fetch(
         """SELECT (occurred AT TIME ZONE 'Europe/Moscow')::date AS day,
-                  count(DISTINCT (source,task)) AS answered,
-                  count(DISTINCT (source,task)) FILTER(WHERE outcome='correct') AS correct,
-                  count(DISTINCT (source,task)) FILTER(
-                    WHERE outcome='correct' AND attempt=1 AND assisted=false
+                  count(DISTINCT (source_type,source)) AS answered,
+                  count(DISTINCT (source_type,source)) FILTER(WHERE outcome='correct') AS correct,
+                  count(DISTINCT (source_type,source)) FILTER(
+                    WHERE outcome='correct' AND attempt=1 AND assisted=false AND number<=19
                   ) AS independent
-           FROM adaptive_evidence
-           WHERE owner=$1 AND outcome IN ('correct','wrong')
+           FROM mini_app_activity
+           WHERE owner=$1
              AND occurred >= (
                ((now() AT TIME ZONE 'Europe/Moscow')::date-13)::timestamp
                AT TIME ZONE 'Europe/Moscow'

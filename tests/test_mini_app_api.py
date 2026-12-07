@@ -19,9 +19,9 @@ from app.main import _run_schema_migrations, create_app
 from app.math.diagram_font import diagram_font
 from app.mini_app import PREFIX
 from app.mini_app_auth import AUTH_MAX_AGE_SECONDS, telegram_learner
-from app.mini_app_awards import achievement_progress
+from app.mini_app_awards import achievement_progress, earn, mark_seen
 from app.mini_app_economy import arena, periods
-from app.mini_app_league import deposit, honours, league_lock, standings, withdraw
+from app.mini_app_league import honours, join, project_league, standings, withdraw
 from app.mini_app_sessions import owner_id
 from app.persistence.part2_bank import import_bank
 from app.persistence.part2_training import Part2Training
@@ -124,7 +124,8 @@ async def test_training_idempotency_archive_and_isolation(api) -> None:
     assert initial.json()["arena"]["xp"] == 0
     assert len(initial.json()["catalog"]["stories"]) >= 6
     assert (await client.put(
-        "preferences", headers=headers, json={"ranked": True},
+        "league/membership", headers=headers,
+        json={"participate": True, "ends_on": initial.json()["arena"]["league"]["ends_on"]},
     )).status_code == 200
     start = {"request_id": str(uuid4()), "mode": "number", "number": 6, "count": 1}
     starts = await asyncio.gather(
@@ -145,6 +146,11 @@ async def test_training_idempotency_archive_and_isolation(api) -> None:
         )
         assert draft.status_code == 200, draft.text
         assert draft.json()["item"]["draft"] == "321"
+    stale = await client.put(
+        f"{path}/draft", headers=headers,
+        json={"item_id": item, "revision": 100, "answer": "old attempt", "attempt": 1},
+    )
+    assert stale.status_code == 409
     boot = await client.get("bootstrap", headers=headers)
     assert boot.json()["active_session"]["item"]["draft"] == "321"
     invalid = await client.post(
@@ -177,7 +183,7 @@ async def test_training_idempotency_archive_and_isolation(api) -> None:
     assert updated["progress"]["activity"][0]["independent"] == 1
     earned = next(award for award in updated["awards"] if award["id"] == "independent-1")
     assert earned["earned"] is True
-    prefs = {"favorites": ["independent-1"], "ranked": True, "haptics": False, "alias": "Комета"}
+    prefs = {"favorites": ["independent-1"], "haptics": False, "alias": "Комета"}
     response = await client.put("preferences", headers=headers, json=prefs)
     assert response.status_code == 200, response.text
     owner_preferences = response.json()["preferences"]
@@ -401,43 +407,65 @@ async def test_league_closed_week_minimum_and_promotion(api) -> None:
         tx = conn.transaction()
         await tx.start()
         try:
-            await league_lock(conn)
             users = [learner() for _ in range(4)]
             owners = [await owner_id(conn, user) for user in users]
             sparse_week = date(2025, 1, 6)
             eligible = sparse_week + timedelta(days=7)
             following = eligible + timedelta(days=7)
-            new = await standings(conn, owners[0], users[0], sparse_week, False)
-            assert new["tier"] == "bronze"
+            sparse_join = datetime(2025, 1, 6, 9, tzinfo=UTC)
+            entered = sparse_join + timedelta(days=7)
+            new = await standings(conn, owners[0], users[0], sparse_week)
+            assert new["tier"] == "bronze" and not new["opted_in"]
             assert new["rank"] is None
             for owner, user in zip(owners[:2], users[:2], strict=True):
-                await deposit(conn, owner, user, sparse_week, 20)
-            sparse = await standings(conn, owners[0], users[0], sparse_week, True)
+                await join(conn, owner, user, sparse_join)
+                await project_league(conn, owner, sparse_join + timedelta(minutes=1), 20)
+            sparse = await standings(conn, owners[0], users[0], sparse_week)
             assert sparse["participants"] == 2
             assert sparse["rank"] is None and sparse["promotion_boundary"] is None
             assert sparse["entries"] == []
+
+            await project_league(conn, owners[0], entered - timedelta(minutes=1), 10)
             for points, owner, user in zip((40, 30, 20, 10), owners, users, strict=True):
-                await deposit(conn, owner, user, eligible, points)
+                await join(conn, owner, user, entered)
+                await join(conn, owner, user, entered + timedelta(minutes=1))
+                await project_league(conn, owner, entered + timedelta(minutes=2), points)
             assert await honours(conn, owners[0]) == []
-            live = await standings(conn, owners[0], users[0], eligible, True)
-            assert live["rank"] == 1
+            await withdraw(conn, owners[0], entered + timedelta(minutes=3))
+            assert not (await standings(conn, owners[0], users[0], eligible))["opted_in"]
+            await join(conn, owners[0], users[0], entered + timedelta(minutes=5))
+            await project_league(conn, owners[0], entered + timedelta(minutes=4), 10)
+            await project_league(conn, owners[0], entered + timedelta(minutes=6), 10)
+            live = await standings(conn, owners[0], users[0], eligible)
+            assert live["rank"] == 1 and live["xp"] == 50
             assert live["promotion_boundary"] == 1
             assert live["promotion_tier"] == "silver"
             assert all("owner" not in entry for entry in live["entries"])
-            promoted = await standings(conn, owners[0], users[0], following, True)
+            pending_id = await conn.fetchval(
+                """INSERT INTO mini_app_game_dirty(owner,source,task)
+                   VALUES($1,'ordinary','pending-answer') RETURNING id""", owners[0],
+            )
+            assert (await standings(conn, owners[0], users[0], following))["tier"] == "bronze"
+            assert await honours(conn, owners[0]) == []
+            await conn.execute("DELETE FROM mini_app_game_dirty WHERE id=$1", pending_id)
+            promoted = await standings(conn, owners[0], users[0], following)
             assert promoted["tier"] == "silver"
+            assert not promoted["opted_in"]
             assert promoted["rank"] is None and promoted["participants"] == 0
             expected = {"league-win-bronze", "league-promotion-silver"}
             assert {award_id for award_id, _ in await honours(conn, owners[0])} == expected
-            assert (await standings(conn, owners[1], users[1], following, True))["tier"] == "bronze"
-            await withdraw(conn, owners[0], following)
-            assert {award_id for award_id, _ in await honours(conn, owners[0])} == expected
+            assert (await standings(conn, owners[1], users[1], following))["tier"] == "bronze"
+            await project_league(conn, owners[0], entered + timedelta(minutes=7), 10)
+            assert await conn.fetchval(
+                "SELECT points FROM mini_app_league_standings WHERE owner=$1 AND week=$2",
+                owners[0], eligible,
+            ) == 50
         finally:
             await tx.rollback()
 
 
 @pytest.mark.asyncio
-async def test_prior_daily_and_quarter_achievements_are_materialized_on_return(api) -> None:
+async def test_historical_awards_keep_original_dates_and_acknowledge_separately(api) -> None:
     _, pool, _ = api
     async with pool.acquire() as conn:
         tx = conn.transaction()
@@ -446,33 +474,98 @@ async def test_prior_daily_and_quarter_achievements_are_materialized_on_return(a
             user = learner()
             owner = await owner_id(conn, user)
             await conn.execute(
-                """WITH sources AS (
-                       INSERT INTO issued_problems
-                           (user_id,family_id,generator_version,fingerprint,snapshot)
-                       SELECT $1,'OGE06-F001-ADD','test',n::text,'{}'
-                       FROM generate_series(0,51) n RETURNING id,fingerprint
-                   )
-                   INSERT INTO mini_app_xp(
-                       owner,source,variant,points,independent,corrected,occurred
-                   )
-                   SELECT $1,id,fingerprint,
-                          CASE WHEN fingerprint::int BETWEEN 10 AND 12 THEN 5 ELSE 10 END,
-                          fingerprint::int NOT BETWEEN 10 AND 12,
-                          fingerprint::int BETWEEN 10 AND 12,
+                """INSERT INTO mini_app_season_epoch(started_at) VALUES('2025-01-06 09:00+00')
+                   ON CONFLICT (singleton) DO UPDATE SET started_at=excluded.started_at""",
+            )
+            await conn.execute(
+                """INSERT INTO mini_app_xp
+                       (owner,source,variant,points,independent,corrected,occurred)
+                   SELECT $1,n::text,n::text,10,true,false,
                           '2025-01-06 09:00:00+00'::timestamptz+
-                          make_interval(days=>fingerprint::int/10)
-                   FROM sources""",
+                          make_interval(days=>n/10,mins=>n%10)
+                   FROM generate_series(0,51) n""",
+                owner,
+            )
+            await conn.execute(
+                """INSERT INTO mini_app_activity(
+                     owner,source_type,source,ordinal,variant,number,outcome,attempt,mode,channel,
+                     occurred
+                   )
+                   SELECT $1,'ordinary',n::text,1,n::text,6,'correct',1,'ordinary','bot',
+                          '2025-01-06 09:00:00+00'::timestamptz+make_interval(days=>n)
+                   FROM generate_series(0,3) n""",
                 owner,
             )
             now = datetime(2025, 4, 5, 12, 0, tzinfo=UTC)
+            await earn(conn, owner, now)
+            assert await conn.fetchval(
+                "SELECT earned_at FROM mini_app_awards WHERE owner=$1 AND award_id='streak-3'",
+                owner,
+            ) == datetime(2025, 1, 8, 9, tzinfo=UTC)
             game = await arena(conn, owner, user, {}, now)
             game["territories"] = []
             first = await achievement_progress(conn, owner, game, now)
+            pending = {row["id"]: row for row in first if row["earned"]}
+            award_id = "daily:2025-01-06:independent_three"
+            assert pending[award_id]["earned_at"] == datetime(2025, 1, 6, 9, 2, tzinfo=UTC)
+            assert pending[award_id]["seen_at"] is None
+            assert "season:2025-Q1" in pending and "season:2025-Q2" not in pending
+            assert "corrections-1" not in pending
+            await conn.execute(
+                """INSERT INTO mini_app_activity
+                       (owner,source_type,source,ordinal,variant,number,outcome,attempt,mode,
+                        channel,occurred)
+                   VALUES
+                     ($1,'ordinary','miss',1,'error-1',6,'wrong',1,'ordinary',
+                      'bot','2025-01-06 09:00+00'),
+                     ($1,'replay','too-early',1,'error-1',6,'correct',1,'replay',
+                      'bot','2025-01-06 10:00+00'),
+                     ($1,'ordinary','linked-review',1,'error-1',6,'correct',1,'mistakes',
+                      'mini_app','2025-01-07 10:00+00'),
+                     ($1,'replay','later',1,'error-1',6,'correct',1,'replay',
+                      'bot','2025-01-08 10:00+00')""",
+                owner,
+            )
+            await earn(conn, owner, now)
+            correction = await conn.fetchval(
+                "SELECT earned_at FROM mini_app_awards WHERE owner=$1 AND award_id='corrections-1'",
+                owner,
+            )
+            assert correction == datetime(2025, 1, 7, 10, tzinfo=UTC)
+            await mark_seen(conn, owner, [award_id, "xp-2500"], now)
+            await mark_seen(conn, owner, [award_id], now + timedelta(hours=1))
             second = await achievement_progress(conn, owner, game, now)
-            earned = {row["id"]: row["earned_at"] for row in first if row["earned"]}
-            assert earned == {row["id"]: row["earned_at"] for row in second if row["earned"]}
-            assert "daily:2025-01-06:independent_three" in earned
-            assert "weekly:2025-01-13:correct_three" in earned
-            assert "season:2025-Q1" in earned and "season:2025-Q2" not in earned
+            earned = {row["id"]: row for row in second if row["earned"]}
+            assert earned.keys() == pending.keys() | {"corrections-1"}
+            assert earned[award_id]["seen_at"] == now
+            assert earned[award_id]["earned_at"] == pending[award_id]["earned_at"]
+        finally:
+            await tx.rollback()
+
+
+@pytest.mark.asyncio
+async def test_confirmed_territory_award_is_earned_during_background_projection(api) -> None:
+    from app.bot.adaptive import catalog
+    from app.mini_app_economy import sync_game
+
+    _, pool, _ = api
+    async with pool.acquire() as conn:
+        tx = conn.transaction()
+        await tx.start()
+        try:
+            owner = await owner_id(conn, learner())
+            at = datetime(2025, 1, 7, 10, tzinfo=UTC)
+            await conn.executemany(
+                """INSERT INTO adaptive_skills(owner,skill,number,state,latest,policy)
+                   VALUES($1,$2,$3,jsonb_build_object('stage','confirmed',
+                          'confirmed_at',extract(epoch FROM $4::timestamptz)),$4,1)""",
+                [(owner, skill, number, at) for skill, number in catalog().items() if number <= 5],
+            )
+            assert await sync_game(conn, owner)
+            row = await conn.fetchrow(
+                """SELECT earned_at,seen_at FROM mini_app_awards
+                   WHERE owner=$1 AND award_id='territory-scenarios'""", owner,
+            )
+            assert row["earned_at"] == at and row["seen_at"] is None
         finally:
             await tx.rollback()

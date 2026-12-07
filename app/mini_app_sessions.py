@@ -20,8 +20,7 @@ from app.adaptive.store import restore, sync
 from app.bot.adaptive import _select, catalog
 from app.bot.mixed_training import _is_correct
 from app.bot.task_view import answer_instruction
-from app.mini_app_economy import award, periods
-from app.mini_app_league import deposit, league_lock
+from app.mini_app_economy import game_lock, periods, try_sync_game
 from app.mini_app_math import (
     STORIES,
     input_spec,
@@ -47,7 +46,7 @@ async def owner_id(conn: asyncpg.Connection, learner: int) -> UUID:
 
 
 async def lock_owner(conn: asyncpg.Connection, owner: UUID) -> None:
-    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 352))", str(owner))
+    await game_lock(conn, owner)
 
 
 async def current(conn: asyncpg.Connection, owner: UUID) -> asyncpg.Record | None:
@@ -112,7 +111,8 @@ async def remember(
 async def read_item(conn: asyncpg.Connection, session: asyncpg.Record) -> asyncpg.Record | None:
     return await conn.fetchrow(
         """SELECT p.*,(SELECT count(*) FROM attempts WHERE problem_id=p.id) AS attempts,
-           EXISTS(SELECT FROM mini_app_xp WHERE source=p.id AND independent) AS independent
+           EXISTS(SELECT FROM mini_app_xp WHERE owner=p.user_id AND source_type='ordinary'
+                  AND source=p.id::text AND independent) AS independent
            FROM issued_problems p WHERE p.user_id=$1 AND p.id=$2 AND p.session_id=$3""",
         session["user_id"], session["active_problem_id"], session["id"],
     )
@@ -400,6 +400,7 @@ async def finalize(
                 [(UUID(item), "solved" if event["correct"] else "failed")
                  for item, event in entries.items()],
             )
+    await try_sync_game(conn, owner)
     await project(conn, owner)
     total = await conn.fetchrow(
         """SELECT count(*) AS total, count(*) FILTER(WHERE p.outcome='solved') AS correct,
@@ -415,7 +416,8 @@ async def finalize(
                )
            )) AS independent,
            coalesce(sum(x.points),0) AS xp
-           FROM issued_problems p LEFT JOIN mini_app_xp x ON x.source=p.id
+           FROM issued_problems p LEFT JOIN mini_app_xp x
+           ON x.owner=p.user_id AND x.source_type='ordinary' AND x.source=p.id::text
            WHERE p.session_id=$1""",
         row["id"],
     )
@@ -439,6 +441,7 @@ async def finalize(
         "UPDATE sessions SET state=$2,finished_at=clock_timestamp() WHERE id=$1",
         row["id"], json.dumps(state, ensure_ascii=False),
     )
+    await try_sync_game(conn, owner)
 
 
 async def apply_action(
@@ -514,19 +517,6 @@ async def record_answer(
                ON CONFLICT DO NOTHING""",
             row["user_id"], day, correct, now,
         )
-    if correct and mode not in {*SCORED_MODES, "mistakes"}:
-        await project(conn, row["user_id"])
-        learner, ranked = await conn.fetchrow(
-            """SELECT telegram_user_id,preferences->>'mini_app_ranked'='true'
-               FROM users WHERE id=$1""", row["user_id"],
-        )
-        if ranked:
-            await league_lock(conn)
-            now = await conn.fetchval("SELECT clock_timestamp()")
-        points = await award(conn, row["user_id"], item, attempt, now)
-        if ranked and points:
-            _, _, week_start, _ = periods(now)
-            await deposit(conn, row["user_id"], learner, week_start.date(), points)
     if mode != "exam":
         await conn.execute(
             """INSERT INTO attempts(problem_id,user_id,attempt_no,raw_answer,is_correct,used_hint,
@@ -541,3 +531,5 @@ async def record_answer(
     await conn.execute(
         "UPDATE sessions SET state=$2 WHERE id=$1", row["id"], json.dumps(state, ensure_ascii=False)
     )
+    if mode != "exam":
+        await try_sync_game(conn, row["user_id"])

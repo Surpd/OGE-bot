@@ -14,10 +14,8 @@ import {
 } from "./practice-model";
 import "./practice.css";
 
-const routePositions = [35, 54, 65, 50, 34, 55, 43, 62, 48];
+const routePositions = [35, 58, 65, 61, 34, 58, 39, 62, 37];
 const territoryArt = { practical: "practice", algebra: "algebra", geometry: "geometry", written: "exam" } as const;
-const territoryPoses = { practical: "map", algebra: "walk", geometry: "lean", written: "sit" } as const;
-const nodeGap = 66;
 type View = "route" | "training";
 type Go = (screen: NextScreen) => void;
 
@@ -48,18 +46,23 @@ function initialContext() {
   return { view: (context.training ? "training" : "route") as View, selected: context.node };
 }
 
-function pathFor(length: number) {
-  const center = nodeGap / 2;
-  let path = `M50 0 C50 8 ${routePositions[0]} 11 ${routePositions[0]} ${center}`;
-  for (let index = 1; index < length; index++) {
-    const previous = routePositions[(index - 1) % routePositions.length];
-    const current = routePositions[index % routePositions.length];
-    const y = index * nodeGap + center;
-    path += ` C${previous} ${y - 24} ${current} ${y - 36} ${current} ${y}`;
+function routePath(map: HTMLElement) {
+  const bounds = map.getBoundingClientRect();
+  const middle = bounds.width / 2;
+  const points = [{ x: middle, y: 0 }];
+  for (const pin of map.querySelectorAll(".pp-pin, .pp-personal-node")) {
+    const box = pin.getBoundingClientRect();
+    points.push({ x: box.left + box.width / 2 - bounds.left, y: box.top + box.height / 2 - bounds.top });
   }
-  const last = routePositions[(length - 1) % routePositions.length];
-  const end = length * nodeGap;
-  return path + ` C${last} ${end - 15} 50 ${end - 10} 50 ${end}`;
+  points.push({ x: middle, y: bounds.height });
+  let path = `M ${middle} 0`;
+  for (let index = 1; index < points.length; index++) {
+    const previous = points[index - 1];
+    const point = points[index];
+    const midpoint = (previous.y + point.y) / 2;
+    path += ` C ${previous.x} ${midpoint}, ${point.x} ${midpoint}, ${point.x} ${point.y}`;
+  }
+  return path;
 }
 
 function MapTerritory({
@@ -75,7 +78,20 @@ function MapTerritory({
   busy: boolean;
   live: boolean;
 }) {
-  const path = pathFor(nodes.length);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const [path, setPath] = useState("");
+
+  useLayoutEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const measure = () => setPath(routePath(map));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(map);
+    // A row can move other pins even if the total height remains the same.
+    for (const row of map.querySelectorAll("li")) observer.observe(row);
+    return () => observer.disconnect();
+  }, [nodes, recommend]);
   return (
     <section className={`pp-territory pp-${territory.id}`} id={`practice-${territory.id}`} aria-labelledby={`pp-title-${territory.id}`}>
       <header className="pp-territory-head">
@@ -83,8 +99,8 @@ function MapTerritory({
         <h2 id={`pp-title-${territory.id}`}>{territory.title}</h2>
         <span>№{territory.range}</span>
       </header>
-      <div className="pp-path">
-        <svg className="pp-track" viewBox={`0 0 100 ${nodes.length * nodeGap}`} preserveAspectRatio="none" aria-hidden="true">
+      <div className="pp-path" ref={mapRef}>
+        <svg className="pp-track" aria-hidden="true">
           <path className="pp-track-base" d={path} vectorEffect="non-scaling-stroke" />
           <path className="pp-track-markers" d={path} vectorEffect="non-scaling-stroke" />
         </svg>
@@ -99,7 +115,6 @@ function MapTerritory({
               : summarizeNode(node, progress);
             const story = storyIcons[id as keyof typeof storyIcons];
             const recommendation = id === recommend;
-            const poseIndex = territory.id === "practical" ? 2 : 3;
             return <li key={id} id={`practice-node-${id}`} style={style} className={x >= 50 ? "pp-left" : ""}>
               <button type="button" className={`pp-node pp-${stats.status}`} onClick={() => open(id)}>
                 <span className="pp-pin">{node.number ?? (story ? <img src={`./club/practice/${story}.webp`} alt="" /> : <ProductIcon name="practice" size={32} />)}</span>
@@ -114,10 +129,9 @@ function MapTerritory({
               {recommendation && <div id="practice-personal" className="pp-personal-branch">
                 <button type="button" className="pp-personal-node" onClick={personal} disabled={busy} aria-label={resumePersonal ? "Продолжить персональную тренировку" : "Начать персональную тренировку"}>
                   <ProductIcon name="personal" size={27} />
-                  <span>{resumePersonal ? "Продолжить" : "Персональная"}</span>
+                  <span>{resumePersonal ? "Продолжить персональную тренировку" : "Персональная тренировка"}</span>
                 </button>
               </div>}
-              {index === poseIndex && !recommendation && <img src={`./club/poses/${territoryPoses[territory.id]}.webp`} className="pp-map-bop" alt="" loading="lazy" />}
             </li>;
           })}
         </ol>

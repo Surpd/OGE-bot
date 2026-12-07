@@ -122,10 +122,11 @@ export default function LiveApp() {
     [compose, setCompose] = useState(false),
     [authKey, keyInput] = useState("");
   const [pending, setPending] = useState<Start | null>(null);
-  const [newAwards, setNewAwards] = useState<string[]>([]);
-  const [showNewAward, setShowNewAward] = useState(false);
+  const [revealId, setRevealId] = useState<string>();
+  const newAwards = data?.awards.filter((award) => award.earned && !award.seen_at).map((award) => award.id) ?? [];
   const [recommendationChanged, setRecommendationChanged] = useState(false);
-  const earned = useRef<Set<string> | null>(null);
+  const actionVersion = useRef(0);
+  const solverBack = useRef<(() => void) | null>(null);
   const lastRecommendation = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (hybrid.enabled && hybrid.theme) document.documentElement.dataset.theme = hybrid.theme;
@@ -143,16 +144,10 @@ export default function LiveApp() {
     return id;
   };
   const refresh = useCallback(async (signal?: AbortSignal) => {
+    const version = actionVersion.current;
     const next = await api<Bootstrap>("/bootstrap", "GET", undefined, signal);
     if (signal?.aborted) return;
-    const earnedNow = new Set(
-      next.awards.filter((a) => a.earned).map((a) => a.id),
-    );
-    if (earned.current) {
-      const fresh = [...earnedNow].filter((id) => !earned.current!.has(id));
-      if (fresh.length) setNewAwards((q) => [...new Set([...q, ...fresh])]);
-    }
-    earned.current = earnedNow;
+
     const resultId = location.hash.startsWith("#result?")
       ? new URLSearchParams(location.hash.split("?")[1]).get("session")
       : null;
@@ -166,6 +161,7 @@ export default function LiveApp() {
           )
         : null;
     if (signal?.aborted) return;
+    if (version !== actionVersion.current) return;
     setData(next);
     if (hybrid.enabled && next.personal_plan?.length) {
       const signature = JSON.stringify(next.personal_plan.map((item) => item.family_id));
@@ -199,8 +195,8 @@ export default function LiveApp() {
   useEffect(() => {
     document.title = titles[screen] + " · bop Math";
     return telegram.back(screen !== "home", () => {
-      if (screen === "solve") leaveSolver("practice");
-      else if (history.length > 1) history.back();
+      if (screen === "solve" && solverBack.current) return solverBack.current();
+      if (history.length > 1) history.back();
       else goScreen("home");
     });
   }, [screen]);
@@ -240,6 +236,7 @@ export default function LiveApp() {
         ...request,
         request_id: stableId(key),
       });
+      actionVersion.current++;
       ids.current.delete(key);
       setSession(next);
       goScreen("solve");
@@ -252,11 +249,20 @@ export default function LiveApp() {
     if (a.type === "draft") {
       draftRevision.current =
         Math.max(draftRevision.current, session.item?.draft_revision ?? 0) + 1;
-      await api(path, "PUT", {
+      const saved = await api<ServerSolveSession>(path, "PUT", {
         answer: a.answer ?? "",
         item_id: a.itemId,
         revision: draftRevision.current,
+        attempt: session.item?.attempts,
       });
+      const item = saved.item;
+      if (item && saved.id === session.id && item.id === a.itemId) {
+        actionVersion.current++;
+        setSession((current) => current?.id === saved.id && current.status === "active" &&
+          current.item?.id === item.id && current.item.attempts === item.attempts &&
+          current.item.outcome === "issued" && (current.item.draft_revision ?? 0) <= (item.draft_revision ?? 0)
+          ? { ...current, item: { ...current.item, draft: item.draft, draft_revision: item.draft_revision } } : current);
+      }
       return;
     }
     const key = JSON.stringify([
@@ -283,6 +289,7 @@ export default function LiveApp() {
                 ? { answer: a.answer, attempt: a.attempt ?? 0 }
                 : {}),
             });
+      actionVersion.current++;
       ids.current.delete(key);
       setSession(next);
       setError("");
@@ -331,7 +338,15 @@ export default function LiveApp() {
   const targetAward = data?.awards
     .filter((a) => !a.earned && a.target > 0)
     .sort((a, b) => b.current / b.target - a.current / a.target)[0];
+  const reveal = data?.awards.find((award) => award.id === revealId);
   const obtained = data?.awards.find((a) => a.id === newAwards[0]);
+  const markSeen = useCallback(async (id: string) => {
+    try {
+      await api("/awards/seen", "POST", { ids: [id] });
+      setData((current) => current && ({ ...current, awards: current.awards.map((award) =>
+        award.id === id ? { ...award, seen_at: award.seen_at ?? new Date().toISOString() } : award) }));
+    } catch (reason) { setError(errorLabel(reason)); }
+  }, []);
   const hybridHome = hybrid.enabled && screen === "home";
   return (
     <MotionConfig
@@ -509,13 +524,14 @@ export default function LiveApp() {
                   <ServerSolve
                     session={session}
                     onAction={action}
+                    backHandler={solverBack}
                     loadMaterial={loadMaterial}
                     refresh={refresh}
-                    exit={() => leaveSolver(session.mode === "exam" ? "exam" : "practice")}
+                    exit={() => session.status === "active" ? leaveSolver("practice") : goScreen(session.mode === "exam" ? "exam" : "practice")}
                     awardAction={obtained && (
-                      <button className="nx-award-alert" type="button" onClick={() => setShowNewAward(true)}>
+                      <button className="nx-award-alert" type="button" onClick={() => setRevealId(obtained.id)}>
                         <span>Открыта награда<strong>{describeAward(obtained, data.awards).title}</strong></span>
-                        <span>Получить <ChevronRight size={16} aria-hidden="true" /></span>
+                        <span>Посмотреть <ChevronRight size={16} aria-hidden="true" /></span>
                       </button>
                     )}
                   />
@@ -546,7 +562,10 @@ export default function LiveApp() {
                 />
               )}
               {arenaScreen && <LiveArena game={game} awards={data.awards} screen={screen} busy={busy}
-                toggleRank={() => void preference({ ranked: !game.league.opted_in })}
+                toggleRank={() => void perform(async () => {
+                  await api("/league/membership", "PUT", { participate: !game.league.opted_in, ends_on: game.league.ends_on });
+                  await refresh();
+                })}
                 startChallenge={() => void start({ mode: "challenge" })} />}
               {screen === "profile" && <section className="nx-profile">
                 <ProfileHeading onSettings={() => jump("settings")} />
@@ -650,16 +669,22 @@ export default function LiveApp() {
                 <Collection
                   awards={data.awards}
                   favorites={data.preferences.favorites}
+                  onSeen={markSeen}
                   onPin={(favorites) => preference({ favorites })}
                 />
               )}
-              {screen === "result" && showNewAward && obtained && (
+              {screen === "home" && obtained && <button className="nx-award-alert" onClick={() => setRevealId(obtained.id)}>
+                <span>Новое в коллекции<strong>{describeAward(obtained, data.awards).title}</strong></span>
+                <span>{newAwards.length} <ChevronRight size={16} /></span>
+              </button>}
+              {reveal && (
                 <Reveal
-                  award={obtained}
+                  award={reveal}
+                  onSeen={markSeen}
                   awards={data.awards}
+                  openCollection={() => { setRevealId(undefined); goScreen("awards"); }}
                   close={() => {
-                    setNewAwards((q) => q.slice(1));
-                    if (newAwards.length === 1) setShowNewAward(false);
+                    setRevealId(undefined);
                   }}
                 />
               )}

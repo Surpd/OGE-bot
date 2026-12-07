@@ -1,25 +1,20 @@
 import type { ArtFamily } from "./ClubGallery";
 import type { LiveAward } from "./api";
 const series: Record<string, [string, ArtFamily, string]> = {
-  runs: ["В ритме", "math", "Заверши тренировки с зачётным решением"],
+  runs: ["В ритме", "math", "Заверши в Mini App обычную тренировку хотя бы с одним верным ответом"],
   independent: [
     "Точный ход",
     "independent",
     "Реши с первой попытки без подсказки",
   ],
-  corrections: ["Вторая попытка", "recovery", "Исправь ошибку"],
+  corrections: ["Возвращение к задаче", "recovery", "Реши в режиме повтора вариант, в котором ошибся в предыдущий учебный день"],
   daily: ["Вызов принят", "challenge", "Реши вызовы дня в зачёт"],
   dailyChallenge: ["Три точных решения", "challenge", "Реши три задания самостоятельно за день"],
-  dailyPerfect: [
-    "Точно в цель",
-    "challenge",
-    "Заверши вызовы с верным ответом",
-  ],
   streak: ["День за днём", "streak", "Сохраняй серию учебных дней"],
   xp: ["Опыт клуба", "math", "Набери XP"],
   exam: ["Экзаменационная форма", "exam", "Набери первичные баллы в пробнике"],
   territory: ["Знаток территории", "math", "Закрепи все типы территории"],
-  weekly: ["Итог недели", "challenge", "Исправь ошибки за неделю"],
+  weekly: ["Итог недели", "challenge", "За неделю реши в режиме повтора три разных варианта с ошибками прошлых дней"],
   season: ["Кубок сезона", "season", "Набери опыт в этом сезоне"],
   league: ["На пьедестале", "league", "Выполни условие лиги"],
 };
@@ -63,5 +58,14 @@ export function describeAward(a: LiveAward, all: LiveAward[]) {
         : a.id.includes(":")
           ? name + " · " + a.id.split(":")[1]
           : name + " · " + a.target;
-  return { family, tier, title, condition };
+  const collectible = key === "xp" ? "amber-" + tier
+    : key === "territory" ? a.id
+    : key === "runs" && tier === 5 ? "finish-bell"
+    : key === "weekly" ? "keystone"
+    : key === "dailyChallenge" ? "sundial"
+    : key === "league" && a.id.includes("promotion") ? "chevrons"
+    : undefined;
+  return { family, tier, title, collectible, condition: key === "league"
+    ? a.id.includes("promotion") ? "Заверши неделю с повышением в этот дивизион" : "Займи первое место по итогам недели в этом дивизионе"
+    : condition };
 }
