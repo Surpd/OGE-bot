@@ -1,4 +1,6 @@
-# bop Math · кандидат Mini App
+# bop Math · архив кандидата 656d33d
+
+[Текущая приёмка общего профиля и лиги](../integration/README.md)
 
 [Открыть на телефоне в локальной сети](http://192.168.1.4:4189/next.html) · [Интерактивная галерея в локальной сети](http://192.168.1.4:4189/next-docs/candidate/) · [Draft PR #128](https://github.com/Surpd/OGE-bot/pull/128)
 

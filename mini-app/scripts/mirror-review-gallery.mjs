@@ -14,6 +14,7 @@ try {
 }
 await mkdir(join(destination, "polish"), { recursive: true });
 await Promise.all([
+  cp(join(source, "integration"), join(destination, "integration"), { recursive: true }),
   cp(join(source, "candidate"), join(destination, "candidate"), { recursive: true }),
   cp(join(source, "home-final"), join(destination, "home-final"), { recursive: true }),
   cp(join(source, "home-art"), join(destination, "home-art"), { recursive: true }),
@@ -22,4 +23,4 @@ await Promise.all([
     copyFile(join(source, "polish", file), join(destination, "polish", file)),
   ),
 ]);
-console.log("Галерея приёмки доступна по /next-docs/candidate/.");
+console.log("Галерея приёмки доступна по /next-docs/integration/.");

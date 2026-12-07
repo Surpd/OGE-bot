@@ -46,4 +46,4 @@ CI запускает эти проверки и интеграционные т
 Архитектура и совместимость: `specs/TRAINING_ARCHITECTURE.md`. Контракт интерфейса:
 `specs/TRAINING_UX_CONTRACT.md`. Математическое оформление, контрольные примеры
 и ограничения Telegram: `specs/MATH_PRESENTATION.md`. Порядок выпуска —
-`specs/ROADMAP.md`. Mini App и рекомендательный движок не входят в этот этап.
+`specs/ROADMAP.md`. Для отдельного кандидата Mini App в Draft PR #128 доступны [описание, проверки и материалы приёмки](mini-app/next-docs/integration/README.md).
