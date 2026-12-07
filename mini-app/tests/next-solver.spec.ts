@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { join } from "node:path";
 import type { AppState } from "../src/store";
 
-async function openSession(page: Page, ids: string[], mode = "practice") {
+async function openSession(page: Page, ids: string[], mode = "practice", theme?: "dark") {
   const now = Date.now();
   const snapshot: AppState = {
     version: 1,
@@ -27,11 +27,12 @@ async function openSession(page: Page, ids: string[], mode = "practice") {
     },
     lastAwards: [],
   };
-  await page.addInitScript((state) => {
+  await page.addInitScript(({ state, theme }) => {
+    if (theme) localStorage.setItem("bop.club.device.v1", JSON.stringify({ theme }));
     if (sessionStorage.getItem("test-seeded")) return;
-    sessionStorage.setItem("test-seeded", "1");
     localStorage.setItem("bop.next.training.v1", JSON.stringify(state));
-  }, snapshot);
+    sessionStorage.setItem("test-seeded", "1");
+  }, { state: snapshot, theme });
   await page.goto("/next.html?demo=1#solve");
   await expect(page.locator(".ln-solve")).toBeVisible({ timeout: 15_000 });
 }
@@ -69,6 +70,34 @@ test.describe("Решатель next.html", () => {
     expect((await next.boundingBox())!.y).toBeCloseTo(y, 0);
     await next.click();
     await expect(page.getByRole("heading", { name: "Задание №9 · Квадратное уравнение" })).toBeFocused();
+  });
+
+  test("в коротком WebView тёмная тема сохраняет доступ к клавишам и проверке", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 610 });
+    await openSession(page, ["15-1"], "practice", "dark");
+    await page.evaluate(() => { document.documentElement.style.fontSize = "125%"; });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await capture(page, "geometry-dark-360-short");
+    const field = page.getByRole("textbox", { name: "Ответ" });
+    await field.click();
+    const keypad = page.getByRole("group", { name: "Клавиатура" });
+    await expect(keypad.locator(".hg-row")).toHaveCount(3);
+    const digits = keypad.getByRole("button", { name: /^[0-9]$/ });
+    await expect(digits).toHaveCount(10);
+    for (const digit of await digits.all()) {
+      const bounds = await digit.boundingBox();
+      expect(bounds?.width).toBeGreaterThanOrEqual(44);
+      expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    }
+    await keypad.getByRole("button", { name: "0", exact: true }).click();
+    await keypad.getByRole("button", { name: "Запятая" }).click();
+    await keypad.getByRole("button", { name: "5", exact: true }).click();
+    await expect(field).toHaveValue("0,5");
+    await expect(page.getByRole("button", { name: "Проверить" })).toBeInViewport();
+    await field.press("Escape");
+    await expect(keypad).toHaveCount(0);
+    await page.getByRole("button", { name: "Проверить" }).click();
+    await expect(page.getByRole("button", { name: "К результату" })).toBeInViewport();
   });
 
   test("графики открываются в оригинале, увеличиваются и перемещаются", async ({ page }) => {
@@ -172,6 +201,7 @@ test.describe("Решатель next.html", () => {
 
   test("письменная самооценка подписана отдельно от кратких ответов", async ({ page }) => {
     await openSession(page, ["6-1", "21-1"], "exam");
+    await capture(page, "exam-active-light-390");
     await page.getByRole("textbox", { name: "Ответ" }).fill("10,5");
     await page.getByRole("button", { name: "Сохранить ответ" }).click();
     await page.getByRole("button", { name: "Следующее", exact: true }).click();
@@ -341,6 +371,7 @@ test("серверная практика показывает реакции и
     item,
   };
   const bootstrap = liveBootstrap(session);
+  bootstrap.awards = [{ id: "runs-1", current: 0, target: 1, earned: false }];
   await page.route("**/api/mini-app/v1/sessions/*/draft", (route) => route.fulfill({ json: {} }));
   await page.route("**/api/mini-app/v1/sessions/*/answer", async (route) => {
     const body = route.request().postDataJSON() as { attempt: number; answer: string };
@@ -355,6 +386,7 @@ test("серверная практика показывает реакции и
   });
   await page.route("**/api/mini-app/v1/sessions/*/next", async (route) => {
     bootstrap.active_session = null;
+    bootstrap.awards = [{ id: "runs-1", current: 1, target: 1, earned: true }];
     await route.fulfill({
       json: {
         ...session,
@@ -382,4 +414,10 @@ test("серверная практика показывает реакции и
   await expect(page.getByRole("heading", { name: "Изменения по типам" })).toBeVisible();
   await expect(page.getByText("Было «Нужно проверить» · Стало «Закрепляется»")).toBeVisible();
   await capture(page, "09-live-learning-result-fixture");
+  await page.getByRole("button", { name: /Открыта награда/ }).click();
+  const reveal = page.getByRole("dialog", { name: "Новая награда" });
+  await expect(reveal).toBeVisible({ timeout: 15_000 });
+  await reveal.getByRole("button", { name: "Забрать" }).click();
+  await expect(reveal).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Тренировка завершена" })).toBeVisible();
 });

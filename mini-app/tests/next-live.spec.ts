@@ -33,7 +33,7 @@ test("ученик открывает реальное задание, сохр�
   }, auth);
   const base = origin + "/api/mini-app/v1";
   await page.goto(origin + "/next.html?mode=server#home");
-  await expect(page.getByRole("heading", { name: "Главная" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Сегодня" })).toBeVisible({
     timeout: 30000,
   });
   const sessionResponse = await request.post(base + "/sessions", {

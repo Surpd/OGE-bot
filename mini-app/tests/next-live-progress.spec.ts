@@ -43,6 +43,8 @@ test("live progress shows real outcomes and replays the original error", async (
   await expect(page.getByText("75%")).toBeVisible();
   await expect(page.getByText("Закрепляется · 2/3 подряд")).toBeVisible();
   await page.getByRole("button", { name: "Все номера" }).click();
+  await expect(page.getByRole("heading", { name: "Календарь занятий" })).toHaveCount(0);
+  await page.getByRole("button", { name: "История", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Календарь занятий" })).toBeVisible();
   await page.getByRole("button", { name: /заданий с ответом: 4/ }).click();
   await expect(page.getByText("С ответом: 4 · верно: 3 · самостоятельно: 2")).toBeVisible();
@@ -54,4 +56,50 @@ test("live progress shows real outcomes and replays the original error", async (
   expect((await request).postDataJSON()).toMatchObject({ mode: "mistakes", record_id: row.record_id });
   await page.getByRole("button", { name: "Пробники", exact: true }).click();
   await expect(page.getByText("11/19 баллов")).toBeVisible();
+});
+
+test("mobile arena uses real league, challenge, and season records", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 620 });
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: {
+    ...example,
+    awards: [
+      { id: "season:2026-Q3", current: 500, target: 500, earned: true },
+      { id: "season:2026-Q4", current: 100, target: 500, earned: false },
+    ],
+    arena: {
+      ...example.arena,
+      league: { opted_in: true, participants: 3, rank: 2, xp: 40, ends_on: "2026-12-07",
+        promotion_boundary: 1, entries: [
+          { name: "Альфа", rank: 1, xp: 60, is_you: false },
+          { name: "Ты", rank: 2, xp: 40, is_you: true },
+          { name: "Бета", rank: 3, xp: 30, is_you: false },
+        ] },
+      daily_challenge: { played: true, correct: false },
+      daily_challenges: [{ id: "independent_three", progress: 3, target: 3 }],
+      season: { ...example.arena.season, progress: 100 },
+    },
+  }}));
+  await page.goto("/next.html?mode=server#league");
+  const navigation = page.getByRole("navigation", { name: "Разделы арены" });
+  await expect(navigation.getByRole("link")).toHaveCount(4, { timeout: 25_000 });
+  expect(await navigation.getByRole("link").evaluateAll((links) =>
+    new Set(links.map((link) => link.getBoundingClientRect().top)).size,
+  )).toBe(1);
+  await expect(page.getByText("Зона повышения · топ-1")).toBeVisible();
+  await expect(page.getByText("Альфа")).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "XP относительно границы повышения" })).toHaveAttribute("max", "60");
+  if (process.env.CLUB_CAPTURE_DIR) await page.screenshot({ path: process.env.CLUB_CAPTURE_DIR + "/league-server-fixture.jpg", fullPage: true });
+  await navigation.getByRole("link", { name: "Вызов дня" }).click();
+  await expect(page.getByText("0/1", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Повторить вне зачёта" })).toBeVisible();
+  await navigation.getByRole("link", { name: "Испытания" }).click();
+  await expect(page.getByText("Выполнено", { exact: true })).toBeVisible();
+  await navigation.getByRole("link", { name: "Сезон", exact: true }).click();
+  await expect(page.getByRole("progressbar", { name: "Опыт сезона" })).toHaveAttribute("value", "100");
+  await page.getByText("Архив сезонов").click();
+  await expect(page.getByText("Сезон 2026-Q3")).toBeVisible();
+  await page.getByRole("button", { name: "Профиль", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Настройки профиля" })).toBeVisible();
+  await page.getByRole("link", { name: "История тренировок" }).click();
+  await expect(page.getByRole("heading", { name: "Журнал заданий" })).toBeVisible();
 });

@@ -2,7 +2,8 @@ import { getAwardProgress, getChallengeProgress, getDailyRankedRuns, SEASON_NAME
 import { topics } from "../questions";
 import { bank, challengeIds, derive, localDay, recommended, shiftedDate, type AppState } from "../store";
 import type { Bootstrap } from "./api";
-import { sceneState, scenes, type Scene } from "./art-scenes";
+import { examMaximum } from "./exam-score";
+import { directions, sceneState, scenes, type Scene } from "./art-scenes";
 import type { HybridHomeData } from "./HybridHome";
 import { describeAward } from "./live-award-model";
 import { practiceNodes, projectPreview } from "./practice-model";
@@ -21,9 +22,11 @@ function seasonTitle(id: string) {
 
 export function hybridOptions(search: string) {
   const params = new URLSearchParams(search);
-  const enabled = params.get("home") === "final";
+  const finalPreview = params.get("home") === "final";
+  const archived = directions.some((direction) => direction === params.get("art"));
+  const enabled = finalPreview || (params.get("home") !== "legacy" && !archived);
   const scene = params.get("scene") ?? "";
-  const fixture = enabled && (Object.hasOwn(scenes, scene) || scene === "long" || scene === "partial")
+  const fixture = finalPreview && (Object.hasOwn(scenes, scene) || scene === "long" || scene === "partial")
     ? scene as Scene | "long" | "partial"
     : undefined;
   const theme = params.get("theme");
@@ -105,7 +108,7 @@ export function offlineHybridData(
       confirmed: mastered, total: available.size || undefined,
       hasHistory: state.history.some((run) => run.attempts > 0),
       change: mastered !== earlier ? { value: mastered - earlier, label: "за 7 дней" } : undefined,
-      exam: exam ? { score: exam.score } : undefined,
+      exam: exam ? { score: exam.score, max: examMaximum(exam) } : undefined,
     },
     daily: { date: day, count: challengeIds("daily", now).length, result: daily?.correct, active: active?.mode === "daily" },
     challenges: {

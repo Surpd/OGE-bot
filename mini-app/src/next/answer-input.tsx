@@ -89,18 +89,25 @@ export function NumberAnswer({
   const keyboard = useRef<KeyboardReactInterface | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [keypad, setKeypad] = useState(false);
+  const available = [...(policy.digits ?? "0123456789")];
+  const fullKeyboard = policy.digits === undefined;
+  const symbols = [
+    ...(policy.minus !== false ? ["-"] : []),
+    ...(policy.decimal !== false ? [","] : []),
+    "{bksp}",
+  ];
+  const restricted = [...available, ...symbols];
+  const columns = Math.ceil(restricted.length / 3);
   const layout = {
-    default: [
-      ["7", "8", "9", "{bksp}"],
-      ["4", "5", "6", "-"],
-      ["1", "2", "3", ","],
-      ["0"],
-    ].map((row) => row.filter((key) => {
-      if (key === "{bksp}") return true;
-      if (key === "-") return policy.minus !== false;
-      if (key === ",") return policy.decimal !== false;
-      return (policy.digits ?? "0123456789").includes(key);
-    })).filter((row) => row.length).map((row) => row.join(" ")),
+    default: fullKeyboard
+      ? [
+          "7 8 9 {bksp}",
+          policy.minus === false ? "4 5 6" : "4 5 6 -",
+          policy.decimal === false ? "1 2 3 0" : "1 2 3 0 ,",
+        ]
+      : Array.from({ length: Math.ceil(restricted.length / columns) }, (_, row) =>
+          restricted.slice(row * columns, (row + 1) * columns).join(" "),
+        ),
   };
   useEffect(() => {
     const current = keyboard.current;
@@ -130,6 +137,9 @@ export function NumberAnswer({
         aria-describedby="next-answer-help"
         onFocus={() => setKeypad(true)}
         onClick={() => setKeypad(true)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setKeypad(false);
+        }}
         onChange={(event) => onChange(event.target.value)}
         onSelect={(event) => {
           const input = event.currentTarget;
@@ -145,7 +155,7 @@ export function NumberAnswer({
           {keypad ? "Скрыть клавиши" : "Показать клавиши"}
         </button>
       </div>
-      <div id="next-keypad" hidden={!keypad} className="ln-keypad" role="group" aria-label="Клавиатура">
+      <div id="next-keypad" hidden={!keypad} className="ln-keypad" data-full={fullKeyboard || undefined} role="group" aria-label="Клавиатура">
         {keypad && (
           <Keyboard
             useButtonTag

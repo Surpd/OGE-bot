@@ -1,0 +1,84 @@
+/* Shell shared by the standalone and connected candidate. */
+.nx[data-candidate] {
+  --paper: #f7f1e8;
+  --surface: #fffbf5;
+  --line: #dfd4c7;
+  --graphite: #24211f;
+  background: var(--paper);
+  color: var(--ink);
+}
+[data-theme="dark"] .nx[data-candidate] {
+  --paper: #191816;
+  --surface: #282520;
+  --line: #50473e;
+}
+.nx[data-candidate] .candidate-header {
+  background: #23211f;
+  color: #fff8f1;
+  border: 0;
+  padding-top: max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px));
+}
+.nx[data-candidate] .candidate-header > div {
+  height: 48px;
+  max-width: 980px;
+  gap: 8px;
+  padding-inline: clamp(13px, 4vw, 22px);
+}
+.nx[data-candidate] .candidate-header .club-mode {
+  margin-inline: auto 0;
+  color: #dfd4c7;
+  font-size: .73rem;
+}
+.nx[data-candidate] .candidate-header a.candidate-brand:first-child {
+  min-height: 44px;
+  background: transparent;
+  padding: 0;
+  position: relative;
+  min-width: 88px;
+}
+@supports (mask-image: url("/bop/wordmark.png")) {
+  .nx[data-candidate] .candidate-brand img { opacity: 0; }
+  .nx[data-candidate] .candidate-brand::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 88px;
+    aspect-ratio: 216 / 44;
+    mask: url("/bop/wordmark.png") left center / contain no-repeat;
+    background: linear-gradient(90deg, #ff812e 44%, #fff8f1 44%);
+  }
+}
+.nx[data-candidate] .candidate-header .nx-avatar {
+  width: 44px;
+  justify-content: center;
+}
+.nx[data-candidate] .nx-tabbar {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.nx[data-candidate] .nx-tabbar .club-icon[data-active="false"] {
+  filter: saturate(.72);
+  opacity: .84;
+}
+.nx[data-candidate] .nx-tab[aria-current] { color: var(--rust); }
+[data-theme="dark"] .nx[data-candidate] .nx-tab:not([aria-current]) { color: #d3c7ba; }
+[data-theme="dark"] .nx[data-candidate] .nx-tab[aria-current] { color: #ffac75; }
+@media (min-width: 840px) {
+  .nx[data-candidate][data-preview-art="hybrid"] .candidate-header > div { max-width: 980px; }
+}
+
+body:has(.nx[data-candidate]) .nx-sheet {
+  padding-bottom: max(24px, env(safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+}
+body:has(.nx[data-candidate]) .nx-sheet .nx-goal-choices button {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+body:has(.nx[data-candidate]) .nx-sheet .nx-goal-choices [aria-pressed="true"] {
+  background: #ff8a37;
+  border-color: #e76720;
+  color: #28170c;
+}

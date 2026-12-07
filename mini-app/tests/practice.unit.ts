@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { initialState, type Run, type RunItem } from "../src/store";
 import {
   findNodes, launchPersonalPractice, nodeChildren, practiceContext, practiceHash,
-  practiceNodes, previewCards, projectPreview, summarizeNode, territories,
+  practiceNodeForFamily, practiceNodes, previewCards, projectPreview, summarizeNode, territories,
   type LivePractice, type PracticeNode,
 } from "../src/next/practice-model";
 
@@ -43,12 +43,12 @@ describe("practice map", () => {
 
   it("counts attempts without confirmed types and excludes held types from completion", () => {
     expect(summarizeNode(sample, { families: {} })).toEqual({
-      status: "unstarted", label: "0/1 типов закреплено",
+      status: "unstarted", label: "0/1 типов закреплено", completed: 0, total: 1,
     });
     const row = { stage: "unchecked", practice: 0, target: 3, attempts: 2 };
     expect(summarizeNode(sample, { families: { "public-a": row } }).status).toBe("in-progress");
     expect(summarizeNode(sample, { families: { "public-a": { ...row, stage: "confirmed" } } })).toEqual({
-      status: "mastered", label: "1/1 типов закреплено",
+      status: "mastered", label: "1/1 типов закреплено", completed: 1, total: 1,
     });
   });
 
@@ -86,5 +86,17 @@ describe("practice map", () => {
     await launchPersonalPractice(initialState(), go, launch, 10, live);
     expect(live.launch).toHaveBeenCalledWith({ mode: "personal", count: 10 });
     expect(launch).not.toHaveBeenCalled();
+    await launchPersonalPractice(initialState(), go, launch, 10, { ...live, activeMode: "personal" });
+    expect(go).toHaveBeenCalledWith("solve");
+    expect(live.launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("places a personal recommendation near its available story family", () => {
+    const catalog = {
+      stories: [{ id: "TYRES", title: "Шины", families: sample.families }],
+      numbers: [],
+    };
+    expect(practiceNodeForFamily(catalog, "public-a")).toBe("TYRES");
+    expect(practiceNodeForFamily(catalog, "held-b")).toBeUndefined();
   });
 });

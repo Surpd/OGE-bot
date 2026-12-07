@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Switch } from "@astryxdesign/core/Switch";
 import { MotionConfig } from "motion/react";
 import {
   api,
@@ -18,24 +19,26 @@ import {
   uuid,
   type Bootstrap,
 } from "./api";
-import type { PracticeRequest } from "./practice-model";
+import { practiceNodeForFamily, type PracticeRequest } from "./practice-model";
 import type { ServerSolveAction, ServerSolveSession } from "./server-solve";
 import type { AppState } from "../store";
-import { ClubNav, goScreen, useNavigation } from "./navigation";
+import { ClubNav, goScreen, leaveSolver, useNavigation } from "./navigation";
 import { setAccountHaptics, useDevice } from "./device";
 const DeviceSettings = lazy(() =>
   import("./DeviceSettings").then((module) => ({
     default: module.DeviceSettings,
   })),
 );
+import { ProfileHeading, ProfileIdentity, StudyShortcuts } from "./ProfilePresentation";
 import { BopBeat } from "./BopBeat";
 import { Action, LinkRow, Sheet } from "./controls";
 import { describeAward } from "./live-award-model";
-import { StreakBadge } from "./HybridStreak";
+import { CandidateHeader } from "./CandidateHeader";
 import { hybridOptions, liveHybridData } from "./hybrid-data";
 import { ChevronRight, ProductIcon, type ProductIconName } from "./icons";
 import { telegram } from "../telegram";
 import { titles, type NextScreen } from "./model";
+const LiveArena = lazy(() => import("./LiveArena"));
 const LiveProgress = lazy(() => import("./LiveProgress"));
 const Collection = lazy(() => import("./LiveCollection"));
 const Shelf = lazy(() =>
@@ -45,6 +48,7 @@ const Reveal = lazy(() =>
   import("./LiveCollection").then((m) => ({ default: m.NewAward })),
 );
 const Practice = lazy(() => import("./Practice"));
+const ExamEntry = lazy(() => import("./ExamEntry"));
 const ServerSolve = lazy(() =>
   import("./server-solve").then((m) => ({ default: m.ServerSolve })),
 );
@@ -119,6 +123,7 @@ export default function LiveApp() {
     [authKey, keyInput] = useState("");
   const [pending, setPending] = useState<Start | null>(null);
   const [newAwards, setNewAwards] = useState<string[]>([]);
+  const [showNewAward, setShowNewAward] = useState(false);
   const [recommendationChanged, setRecommendationChanged] = useState(false);
   const earned = useRef<Set<string> | null>(null);
   const lastRecommendation = useRef<string | undefined>(undefined);
@@ -194,7 +199,7 @@ export default function LiveApp() {
   useEffect(() => {
     document.title = titles[screen] + " · bop Math";
     return telegram.back(screen !== "home", () => {
-      if (screen === "solve") goScreen("practice");
+      if (screen === "solve") leaveSolver("practice");
       else if (history.length > 1) history.back();
       else goScreen("home");
     });
@@ -309,16 +314,15 @@ export default function LiveApp() {
     catalog: data.catalog,
     progress: data.progress,
     launch: start,
+    activeMode: active ? session.mode : undefined,
+    mistakeCount: data.progress.errors_total,
+    motion: data.preferences.motion,
     personalAvailable: true,
     recommendedNode:
-      data.personal_plan?.[0]?.number?.toString() ??
+      (data.personal_plan?.[0] && practiceNodeForFamily(data.catalog, data.personal_plan[0].family_id)) ??
       Object.entries(data.progress.families)
         .filter(([, v]) => ["gap", "reopened", "practice"].includes(v.stage))
-        .map(([id]) =>
-          data.catalog.numbers
-            .find((n) => n.families.some((f) => f.id === id))
-            ?.number?.toString(),
-        )
+        .map(([id]) => practiceNodeForFamily(data.catalog, id))
         .find(Boolean),
   };
   const arenaScreen = (
@@ -327,44 +331,18 @@ export default function LiveApp() {
   const targetAward = data?.awards
     .filter((a) => !a.earned && a.target > 0)
     .sort((a, b) => b.current / b.target - a.current / a.target)[0];
-  const leagueName = {
-    bronze: "Бронзовая лига",
-    silver: "Серебряная лига",
-    gold: "Золотая лига",
-    diamond: "Алмазная лига",
-  }[game?.league.tier ?? "bronze"];
   const obtained = data?.awards.find((a) => a.id === newAwards[0]);
   const hybridHome = hybrid.enabled && screen === "home";
   return (
     <MotionConfig
       reducedMotion={data?.preferences.motion === false ? "always" : "user"}
     >
-      <div className="nx" data-preview-art={hybridHome ? "hybrid" : undefined}>
-        {screen !== "solve" && (
-          <header className="nx-top">
-            <div>
-              <a href="#home">
-                <img
-                  src="./bop/wordmark.png"
-                  alt="bop Math"
-                  width="94"
-                  height="38"
-                />
-              </a>
-              {hybridHome ? <StreakBadge days={game?.streak} /> : <span className="club-mode">Учётная запись</span>}
-              <a className="nx-avatar" href="#profile" aria-label="Профиль">
-                <img
-                  src={
-                    "./bop/" + (data?.preferences.avatar ?? "avatar") + ".webp"
-                  }
-                  alt=""
-                  width="34"
-                  height="34"
-                />
-              </a>
-            </div>
-          </header>
-        )}
+      <div className="nx" data-candidate={hybrid.enabled || undefined} data-preview-art={hybridHome ? "hybrid" : undefined}>
+        {screen !== "solve" && <CandidateHeader
+          avatar={data?.preferences.avatar ?? "avatar"}
+          days={hybridHome ? game?.streak : undefined}
+          mode={hybridHome ? undefined : "Учётная запись"}
+        />}
         <main className={"nx-main nx-screen-" + screen} aria-busy={busy}>
           {error && (
             <div className="club-error" role="alert">
@@ -533,7 +511,13 @@ export default function LiveApp() {
                     onAction={action}
                     loadMaterial={loadMaterial}
                     refresh={refresh}
-                    exit={() => jump("practice")}
+                    exit={() => leaveSolver(session.mode === "exam" ? "exam" : "practice")}
+                    awardAction={obtained && (
+                      <button className="nx-award-alert" type="button" onClick={() => setShowNewAward(true)}>
+                        <span>Открыта награда<strong>{describeAward(obtained, data.awards).title}</strong></span>
+                        <span>Получить <ChevronRight size={16} aria-hidden="true" /></span>
+                      </button>
+                    )}
                   />
                 ) : (
                   <>
@@ -545,213 +529,34 @@ export default function LiveApp() {
                   </>
                 ))}
               {screen === "exam" && (
-                <section>
-                  <h1>Пробники</h1>
-                  <div className="club-feature">
-                    <ProductIcon name="exam" size={82} />
-                    <h2>Первая часть ОГЭ</h2>
-                    <p>
-                      Задания №1–19. Результат в первичных баллах после
-                      завершения.
-                    </p>
-                    <Action
-                      isDisabled={busy}
-                      onPress={() => void start({ mode: "exam" })}
-                    >
-                      Начать пробник
-                    </Action>
-                  </div>
-                </section>
+                <ExamEntry
+                  title="Первая часть ОГЭ"
+                  taskTotal={data.capabilities.exam_max}
+                  scoreMaximum={data.capabilities.exam_max}
+                  history={data.progress.exams?.slice(0, 3).map((run) => ({
+                    id: run.id,
+                    title: "Первая часть ОГЭ",
+                    date: new Date(run.day + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" }),
+                    score: run.score,
+                    maximum: run.max_points,
+                  }))}
+                  resume={live?.activeMode === "exam" ? () => jump("solve") : undefined}
+                  start={() => void start({ mode: "exam" })}
+                  busy={busy}
+                />
               )}
-              {arenaScreen && (
-                <section>
-                  <header className="nx-pageheading">
-                    <h1>Арена</h1>
-                    <ProductIcon name="arena" size={56} />
-                  </header>
-                  <nav className="club-links" aria-label="Разделы Арены">
-                    {(["league", "daily", "challenges", "season"] as const).map(
-                      (s) => (
-                        <a
-                          aria-current={screen === s ? "page" : undefined}
-                          key={s}
-                          href={"#" + s}
-                        >
-                          {titles[s]}
-                        </a>
-                      ),
-                    )}
-                  </nav>
-                  {screen === "league" && (
-                    <div className="club-feature">
-                      <header className="club-league-hero">
-                        <p>
-                          Недельный зачёт · до{" "}
-                          {new Date(
-                            game.league.ends_on + "T00:00:00+03:00",
-                          ).toLocaleDateString("ru-RU", {
-                            day: "numeric",
-                            month: "long",
-                            timeZone: "Europe/Moscow",
-                          })}
-                        </p>
-                        <h2>{leagueName}</h2>
-                        <strong>
-                          {game.league.xp} <small>XP за неделю</small>
-                        </strong>
-                        <img
-                          src={
-                            "./club/awards/league-" +
-                            (1 + (game.league.tier_index ?? 0)) +
-                            ".webp"
-                          }
-                          alt=""
-                          width="116"
-                          height="118"
-                        />
-                      </header>
-                      {game.league.rank && (
-                        <p className="club-position">
-                          {game.league.rank}
-                          <small>место из {game.league.participants}</small>
-                        </p>
-                      )}
-                      {game.league.promotion_boundary != null && (
-                        <p>
-                          Мест в зоне повышения ·{" "}
-                          {game.league.promotion_boundary}
-                        </p>
-                      )}
-                      {game.league.entries.length ? (
-                        <ol>
-                          {game.league.entries.map((row) => (
-                            <li key={row.name}>
-                              {row.rank}. {row.name} · {row.xp} XP
-                            </li>
-                          ))}
-                        </ol>
-                      ) : (
-                        <p>
-                          {game.league.opted_in
-                            ? "Таблица откроется, когда очки наберут три участника."
-                            : "Присоединись, чтобы сравнить результат под игровым псевдонимом."}
-                        </p>
-                      )}
-                      <Action
-                        isDisabled={busy}
-                        onPress={() =>
-                          void preference({ ranked: !game.league.opted_in })
-                        }
-                      >
-                        {game.league.opted_in
-                          ? "Выйти из рейтинга"
-                          : "Участвовать"}
-                      </Action>
-                    </div>
-                  )}
-                  {screen === "daily" && (
-                    <div className="club-feature">
-                      <ProductIcon name="daily" size={86} />
-                      <h2>Вызов дня</h2>
-                      <p>
-                        Одно общее задание. Первый подход сохраняется до конца
-                        дня по Москве.
-                      </p>
-                      {game.daily_challenge.played && (
-                        <p>
-                          Результат первого подхода ·{" "}
-                          {Number(game.daily_challenge.correct)} / 1
-                        </p>
-                      )}
-                      <Action
-                        isDisabled={busy}
-                        onPress={() => void start({ mode: "challenge" })}
-                      >
-                        {game.daily_challenge.played
-                          ? "Попробовать снова"
-                          : "Принять вызов"}
-                      </Action>
-                    </div>
-                  )}
-                  {screen === "challenges" && (
-                    <div className="club-feature">
-                      <ProductIcon name="challenges" size={72} />
-                      <h2>Испытания</h2>
-                      {game.daily_challenges.map((m, i) => (
-                        <Metric
-                          key={i}
-                          label="Сегодня · самостоятельно"
-                          {...m}
-                        />
-                      ))}
-                      {game.weekly_challenges.map((m, i) => (
-                        <Metric
-                          key={i}
-                          label="За неделю · исправлено ошибок"
-                          {...m}
-                        />
-                      ))}
-                    </div>
-                  )}
-                  {screen === "season" && (
-                    <div className="club-feature">
-                      <img
-                        src="./club/awards/season-4.webp"
-                        width="132"
-                        alt="Трофей сезона"
-                      />
-                      <h2>Сезон {game.season.id}</h2>
-                      <p>До {game.season.ends_on}</p>
-                      <Metric label="Опыт сезона" {...game.season} />
-                    </div>
-                  )}
-                </section>
-              )}
-              {screen === "profile" && (
-                <section>
-                  <header className="nx-pageheading">
-                    <h1>Профиль</h1>
-                    <a href="#settings">Настройки</a>
-                  </header>
-                  <div className="nx-profile-lead">
-                    <img
-                      src={"./bop/" + data.preferences.avatar + ".webp"}
-                      width="100"
-                      alt=""
-                    />
-                    <div>
-                      <p>Уровень {1 + Math.floor(game.xp / 150)}</p>
-                      <h2>{data.preferences.alias || "Участник клуба"}</h2>
-                      <strong>{game.xp} XP</strong>
-                    </div>
-                  </div>
-                  <Shelf
-                    awards={data.awards}
-                    ids={data.preferences.favorites}
-                  />
-                  <EventRow
-                    icon="progress"
-                    label="Учебный прогресс"
-                    note="Типы, история и ошибки"
-                    onClick={() => jump("progress")}
-                  />
-                  <EventRow
-                    icon="awards"
-                    label="Моя коллекция"
-                    note="Предметы за результаты"
-                    onClick={() => jump("awards")}
-                  />
-                  <EventRow
-                    icon="exam"
-                    label="Пробники"
-                    note="Первая часть ОГЭ"
-                    onClick={() => jump("exam")}
-                  />
-                </section>
-              )}
+              {arenaScreen && <LiveArena game={game} awards={data.awards} screen={screen} busy={busy}
+                toggleRank={() => void preference({ ranked: !game.league.opted_in })}
+                startChallenge={() => void start({ mode: "challenge" })} />}
+              {screen === "profile" && <section className="nx-profile">
+                <ProfileHeading onSettings={() => jump("settings")} />
+                <ProfileIdentity {...data.preferences} xp={game.xp} streak={game.streak} />
+                <Shelf awards={data.awards} ids={data.preferences.favorites} />
+                <StudyShortcuts />
+              </section>}
               {screen === "settings" && (
-                <section>
-                  <h1>Настройки</h1>
+                <section className="sport-settings">
+                  <header className="nx-pageheading"><h1>Настройки</h1></header>
                   <form
                     className="club-settings"
                     onSubmit={(e) => {
@@ -803,16 +608,10 @@ export default function LiveApp() {
                       ),
                     )}
                   </fieldset>
-                  <button
-                    className="nx-inline"
-                    aria-pressed={data.preferences.motion}
-                    onClick={() =>
-                      void preference({ motion: !data.preferences.motion })
-                    }
-                  >
-                    Анимации ·{" "}
-                    {data.preferences.motion ? "включены" : "выключены"}
-                  </button>
+                  <div className="nx-motion-setting">
+                    <Switch label="Анимации" labelPosition="start" value={data.preferences.motion}
+                      isDisabled={busy} onChange={(motion) => void preference({ motion })} />
+                  </div>
                   <fieldset className="nx-goal-choices">
                     <legend>Дневная цель</legend>
                     {[3, 5, 10].map((n) => (
@@ -854,13 +653,13 @@ export default function LiveApp() {
                   onPin={(favorites) => preference({ favorites })}
                 />
               )}
-              {screen === "result" && obtained && (
+              {screen === "result" && showNewAward && obtained && (
                 <Reveal
                   award={obtained}
                   awards={data.awards}
                   close={() => {
                     setNewAwards((q) => q.slice(1));
-                    if (newAwards.length === 1) goScreen("awards");
+                    if (newAwards.length === 1) setShowNewAward(false);
                   }}
                 />
               )}

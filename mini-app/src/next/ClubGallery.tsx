@@ -5,6 +5,7 @@ export const artFamilies = {
   streak: "Серия дней",
   independent: "Самостоятельность",
   recovery: "Исправление ошибок",
+  challenge: "Испытания",
   exam: "Пробники",
   league: "Лиги",
   season: "Сезоны",

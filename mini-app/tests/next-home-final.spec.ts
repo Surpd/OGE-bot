@@ -61,6 +61,9 @@ test("финальная главная помещает основные дей
     await expect(home).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await page.evaluate(() => document.fonts.ready);
+    const copy = await home.locator(".hybrid-training-copy").boundingBox();
+    const pose = await home.locator(".hybrid-bop").boundingBox();
+    expect(copy!.x + copy!.width).toBeLessThanOrEqual(pose!.x + 1);
     const primary = home.locator(".hybrid-primary");
     const goal = home.locator(".hybrid-goal");
     const study = home.locator(".hybrid-progress");
@@ -120,7 +123,7 @@ test("серверная главная показывает ответ bootstra
     bootstrapRequests++;
     return route.fulfill({ json: serverData });
   });
-  await page.goto("/next.html?mode=server&home=final&scene=award#home");
+  await page.goto("/next.html?mode=server&scene=award#home");
   const home = page.locator(".hybrid-home");
   await expect(home).toBeVisible();
   expect(bootstrapRequests).toBeGreaterThan(0);
@@ -142,4 +145,14 @@ test("галерея компонентов переключает компон�
   const states = page.getByRole("combobox", { name: "Состояние", exact: true });
   await states.selectOption({ label: "Достигнута" });
   await expect(page.locator(".hybrid-goal")).toHaveAttribute("data-state", "complete");
+});
+
+test("обычная ссылка открывает кандидат, техническая галерея сохраняет исходную главную", async ({ page }) => {
+  await page.goto("/next.html#home");
+  await expect(page.locator("[data-home-final]")).toBeVisible();
+  await page.goto("/next.html#home-art");
+  await page.getByRole("link", { name: /Исходная главная/ }).click();
+  await expect(page).toHaveURL(/home=legacy#home$/);
+  await expect(page.locator("main.nx-screen-home h1")).toBeVisible();
+  await expect(page.locator("[data-home-final]")).toHaveCount(0);
 });

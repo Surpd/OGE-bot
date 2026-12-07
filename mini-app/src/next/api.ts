@@ -31,9 +31,9 @@ export interface Bootstrap {
     xp: number;
     streak: number;
     daily_goal: Meter;
-    daily_challenges: Meter[];
-    weekly_challenges: Meter[];
-    daily_challenge: { played: boolean; correct: number | null };
+    daily_challenges: (Meter & { id?: string })[];
+    weekly_challenges: (Meter & { id?: string })[];
+    daily_challenge: { played: boolean; correct: boolean | number | null };
     league: {
       opted_in: boolean;
       participants: number;

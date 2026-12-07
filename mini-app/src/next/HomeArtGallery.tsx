@@ -127,7 +127,7 @@ export default function HomeArtGallery() {
       </div>
       <footer>
         <a href="./next.html#studio">15 эскизов поз ↗</a>
-        <a href="./next.html#home">Исходная главная ↗</a>
+        <a href="./next.html?home=legacy#home">Исходная главная ↗</a>
       </footer>
     </main>
   );

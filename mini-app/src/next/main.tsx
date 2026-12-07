@@ -4,6 +4,7 @@ import { initializeHost, liveMode } from "./api";
 import "./next.css";
 import "./bop.css";
 import "./club.css";
+import "./candidate.css";
 applyDeviceTheme(readDevice().theme);
 const root = createRoot(document.getElementById("root")!);
 // A hash-only link from the existing app must also enter (or leave) the gallery.

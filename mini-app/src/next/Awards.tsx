@@ -8,6 +8,7 @@ import type { AwardProgress, Rarity } from "../rewards";
 import { AwardArt as IndividualAwardArt } from "./awardArt";
 import { Confetti, type ConfettiRef } from "./vendor/Confetti";
 import "./awards.css";
+import { CollectionScore } from "./ProfilePresentation";
 export { AwardArt } from "./awardArt";
 
 type Collection = "all" | "practice" | "topics" | "daily" | "season" | "secret";
@@ -254,15 +255,13 @@ export function Awards({
   };
   const totalKnown = awards.length;
   return (
-    <section className="nx-aw" aria-labelledby="nx-aw-title">
+    <section className="nx-aw sport-collection" aria-labelledby="nx-aw-title">
       <header className="nx-aw-header">
         <div>
           <h1 id="nx-aw-title">Награды</h1>
         </div>
-        <p className="nx-aw-intro">
-          {earned.length} из {totalKnown} получено
-        </p>
       </header>
+      <CollectionScore earned={earned.length} total={totalKnown} />
       <section
         className="nx-aw-collections"
         aria-labelledby="nx-aw-collections-title"

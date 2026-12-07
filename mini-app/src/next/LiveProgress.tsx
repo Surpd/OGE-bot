@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { MetricRail } from "./ArenaPresentation";
 import type { Bootstrap } from "./api";
 import { ArrowRight, ProductIcon } from "./icons";
 import {
@@ -37,11 +38,18 @@ function Summary({ total, confirmed, target }: {
   total?: ProgressMetrics; confirmed: number; target: number;
 }) {
   const rate = total?.success_rate;
-  return <dl className="lp-totals">
-    <div><dt>Решено верно</dt><dd>{total ? report.format(total.correct) : "—"}</dd></div>
-    <div><dt>Доля верных</dt><dd>{typeof rate === "number" ? report.format(Math.round(rate)) + "%" : "—"}</dd></div>
-    <div><dt>Типов закреплено</dt><dd>{confirmed}<small>/{target}</small></dd></div>
-  </dl>;
+  return <section className="sport-mastery">
+    <img src="./club/icons/progress.webp" width="116" height="116" alt="" />
+    <h2>Закрепление типов</h2>
+    {target > 0 ? <>
+      <strong>{confirmed}<small>/{target}</small></strong>
+      <MetricRail progress={confirmed} target={target} label="Закрепление типов" />
+    </> : <p>Данные по типам пока недоступны.</p>}
+    {total && <dl className="sport-study-stats">
+      <div><dt>Решено верно</dt><dd>{report.format(total.correct)}</dd></div>
+      {typeof rate === "number" && <div><dt>Доля верных</dt><dd>{report.format(Math.round(rate))}%</dd></div>}
+    </dl>}
+  </section>;
 }
 
 function Activity({ rows, end, streak }: { rows: ProgressDay[]; end: string; streak: number }) {
@@ -84,8 +92,8 @@ function Activity({ rows, end, streak }: { rows: ProgressDay[]; end: string; str
   </section>;
 }
 
-function Mastery({ data, progress, nodes, selected, clear }: {
-  data: Bootstrap; progress: LiveProgressData; nodes: PracticeNode[]; selected?: PracticeNode; clear: () => void;
+function Mastery({ territories, progress, nodes, selected, clear }: {
+  territories: Bootstrap["arena"]["territories"]; progress: LiveProgressData; nodes: PracticeNode[]; selected?: PracticeNode; clear: () => void;
 }) {
   const priority = { reopened: 3, gap: 3, check: 1 } as Record<string, number>;
   const needsWork = nodes.flatMap((node) => node.families
@@ -98,7 +106,8 @@ function Mastery({ data, progress, nodes, selected, clear }: {
   return <>
     <section className="lp-card lp-territories" aria-labelledby="lp-mastery-title">
       <header className="lp-section-head"><div><h2 id="lp-mastery-title">Что уже получается</h2></div></header>
-      {data.arena.territories.map((area) => <div key={area.id}>
+      {!territories.length && <p>Разделы появятся вместе с данными о закреплении.</p>}
+      {territories.map((area) => <div key={area.id}>
         <span>{groupTitles[area.id] ?? area.id}</span><strong>{area.confirmed}/{area.target}</strong>
         <progress value={area.confirmed} max={Math.max(1, area.target)} aria-label={groupTitles[area.id] ?? area.id} />
       </div>)}
@@ -125,7 +134,7 @@ function Mastery({ data, progress, nodes, selected, clear }: {
             || !!progress.families[id]
             || (isWritten && subtypes?.some((row) => (row.subtype_id ?? row.id) === id || row.title === title)));
           return <details key={node.id} open={selected ? true : undefined}>
-            <summary><span><strong>{node.number ? `№${node.number} · ` : ""}{node.title}</strong>
+            <summary data-status={summarizeNode(node, progress).status}><span className="sport-topic-no">{node.number ?? "1–5"}</span><span><strong>{node.title}</strong>
               <small>{summarizeNode(node, progress).label}</small></span></summary>
             {metrics && metrics.answered_tasks > 0 && <p className="lp-detail-metric">
               Верно: {metrics.correct}/{metrics.answered_tasks} · с первой попытки: {metrics.first_correct}
@@ -186,7 +195,7 @@ function Journal({ progress, replay, selected }: {
   </section>;
 }
 
-function Exams({ results }: { results?: ExamResult[] }) {
+export function Exams({ results }: { results?: ExamResult[] }) {
   return <section className="lp-card" aria-labelledby="lp-exam-title">
     <header className="lp-section-head"><div><h2 id="lp-exam-title">Пробники</h2><p>Первичные баллы за завершённые варианты</p></div>
       <a className="lp-link" href="#exam">К пробникам <ArrowRight size={16} /></a>
@@ -200,41 +209,58 @@ function Exams({ results }: { results?: ExamResult[] }) {
   </section>;
 }
 
-export default function LiveProgress({ data, replay }: {data: Bootstrap; replay: (id: string) => void}) {
+function requestedView(): "mastery" | "journal" | "exams" {
+  const view = new URLSearchParams(location.hash.split("?")[1]).get("view");
+  return view === "journal" || view === "exams" ? view : "mastery";
+}
+
+export function ProgressDashboard({ nodes, progress, territories, day, streak, journal }: {
+  nodes: PracticeNode[]; progress: LiveProgressData; territories: Bootstrap["arena"]["territories"];
+  day: string; streak: number; journal: (selected?: PracticeNode) => ReactNode;
+}) {
   const [selectedId, setSelectedId] = useState(() => practiceContext(window.location.hash).node);
-  const [view, setView] = useState<"mastery" | "journal" | "exams">("mastery");
-  const progress: LiveProgressData = data.progress;
-  const nodes = useMemo(() => practiceNodes({ catalog: data.catalog, progress, launch: () => {} }), [data.catalog, progress]);
+  const [view, setView] = useState(requestedView);
   const selected = nodes.find(({ id }) => id === selectedId);
   useEffect(() => {
     const update = () => {
       if (location.hash.startsWith("#progress")) {
         setSelectedId(practiceContext(window.location.hash).node);
-        setView("mastery");
+        setView(requestedView());
       }
     };
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
-  const confirmed = data.arena.territories.reduce((sum, area) => sum + area.confirmed, 0);
-  const target = data.arena.territories.reduce((sum, area) => sum + area.target, 0);
+  const confirmed = territories.reduce((sum, area) => sum + area.confirmed, 0);
+  const target = territories.reduce((sum, area) => sum + area.target, 0);
 
-  return <div className="lp-progress">
-    <header className="lp-heading"><h1>Учебный прогресс</h1><ProductIcon name="progress" size={54} /></header>
+  return <div className="lp-progress sport-progress">
+    <header className="lp-heading"><h1>Учебный прогресс</h1></header>
     <Summary total={progress.total} confirmed={confirmed} target={target} />
     <div className="lp-segment lp-segment-main" role="group" aria-label="Раздел учебного прогресса">
       {([["mastery", "Освоение"], ["journal", "История"], ["exams", "Пробники"]] as const).map(([id, label]) => (
-        <button type="button" key={id} aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>
+        <button type="button" key={id} aria-pressed={view === id} onClick={() => {
+          const params = new URLSearchParams(location.hash.split("?")[1]);
+          if (id === "mastery") params.delete("view"); else params.set("view", id);
+          location.hash = "progress" + (params.size ? "?" + params.toString() : "");
+        }}>{label}</button>
       ))}
     </div>
-    {view === "mastery" && <>
-      {!selected && progress.activity && <Activity rows={progress.activity} end={data.arena.day} streak={data.arena.streak} />}
-      <Mastery data={data} progress={progress} nodes={nodes} selected={selected} clear={() => {
-        setSelectedId(null);
-        window.history.replaceState(window.history.state, "", "#progress");
-      }} />
+    {view === "mastery" && <Mastery territories={territories} progress={progress} nodes={nodes} selected={selected} clear={() => {
+      location.hash = "progress";
+    }} />}
+    {view === "journal" && <>
+      {journal(selected)}
+      {!selected && progress.activity?.some((row) => row.answered > 0) &&
+        <Activity rows={progress.activity} end={day} streak={streak} />}
     </>}
-    {view === "journal" && <Journal progress={progress} replay={replay} selected={selected} />}
     {view === "exams" && <Exams results={progress.exams} />}
   </div>;
+}
+
+export default function LiveProgress({ data, replay }: {data: Bootstrap; replay: (id: string) => void}) {
+  const nodes = useMemo(() => practiceNodes({ catalog: data.catalog, progress: data.progress, launch: () => {} }), [data.catalog, data.progress]);
+  return <ProgressDashboard nodes={nodes} progress={data.progress} territories={data.arena.territories}
+    day={data.arena.day} streak={data.arena.streak}
+    journal={(selected) => <Journal progress={data.progress} replay={replay} selected={selected} />} />;
 }

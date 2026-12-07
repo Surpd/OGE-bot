@@ -55,11 +55,9 @@ function inputPolicy(question: Question) {
 function Card({
   question,
   compact = false,
-  atStart = false,
 }: {
   question: Question;
   compact?: boolean;
-  atStart?: boolean;
 }) {
   return (
     <article
@@ -68,11 +66,6 @@ function Card({
       <div className="ln-problem-head">
         <span className="ln-badge">№{question.no}</span>
         {compact ? <h2>{question.type}</h2> : <h1>{question.type}</h1>}
-        {atStart && (
-          <div className="ln-solve-start">
-            <BopBeat event="start" />
-          </div>
-        )}
       </div>
       <p className="ln-prompt">
         <MathText text={question.prompt} />
@@ -508,6 +501,7 @@ function ActiveQuestion({
           <Grid2X2 size={16} /> Все задания <span>{answered} сохранено</span>
         </button>
       )}
+      <Card question={question} />
       {story && (
         <div className="ln-story-block">
           <div className="ln-story-heading">
@@ -551,16 +545,6 @@ function ActiveQuestion({
           />
         </div>
       )}
-      <Card
-        question={question}
-        atStart={
-          !exam &&
-          position === 1 &&
-          canAnswer &&
-          !entry.attempts &&
-          !entry.hinted
-        }
-      />
       {!exam && entry.hinted && (
         <div className="ln-solve-reaction">
           <div className="ln-note ln-hint">

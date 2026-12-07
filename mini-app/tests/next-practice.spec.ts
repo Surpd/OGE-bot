@@ -10,8 +10,9 @@ test("route keeps its scroll, searches all territories and opens tasks without g
   await expect(page.getByRole("heading", { name: "Практика", exact: true })).toBeVisible();
   const map = page.locator(".pp-map");
   await expect(map.locator(".pp-territory")).toHaveCount(4);
-  await expect(map.locator(".pp-node")).toHaveCount(28);
+  await expect(map.locator(".pp-node")).toHaveCount(27);
   await expect(map.locator(".pp-personal-node")).toHaveCount(1);
+  await expect(map.locator("#practice-node-ROUTE .pp-node")).toHaveClass(/pp-unavailable/);
 
   if (captures) {
     await mkdir(captures, { recursive: true });
@@ -39,6 +40,23 @@ test("route keeps its scroll, searches all territories and opens tasks without g
   const details = page.getByRole("dialog");
   await expect(details.getByText("Многочлен и разложение", { exact: true })).toBeVisible();
   await expect(details.getByRole("checkbox").first()).toBeVisible();
+});
+
+test("the personal branch resumes a run and restores the map on exit", async ({ page }) => {
+  await page.goto("/next.html#practice");
+  await page.getByRole("button", { name: "Перейти к разделу или номеру" }).click();
+  await page.getByRole("button", { name: "Персональная тренировка", exact: true }).click();
+  const personal = page.locator(".pp-personal-node");
+  await expect(personal).toBeInViewport();
+  await expect(personal).toBeFocused();
+  await personal.click();
+  await expect(page).toHaveURL(/#solve$/);
+  await page.getByRole("button", { name: "Выйти из занятия" }).click();
+  await expect(page).toHaveURL(/#practice$/);
+  await expect(personal).toBeInViewport();
+  await expect(personal).toHaveText("Продолжить");
+  await personal.click();
+  await expect(page).toHaveURL(/#solve$/);
 });
 
 test("personal launch and custom type selection reach the shared solver", async ({ page }) => {

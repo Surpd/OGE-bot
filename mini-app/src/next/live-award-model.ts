@@ -8,22 +8,23 @@ const series: Record<string, [string, ArtFamily, string]> = {
     "Реши с первой попытки без подсказки",
   ],
   corrections: ["Вторая попытка", "recovery", "Исправь ошибку"],
-  daily: ["Вызов принят", "math", "Реши вызовы дня в зачёт"],
+  daily: ["Вызов принят", "challenge", "Реши вызовы дня в зачёт"],
+  dailyChallenge: ["Три точных решения", "challenge", "Реши три задания самостоятельно за день"],
   dailyPerfect: [
     "Точно в цель",
-    "independent",
+    "challenge",
     "Заверши вызовы с верным ответом",
   ],
   streak: ["День за днём", "streak", "Сохраняй серию учебных дней"],
   xp: ["Опыт клуба", "math", "Набери XP"],
   exam: ["Экзаменационная форма", "exam", "Набери первичные баллы в пробнике"],
   territory: ["Знаток территории", "math", "Закрепи все типы территории"],
-  weekly: ["Итог недели", "recovery", "Исправь ошибки за неделю"],
+  weekly: ["Итог недели", "challenge", "Исправь ошибки за неделю"],
   season: ["Кубок сезона", "season", "Набери опыт в этом сезоне"],
   league: ["На пьедестале", "league", "Выполни условие лиги"],
 };
 export function describeAward(a: LiveAward, all: LiveAward[]) {
-  const key = a.id.split(/[:-]/)[0],
+  const key = a.id.startsWith("daily:") ? "dailyChallenge" : a.id.split(/[:-]/)[0],
     [name, family, condition] = series[key] ?? [
       "Достижение клуба",
       "math",
@@ -62,5 +63,5 @@ export function describeAward(a: LiveAward, all: LiveAward[]) {
         : a.id.includes(":")
           ? name + " · " + a.id.split(":")[1]
           : name + " · " + a.target;
-  return { family: family as ArtFamily, tier, title, condition };
+  return { family, tier, title, condition };
 }

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowRight, BookOpen, ChevronRight, CircleCheck,
-  CircleDot, Compass, Dice5, DoorOpen, House, MapPin, PencilRuler, PenLine,
-  ScrollText, Search, Signal, Flame, X, ProductIcon,
+  MapPin, Search, X, ProductIcon,
 } from "./icons";
 import { bank, recommended, type AppState } from "../store";
 import { Sheet } from "./controls";
@@ -15,14 +14,10 @@ import {
 } from "./practice-model";
 import "./practice.css";
 
-const graphics = {
-  compass: Compass, dice: Dice5, ruler: PencilRuler, pen: PenLine,
-  tyre: CircleDot, floor: DoorOpen, signal: Signal, paper: ScrollText, garden: House,
-  stove: Flame,
-};
-const routePositions = [26, 48, 69, 50, 30, 55, 39, 68, 51];
-const islandAccents = { practical: "home", algebra: "algebra", geometry: "geometry", written: "exam" } as const;
-const nodeGap = 60;
+const routePositions = [35, 54, 65, 50, 34, 55, 43, 62, 48];
+const territoryArt = { practical: "practice", algebra: "algebra", geometry: "geometry", written: "exam" } as const;
+const territoryPoses = { practical: "map", algebra: "walk", geometry: "lean", written: "sit" } as const;
+const nodeGap = 66;
 type View = "route" | "training";
 type Go = (screen: NextScreen) => void;
 
@@ -53,21 +48,13 @@ function initialContext() {
   return { view: (context.training ? "training" : "route") as View, selected: context.node };
 }
 
-function TerritoryArt({ kind }: { kind: keyof typeof graphics }) {
-  const Icon = graphics[kind];
-  return <div className="pp-island" aria-hidden="true">
-    <i /><i /><i />
-    {kind === "ruler" ? <ProductIcon name="geometry" size={40} /> :
-      kind === "dice" ? <ProductIcon name="algebra" size={40} /> : <Icon size={34} />}
-  </div>;
-}
-
 function pathFor(length: number) {
-  let path = `M50 0 C50 8 ${routePositions[0]} 11 ${routePositions[0]} 30`;
+  const center = nodeGap / 2;
+  let path = `M50 0 C50 8 ${routePositions[0]} 11 ${routePositions[0]} ${center}`;
   for (let index = 1; index < length; index++) {
     const previous = routePositions[(index - 1) % routePositions.length];
     const current = routePositions[index % routePositions.length];
-    const y = index * nodeGap + 30;
+    const y = index * nodeGap + center;
     path += ` C${previous} ${y - 24} ${current} ${y - 36} ${current} ${y}`;
   }
   const last = routePositions[(length - 1) % routePositions.length];
@@ -76,7 +63,7 @@ function pathFor(length: number) {
 }
 
 function MapTerritory({
-  territory, nodes, progress, open, recommend, personal,
+  territory, nodes, progress, open, recommend, personal, resumePersonal, busy, live,
 }: {
   territory: (typeof territories)[number];
   nodes: PracticeNode[];
@@ -84,45 +71,53 @@ function MapTerritory({
   open: (id: string) => void;
   recommend?: string;
   personal: () => void;
+  resumePersonal: boolean;
+  busy: boolean;
+  live: boolean;
 }) {
-  const near = nodes.findIndex(({ id }) => id === recommend);
-  const items = nodes.map((node) => ({ id: node.id, node: node as PracticeNode | null }));
-  if (near >= 0) items.splice(near + 1, 0, { id: "personal", node: null });
+  const path = pathFor(nodes.length);
   return (
     <section className={`pp-territory pp-${territory.id}`} id={`practice-${territory.id}`} aria-labelledby={`pp-title-${territory.id}`}>
       <header className="pp-territory-head">
-        <div><p>№{territory.range}</p><h2 id={`pp-title-${territory.id}`}>{territory.title}</h2></div>
-        <TerritoryArt kind={territory.graphic} />
+        <ProductIcon name={territoryArt[territory.id]} size={46} />
+        <h2 id={`pp-title-${territory.id}`}>{territory.title}</h2>
+        <span>№{territory.range}</span>
       </header>
       <div className="pp-path">
-        <div className="pp-field-art" aria-hidden="true">
-          <ProductIcon name={islandAccents[territory.id]} size={56} />
-        </div>
-        <svg className="pp-track" viewBox={`0 0 100 ${items.length * nodeGap}`} preserveAspectRatio="none" aria-hidden="true">
-          <path className="pp-track-base" d={pathFor(items.length)} vectorEffect="non-scaling-stroke" />
-          <path className="pp-track-markers" d={pathFor(items.length)} vectorEffect="non-scaling-stroke" />
+        <svg className="pp-track" viewBox={`0 0 100 ${nodes.length * nodeGap}`} preserveAspectRatio="none" aria-hidden="true">
+          <path className="pp-track-base" d={path} vectorEffect="non-scaling-stroke" />
+          <path className="pp-track-markers" d={path} vectorEffect="non-scaling-stroke" />
         </svg>
         <ol>
-          {items.map(({ id, node }, index) => {
+          {nodes.map((node, index) => {
+            const { id } = node;
             const x = routePositions[index % routePositions.length];
             const style = { "--point": x + "%" } as CSSProperties;
-            if (!node) return <li id="practice-personal" key={id} style={style} className={x >= 50 ? "pp-left" : ""}>
-              <button type="button" className="pp-node pp-personal-node" onClick={personal}>
-                <span className="pp-pin"><ProductIcon name="personal" /></span>
-                <span className="pp-node-copy"><strong>Персональная</strong><small>Из разных тем</small></span>
-              </button>
-              <img src="./bop/coach.webp" className="pp-map-bop" alt="" loading="lazy" />
-            </li>;
-            const stats = summarizeNode(node, progress);
-            const StoryIcon = graphics[storyIcons[node.id as keyof typeof storyIcons] ?? "compass"];
+            const stats = !live && node.families.some(({ available }) => available) &&
+              !node.families.some((family) => launchable(family, false))
+              ? { status: "unavailable", label: "Доступно в боте" }
+              : summarizeNode(node, progress);
+            const story = storyIcons[id as keyof typeof storyIcons];
+            const recommendation = id === recommend;
+            const poseIndex = territory.id === "practical" ? 2 : 3;
             return <li key={id} id={`practice-node-${id}`} style={style} className={x >= 50 ? "pp-left" : ""}>
               <button type="button" className={`pp-node pp-${stats.status}`} onClick={() => open(id)}>
-                <span className="pp-pin">{node.number ?? <StoryIcon strokeWidth={1.8} />}</span>
+                <span className="pp-pin">{node.number ?? (story ? <img src={`./club/practice/${story}.webp`} alt="" /> : <ProductIcon name="practice" size={32} />)}</span>
                 <span className="pp-node-copy">
                   <strong>{node.title}</strong>
-                  <small>{stats.label}</small>
+                  {stats.total ? <span className="pp-mastery" role="img" aria-label={stats.label}>
+                    <span className="pp-mastery-meter" aria-hidden="true"><i style={{ width: `${100 * stats.completed / stats.total}%` }} /></span>
+                    <span className="pp-mastery-count" aria-hidden="true">{stats.completed}/{stats.total}</span>
+                  </span> : <small>{stats.label}</small>}
                 </span>
               </button>
+              {recommendation && <div id="practice-personal" className="pp-personal-branch">
+                <button type="button" className="pp-personal-node" onClick={personal} disabled={busy} aria-label={resumePersonal ? "Продолжить персональную тренировку" : "Начать персональную тренировку"}>
+                  <ProductIcon name="personal" size={27} />
+                  <span>{resumePersonal ? "Продолжить" : "Персональная"}</span>
+                </button>
+              </div>}
+              {index === poseIndex && !recommendation && <img src={`./club/poses/${territoryPoses[territory.id]}.webp`} className="pp-map-bop" alt="" loading="lazy" />}
             </li>;
           })}
         </ol>
@@ -155,32 +150,34 @@ function detailLabel(family: PracticeFamily, node: PracticeNode | undefined, liv
 function TrainingMenu({ choices }: {
   choices: {
     personal: () => void; mistakes: () => void; mixed: () => void; custom: () => void; exam: () => void;
-    personalAvailable: boolean;
+    personalAvailable: boolean; resumePersonal: boolean; resumeExam: boolean;
+    mistakeCount?: number; selectedCount: number; busy: boolean;
   };
 }) {
   return <div className="pp-training">
     <article className="pp-training-primary">
-      <ProductIcon name="personal" />
+      <ProductIcon name="personal" size={42} />
       <div>
         <h2>Персональная тренировка</h2>
-        <p>Подборка по твоим результатам из разных тем.</p>
-        <button type="button" className="pp-main-action" onClick={choices.personal} disabled={!choices.personalAvailable}>
-          Начать <ArrowRight size={19} />
+        <p>Задания по твоим результатам</p>
+        <button type="button" className="pp-main-action" onClick={choices.personal} disabled={!choices.personalAvailable || choices.busy}>
+          {choices.resumePersonal ? "Продолжить" : "Начать"} <ArrowRight size={19} />
         </button>
         {!choices.personalAvailable && <small>Подбор отключён в настройках</small>}
       </div>
-      <img src="./bop/tablet.webp" alt="" loading="lazy" />
+      <img className="pp-training-bop" src="./club/poses/notebook.webp" alt="" />
     </article>
     <div className="pp-mode-grid">
       {([
-        ["errors", "Работа над ошибками", "Задания, где было трудно", choices.mistakes],
-        ["mixed", "Смешанная", "Разные номера ОГЭ", choices.mixed],
-        ["custom", "Своя подборка", "Выбери темы", choices.custom],
-        ["exam", "Пробники", "Вариант или часть экзамена", choices.exam],
-      ] as const).map(([icon, title, caption, choose]) => (
-        <button key={icon} type="button" onClick={choose}>
-          <div><ProductIcon name={icon} /><ArrowRight size={18} /></div>
-          <strong>{title}</strong><small>{caption}</small>
+        ["errors", "Работа над ошибками", choices.mistakeCount === 0 ? "Пока нет заданий" : "", choices.mistakeCount || undefined, choices.mistakes],
+        ["mixed", "Смешанная", "Разные номера ОГЭ", undefined, choices.mixed],
+        ["custom", "Своя подборка", choices.selectedCount ? "Выбрано типов" : "Выбери типы", choices.selectedCount || undefined, choices.custom],
+        ["exam", "Пробники", choices.resumeExam ? "Есть незавершённый" : "Экзамен", undefined, choices.exam],
+      ] as const).map(([icon, title, caption, metric, choose]) => (
+        <button key={icon} className={`pp-mode-${icon}`} type="button" onClick={choose} disabled={choices.busy}>
+          <ProductIcon name={icon} size={49} />
+          {metric !== undefined && <span className="pp-mode-count">{metric}</span>}
+          <span className="pp-mode-copy"><strong>{title}</strong>{caption && <small>{caption}</small>}</span>
         </button>
       ))}
     </div>
@@ -192,18 +189,25 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   const [search, setSearch] = useState("");
   const [jumpOpen, setJumpOpen] = useState(false);
   const [custom, setCustom] = useState(false);
+  const [mixOpen, setMixOpen] = useState(false);
+  const [mixCount, setMixCount] = useState(5);
   const [customNode, setCustomNode] = useState(rememberedCustomNode);
   const [modeMessage, setModeMessage] = useState("");
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
+  const pendingJump = useRef<string | null>(null);
   const { view, selected } = context;
   const nodes = useMemo(() => practiceNodes(live), [live]);
   const progress = useMemo(() => live?.progress ?? projectPreview(state), [live, state]);
   const personalAvailable = live?.personalAvailable !== false;
-  const suggested = live ? live.recommendedNode : String(bank.get(recommended(state, 1)[0])?.no ?? "");
+  const motionEnabled = live?.motion ?? state.prefs.motion;
+  const recommendedCard = live ? undefined : bank.get(recommended(state, 1)[0]);
+  const suggested = live ? live.recommendedNode : recommendedCard?.no && recommendedCard.no > 5
+    ? String(recommendedCard.no) : nodes.find(({ families }) => families.some((family) => previewCards(family).includes(recommendedCard?.id ?? "")))?.id;
   const recommendedNode = personalAvailable
-    ? nodes.find((node) => node.id === suggested)?.id ?? nodes.find((node) => node.families.some(({ available }) => available))?.id
+    ? nodes.find((node) => node.id === suggested)?.id ?? nodes.find((node) => node.families.some((family) => launchable(family, !!live)))?.id
     : undefined;
+  const resumePersonal = live ? live.activeMode === "personal" : state.active?.mode === "practice" && state.active.title === "Тренировка с Бопом";
   const node = nodes.find(({ id }) => id === selected);
   const detail = custom ? nodes.find(({ id }) => id === customNode) : node;
   const key = custom ? "custom" : node?.id ?? "";
@@ -228,18 +232,23 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  useEffect(() => {
+  const searching = view === "route" && Boolean(search.trim());
+  useLayoutEffect(() => {
     const controller = new AbortController();
+    const jumping = Boolean(pendingJump.current);
     const frame = requestAnimationFrame(() => {
-      window.scrollTo(0, rememberedScroll[view]);
-      if (selected) document.getElementById(`practice-node-${selected}`)?.scrollIntoView({ block: "nearest" });
-      window.addEventListener("scroll", () => { rememberedScroll[view] = window.scrollY; }, { passive: true, signal: controller.signal });
+      if (searching) return;
+      if (!jumping) window.scrollTo(0, rememberedScroll[view]);
+      window.addEventListener("scroll", () => {
+        if (document.querySelector(".pp-practice") && /^#(?:practice|catalog)(?:\?|$)/.test(window.location.hash))
+          rememberedScroll[view] = window.scrollY;
+      }, { passive: true, signal: controller.signal });
     });
     return () => { controller.abort(); cancelAnimationFrame(frame); };
-  }, [view, selected]);
+  }, [view, searching]);
 
   function changeContext(next: { view: View; selected: string | null }) {
-    rememberedScroll[view] = window.scrollY;
+    if (!searching) rememberedScroll[view] = window.scrollY;
     setContext(next);
     window.history.replaceState(window.history.state, "", practiceHash(next.selected ?? undefined, next.view === "training" ? "training" : undefined));
   }
@@ -259,17 +268,25 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   }
 
   function jump(id: string) {
+    pendingJump.current = id;
     setJumpOpen(false);
     setSearch("");
     requestAnimationFrame(() => {
       const element = document.getElementById(`practice-${id}`);
-      const motion = state.prefs.motion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      element?.scrollIntoView({ block: "start", behavior: motion ? "smooth" : "instant" });
+      const motion = motionEnabled && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       element?.querySelector("button")?.focus({ preventScroll: true });
+      if (element) {
+        const margin = Number.parseFloat(getComputedStyle(element).scrollMarginBlockStart) || 0;
+        const top = window.scrollY + element.getBoundingClientRect().top - margin;
+        window.scrollTo({ top, behavior: motion ? "smooth" : "instant" });
+      }
+      pendingJump.current = null;
     });
   }
 
   const personal = () => run(() => launchPersonalPractice(state, go, launch, personalCount, live));
+  const previewMistakeIds = live ? [] : previewMistakes(state, Infinity);
+  const mistakeCount = live ? live.mistakeCount : previewMistakeIds.length;
   const practice = () => {
     const title = custom ? "Своя подборка" : node?.title ?? "Практика";
     if (live) {
@@ -296,15 +313,13 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   }
   const masks = custom ? nodes.filter((entry) => (entry.number ?? 1) < 20).filter((entry) => entry.families.some((family) => launchable(family, !!live))) : [];
 
-  return <div className="pp-practice">
-    <div className="pp-sticky">
-      <header className="pp-head">
+  return <div className="pp-practice" data-motion={motionEnabled ? "on" : "off"}>
       <h1>Практика</h1>
+    <div className="pp-sticky">
       <div className="pp-view" role="group" aria-label="Раздел практики">
         <button type="button" aria-pressed={view === "route"} onClick={() => changeContext({ view: "route", selected: null })}>Маршрут</button>
         <button type="button" aria-pressed={view === "training"} onClick={() => changeContext({ view: "training", selected: null })}>Тренировки</button>
       </div>
-      </header>
       {view === "route" && <>
       <div className="pp-route-tools">
         <label className="pp-search"><Search size={18} /><input type="search" aria-label="Номер, сюжет или тема" placeholder="Номер, сюжет или тема" value={search} onChange={(event) => setSearch(event.currentTarget.value)} />
@@ -327,26 +342,26 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
       </>}
     </div>
     {view === "route" ? <>
-      {search.trim() ? <section className="pp-search-results" aria-label="Результаты поиска">
+      {searching ? <section className="pp-search-results" aria-label="Результаты поиска">
         {results.length ? results.map((entry) => <button type="button" key={entry.id} onClick={() => changeContext({ view, selected: entry.id })}>
           <span>{entry.number ? "№" + entry.number : "№1–5"}</span><strong>{entry.title}</strong><ChevronRight size={18}/>
         </button>) : <p role="status">Таких тем нет. Попробуй другой запрос.</p>}
       </section> : <>
+        <p className="pp-map-legend"><span>Закреплено / всего типов</span><span className="pp-legend-branch">Персональная</span></p>
         <div className="pp-map">
-          {territories.map((territory) => <MapTerritory key={territory.id} territory={territory} nodes={nodeChildren(nodes, territory)} progress={progress} open={(id) => changeContext({ view, selected: id })} recommend={recommendedNode} personal={personal} />)}
+          {territories.map((territory) => <MapTerritory key={territory.id} territory={territory} nodes={nodeChildren(nodes, territory)} progress={progress} open={(id) => changeContext({ view, selected: id })} recommend={recommendedNode} personal={personal} resumePersonal={resumePersonal} busy={busy} live={!!live} />)}
         </div>
         <p className="pp-map-end"><CircleCheck size={19}/> Все номера ОГЭ</p>
       </>}
     </> : <TrainingMenu choices={{
-      personal, personalAvailable,
-      mixed: () => live ? run(() => live.launch({ mode: "mixed", count: 5 })) : launch("mixed", previewMixed(state, 5), "Смешанная тренировка"),
+      personal, personalAvailable, resumePersonal, mistakeCount, busy,
+      resumeExam: (live ? live.activeMode : state.active?.mode) === "exam",
+      selectedCount: drafts.custom?.selected?.length ?? 0,
+      mixed: () => setMixOpen(true),
       mistakes: () => {
-        if (live) run(() => live.launch({ mode: "mistakes", count: 5 }));
-        else {
-          const ids = previewMistakes(state, 5);
-          if (ids.length) launch("mistakes", ids, "Работа над ошибками");
-          else setModeMessage("В журнале пока нет заданий для повторения.");
-        }
+        if (mistakeCount === 0) setModeMessage("В журнале пока нет заданий для повторения.");
+        else if (live) run(() => live.launch({ mode: "mistakes" }));
+        else launch("mistakes", previewMistakeIds.slice(0, 5), "Работа над ошибками");
       },
       custom: () => {
         setCustom(true);
@@ -355,6 +370,20 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
       exam: () => go("exam"),
     }} />}
     {modeMessage && !node && !custom && <p className="pp-message" role="status">{modeMessage}</p>}
+    <Sheet title="Смешанная тренировка" open={mixOpen} onOpenChange={setMixOpen}>
+      <div className="pp-mix">
+        <ProductIcon name="mixed" size={68} />
+        <p>Подборка из разных номеров ОГЭ</p>
+        <div role="group" aria-label="Количество заданий" className="pp-mix-count">
+          {countOptions.map((count) => <button key={count} type="button" aria-pressed={count === mixCount} onClick={() => setMixCount(count)}>{count}</button>)}
+        </div>
+        <button className="pp-main-action" type="button" disabled={busy} onClick={() => {
+          setMixOpen(false);
+          if (live) run(() => live.launch({ mode: "mixed", count: mixCount }));
+          else launch("mixed", previewMixed(state, mixCount), "Смешанная тренировка");
+        }}>Начать <ArrowRight size={18} /></button>
+      </div>
+    </Sheet>
     <Sheet title={title} open={!!node || custom} onOpenChange={(open) => {
       if (open) return;
       if (custom) setCustom(false);
@@ -362,6 +391,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
       setModeMessage("");
     }}>
       <div className="pp-details">
+        <div className="pp-details-scroll">
         {node && <div className="pp-details-intro">
           <span>{summarizeNode(node, progress).label}</span>
           <button type="button" onClick={() => {
@@ -408,6 +438,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
             })}
           </div>)}
         </fieldset>}
+        </div>
         {allFamilies.length > 0 ? <div className="pp-detail-footer">
           {custom && activeFamilies.length >= 50 && <small>Выбрано 50 типов</small>}
           <label>Заданий

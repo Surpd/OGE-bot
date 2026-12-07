@@ -1,13 +1,10 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
-import { SegmentedRadioGroup } from "@next/gravity-segmented";
+import { useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
-  Check,
   ChevronDown,
   Flag,
-  Flame,
 } from "./icons";
 import { DayPicker } from "react-day-picker";
 import { ru } from "react-day-picker/locale";
@@ -17,12 +14,10 @@ import {
   localDay,
   shiftedDate,
   type AppState,
-  type Run,
 } from "../store";
 import type { NextScreen } from "./model";
-import "./arena.css";
+import { ArenaFrame, ChallengeTrack, EventHero, MetricRail, until } from "./ArenaPresentation";
 
-const ActivityChart = lazy(() => import("./ActivityChart"));
 
 type ArenaProps = {
   screen: NextScreen;
@@ -31,17 +26,9 @@ type ArenaProps = {
   launch: (mode: string, ids: string[], title: string) => void;
 };
 
-import { LeagueInsignia, StudioAward } from "./Insignia";
+import { LeagueInsignia } from "./Insignia";
 import { BopBeat } from "./BopBeat";
 
-type ArenaPage = "league" | "daily" | "season" | "challenges";
-
-const arenaPages: { id: ArenaPage; title: string }[] = [
-  { id: "league", title: "Лига" },
-  { id: "daily", title: "Вызов дня" },
-  { id: "challenges", title: "Испытания" },
-  { id: "season", title: "Сезон" },
-];
 const dayFormat = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
   month: "long",
@@ -317,23 +304,13 @@ function Daily({
 
   return (
     <>
-      <section className="arena-event" aria-labelledby="arena-daily-title">
-        <span className="arena-day-number" aria-hidden="true">
-          {now.getDate().toString().padStart(2, "0")}
-        </span>
-        <p className="arena-kicker">{dayFormat.format(now)}</p>
-        <h2 id="arena-daily-title">Вызов дня</h2>
-        {todayRun ? (
-          <p className="arena-scoreline">
-            <Check size={18} aria-hidden="true" /> Зачёт · {todayRun.correct} из{" "}
-            {todayRun.total} верно
-          </p>
-        ) : (
-          <p className="arena-scoreline">
-            {ids.length} задачи из разных тем ОГЭ
-          </p>
-        )}
-      </section>
+      <EventHero art="./club/home-final/daily-target.webp" title="Вызов дня" variant="sport-event-daily"
+        label={dayFormat.format(now) + " · до обновления " + until(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime())}>
+        <div className="sport-hero-stats"><div>
+          <strong>{todayRun ? `${todayRun.correct}/${todayRun.total}` : ids.length}</strong>
+          <span>{todayRun ? "верно в зачёт" : "задач в вызове"}</span>
+        </div></div>
+      </EventHero>
       <Action onClick={() => launch("daily", ids, "Вызов дня")}>
         {todayRun ? "Повторить вне зачёта" : "Начать вызов"}
       </Action>
@@ -396,7 +373,6 @@ function Daily({
   );
 }
 
-const milestones = [30, 75, 150, 300];
 const awardGoal = 150;
 
 function Season({
@@ -427,22 +403,10 @@ function Season({
 
   return (
     <>
-      <section
-        className="arena-event arena-season"
-        aria-labelledby="arena-season-title"
-      >
-        <div aria-hidden="true" className="arena-season-art">
-          <StudioAward family="season" level={4} />
-        </div>
-        <p className="arena-kicker">
-          <Flag size={15} aria-hidden="true" /> До {dayFormat.format(lastDay)}
-        </p>
-        <h2 id="arena-season-title">{title}</h2>
-        <p className="arena-scoreline">
-          {now.getMonth() % 2 === 1 ? "Геометрия" : "Алгебра"} · {ids.length}{" "}
-          задач в подходе
-        </p>
-      </section>
+      <EventHero art={now.getMonth() === 11 ? "./club/home-final/winter-cup.webp" : "./club/awards/season-4.webp"} title={title} variant="sport-event-season"
+        label={`До ${dayFormat.format(lastDay)} · ${ids.length} задач в подходе`}>
+        <div className="sport-hero-stats"><div><strong>{current.xp}<small>/{awardGoal}</small></strong><span>XP за сезон</span></div></div>
+      </EventHero>
       <Action onClick={() => launch("season", ids, title)}>
         На старт сезона
       </Action>
@@ -453,36 +417,11 @@ function Season({
         <div className="arena-section-lead">
           <h2 id="arena-season-distance">Дистанция сезона</h2>
         </div>
-        <div className="arena-season-xp">
-          <strong>{current.xp}</strong> <span>XP за сезон</span>
+        <MetricRail progress={current.xp} target={awardGoal} label="Опыт сезона" checkpoints />
+        <div className="sport-season-finish" data-earned={goalReached}>
+          <img src="./club/awards/season-4.webp" alt="" width="68" height="68" />
+          <div><strong>Кубок сезона</strong><p>{goalReached ? "Цель достигнута" : `Осталось ${awardGoal - current.xp} XP`}</p></div>
         </div>
-        <p className="arena-note">
-          {goalReached
-            ? "Цель сезона выполнена."
-            : `До цели сезона ${awardGoal - current.xp} XP.`}
-        </p>
-        <ol className="arena-milestones" aria-label="Контрольные точки сезона">
-          {milestones.map((xp) => (
-            <li
-              key={xp}
-              className={current.xp >= xp ? "arena-reached" : undefined}
-            >
-              <span className="arena-milepoint" aria-hidden="true">
-                {current.xp >= xp && <Check size={13} />}
-              </span>
-              <strong>
-                {xp} <small>XP</small>
-              </strong>
-              <span>
-                {current.xp >= xp
-                  ? "Пройдено"
-                  : xp === awardGoal
-                    ? "Цель"
-                    : "Впереди"}
-              </span>
-            </li>
-          ))}
-        </ol>
       </section>
       <Archive title="Архив сезонов">
         {past.length ? (
@@ -510,132 +449,9 @@ function Season({
   );
 }
 
-const metricIds = ["xp", "correct"] as const;
-type MetricId = (typeof metricIds)[number];
-const metrics: Record<MetricId, { title: string; unit: string }> = {
-  xp: { title: "Опыт", unit: "XP" },
-  correct: { title: "Верные ответы", unit: "верно" },
-};
-
-function makeActivity(history: Run[], today: string) {
-  const days = new Map<string, { xp: number; correct: number; runs: Run[] }>();
-  for (const run of history) {
-    if (run.day > today || run.attempts === 0) continue;
-    const current = days.get(run.day) ?? { xp: 0, correct: 0, runs: [] };
-    current.xp += run.xp;
-    current.correct += run.correct;
-    current.runs.push(run);
-    days.set(run.day, current);
-  }
-  return days;
-}
-
-function Progress({ now, state }: Pick<ArenaProps, "state"> & { now: Date }) {
-  const [metricId, setMetricId] = useState<MetricId>("xp");
-  const metric = metrics[metricId];
-  const activity = makeActivity(state.history, localDay(now));
-  const data = Array.from({ length: 7 }, (_, index) => {
-    const day = localDay(shiftedDate(index - 6, now));
-    return { day, value: activity.get(day)?.[metricId] ?? 0 };
-  });
-  const total = data.reduce((sum, item) => sum + item.value, 0);
-
-  return (
-    <>
-      <header className="arena-head arena-progress-head">
-        <h1>Прогресс</h1>
-        <span>
-          <Flame size={17} aria-hidden="true" /> Серия · {state.streak} дн.
-        </span>
-      </header>
-      <section
-        className="arena-section arena-chart-section"
-        aria-labelledby="arena-tempo-title"
-      >
-        <div className="arena-section-lead">
-          <h2 id="arena-tempo-title">Последние 7 дней</h2>
-        </div>
-        <SegmentedRadioGroup
-          className="arena-metric-choice"
-          aria-label="Показатель графика"
-          value={metricId}
-          onUpdate={setMetricId}
-          size="xl"
-          options={metricIds.map((id) => ({
-            value: id,
-            content: metrics[id].title,
-          }))}
-        />
-        <div className="arena-chart-total" aria-live="polite">
-          <strong>{total}</strong> <span>{metric.unit}</span>
-        </div>
-        <div className="arena-chart">
-          <Suspense fallback={null}>
-            <ActivityChart data={data} metric={metric} />
-          </Suspense>
-        </div>
-        <Archive title="Значения по дням">
-          <ul className="arena-records">
-            {data.map(({ day, value }) => (
-              <li key={day}>
-                <span>{dayFormat.format(fromDay(day))}</span>
-                <strong>
-                  {value} {metric.unit}
-                </strong>
-              </li>
-            ))}
-          </ul>
-        </Archive>
-      </section>
-      <section
-        className="arena-section"
-        aria-labelledby="arena-progress-calendar"
-      >
-        <div className="arena-section-lead">
-          <h2 id="arena-progress-calendar">Календарь активности</h2>
-        </div>
-        <ActivityCalendar
-          now={now}
-          description="Календарь активности"
-          events={new Set(activity.keys())}
-        >
-          {(day) => {
-            const result = activity.get(day);
-            return result ? (
-              <>
-                <span>
-                  {result.xp} XP · {result.correct} верно
-                </span>
-                <ul className="arena-records">
-                  {result.runs.map((run) => (
-                    <li key={run.id}>
-                      <span>{run.title}</span>
-                      <strong>
-                        {run.correct}/{run.total}
-                      </strong>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <span>В этот день тренировок не было</span>
-            );
-          }}
-        </ActivityCalendar>
-      </section>
-    </>
-  );
-}
-
 export function Arena({ screen, state, go, launch }: ArenaProps) {
   const now = new Date();
   const challenges = screen === "challenges" ? getChallengeProgress(state.history, now) : null;
-  if (screen === "progress")
-    return (
-      <div className="next-arena">
-        <Progress state={state} now={now} />
-      </div>
-    );
   if (
     screen !== "league" &&
     screen !== "daily" &&
@@ -645,62 +461,29 @@ export function Arena({ screen, state, go, launch }: ArenaProps) {
     return null;
 
   return (
-    <div className="next-arena">
-      <header className="arena-head">
-        <h1>Арена</h1>
-      </header>
-      <nav className="arena-nav" aria-label="Разделы арены">
-        {arenaPages.map((page) => (
-          <button
-            type="button"
-            key={page.id}
-            onClick={() => go(page.id)}
-            aria-current={page.id === screen ? "page" : undefined}
-          >
-            {page.title}
-          </button>
-        ))}
-      </nav>
+    <ArenaFrame active={screen}>
       {screen === "league" &&
         (new URLSearchParams(location.search).get("demo") === "1" ? (
           <League state={state} go={go} now={now} />
-        ) : (
-          <section className="club-feature">
-            <img src="./club/icons/league.webp" width="82" height="82" alt="" />
-            <h2>Недельная лига</h2>
-            <p>
-              Для участия открой bop Math в Telegram. Здесь сохраняется личная
-              практика на устройстве.
-            </p>
-            <LinkPractice go={go} />
+        ) : <>
+          <EventHero art="./club/awards/league-1.webp" label="Твоя неделя" title="Лиги bop Math">
+            <div className="sport-hero-stats"><div><strong>{state.weekXp} <small>XP</small></strong><span>на устройстве</span></div></div>
+          </EventHero>
+          <section className="sport-entry">
+            <img src="./club/poses/promote.webp" width="70" height="70" alt="" />
+            <div><h2>Вступай в лигу</h2><p>Открой bop Math в Telegram, чтобы соревноваться под игровым именем.</p></div>
           </section>
-        ))}
-      {challenges && (
-        <section className="club-feature">
-          <img
-            src="./club/icons/challenges.webp"
-            width="82"
-            height="82"
-            alt=""
-          />
-          <h2>Испытания</h2>
-          <p>Самостоятельно сегодня · {challenges.daily} / {challenges.target}</p>
-          <p>Исправлено за неделю · {challenges.weekly} / {challenges.target}</p>
-          <LinkPractice go={go} />
-        </section>
-      )}
+          <Action onClick={() => go("daily")}>Открыть вызов дня</Action>
+        </>)}
+      {challenges && <div className="sport-challenges">
+        <ChallengeTrack title="Решить самостоятельно" icon="challenges"
+          period="Сегодня" progress={challenges.daily} target={challenges.target} />
+        <ChallengeTrack title="Исправить ошибки" icon="errors"
+          period="На этой неделе" progress={challenges.weekly} target={challenges.target} />
+        <Action onClick={() => go("practice")}>К практике</Action>
+      </div>}
       {screen === "daily" && <Daily state={state} launch={launch} now={now} />}
-      {screen === "season" && (
-        <Season state={state} launch={launch} now={now} />
-      )}
-    </div>
-  );
-}
-
-function LinkPractice({ go }: Pick<ArenaProps, "go">) {
-  return (
-    <button className="arena-action" onClick={() => go("practice")}>
-      К практике <ArrowRight />
-    </button>
+      {screen === "season" && <Season state={state} launch={launch} now={now} />}
+    </ArenaFrame>
   );
 }

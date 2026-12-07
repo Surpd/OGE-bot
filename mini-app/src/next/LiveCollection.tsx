@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { CollectionScore, FavoriteRack } from "./ProfilePresentation";
+import { MetricRail } from "./ArenaPresentation";
 import { ClubMedal } from "./ClubGallery";
 import { Sheet, Action } from "./controls";
 import { BopBeat } from "./BopBeat";
@@ -11,28 +13,16 @@ export function FavoriteShelf({
   awards: LiveAward[];
   ids: string[];
 }) {
-  return (
-    <section>
-      <h2>Любимые награды</h2>
-      {!ids.length ? (
-        <p>Полученные награды можно закрепить в коллекции.</p>
-      ) : (
-        <div className="club-award-grid">
-          {awards
-            .filter((a) => ids.includes(a.id) && a.earned)
-            .map((a) => {
-              const art = describeAward(a, awards);
-              return (
-                <a key={a.id} href="#awards">
-                  <ClubMedal {...art} />
-                  <small>{art.title}</small>
-                </a>
-              );
-            })}
-        </div>
-      )}
-    </section>
-  );
+  const pins = ids.flatMap((id) => awards.find((award) => award.id === id && award.earned) ?? []);
+  return <FavoriteRack count={awards.filter((award) => award.earned).length + "/" + awards.length}
+    onOpen={() => { location.hash = "awards"; }}>
+    {pins.length > 0 && <div className="club-award-grid">
+      {pins.map((award) => {
+        const art = describeAward(award, awards);
+        return <a key={award.id} href="#awards"><ClubMedal {...art} /><small>{art.title}</small></a>;
+      })}
+    </div>}
+  </FavoriteRack>;
 }
 export default function LiveCollection({
   awards,
@@ -43,19 +33,16 @@ export default function LiveCollection({
   favorites: string[];
   onPin: (ids: string[]) => Promise<void>;
 }) {
-  const [selected, select] = useState<LiveAward>(),
+  const [selectedId, select] = useState<string>(),
     [filter, setFilter] = useState("all");
+  const selected = awards.find((award) => award.id === selectedId);
   const art = selected && describeAward(selected, awards);
+  const shown = awards.filter((award) => filter === "all" ||
+    (filter === "earned" ? award.earned : favorites.includes(award.id)));
   return (
-    <section>
-      <header className="nx-pageheading">
-        <div>
-          <p>
-            {awards.filter((a) => a.earned).length} из {awards.length} получено
-          </p>
-          <h1>Коллекция</h1>
-        </div>
-      </header>
+    <section className="sport-collection">
+      <header className="nx-pageheading"><h1>Коллекция</h1></header>
+      <CollectionScore earned={awards.filter((award) => award.earned).length} total={awards.length} />
       <fieldset className="nx-goal-choices">
         <legend>Показать</legend>
         {["all", "earned", "favorites"].map((f, i) => (
@@ -69,31 +56,28 @@ export default function LiveCollection({
         ))}
       </fieldset>
       <div className="club-award-grid">
-        {awards
-          .filter(
-            (a) =>
-              filter === "all" ||
-              (filter === "earned" ? a.earned : favorites.includes(a.id)),
-          )
-          .map((a) => {
-            const art = describeAward(a, awards);
-            return (
-              <button
-                key={a.id}
-                className="club-collectible"
-                onClick={() => select(a)}
-              >
-                <span className={a.earned ? "" : "club-locked"}>
-                  <ClubMedal {...art} />
-                </span>
-                <b>{art.title}</b>
-                <small>
-                  {Math.min(a.target, a.current)} / {a.target}
-                </small>
-              </button>
-            );
-          })}
+        {shown.map((a) => {
+          const art = describeAward(a, awards);
+          return (
+            <button
+              key={a.id}
+              className="club-collectible"
+              data-state={a.earned ? "earned" : a.current > 0 ? "active" : "locked"}
+              onClick={() => select(a.id)}
+            >
+              <span className={a.earned || a.current > 0 ? "" : "club-locked"}>
+                <ClubMedal {...art} />
+              </span>
+              <b>{art.title}</b>
+              <small>{favorites.includes(a.id) ? "В избранном" : a.earned ? "Получено" : a.current > 0 ? "В процессе" : "Закрыто"}</small>
+              {!a.earned && <MetricRail progress={a.current} target={a.target} label={art.title} />}
+            </button>
+          );
+        })}
       </div>
+      {shown.length === 0 && <p className="sport-event-note">
+        {filter === "favorites" ? "Закреплённые награды появятся здесь." : "Здесь появятся полученные награды."}
+      </p>}
       {selected && art && (
         <Sheet
           title={art.title}
@@ -161,7 +145,7 @@ export function NewAward({
       </div>
       <h2>{art.title}</h2>
       <BopBeat event="award" />
-      <Action onPress={close}>В коллекцию</Action>
+      <Action onPress={close}>Забрать</Action>
     </Sheet>
   );
 }

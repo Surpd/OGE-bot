@@ -55,6 +55,9 @@ export interface LivePractice {
   };
   recommendedNode?: string;
   personalAvailable?: boolean;
+  activeMode?: string;
+  mistakeCount?: number;
+  motion?: boolean;
   launch: (request: PracticeRequest) => void | Promise<void>;
 }
 
@@ -64,10 +67,10 @@ export interface PracticeNode extends CatalogNode {
 }
 
 export const territories = [
-  { id: "practical", title: "Практическая математика", range: "1–5", graphic: "compass", from: 1, to: 5 },
-  { id: "algebra", title: "Алгебра и вероятность", range: "6–14", graphic: "dice", from: 6, to: 14 },
-  { id: "geometry", title: "Геометрия", range: "15–19", graphic: "ruler", from: 15, to: 19 },
-  { id: "written", title: "Вторая часть", range: "20–25", graphic: "pen", from: 20, to: 25 },
+  { id: "practical", title: "Практическая математика", range: "1–5", from: 1, to: 5 },
+  { id: "algebra", title: "Алгебра и вероятность", range: "6–14", from: 6, to: 14 },
+  { id: "geometry", title: "Геометрия", range: "15–19", from: 15, to: 19 },
+  { id: "written", title: "Вторая часть", range: "20–25", from: 20, to: 25 },
 ] as const;
 
 export const storyIcons = {
@@ -135,6 +138,12 @@ export function nodeChildren(nodes: PracticeNode[], territory: (typeof territori
   return nodes.filter((node) => !node.number
     ? territory.from === 1
     : node.number >= territory.from && node.number <= territory.to);
+}
+
+export function practiceNodeForFamily(catalog: PracticeCatalog, familyId: string) {
+  const matches = (node: CatalogNode) => node.available !== false &&
+    node.families.some((family) => family.id === familyId && family.available);
+  return catalog.stories.find(matches)?.id ?? catalog.numbers.find(matches)?.number.toString();
 }
 
 export function practiceHash(node?: string, view?: "training") {
@@ -214,6 +223,8 @@ export function summarizeNode(
   node: PracticeNode,
   progress: LivePractice["progress"],
 ) {
+  const eligible = node.families.filter(({ available }) => available);
+  if (!eligible.length) return { status: "unavailable", label: "Недоступно" };
   if ((node.number ?? 0) >= 20) {
     const written = progress.written?.[node.id];
     const total = written?.first_graded ?? 0;
@@ -222,15 +233,16 @@ export function summarizeNode(
       label: total ? `${written?.first_full ?? 0}/${total} на 2 балла` : "Письменное решение",
     };
   }
-  const eligible = node.families.filter(({ available }) => available);
   const completed = eligible.filter(({ id }) => progress.families[id]?.stage === "confirmed").length;
   const started = eligible.some(({ id }) => {
     const row = progress.families[id];
     return !!row && (row.attempts > 0 || row.stage !== "unchecked");
   });
   return {
-    status: !eligible.length ? "unstarted" : completed === eligible.length ? "mastered" : started ? "in-progress" : "unstarted",
-    label: eligible.length ? `${completed}/${eligible.length} типов закреплено` : "В подготовке",
+    status: completed === eligible.length ? "mastered" : started ? "in-progress" : "unstarted",
+    label: `${completed}/${eligible.length} типов закреплено`,
+    completed,
+    total: eligible.length,
   };
 }
 
@@ -241,7 +253,7 @@ export function launchPersonalPractice(
   count = 3,
   live?: LivePractice,
 ) {
-  if (live) return live.launch({ mode: "personal", count });
+  if (live) return live.activeMode === "personal" ? go("solve") : live.launch({ mode: "personal", count });
   if (state.active?.mode === "practice" && state.active.title === "Тренировка с Бопом") return go("solve");
   launch("practice", recommended(state, count), "Тренировка с Бопом");
 }

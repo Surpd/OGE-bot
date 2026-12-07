@@ -27,6 +27,9 @@ const server: Bootstrap = {
 
 describe("данные гибридной главной", () => {
   it("разделяет настоящий локальный режим и явные демонстрационные сценарии", () => {
+    expect(hybridOptions("")).toMatchObject({ enabled: true, fixture: undefined });
+    expect(hybridOptions("?home=legacy").enabled).toBe(false);
+    expect(hybridOptions("?art=adventure").enabled).toBe(false);
     expect(hybridOptions("?scene=resume").fixture).toBeUndefined();
     expect(hybridOptions("?home=final").fixture).toBeUndefined();
     expect(hybridOptions("?home=final&scene=constructor").fixture).toBeUndefined();
@@ -42,6 +45,14 @@ describe("данные гибридной главной", () => {
     expect(data.training).toMatchObject({ state: "resume", position: 2 });
     expect(data.training.plan.map((item) => item.status)).toEqual(["done", "current", "upcoming"]);
     expect(data.league).toEqual({ title: "Недельная лига", participating: false });
+  });
+
+  it("вычисляет максимум по заданиям сохранённого варианта и опускает его для неполной истории", () => {
+    const state = hybridFixture("streak");
+    expect(offlineHybridData(state, 3).progress?.exam).toEqual({ score: 14, max: 19 });
+    const run = state.history.find((entry) => entry.mode === "exam")!;
+    expect(offlineHybridData({ ...state, history: [{ ...run, items: [] }] }, 3).progress?.exam)
+      .toEqual({ score: run.score, max: undefined });
   });
 
   it("сохраняет серверные цели и счёт, локализует сезон и не выдумывает динамику", () => {

@@ -18,10 +18,10 @@ test("пустая история, четыре раздела и выбор о�
   await expect(page.locator("main")).not.toContainText("Дизайн-система");
   await nav.getByRole("button", { name: "Арена" }).click();
   await expect(
-    page.getByRole("heading", { name: "Недельная лига" }),
+    page.getByRole("heading", { name: "Лиги bop Math" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Испытания", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Испытания" })).toBeVisible();
+  await page.getByRole("link", { name: "Испытания", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Решить самостоятельно" })).toBeVisible();
 });
 test("коллекционные ступени, навигационные размеры и позы Бопа", async ({
   page,
@@ -40,7 +40,7 @@ test("коллекционные ступени, навигационные ра
     "false",
   );
   await gallery.getByRole("button", { name: "5", exact: true }).click();
-  await expect(gallery.locator(".club-medal[data-master=true]")).toHaveCount(7);
+  await expect(gallery.locator(".club-medal[data-master=true]")).toHaveCount(8);
 });
 test("серверная ошибка не открывает локальную историю", async ({ page }) => {
   await page.route("**/api/mini-app/v1/bootstrap", (route) =>

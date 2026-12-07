@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bop Math · Галерея кандидата</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#24211f;background:#f7f1e8;font:16px/1.45 system-ui,sans-serif}main{max-width:1180px;margin:auto;padding:20px clamp(14px,4vw,36px) 60px}h1{font-size:clamp(28px,5vw,52px);letter-spacing:-.05em;line-height:1.04}h2{margin:36px 0 12px}a{color:#8e3617;text-underline-offset:.2em}nav{display:flex;flex-wrap:wrap;gap:12px 24px}figure{margin:0;min-width:0}figure img,video{display:block;width:100%;height:auto;border-radius:9px}figcaption{font-weight:600;margin:6px 0}.screens,.films,.objects{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px}.films video{background:#24211f;max-height:520px}fieldset{display:flex;gap:8px 18px;flex-wrap:wrap;border:0;padding:0 0 16px}label{padding:8px 0}.objects img{border-radius:0}a:focus-visible,input:focus-visible{outline:3px solid #185d92;outline-offset:3px}
+</style></head>
+<body><main><nav><a href="../../next.html">Открыть Mini App</a><a href="../../next.html#home-final-studio">Студия компонентов</a><a href="../../next.html#studio">Иконки и Боп</a><a href="../../next.html#home-art">Архив композиций</a></nav>
+<h1>bop Math · Кандидат</h1>
+<h2>Экраны</h2><fieldset><legend>Вид на 390 px</legend><label><input name="view" value="light" type="radio" checked> Светлая тема</label><label><input name="view" value="dark" type="radio"> Тёмная тема</label><label><input name="view" value="before" type="radio"> До изменений</label></fieldset>
+<div class="screens" id="screens"></div>
+<h2>Практика и решение</h2><div class="screens" id="learning"></div>
+<h2>Компоненты и предметы</h2><div class="objects" id="art"></div>
+<h2>Записи взаимодействий</h2><div class="films" id="films"></div>
+<script>
+const screens = Object.entries({home:"Главная",practice:"Маршрут",exam:"Пробники",league:"Лига",daily:"Вызов дня",challenges:"Испытания",season:"Сезон",profile:"Профиль",progress:"Учебный прогресс",awards:"Достижения"});
+function imageGrid(id, entries){const parent=document.getElementById(id);parent.replaceChildren(...entries.map(([src,title])=>{const f=document.createElement('figure'),a=document.createElement('a'),img=document.createElement('img'),c=document.createElement('figcaption');a.href=src;img.src=src;img.alt=title;img.loading='lazy';a.append(img);c.textContent=title;f.append(a,c);return f}))}
+function render(view){imageGrid('screens',screens.map(([k,t])=>[(view==='before'?'before-':'')+k+(view==='dark'?'-dark':'')+'.jpg',t]))}
+render('light');document.querySelector('fieldset').addEventListener('change',e=>render(e.target.value));
+imageGrid('learning',[['practice-training.jpg','Меню тренировок'],['practice-selection.jpg','Выбор типов'],['solver/geometry-light-390.png','Задача с чертежом'],['solver/geometry-keypad-390.png','Числовой ввод'],['solver/geometry-zoom-390.png','Увеличение'],['solver/06-written-work.png','Письменное решение'],['solver/training-result-light-390.png','Итог тренировки'],['solver/earned-award-light-390.png','Получение награды']]);
+imageGrid('art',[['components.jpg','Компоненты приложения'],['objects.jpg','Предметы и навигация'],['poses.jpg','15 поз Бопа'],['challenge-family.jpg','Ступени испытаний']]);
+for(const [src,title] of [['practice-route-personal.webm','Маршрут и тренировка'],['solver/solving-with-image.webm','Решение с чертежом'],['solver/training-and-earned-award.webm','Итог и награда'],['arena-profile-progress.webm','Арена, профиль и прогресс']]){const f=document.createElement('figure'),v=document.createElement('video'),c=document.createElement('figcaption');v.src=src;v.controls=true;v.playsInline=true;v.preload='metadata';v.setAttribute('aria-label',title);c.textContent=title;f.append(v,c);document.getElementById('films').append(f)}
+</script></main></body></html>

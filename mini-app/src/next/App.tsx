@@ -15,6 +15,7 @@ import {
   ClubNav,
   currentScreen as getRoute,
   goScreen,
+  leaveSolver,
   useNavigation,
 } from "./navigation";
 import { allowsHaptics, useDevice } from "./device";
@@ -50,6 +51,7 @@ const Result = lazy(() =>
 const Exams = lazy(() =>
   import("./Learning").then((m) => ({ default: m.Exams })),
 );
+const LocalProgress = lazy(() => import("./LocalProgress"));
 const Arena = lazy(() => import("./Arena").then((m) => ({ default: m.Arena })));
 const Awards = lazy(() =>
   import("./Awards").then((m) => ({ default: m.Awards })),
@@ -61,7 +63,7 @@ const Studio = lazy(() => import("./Studio"));
 const Profile = lazy(() => import("./Profile"));
 const HomeArt = lazy(() => import("./HomeArt"));
 const HybridHome = lazy(() => import("./HybridHome"));
-import { StreakBadge } from "./HybridStreak";
+import { CandidateHeader } from "./CandidateHeader";
 import { hybridFixture, hybridOptions, offlineHybridData } from "./hybrid-data";
 import { launchPersonalPractice } from "./practice-model";
 import { artOptions, sceneState } from "./art-scenes";
@@ -161,7 +163,7 @@ export default function App() {
     document.title = titles[screen] + " · bop Math";
     return telegram.back(
       screen !== "home",
-      screen === "solve" ? () => go("home") : back,
+      screen === "solve" ? () => leaveSolver("home") : back,
     );
   }, [screen, back, go]);
   useEffect(() => {
@@ -229,45 +231,15 @@ export default function App() {
     <MotionConfig reducedMotion={animate ? "user" : "always"}>
       <div
         className="nx"
+        data-candidate={hybrid.enabled || undefined}
         data-preview-art={hybridHome ? "hybrid" : art.direction}
         data-motion={animate ? "on" : "off"}
       >
-        {screen !== "solve" && (
-          <header className="nx-top">
-            <div>
-              <a href="#home" aria-label="bop Math · Сегодня">
-                <img
-                  alt="bop Math"
-                  src="./bop/wordmark.png"
-                  width="94"
-                  height="38"
-                />
-              </a>
-              {hybridHome && <StreakBadge days={state.streak} />}
-              <span className="club-mode" data-hybrid-mode={hybridHome || undefined} title={hybridHome ? hybrid.fixture || seeded ? "Демонстрационные данные" : "Автономные данные на устройстве" : undefined}>
-                {hybridHome ? hybrid.fixture || seeded ? "Демо" : "На устройстве" : art.direction
-                  ? "Превью · " + art.direction
-                  : hybrid.fixture
-                    ? "Демонстрационные данные"
-                  : seeded
-                    ? "Демо с историей"
-                    : "Демо на устройстве"}
-              </span>
-              <a
-                className="nx-avatar"
-                href="#profile"
-                aria-label="Открыть профиль"
-              >
-                <img
-                  src={"./bop/" + state.prefs.avatar + ".webp"}
-                  width="33"
-                  height="33"
-                  alt=""
-                />
-              </a>
-            </div>
-          </header>
-        )}
+        {screen !== "solve" && <CandidateHeader
+          avatar={state.prefs.avatar}
+          days={hybridHome ? state.streak : undefined}
+          mode={art.direction ? `Превью · ${art.direction}` : hybrid.fixture || seeded ? "Демо" : "На устройстве"}
+        />}
         {storageWarning && (
           <p className="nx-storage" role="status">
             Хранилище недоступно. Прогресс сохранится до закрытия страницы.
@@ -342,7 +314,7 @@ export default function App() {
                     session={active}
                     onChange={(s) => setState((v) => ({ ...v, active: s }))}
                     onFinish={finish}
-                    exit={() => go("home")}
+                    exit={() => leaveSolver("home")}
                   />
                 ) : (
                   <div className="nx-empty">
@@ -351,7 +323,7 @@ export default function App() {
                     <Action onPress={() => go("catalog")}>Выбрать тему</Action>
                   </div>
                 ))}
-              {screen === "exam" && <Exams state={state} launch={launch} />}
+              {screen === "exam" && <Exams state={state} launch={launch} resume={() => go("solve")} />}
               {screen === "result" && (
                 <Result
                   state={state}
@@ -380,7 +352,8 @@ export default function App() {
                   }
                 />
               )}
-              {["league", "season", "daily", "challenges", "progress"].includes(
+              {screen === "progress" && <LocalProgress state={state} />}
+              {["league", "season", "daily", "challenges"].includes(
                 screen,
               ) && (
                 <Arena screen={screen} state={state} go={go} launch={launch} />

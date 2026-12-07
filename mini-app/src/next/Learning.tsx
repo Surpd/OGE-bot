@@ -8,10 +8,8 @@ import {
   ArrowLeft,
   ArrowRight,
   CarFront,
-  Check,
   ChevronDown,
   ChevronRight,
-  Clock3,
   House,
   RadioTower,
   Shuffle,
@@ -20,13 +18,16 @@ import {
 import { questions, topics } from "../questions";
 import { Formula, MathText } from "../MathText";
 import { LocalDrawing, LocalSolution, LocalStory } from "./local-materials";
-import { getNewAwards } from "../rewards";
-import { bank, recommended } from "../store";
-import type { AppState, Run, RunItem } from "../store";
+import { bank, derive, recommended } from "../store";
+import type { AppState, RunItem } from "../store";
 import type { Launch, NextScreen } from "./model";
 import { BopBeat } from "./BopBeat";
+import { examMaximum } from "./exam-score";
+import { projectPreview } from "./practice-model";
+import ExamEntry from "./ExamEntry";
 import { TopicSearch } from "./learning-search";
 import "./learning.css";
+import "./session-visual.css";
 
 export { Solve } from "./learning-solve";
 
@@ -320,13 +321,6 @@ function weekSeed(date = new Date()) {
   return Math.floor((day + 3) / 7);
 }
 
-function examPoints(run: Run) {
-  return run.items.reduce(
-    (sum, item) => sum + (bank.get(item.id)?.maxScore ?? 1),
-    0,
-  );
-}
-
 function shortDay(day: string) {
   return new Date(day + "T12:00:00").toLocaleDateString("ru-RU", {
     day: "numeric",
@@ -334,7 +328,7 @@ function shortDay(day: string) {
   });
 }
 
-export function Exams({ state, launch }: { state: AppState; launch: Launch }) {
+export function Exams({ state, launch, resume }: { state: AppState; launch: Launch; resume: () => void }) {
   const [selection, setSelection] = useState("full");
   const mode = examModes.find(({ id }) => id === selection) ?? examModes[0];
   const adaptive = numbers
@@ -359,81 +353,20 @@ export function Exams({ state, launch }: { state: AppState; launch: Launch }) {
     .filter((run) => run.mode === "exam")
     .slice(0, 3);
 
-  return (
-    <section className="ln-screen ln-exams">
-      <header className="ln-head">
-        <h1>Пробники</h1>
-        <p>Решай на время и узнай результат после сдачи.</p>
-      </header>
-      <div className="ln-exam-hero">
-        <div>
-          <span className="ln-exam-time">
-            <Clock3 size={15} aria-hidden="true" /> 3 ч 55 мин
-          </span>
-          <h2>{mode.title}</h2>
-          <p>
-            {taskCount(selected.length)} · до {totalPoints} баллов
-          </p>
-        </div>
-        <button
-          className="ln-primary"
-          type="button"
-          onClick={() =>
-            launch(
-              "exam",
-              pickByNumber(
-                selected,
-                selection === "weekly" ? weekSeed() : undefined,
-              ),
-              mode.title,
-            )
-          }
-        >
-          Начать пробник <ArrowRight size={19} aria-hidden="true" />
-        </button>
-      </div>
-      <div className="ln-section-head">
-        <h2>Формат пробника</h2>
-      </div>
-      <div className="ln-topic-list" role="group" aria-label="Формат пробника">
-        {examModes.map(({ id, title, description }) => (
-          <button
-            className="ln-topic-row ln-exam-mode"
-            key={id}
-            type="button"
-            aria-pressed={id === selection}
-            onClick={() => setSelection(id)}
-          >
-            <span>
-              <strong>{title}</strong>
-              <small>{description}</small>
-            </span>
-            <span className="ln-radio-dot" aria-hidden="true">
-              {id === selection && <Check size={14} />}
-            </span>
-          </button>
-        ))}
-      </div>
-      {history.length > 0 && (
-        <div className="ln-exam-history">
-          <div className="ln-section-head">
-            <h2>Последние пробники</h2>
-          </div>
-          {history.map((run) => (
-            <div key={run.id}>
-              <span>
-                {run.title}
-                <small>{shortDay(run.day)}</small>
-              </span>
-              <strong>
-                {run.score} / {examPoints(run)}
-              </strong>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
+  return <ExamEntry
+    title={mode.title}
+    taskTotal={selected.length}
+    scoreMaximum={totalPoints}
+    time="3 ч 55 мин"
+    modes={examModes}
+    selected={selection}
+    select={setSelection}
+    history={history.map((run) => ({
+      id: run.id, title: run.title, date: shortDay(run.day), score: run.score, maximum: examMaximum(run),
+    }))}
+    resume={state.active?.mode === "exam" ? resume : undefined}
+    start={() => launch("exam", pickByNumber(selected, selection === "weekly" ? weekSeed() : undefined), mode.title)}
+  />;
 }
 
 const independent = (item: RunItem) =>
@@ -495,12 +428,9 @@ export function Result({
     (sum, item) => sum + (item.selfScore ?? 0),
     0,
   );
-  const writtenMax = written.reduce(
-    (sum, item) => sum + (bank.get(item.id)?.maxScore ?? 2),
-    0,
-  );
+  const writtenMax = examMaximum({ items: written, total: written.length });
   const exam = run.mode === "exam";
-  const points = examPoints(run);
+  const points = examMaximum(run);
   const demo = run.id.startsWith("demo-");
   const prior = new Set(
     history.flatMap((past) =>
@@ -533,12 +463,30 @@ export function Result({
     written.length === 0 &&
     short.length > 0 &&
     independentItems.length === short.length;
-  const mastered = demo
-    ? []
-    : getNewAwards({ ...state, history }, state).filter((award) =>
-        /^topicSpaced\d+-3$/.test(award.id),
-      );
-  const mastery = mastered.length > 0;
+  const skillsBefore = projectPreview({ ...state, history }).families;
+  const skillsAfter = projectPreview(state).families;
+  const skillChanges = new Map<string, {
+    title: string;
+    before: number;
+    after: number;
+    target: number;
+  }>();
+  for (const { id } of short) {
+    const question = bank.get(id);
+    const family = question?.family;
+    if (!question || !family || demo || exam) continue;
+    const before = skillsBefore[family];
+    const after = skillsAfter[family];
+    if (after && (after.stage !== (before?.stage ?? "unchecked") || after.practice !== (before?.practice ?? 0))) {
+      skillChanges.set(family, {
+        title: question.type,
+        before: before?.practice ?? 0,
+        after: after.practice,
+        target: after.target,
+      });
+    }
+  }
+  const mastery = [...skillChanges.values()].some(({ after, target }) => after === target);
   const resultEvent = strong ? "strong" : mastery ? "mastery" : "finish";
   const relevantExam = exam
     ? history.find(
@@ -549,6 +497,9 @@ export function Result({
       )
     : undefined;
   const change = relevantExam ? run.score - relevantExam.score : null;
+  const completedOn = new Date(`${run.day}T12:00:00`);
+  const streakBefore = derive({ ...state, history }, completedOn).streak;
+  const streakAfter = derive(state, completedOn).streak;
 
   return (
     <section className="ln-screen ln-result">
@@ -572,7 +523,7 @@ export function Result({
             <>
               <div className="ln-result-score">
                 {run.score}
-                <span> из {points}</span>
+                {points !== undefined && <span> из {points}</span>}
               </div>
               <p>
                 {checked.length ? "Баллы с самооценкой" : "Баллы за пробник"}
@@ -616,9 +567,10 @@ export function Result({
           <small>Опыт, XP</small>
         </div>
       </div>
+      {awardAction}
       {short.length > 0 && (
         <div className="ln-comparison ln-result-evidence">
-          <h2>Закрепление</h2>
+          <h2>Самостоятельные решения</h2>
           <div className="ln-evidence-total">
             <span>
               Было <b>{prior.size}</b>
@@ -628,11 +580,6 @@ export function Result({
               Стало <b>{prior.size + newIndependent.length}</b>
             </span>
           </div>
-          {mastered.map((award) => (
-            <p className="ln-mastered" key={award.id}>
-              {award.title} · три разных варианта и три дня практики
-            </p>
-          ))}
           <dl>
             <div>
               <dt>Впервые самостоятельно</dt>
@@ -659,11 +606,37 @@ export function Result({
           </dl>
         </div>
       )}
+      {!demo && streakBefore !== streakAfter && (
+        <div className="ln-comparison ln-result-evidence">
+          <h2>Серия дней</h2>
+          <div className="ln-evidence-total">
+            <span>Было <b>{streakBefore}</b></span>
+            <ArrowRight size={16} aria-hidden="true" />
+            <span>Стало <b>{streakAfter}</b></span>
+          </div>
+        </div>
+      )}
+      {skillChanges.size > 0 && (
+        <section className="ln-comparison ln-result-evidence">
+          <h2>Типы на маршруте</h2>
+          <ul className="ln-skill-changes">
+            {[...skillChanges].map(([id, { title, before, after, target }]) => (
+              <li key={id}>
+                <strong>{title}</strong>
+                <span>{before === after
+                  ? "Первая попытка"
+                  : `Серия ${before}/${target} → ${after}/${target}`}</span>
+                {after === target && <small className="ln-mastered">Тип закреплён</small>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {relevantExam && (
         <div className="ln-comparison">
           <h2>Сравнение с прошлым пробником</h2>
           <p>
-            {relevantExam.score} из {examPoints(relevantExam)} баллов ·
+            {relevantExam.score}{examMaximum(relevantExam) !== undefined && ` из ${examMaximum(relevantExam)}`} баллов ·
             изменение {Number(change) > 0 ? "+" : ""}
             {change}
           </p>
@@ -673,12 +646,11 @@ export function Result({
         <div className="ln-comparison">
           <h2>Самооценка письменных решений</h2>
           <p>
-            {checkedPoints} из {writtenMax} баллов · сверено {checked.length} из{" "}
-            {written.length}
+            {checkedPoints}{writtenMax !== undefined && ` из ${writtenMax}`} баллов · сверено{" "}
+            {checked.length} из {written.length}
           </p>
         </div>
       )}
-      {awardAction}
       {retryIds.length > 0 && (
         <div className="ln-result-next">
           <div className="ln-section-head">

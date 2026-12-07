@@ -144,7 +144,7 @@ export function TrainingTile({ training, onStart, onComposition, motion }: {
           : training.count ? itemCount(training.count) : "Подборка готова"}</p>
       </div>
       <Motion.img key={trainingPose[training.state]} className="hybrid-bop"
-        src={`./club/poses/${trainingPose[training.state]}.webp`} alt="" draggable={false}
+        src={`./club/poses/${trainingPose[training.state]}.webp`} alt="" draggable={false} width="220" height="220" fetchPriority="high"
         initial={animate && training.state === "complete" ? { clipPath: "inset(0 0 12% 0)" } : false}
         animate={{ clipPath: "inset(0 0 0% 0)" }}
         transition={{ duration: animate ? 0.26 : 0 }}
@@ -194,7 +194,7 @@ export function ProgressTile({ progress, onOpen, motion }: { progress?: Study; m
       <span className="hybrid-tile-art" aria-hidden="true"><ProductIcon name="practice" size={64} /></span>
       <span className="hybrid-progress-copy">
         <b>Учебный прогресс <ArrowRight size={17} /></b>
-        {progress?.hasHistory ? (
+        {progress && (progress.hasHistory || progress.total !== undefined) ? (
           <>
             <StudyCount value={progress.confirmed} max={progress.total} animate={animate}
               from={progress.confirmed - (progress.change?.value ?? 0)} />
@@ -232,12 +232,12 @@ function Tile({ name, title, art, state, onOpen, children }: {
 
 export function DailyTile({ daily, onOpen }: { daily?: Daily } & ActionProps) {
   return (
-    <Tile name="daily" title="Вызов дня" art={<ProductIcon name="daily" size={52} />}
+    <Tile name="daily" title="Вызов дня" art={<img src="./club/home-final/daily-target.webp" width="64" height="64" alt="" />}
       state={!daily ? "unavailable" : daily.result !== undefined ? "complete" : daily.active ? "active" : "available"} onOpen={onOpen}>
       {daily ? (
         <span className="hybrid-tile-metrics">
           {daily.result !== undefined ? <><Ratio value={daily.result} max={daily.count} /><span className="hybrid-label">В зачёте</span></>
-            : <span className="hybrid-label">{itemCount(daily.count)}</span>}
+            : <><Ratio value={daily.count} /><span className="hybrid-label">{taskForms[plurals.select(daily.count)] ?? "заданий"}</span></>}
         </span>
       ) : <span className="hybrid-label">Нет данных</span>}
     </Tile>
@@ -249,14 +249,14 @@ export function ChallengesTile({ challenges, onOpen }: { challenges?: Challenges
   return (
     <Tile name="challenges" title="Испытания" art={<ProductIcon name="challenges" size={50} />} onOpen={onOpen}>
       <span className="hybrid-tile-metrics">
-        {meters.map(([label, meter]) => meter && (
+        {meters.map(([label, meter]) => meter && meter.target > 0 && (
           <span key={label} className="hybrid-challenge-meter" data-complete={meter.progress >= meter.target}>
             <small>{label}</small>
             <Ratio value={Math.min(meter.progress, meter.target)} max={meter.target} />
             <span className="hybrid-mini-meter" aria-hidden="true" style={{ "--fill": `${100 * Math.min(1, meter.progress / meter.target)}%` } as CSSProperties} />
           </span>
         ))}
-        {!challenges?.daily && !challenges?.weekly && <span className="hybrid-label">Нет данных</span>}
+        {!meters.some(([, meter]) => meter && meter.target > 0) && <span className="hybrid-label">Нет данных</span>}
       </span>
     </Tile>
   );
