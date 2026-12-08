@@ -13,7 +13,6 @@ from aiogram import Bot, Dispatcher
 from aiogram.types import Update
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from starlette.staticfiles import StaticFiles
 
 from app.admin.identities import LearnerProfiles
 from app.admin.repository import AdminRepository
@@ -22,9 +21,11 @@ from app.bot.router import build_router
 from app.config import GRADING_REASONING, get_settings, test_settings
 from app.mini_app_pilot import (
     PILOT_PREFIX,
-    PILOT_STATIC,
+    PilotCORSMiddleware,
     companion_learning_settings,
+    is_pilot_path,
     pilot_launch_url,
+    pilot_origin,
 )
 from app.persistence.repository import PostgresRepository, Repository, read_migration
 from app.persistence.scenario_repository import ScenarioPostgresRepository
@@ -33,7 +34,6 @@ logger = logging.getLogger("oge_trainer")
 _MIGRATION_PATTERN = re.compile(r"(?P<number>\d{4})_[a-z0-9_]+\.sql\Z")
 _MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 _MIGRATION_LOCK_ID = 74120608
-_PILOT_DIST = Path(__file__).resolve().parent.parent / "mini-app" / "dist-pilot"
 
 
 def _safe_traceback(error: BaseException) -> str:
@@ -160,11 +160,9 @@ def create_app(
 ) -> FastAPI:
     settings = get_settings()
     pilot_url = pilot_launch_url(settings)
-    if pilot_url and not (_PILOT_DIST / "next.html").is_file():
-        pilot_url = None
     pilot_settings = companion_learning_settings(settings, pilot_url)
     if settings.companion_mini_app_enabled and pilot_url is None:
-        logger.warning("companion_mini_app_unavailable configuration_or_build_missing")
+        logger.warning("companion_mini_app_unavailable invalid_configuration")
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -306,16 +304,13 @@ def create_app(
             application.include_router(router(settings))
         if pilot_url:
             application.include_router(router(pilot_settings, prefix=PILOT_PREFIX))
-            application.mount(
-                PILOT_STATIC, StaticFiles(directory=_PILOT_DIST), name="companion-mini-app"
-            )
 
         @application.middleware("http")
         async def protect_mini_app(
             request: Request, call_next: Callable[[Request], Awaitable[Response]],
         ) -> Response:
             response: Response
-            is_pilot = bool(pilot_url and request.url.path.startswith(PILOT_PREFIX + "/"))
+            is_pilot = bool(pilot_url and is_pilot_path(request.url.path))
             is_primary = settings.mini_app_enabled and request.url.path.startswith(PREFIX + "/")
             if not (is_pilot or is_primary):
                 return await call_next(request)
@@ -359,6 +354,14 @@ def create_app(
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["X-Content-Type-Options"] = "nosniff"
             return response
+
+    if pilot_url:
+        application.add_middleware(
+            PilotCORSMiddleware,
+            allow_origins=[pilot_origin(pilot_url)],
+            allow_methods=["GET", "POST", "PUT"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
 
     @application.get("/health")
     async def health() -> dict[str, str]:

@@ -18,7 +18,7 @@ from app.bot.visual_cards import BopCanvas
 from app.companion.storage import TestRepository, assert_namespace, open_storage
 from app.config import Settings, get_settings, test_settings
 from app.main import create_app
-from app.mini_app_pilot import PILOT_PREFIX, PILOT_STATIC
+from app.mini_app_pilot import PILOT_PREFIX
 from app.persistence.repository import MemoryRepository, PostgresRepository
 
 
@@ -373,7 +373,7 @@ async def test_namespace_never_falls_back_to_public(bank_pool):
         await conn.close()
 
 
-async def verify_pilot_materials(client, repository, token):
+async def verify_pilot_materials(client, repository, token, origin):
     # Pin a diagram-bearing written card within this test's disposable schema.
     await repository._pool.execute(
         """UPDATE part2_versions SET available=false
@@ -385,24 +385,28 @@ async def verify_pilot_materials(client, repository, token):
         (42, {"mode": "scenario", "scenario_id": "FLAT"}),
         (43, {"mode": "written", "number": 23, "family_ids": ["OGE23-angle-tangent-arc"]}),
     ):
-        headers = pilot_auth(learner, token)
+        headers = pilot_auth(learner, token) | {"Origin": origin}
         response = await client.post(
             PILOT_PREFIX + "/sessions", headers=headers,
             json={"request_id": str(uuid4()), **payload},
         )
         assert response.status_code == 200, response.text
+        assert response.headers["Access-Control-Allow-Origin"] == origin
         [material, *_] = response.json()["item"]["materials"]
         url = material["url"]
         assert url.startswith(PILOT_PREFIX + "/sessions/")
         image = await client.get(url, headers=headers)
         assert image.status_code == 200, image.text[:150] if image.status_code != 200 else ""
         assert image.content.startswith(bytes.fromhex("89504e470d0a1a0a"))
-        assert (await client.get(url, headers=pilot_auth(44, token))).status_code == 403
+        assert image.headers["Access-Control-Allow-Origin"] == origin
+        denied = await client.get(url, headers=pilot_auth(44, token) | {"Origin": origin})
+        assert denied.status_code == 403
+        assert denied.headers["Access-Control-Allow-Origin"] == origin
 
 
 @pytest.mark.parametrize("sha_variable", ["RENDER_GIT_COMMIT", "APP_BUILD_SHA"])
 async def test_runtime_admin_tools_round_trip_and_release_sha(
-    bank_pool, monkeypatch, sha_variable, tmp_path,
+    bank_pool, monkeypatch, sha_variable,
 ):
     """Exercise the emitted Telegram keyboards through Companion's real dispatcher."""
     from app.bot import card_media
@@ -427,15 +431,15 @@ async def test_runtime_admin_tools_round_trip_and_release_sha(
     primary_transport = Transport()
     primary = Bot("654321:PRIMARY", session=primary_transport)
     pilot_enabled = sha_variable == "RENDER_GIT_COMMIT"
-    if pilot_enabled:
-        (tmp_path / "next.html").write_text("bop Math pilot", encoding="utf-8")
-        monkeypatch.setattr("app.main._PILOT_DIST", tmp_path)
+    static_origin = "https://bop.example.test"
+    static_url = static_origin + "/next.html"
     test_token = f"{bot_id}:TEST"
     config = settings(
         database_url=url,
         telegram_test_bot_token=test_token,
         telegram_test_owner_ids="42,43",
         companion_mini_app_enabled=pilot_enabled,
+        companion_mini_app_url=static_url,
     )
     install(monkeypatch, config, transport)
     app = create_app(repository=PostgresRepository(bank_pool), bot=primary)
@@ -510,8 +514,10 @@ async def test_runtime_admin_tools_round_trip_and_release_sha(
                         for button in row
                         if button.web_app
                     ]
-                    assert launches == [config.webhook_base_url + PILOT_STATIC + "/next.html"]
-                    await verify_pilot_materials(client, companion.pilot_repository, test_token)
+                    assert launches == [static_url]
+                    await verify_pilot_materials(
+                        client, companion.pilot_repository, test_token, static_origin,
+                    )
                 student_keyboard = next(
                     call.reply_markup
                     for call in student_calls

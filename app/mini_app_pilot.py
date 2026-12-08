@@ -2,23 +2,43 @@
 
 from urllib.parse import urlsplit
 
+from pydantic import HttpUrl, ValidationError
+from starlette.middleware.cors import CORSMiddleware
+from starlette.types import Receive, Scope, Send
+
 from app.config import Settings
 
 PILOT_PREFIX = "/api/mini-app/pilot/v1"
-PILOT_STATIC = "/mini-app-pilot"
+
+
+def is_pilot_path(path: str) -> bool:
+    return path == PILOT_PREFIX or path.startswith(PILOT_PREFIX + "/")
+
+
+class PilotCORSMiddleware(CORSMiddleware):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and is_pilot_path(scope["path"]):
+            await super().__call__(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
 
 
 def pilot_launch_url(settings: Settings) -> str | None:
     if not settings.companion_mini_app_enabled or not settings.telegram_test_bot_token:
         return None
     try:
-        origin = urlsplit(settings.webhook_base_url or "")
-        if (origin.scheme != "https" or not origin.hostname or origin.username is not None
-                or origin.path not in {"", "/"} or origin.query or origin.fragment):
+        url = HttpUrl(settings.companion_mini_app_url or "")
+        if (url.scheme != "https" or url.username is not None or url.password is not None
+                or url.query is not None or url.fragment is not None):
             return None
-    except ValueError:
+    except ValidationError:
         return None
-    return f"{origin.geturl().rstrip('/')}{PILOT_STATIC}/next.html"
+    return str(url)
+
+
+def pilot_origin(launch_url: str) -> str:
+    url = urlsplit(launch_url)
+    return f"{url.scheme}://{url.netloc}"
 
 
 def companion_learning_settings(settings: Settings, pilot_url: str | None) -> Settings:

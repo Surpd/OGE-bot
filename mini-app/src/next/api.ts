@@ -66,6 +66,9 @@ export interface Bootstrap {
   active_session: ServerSolveSession | null;
   capabilities: { written: boolean; exam_max: number };
 }
+const pilot = import.meta.env.MODE === "pilot";
+const apiOrigin = pilot ? import.meta.env.VITE_PILOT_API_ORIGIN : location.origin;
+
 const launchParams = new URLSearchParams(location.hash.slice(1));
 let telegramData =
   window.Telegram?.WebApp?.initData || launchParams.get("tgWebAppData") || "";
@@ -106,6 +109,9 @@ export async function initializeHost() {
     history.replaceState(null, "", url);
   }
 }
+export function hasTelegramSession() {
+  return !!telegramData;
+}
 export function uuid() {
   if (crypto.randomUUID) return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -128,8 +134,8 @@ export class ApiError extends Error {
   }
 }
 async function fetchPrivate(path: string, options: RequestInit = {}) {
-  const url = new URL(path, location.origin);
-  if (url.origin !== location.origin || !url.pathname.startsWith(apiRoot + "/"))
+  const url = new URL(path, apiOrigin);
+  if (url.origin !== apiOrigin || !url.pathname.startsWith(apiRoot + "/"))
     throw new Error("Некорректный адрес ресурса");
   const headers = new Headers(options.headers);
   if (telegramData) headers.set("Authorization", "tma " + telegramData);
@@ -138,6 +144,7 @@ async function fetchPrivate(path: string, options: RequestInit = {}) {
   const response = await fetch(url, {
     ...options,
     headers,
+    credentials: "omit",
     cache: "no-store",
     redirect: "error",
     referrerPolicy: "no-referrer",
@@ -165,6 +172,37 @@ export async function api<T>(
   });
   return response.json();
 }
+export async function bootstrap(signal?: AbortSignal): Promise<Bootstrap> {
+  if (!pilot) return api<Bootstrap>("/bootstrap", "GET", undefined, signal);
+
+  const request = () => {
+    const timeout = AbortSignal.timeout(25000);
+    return api<Bootstrap>("/bootstrap", "GET", undefined, signal ? AbortSignal.any([signal, timeout]) : timeout);
+  };
+  for (const delay of [2000, 5000, 10000]) {
+    try {
+      return await request();
+    } catch (error) {
+      const wakeup = error instanceof TypeError ||
+        (error instanceof ApiError && [502, 503, 504].includes(error.status));
+      const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+      if ((!wakeup && !timedOut) || signal?.aborted) throw error;
+      await new Promise<void>((resolve, reject) => {
+        function abort() {
+          clearTimeout(timer);
+          reject(signal?.reason);
+        }
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", abort);
+          resolve();
+        }, delay);
+        signal?.addEventListener("abort", abort, { once: true });
+        if (signal?.aborted) abort();
+      });
+    }
+  }
+  return request();
+}
 export async function loadMaterial(url: string, signal: AbortSignal) {
   return (await fetchPrivate(url, { signal })).blob();
 }
@@ -189,6 +227,8 @@ export async function uploadPhoto(
 }
 export function errorLabel(e: unknown) {
   if (e instanceof ApiError) {
+    if (pilot && [502, 503, 504].includes(e.status))
+      return "Сервер пока запускается. Попробуй обновить через несколько секунд.";
     if (e.detail === "pilot_access_denied")
       return "Доступ к тестовой версии открыт только участникам пилота.";
     if (e.status === 401 || e.status === 403)

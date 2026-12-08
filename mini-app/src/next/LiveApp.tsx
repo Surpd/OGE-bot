@@ -10,6 +10,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { MotionConfig } from "motion/react";
 import {
   api,
+  bootstrap,
   ApiError,
   errorLabel,
   loadMaterial,
@@ -158,7 +159,7 @@ export default function LiveApp() {
             signal,
           )
         : null;
-    const next = await api<Bootstrap>("/bootstrap", "GET", undefined, signal);
+    const next = await bootstrap(signal);
     if (signal?.aborted) return;
     if (version !== actionVersion.current) return;
     setData(next);

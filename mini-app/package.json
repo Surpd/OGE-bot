@@ -6,14 +6,15 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
-    "build:pilot": "tsc --noEmit && vite build --mode pilot",
+    "build:pilot": "tsc --noEmit && vite build --mode pilot && node scripts/publish-pilot.mjs",
     "build:review": "npm run build && node scripts/mirror-review-gallery.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:next": "playwright test -c playwright.next.config.ts"
+    "test:next": "playwright test -c playwright.next.config.ts",
+    "test:pilot": "playwright test -c playwright.pilot.config.ts"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.19",

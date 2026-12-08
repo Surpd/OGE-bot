@@ -1,6 +1,6 @@
 import { applyDeviceTheme, readDevice } from "./device";
 import { createRoot } from "react-dom/client";
-import { initializeHost, liveMode } from "./api";
+import { hasTelegramSession, initializeHost, liveMode } from "./api";
 import "./next.css";
 import "./bop.css";
 import "./club.css";
@@ -19,6 +19,16 @@ addEventListener("hashchange", (event) => {
 async function start() {
   if (import.meta.env.MODE === "pilot") {
     await initializeHost();
+    if (!hasTelegramSession()) {
+      root.render(
+        <main className="nx-main">
+          <h1>Открой bop Math в Telegram</h1>
+          <p>В тестовом боте выбери «Как ученик» и нажми «Открыть bop Math».</p>
+          <a href="https://t.me/Ogtestbotbot">Перейти к тестовому боту</a>
+        </main>,
+      );
+      return;
+    }
     const { default: LiveApp } = await import("./LiveApp");
     root.render(<LiveApp />);
     return;
