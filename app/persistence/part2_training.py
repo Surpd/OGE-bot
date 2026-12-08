@@ -1,6 +1,8 @@
 """Owner-scoped, version-pinned bank issuance and append-only student work."""
 
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from functools import cache
 from typing import Any, Literal
 
@@ -11,7 +13,7 @@ from app.persistence.part2_bank import ATLAS
 
 @cache
 def _rotation_groups(number: int) -> str:
-    catalog = json.loads((ATLAS / "rotation.json").read_text())
+    catalog = json.loads((ATLAS / "rotation.json").read_text(encoding="utf-8"))
     active_groups = {
         group["id"]
         for subtype, groups in catalog.items()
@@ -26,6 +28,17 @@ def _rotation_groups(number: int) -> str:
         for task in (*group["cards"], *group.get("historical_versions", []))
     }
     return json.dumps(profiles)
+
+
+@asynccontextmanager
+async def _transaction(
+    pool: asyncpg.Pool, connection: asyncpg.Connection | None
+) -> AsyncIterator[asyncpg.Connection]:
+    if connection is not None:
+        yield connection
+    else:
+        async with pool.acquire() as conn, conn.transaction():
+            yield conn
 
 
 class Part2Training:
@@ -81,8 +94,9 @@ class Part2Training:
         subtype: str | None = None,
         *,
         repeat: Literal["errors", "skipped", "all"] | None = None,
+        connection: asyncpg.Connection | None = None,
     ) -> int | None:
-        async with self.pool.acquire() as conn, conn.transaction():
+        async with _transaction(self.pool, connection) as conn:
             await conn.execute("SELECT pg_advisory_xact_lock($1)", owner)
             card = await conn.fetchrow(
                 """WITH history AS MATERIALIZED (

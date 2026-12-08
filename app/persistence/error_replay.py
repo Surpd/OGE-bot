@@ -89,6 +89,8 @@ async def load_original_source(
         row = await pool.fetchrow(
             """SELECT p.family_id,p.generator_version,p.seed,p.fingerprint,p.snapshot,
                       p.outcome,COALESCE(bool_or(NOT a.is_correct),false) AS has_error,
+                      bool_or(s.mode='mini_app' AND s.state->>'mode' IN ('challenge','mistakes'))
+                           AS reused_snapshot,
                       max(CASE WHEN s.mode ~ '^task[0-9]{1,2}$'
                            THEN substring(s.mode from 5)::int END) AS number
                FROM issued_problems p JOIN users u ON u.id=p.user_id
@@ -108,7 +110,7 @@ async def load_original_source(
             str(row["generator_version"]),
             row["seed"],
             str(row["fingerprint"]),
-            str(source_id),
+            str(snapshot.get("problem_id")) if row["reused_snapshot"] else str(source_id),
         )
         number = int(row["number"] or _number_from_snapshot(snapshot))
         scene = snapshot.get("scenario_snapshot")

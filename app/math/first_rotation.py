@@ -10,7 +10,7 @@ from typing import cast
 def topics() -> dict[str, str]:
     return cast(
         dict[str, str],
-        json.loads(Path(__file__).with_name("first_rotation_groups.json").read_text()),
+        json.loads(Path(__file__).with_name("first_rotation_groups.json").read_text(encoding="utf-8")),
     )
 
 

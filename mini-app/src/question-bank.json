@@ -1,0 +1,1123 @@
+{
+  "scenes": {
+    "TYRES": {
+      "context": "Ситуация. Завод устанавливает на автомобили шины маркировки 195/70 R14. Первое число обозначает ширину шины в миллиметрах, второе — высоту боковины в процентах от ширины, а число после R — диаметр диска в дюймах (1 дюйм = 25,4 мм). Диаметр всего колеса равен диаметру диска в миллиметрах плюс две высоты боковины.\n\nВ таблице приведены разрешённые размеры шин:\n\n\nСхема показывает величины B, H, d и D. Рисунок условный и не в масштабе.",
+      "images": [
+        "tyres-1.png"
+      ],
+      "table": [
+        [
+          "Ширина шины (мм) \\ Диаметр диска (дюймы)",
+          "12",
+          "13",
+          "14"
+        ],
+        [
+          "175",
+          "175/45 R12; 175/65 R12",
+          "175/45 R13",
+          "175/45 R14; 175/60 R14"
+        ],
+        [
+          "185",
+          "—",
+          "—",
+          "—"
+        ],
+        [
+          "195",
+          "—",
+          "195/45 R13; 195/65 R13",
+          "195/50 R14; 195/65 R14"
+        ],
+        [
+          "205",
+          "205/50 R12",
+          "205/65 R13",
+          "205/45 R14"
+        ]
+      ]
+    },
+    "FLAT": {
+      "context": "План квартиры: восемь помещений с цифровыми метками; сторона клетки 0,5 м. Коридор у входа; санузел слева от входа, кладовая в противоположном конце. Рядом с кладовой спальня с лоджией. Гостиная соединяет коридор и кухню; кухня выходит на другую лоджию. Гостиная — самое большое помещение. Обе лоджии расположены в верхних углах плана. Синие штрихи обозначают двери, бирюзовые — окна, красный — вход.",
+      "images": [
+        "flat-1.png",
+        "flat-2.svg"
+      ]
+    },
+    "TARIFF": {
+      "context": "За каждый месяц года показаны расход минут исходящих вызовов и мобильного интернета.\nНа графике сплошная линия — минуты (левая шкала), пунктирная — интернет в ГБ (правая шкала).\nТариф «Стандартный»: абонентская плата 350 руб./мес.; включено 300 минут, 3 ГБ и 120 SMS в месяц.\nСверх пакета: 3 руб./мин.; интернет — 90 руб. за 0.5 ГБ. За год отправлено 110 SMS.\nВ отдельной приложенной таблице приведены варианты домашнего интернета.\nМесяцы указаны в календарном порядке с января по декабрь.",
+      "images": [
+        "tariff-1.svg",
+        "tariff-2.svg"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "1-1",
+      "no": 1,
+      "type": "TYRES-TABLE-EXTREME",
+      "prompt": "Шины какой наименьшей ширины можно устанавливать на автомобиль, если диаметр диска равен 13 дюймам? Ответ дайте в миллиметрах.",
+      "answer": "175",
+      "hint": "Найдите в таблице столбец с указанным диаметром диска.",
+      "solution": "В столбце 13 дюйма сравниваем ширины из непустых ячеек.\nНаименьшая ширина равна 175 мм.",
+      "scene": "TYRES",
+      "format": "number",
+      "policy": "oge.numeric-decimal",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=407953",
+        "https://math-oge.sdamgia.ru/problem?id=462128",
+        "https://math-oge.sdamgia.ru/problem?id=408172",
+        "https://math-oge.sdamgia.ru/problem?id=409262",
+        "https://math-oge.sdamgia.ru/problem?id=408173",
+        "https://egesto.ru/math-oge/varianty/0"
+      ],
+      "seed": 42,
+      "version": "tyres-v3"
+    },
+    {
+      "id": "2-1",
+      "no": 2,
+      "type": "TYRES-SIDEWALL",
+      "prompt": "Сколько миллиметров составляет высота боковины шины маркировки 175/70 R15?",
+      "answer": "122.5",
+      "hint": "Второе число маркировки задаёт долю высоты боковины от ширины.",
+      "solution": "H = 175 · 70 / 100.\nH = 122.5 мм.",
+      "scene": "TYRES",
+      "format": "number",
+      "policy": "oge.numeric-decimal",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=407953",
+        "https://math-oge.sdamgia.ru/problem?id=462128",
+        "https://math-oge.sdamgia.ru/problem?id=408172",
+        "https://math-oge.sdamgia.ru/problem?id=409262",
+        "https://math-oge.sdamgia.ru/problem?id=408173",
+        "https://egesto.ru/math-oge/varianty/0"
+      ],
+      "seed": 42,
+      "version": "tyres-v3"
+    },
+    {
+      "id": "3-1",
+      "no": 3,
+      "type": "TYRES-DIAMETER",
+      "prompt": "Найдите диаметр колеса автомобиля, выходящего с завода. Ответ дайте в миллиметрах.",
+      "answer": "628.6",
+      "hint": "Из маркировки 195/70 R14 найдите высоту боковины и диаметр диска.",
+      "solution": "Высота боковины: 195 · 70 / 100 = 136.5 мм.\nДиаметр диска: 14 · 25,4 = 355.6 мм.\nD = 355.6 + 2 · 136.5 = 628.6 мм.",
+      "scene": "TYRES",
+      "format": "number",
+      "policy": "oge.numeric-decimal",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=407953",
+        "https://math-oge.sdamgia.ru/problem?id=462128",
+        "https://math-oge.sdamgia.ru/problem?id=408172",
+        "https://math-oge.sdamgia.ru/problem?id=409262",
+        "https://math-oge.sdamgia.ru/problem?id=408173",
+        "https://egesto.ru/math-oge/varianty/0"
+      ],
+      "seed": 42,
+      "version": "tyres-v3"
+    },
+    {
+      "id": "4-1",
+      "no": 4,
+      "type": "TYRES-RADIUS-DELTA",
+      "prompt": "На сколько миллиметров радиус колеса с шиной 185/50 R14 меньше, чем радиус колеса с шиной 175/55 R14?",
+      "answer": "3.75",
+      "hint": "Вычислите высоту боковины каждой шины.",
+      "solution": "Разность диаметров: 7.5 мм.\nРазность радиусов в заданном направлении: 3.75 мм.",
+      "scene": "TYRES",
+      "format": "number",
+      "policy": "oge.numeric-decimal",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=407953",
+        "https://math-oge.sdamgia.ru/problem?id=462128",
+        "https://math-oge.sdamgia.ru/problem?id=408172",
+        "https://math-oge.sdamgia.ru/problem?id=409262",
+        "https://math-oge.sdamgia.ru/problem?id=408173",
+        "https://egesto.ru/math-oge/varianty/0"
+      ],
+      "seed": 42,
+      "version": "tyres-v3"
+    },
+    {
+      "id": "5-1",
+      "no": 5,
+      "type": "TYRES-PERCENT-ROTATION",
+      "prompt": "На сколько процентов увеличится пробег автомобиля при одном обороте колеса, если заменить заводские колёса шинами 165/70 R17? Результат округлите до десятых.",
+      "answer": "5.4",
+      "hint": "Путь за один оборот пропорционален длине окружности πD.",
+      "solution": "Dзавод = 628.6 мм; Dнов = 662.8 мм.\nИзменение = 100 · (Dнов / Dзавод − 1) = 5.4% после округления до десятых.",
+      "scene": "TYRES",
+      "format": "number",
+      "policy": "oge.numeric-decimal",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=407953",
+        "https://math-oge.sdamgia.ru/problem?id=462128",
+        "https://math-oge.sdamgia.ru/problem?id=408172",
+        "https://math-oge.sdamgia.ru/problem?id=409262",
+        "https://math-oge.sdamgia.ru/problem?id=408173",
+        "https://egesto.ru/math-oge/varianty/0"
+      ],
+      "seed": 42,
+      "version": "tyres-v3"
+    },
+    {
+      "id": "1-2",
+      "no": 1,
+      "type": "FLAT-01-ROOM-MATCH",
+      "prompt": "Определите по плану номера помещений. Запишите номера в порядке: санузел, кладовая, спальня, гостиная.",
+      "answer": "3672",
+      "hint": "Начните с коридора у входа и проверьте связи помещений по дверным проёмам.",
+      "solution": "Определите номера помещений по подписям на плане.\nВ заданном порядке получаем 3672.",
+      "scene": "FLAT",
+      "format": "number",
+      "policy": "oge15.flat.numeric",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=424898",
+        "https://math-oge.sdamgia.ru/problem?id=424899",
+        "https://math-oge.sdamgia.ru/problem?id=424900",
+        "https://math-oge.sdamgia.ru/problem?id=424901",
+        "https://math-oge.sdamgia.ru/problem?id=424902"
+      ],
+      "seed": 43,
+      "version": "flat-grid-3.0.0"
+    },
+    {
+      "id": "2-2",
+      "no": 2,
+      "type": "FLAT-02-TILE-PACK",
+      "prompt": "Пол санузла выложен плитками 0,5×0,5 м. В упаковке 4 плиток. Сколько упаковок потребуется? Резка не нужна.",
+      "answer": "14",
+      "hint": "Измерьте санузел по клеткам плана и переведите длины в метры.",
+      "solution": "На плане помещение занимает 54 клеток; столько плиток требуется.\n54 : 4 с округлением вверх = 14 упаковок.",
+      "scene": "FLAT",
+      "format": "number",
+      "policy": "oge15.flat.numeric",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=424898",
+        "https://math-oge.sdamgia.ru/problem?id=424899",
+        "https://math-oge.sdamgia.ru/problem?id=424900",
+        "https://math-oge.sdamgia.ru/problem?id=424901",
+        "https://math-oge.sdamgia.ru/problem?id=424902"
+      ],
+      "seed": 43,
+      "version": "flat-grid-3.0.0"
+    },
+    {
+      "id": "3-2",
+      "no": 3,
+      "type": "FLAT-03-RECT-AREA",
+      "prompt": "Найдите площадь меньшей лоджии, если сторона клетки плана равна 0,5 м. Ответ дайте в квадратных метрах.",
+      "answer": "6",
+      "hint": "Найдите ширину и длину лоджии в клетках плана.",
+      "solution": "Число клеток на лоджиях: 12×2 = 24 и 12×4 = 48.\n24 · 0,25 = 6 м².",
+      "scene": "FLAT",
+      "format": "number",
+      "policy": "oge15.flat.numeric",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=424898",
+        "https://math-oge.sdamgia.ru/problem?id=424899",
+        "https://math-oge.sdamgia.ru/problem?id=424900",
+        "https://math-oge.sdamgia.ru/problem?id=424901",
+        "https://math-oge.sdamgia.ru/problem?id=424902"
+      ],
+      "seed": 43,
+      "version": "flat-grid-3.0.0"
+    },
+    {
+      "id": "4-2",
+      "no": 4,
+      "type": "FLAT-04-RECT-PERCENT",
+      "prompt": "По плану определите, на сколько процентов площадь санузла больше площади кладовой?",
+      "answer": "35",
+      "hint": "Найдите разность площадей санузла и кладовой.",
+      "solution": "Кладовая занимает 40 клеток, санузел — 54. Их разность — 14.\n14/40 · 100% = 35%.",
+      "scene": "FLAT",
+      "format": "number",
+      "policy": "oge15.flat.numeric",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=424898",
+        "https://math-oge.sdamgia.ru/problem?id=424899",
+        "https://math-oge.sdamgia.ru/problem?id=424900",
+        "https://math-oge.sdamgia.ru/problem?id=424901",
+        "https://math-oge.sdamgia.ru/problem?id=424902"
+      ],
+      "seed": 43,
+      "version": "flat-grid-3.0.0"
+    },
+    {
+      "id": "5-2",
+      "no": 5,
+      "type": "FLAT-05-WASHER-MIN",
+      "prompt": "Нужна машина с вертикальной загрузкой вместимостью не менее 6 кг. Сравните модели с учётом цены, установки и доставки: А: фронтальная, загрузка 8 кг, высота 85 см, цена 31700 руб., установка 400 руб., доставка 0%; Б: фронтальная, загрузка 9 кг, высота 84 см, цена 30900 руб., установка 0 руб., доставка 0%; В: вертикальная, загрузка 8 кг, высота 86 см, цена 32700 руб., установка 600 руб., доставка 5%; Г: фронтальная, загрузка 8 кг, высота 82 см, цена 27800 руб., установка 1000 руб., доставка 10%; Д: фронтальная, загрузка 6 кг, высота 84 см, цена 25000 руб., установка 1200 руб., доставка 10%; Е: вертикальная, загрузка 8 кг, высота 82 см, цена 24400 руб., установка 200 руб., доставка 5%. Доставка указана в процентах от цены машины. Найдите минимальную полную стоимость.",
+      "answer": "25820",
+      "hint": "Оставьте модели с вертикальной загрузкой и вместимостью не менее 6 кг.",
+      "solution": "После ограничений подходят модели В, Е.\nВ: 32700 + 600 + 32700 · 5 / 100 = 34935 руб.\nЕ: 24400 + 200 + 24400 · 5 / 100 = 25820 руб.\nМинимальная полная стоимость — 25820 руб.",
+      "scene": "FLAT",
+      "format": "number",
+      "policy": "oge15.flat.numeric",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=424898",
+        "https://math-oge.sdamgia.ru/problem?id=424899",
+        "https://math-oge.sdamgia.ru/problem?id=424900",
+        "https://math-oge.sdamgia.ru/problem?id=424901",
+        "https://math-oge.sdamgia.ru/problem?id=424902"
+      ],
+      "seed": 43,
+      "version": "flat-grid-3.0.0"
+    },
+    {
+      "id": "1-3",
+      "no": 1,
+      "type": "TARIFF-F01-MONTHS-MINUTES",
+      "prompt": "Определите номера месяцев, в которых израсходовано соответственно 250 мин, 325 мин, 175 мин, 100 мин. Запишите номера подряд, без разделителей.",
+      "answer": "171210",
+      "hint": "На графике выберите сплошную линию и левую шкалу минут.",
+      "solution": "250 мин — январь (1).\n325 мин — июль (7).\n175 мин — декабрь (12).\n100 мин — октябрь (10).\nВ указанном порядке получаем код 171210.",
+      "scene": "TARIFF",
+      "format": "number",
+      "policy": "tariff.tariff-f01-months-minutes",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=461831",
+        "https://math-oge.sdamgia.ru/problem?id=461832",
+        "https://math-oge.sdamgia.ru/problem?id=461833",
+        "https://math-oge.sdamgia.ru/problem?id=461834",
+        "https://math-oge.sdamgia.ru/problem?id=461835"
+      ],
+      "seed": 48,
+      "version": "tariff-v4"
+    },
+    {
+      "id": "2-3",
+      "no": 2,
+      "type": "TARIFF-F04-MONTHLY-BILL",
+      "prompt": "Определите плату за услуги связи за декабрь при расходе, показанном на графике. Ответ укажите в рублях.",
+      "answer": "440",
+      "hint": "Сначала найдите расход минут и ГБ за указанный месяц.",
+      "solution": "Абонплата: 350 руб.\nМинуты сверх пакета: 0; доплата 0 руб.\nПакетов интернета сверх лимита: 1; доплата 90 руб.\nИтого: 440 руб.",
+      "scene": "TARIFF",
+      "format": "number",
+      "policy": "tariff.tariff-f04-monthly-bill",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=461831",
+        "https://math-oge.sdamgia.ru/problem?id=461832",
+        "https://math-oge.sdamgia.ru/problem?id=461833",
+        "https://math-oge.sdamgia.ru/problem?id=461834",
+        "https://math-oge.sdamgia.ru/problem?id=461835"
+      ],
+      "seed": 48,
+      "version": "tariff-v4"
+    },
+    {
+      "id": "3-3",
+      "no": 3,
+      "type": "TARIFF-F05-EXTREMUM",
+      "prompt": "Определите наименьшее количество минут исходящих вызовов за один месяц по графику.",
+      "answer": "0",
+      "hint": "Используйте сплошную линию и левую шкалу.",
+      "solution": "Наименьшая точка ряда минут соответствует июнь.\nМинимальный расход равен 0 мин.",
+      "scene": "TARIFF",
+      "format": "number",
+      "policy": "tariff.tariff-f05-extremum",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=461831",
+        "https://math-oge.sdamgia.ru/problem?id=461832",
+        "https://math-oge.sdamgia.ru/problem?id=461833",
+        "https://math-oge.sdamgia.ru/problem?id=461834",
+        "https://math-oge.sdamgia.ru/problem?id=461835"
+      ],
+      "seed": 48,
+      "version": "tariff-v4"
+    },
+    {
+      "id": "4-3",
+      "no": 4,
+      "type": "TARIFF-F09-PERCENT-FEE",
+      "prompt": "Абонентская плата выросла с 350 руб. до 490 руб. На сколько процентов она увеличилась?",
+      "answer": "40",
+      "hint": "Процент увеличения считают от первоначальной платы.",
+      "solution": "Изменение платы: 140 руб.\n140 / 350 × 100 = 40%.",
+      "scene": "TARIFF",
+      "format": "number",
+      "policy": "tariff.tariff-f09-percent-fee",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=461831",
+        "https://math-oge.sdamgia.ru/problem?id=461832",
+        "https://math-oge.sdamgia.ru/problem?id=461833",
+        "https://math-oge.sdamgia.ru/problem?id=461834",
+        "https://math-oge.sdamgia.ru/problem?id=461835"
+      ],
+      "seed": 48,
+      "version": "tariff-v4"
+    },
+    {
+      "id": "5-3",
+      "no": 5,
+      "type": "TARIFF-F12-HOME-ISP",
+      "prompt": "Месячный расход домашнего интернета составляет 410 МБ. Используйте тарифы в таблице и определите наименьшую плату за месяц. Ответ укажите в рублях.",
+      "answer": "456",
+      "hint": "Для каждого плана учтите включённый объём и абонплату.",
+      "solution": "Поминутный: сверх пакета 410 МБ; 0 + 410 · 1,5 = 615 руб.\nДомашний-200: сверх пакета 210 МБ; 204 + 210 · 1,2 = 456 руб.\nДомашний-700: сверх пакета 0 МБ; 672 + 0 · 0,5 = 672 руб.\nНаименьшая плата — 456 руб.",
+      "scene": "TARIFF",
+      "format": "number",
+      "policy": "tariff.tariff-f12-home-isp",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=461831",
+        "https://math-oge.sdamgia.ru/problem?id=461832",
+        "https://math-oge.sdamgia.ru/problem?id=461833",
+        "https://math-oge.sdamgia.ru/problem?id=461834",
+        "https://math-oge.sdamgia.ru/problem?id=461835"
+      ],
+      "seed": 48,
+      "version": "tariff-v4"
+    },
+    {
+      "id": "6-1",
+      "no": 6,
+      "type": "OGE06-F003-UNIT-SUM",
+      "prompt": "Найдите значение выражения: 1 : (1/14 + 1/42)",
+      "answer": "10,5",
+      "hint": "Сначала вычисли сумму дробей в знаменателе.",
+      "solution": "В знаменателе: 1/14 + 1/42 = 56/588.\nОбращаем дробь: 588/56 = 10,5.",
+      "format": "number",
+      "policy": "oge6.unit-sum.numeric",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=463020"
+      ],
+      "seed": 42,
+      "version": "0.2.1"
+    },
+    {
+      "id": "7-1",
+      "no": 7,
+      "type": "OGE07-C01",
+      "prompt": "Какой из указанных десятичных отрезков содержит число 6/16?",
+      "answer": "1",
+      "hint": "Сравните дробь с границами отрезков.",
+      "solution": "0,3 < 6/16 < 0,4.\nОтвет — единственный содержащий число отрезок.",
+      "format": "number",
+      "policy": "oge07.single-choice",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=317132",
+        "https://math-oge.sdamgia.ru/problem?id=353058"
+      ],
+      "seed": 42,
+      "version": "0.4.0",
+      "options": [
+        "[0,3; 0,4]",
+        "[0,1; 0,2]",
+        "[−0,1; 0]",
+        "[0,5; 0,6]"
+      ]
+    },
+    {
+      "id": "8-1",
+      "no": 8,
+      "type": "OGE08-R04",
+      "prompt": "Вычислите: 5·√(8)·2·√(6)·√(48)",
+      "answer": "480",
+      "hint": "Сгруппируйте корни и используйте √a·√b = √(ab) для неотрицательных a и b.",
+      "solution": "5·2·√(8·6·48) = 10·48 = 480.\nОтвет: 480.",
+      "format": "number",
+      "policy": "oge8.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=137285"
+      ],
+      "seed": 42,
+      "version": "0.1.0"
+    },
+    {
+      "id": "9-1",
+      "no": 9,
+      "type": "OGE09-K2",
+      "prompt": "Найдите больший корень уравнения x² - 4x - 5 = 0",
+      "answer": "5",
+      "hint": "Воспользуйся теоремой Виета: найди два числа с нужными суммой и произведением.",
+      "solution": "По теореме Виета сумма корней равна 4, а произведение — -5.\nПодходящие корни: -1 и 5.\nТребуется больший корень, поэтому ответ: 5.",
+      "format": "number",
+      "policy": "oge9.numeric-greater-root",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=357568"
+      ],
+      "seed": 42,
+      "version": "0.2.0"
+    },
+    {
+      "id": "10-1",
+      "no": 10,
+      "type": "OGE10-F006-EMPIRICAL-FREQUENCY",
+      "prompt": "В партии 40 фонариков. Количество неисправных фонариков — 9. Оцените по относительной частоте вероятность выбрать исправный фонарик.",
+      "answer": "0,775",
+      "hint": "Используйте данные наблюдений как относительную частоту.",
+      "solution": "Нужных фонариков 40 − 9 = 31 фонарик.\nОтносительная частота равна 31/40.\nВероятность равна 0,775.",
+      "format": "number",
+      "policy": "oge10.probability-decimal",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=132746",
+        "https://math-oge.sdamgia.ru/problem?id=132748"
+      ],
+      "seed": 42,
+      "version": "0.1.0"
+    },
+    {
+      "id": "11-1",
+      "no": 11,
+      "type": "OGE11-F01",
+      "prompt": "Соотнесите формулы А, Б, В с графиками 1, 2, 3:\nА) y=-6/x\nБ) y=-3x-1\nВ) y=x²-2x-2",
+      "answer": "312",
+      "hint": "Сначала определите вид графика или формулы.",
+      "solution": "А. Ветви гиперболы лежат в II и IV четвертях. Произведение x и y постоянно: при x = 1 получаем y = -6. Подходит график 3.\nБ. Прямая убывает. При x = 0 ордината равна -1. При увеличении x на 1 изменение y равно -3. Подходит график 1.\nВ. Ветви параболы направлены вверх. При x = 0 получаем y = -2. Абсцисса вершины равна 1. Подходит график 2.\nЗапишите номера соответствующих объектов в порядке А, Б, В.",
+      "format": "code",
+      "policy": "oge11.three-digit-bijection",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=339085",
+        "https://math-oge.sdamgia.ru/problem?id=349265"
+      ],
+      "seed": 42,
+      "version": "0.2.1",
+      "image": "11-1.png"
+    },
+    {
+      "id": "12-1",
+      "no": 12,
+      "type": "OGE12-R011",
+      "prompt": "Потенциальная энергия тела P (в джоулях) вычисляется по формуле P = m·g·h, где g = 9,8 м/с², m — масса в килограммах, h — высота в метрах. Найдите массу тела, если P = 588 Дж и h = 2 м.",
+      "answer": "30",
+      "hint": "Выразите массу из формулы потенциальной энергии.",
+      "solution": "Формула: P = m·g·h.\nВыразим массу: m = P/(g·h).\nПодставим: m = 588/(9,8·2) = 30 кг.",
+      "format": "number",
+      "policy": "oge12.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=459974"
+      ],
+      "seed": 42,
+      "version": "0.3.0"
+    },
+    {
+      "id": "13-1",
+      "no": 13,
+      "type": "OGE13-Q04",
+      "prompt": "(x + 10,5)(x - 7,5) > 0",
+      "answer": "2",
+      "hint": "Решите неравенство; учтите знак сравнения и граничные точки.",
+      "solution": "Выражение уже разложено на множители: (x + 10,5)(x - 7,5); корни: x = -10,5 и x = 7,5.\nЗнаки выражения на промежутках: (−∞;-10,5): +; (-10,5;7,5): −; (7,5;+∞): +.\nДля условия > 0 выбираем подходящие промежутки; корни не включаем, так как неравенство строгое.\nОтвет: (−∞;-10,5) ∪ (7,5;+∞).",
+      "format": "number",
+      "policy": "oge13.option-number",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=369736",
+        "https://math-oge.sdamgia.ru/problem?id=369833"
+      ],
+      "seed": 42,
+      "version": "0.2.1",
+      "image": "13-1.png",
+      "options": [
+        "(-10,5;+∞)",
+        "(−∞;-10,5) ∪ (7,5;+∞)",
+        "(−∞;-10,5)",
+        "(7,5;+∞)"
+      ]
+    },
+    {
+      "id": "14-1",
+      "no": 14,
+      "type": "OGE14-A08",
+      "prompt": "При разгоне поезд за первую секунду прошёл 0,3 м, а за каждую следующую секунду проходил на 0,3 м больше, чем за предыдущую. Какой путь поезд прошёл за первые 8 секунд?",
+      "answer": "10,8",
+      "hint": "Сначала определите вид прогрессии и её первый член.",
+      "solution": "Путь за каждую секунду образует сумма возрастающей арифметической прогрессии.\nSₙ = n(a₁+aₙ)/2 = 8·(0,3+2,4)/2.\nПоследний учитываемый отрезок 2,4 м положителен.\nОбщий путь равен 10,8 м.",
+      "format": "number",
+      "policy": "oge14.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=459978"
+      ],
+      "seed": 42,
+      "version": "0.1.0"
+    },
+    {
+      "id": "15-1",
+      "no": 15,
+      "type": "OGE15-F22",
+      "prompt": "В прямоугольном треугольнике ABC катет AC = 24, а высота CH, опущенная на гипотенузу, равна 12√3. Найдите sin ∠ABC.",
+      "answer": "0.5",
+      "hint": "Найдите AH по теореме Пифагора в треугольнике ACH. Сравните углы ABC и ACH.",
+      "solution": "AH² = AC² − CH² = 24² − (12√3)² = 144. Значит, AH = 12.\n∠ABC = ∠ACH: их стороны соответственно перпендикулярны.\nsin B = AH / AC = 12 / 24 = 0,5.",
+      "format": "number",
+      "policy": "oge6.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=348380"
+      ],
+      "seed": 42,
+      "version": "oge15-triangles-2",
+      "image": "15-1.png"
+    },
+    {
+      "id": "16-1",
+      "no": 16,
+      "type": "OGE16-C06",
+      "prompt": "Диагональ AC ромба ABCD равна 432, а тангенс угла BCA равен 7/24. Найдите радиус окружности, вписанной в ромб.",
+      "answer": "60,48",
+      "hint": "Диагонали ромба перпендикулярны, а AC делит угол C пополам. Радиус равен (AC/2) · sin(∠BCA); sin = 7/25.",
+      "solution": "Диагонали ромба перпендикулярны, а AC делит угол C пополам. Радиус равен (AC/2) · sin(∠BCA); sin = 7/25.\nr = (432/2) · 7/25 = 60,48.",
+      "format": "number",
+      "policy": "oge6.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=472385"
+      ],
+      "seed": 42,
+      "version": "oge16-circles-3",
+      "image": "16-1.png"
+    },
+    {
+      "id": "17-1",
+      "no": 17,
+      "type": "OGE17-P06",
+      "prompt": "Один из углов параллелограмма равен 71°. Найдите больший угол этого параллелограмма. Ответ дайте в градусах.",
+      "answer": "109",
+      "hint": "Сумма углов, прилежащих к одной стороне, равна 180°.",
+      "solution": "Больший угол равен 180° − 71° = 109°.",
+      "format": "number",
+      "policy": "oge17.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=356883"
+      ],
+      "seed": 42,
+      "version": "oge17-quadrilaterals-1",
+      "image": "17-1.png"
+    },
+    {
+      "id": "18-1",
+      "no": 18,
+      "type": "OGE18-A05",
+      "prompt": "На клетчатой бумаге с размером клетки 1 × 1 изображён ромб. Найдите площадь этого ромба.",
+      "answer": "20",
+      "hint": "Найдите длины диагоналей ромба по клеткам.",
+      "solution": "Диагонали: 10 и 4.\nS = 10 · 4 / 2 = 20.",
+      "format": "number",
+      "policy": "oge6.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=356974"
+      ],
+      "seed": 42,
+      "version": "oge18-grid-2",
+      "image": "18-1.png"
+    },
+    {
+      "id": "19-1",
+      "no": 19,
+      "type": "OGE19-CIRCLES",
+      "prompt": "Какие из следующих утверждений верны? В ответ запишите их номера.\n\n1. Вписанный угол равен половине центрального угла, опирающегося на ту же дугу.\n2. Из точки внутри окружности можно провести две касательные к окружности.\n3. Если расстояние от центра окружности до прямой больше радиуса, прямая пересекает окружность.",
+      "answer": "1",
+      "hint": "Проверьте, какие условия нужны для каждого известного признака или свойства. Обратное утверждение может быть неверным.",
+      "solution": "1. Верно: Это теорема о вписанном угле.\n2. Неверно: Перпендикуляр от центра к касательной должен быть равен радиусу, а расстояние внутренней точки до центра меньше радиуса.\n3. Неверно: При радиусе 3 и расстоянии 4 общих точек нет.",
+      "format": "code",
+      "policy": "oge19.answer-statement-set",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=349332",
+        "https://math-oge.sdamgia.ru/problem?id=348369",
+        "https://math-oge.sdamgia.ru/problem?id=119"
+      ],
+      "seed": 42,
+      "version": "oge19-triples-5"
+    },
+    {
+      "id": "6-2",
+      "no": 6,
+      "type": "OGE06-F004-DEC-MUL",
+      "prompt": "Найдите значение выражения: 3,7 · 5,1",
+      "answer": "18,87",
+      "hint": "Умножь числа без запятых.",
+      "solution": "37 · 51 = 1887.\nВ двух множителях всего два десятичных знака: ответ 18,87.",
+      "format": "number",
+      "policy": "oge6.oge06-f004-dec-mul.numeric",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=349924",
+        "https://math-oge.sdamgia.ru/problem?id=350570",
+        "https://math-oge.sdamgia.ru/problem?id=461940"
+      ],
+      "seed": 43,
+      "version": "0.2.1"
+    },
+    {
+      "id": "7-2",
+      "no": 7,
+      "type": "OGE07-C06",
+      "prompt": "Между какими двумя последовательными целыми числами заключена дробь -5/2?",
+      "answer": "1",
+      "hint": "Используйте целую часть с учётом знака дроби.",
+      "solution": "-3 < -5/2 < -2.\nОтвет: вариант 1.",
+      "format": "number",
+      "policy": "oge07.single-choice",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=461837"
+      ],
+      "seed": 43,
+      "version": "0.4.0",
+      "options": [
+        "между -3 и -2",
+        "между -4 и -3",
+        "между -5 и -4",
+        "между -2 и -1"
+      ]
+    },
+    {
+      "id": "8-2",
+      "no": 8,
+      "type": "OGE08-R05",
+      "prompt": "Вычислите: √(60)·√(84)/√(35)",
+      "answer": "12",
+      "hint": "Произведение положительных корней можно записать под одним корнем.",
+      "solution": "Получаем √((60·84)/35).\nПод корнем 5040/35 = 144.\nКвадратный корень из 144 равен 12.",
+      "format": "number",
+      "policy": "oge8.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=406280"
+      ],
+      "seed": 43,
+      "version": "0.1.0"
+    },
+    {
+      "id": "9-2",
+      "no": 9,
+      "type": "OGE09-L3",
+      "prompt": "Решите уравнение: 6(x - 4) = -45",
+      "answer": "-3,5",
+      "hint": "Раскрой скобки и собери слагаемые с x отдельно от чисел.",
+      "solution": "Раскроем скобки и приведём подобные: 6x − 24 = -45.\nСоберём переменные и числа отдельно: 6x = -21.\nРазделим обе части на 6: x = -3,5.",
+      "format": "number",
+      "policy": "oge9.numeric-single-root",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=338509"
+      ],
+      "seed": 43,
+      "version": "0.2.0"
+    },
+    {
+      "id": "10-2",
+      "no": 10,
+      "type": "OGE10-F005-EULER-MASSES",
+      "prompt": "В каждой области диаграммы указана её вероятность. Найдите вероятность события \\(A \\cup B\\) «A или B».",
+      "answer": "0,59",
+      "hint": "Отметьте области, где выполняется условие «A или B».",
+      "solution": "Берём следующие области: только A; пересечение A и B; только B.\nИскомая вероятность равна 0,29 + 0,05 + 0,25 = 0,59.",
+      "format": "number",
+      "policy": "oge10.probability-decimal",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=472253",
+        "https://math-oge.sdamgia.ru/problem?id=472258"
+      ],
+      "seed": 43,
+      "version": "0.2.0",
+      "image": "10-2.png"
+    },
+    {
+      "id": "11-2",
+      "no": 11,
+      "type": "OGE11-F06",
+      "prompt": "Соотнесите формулы А, Б, В с графиками 1, 2, 3:\nА) y=x+2\nБ) y=-2x-2\nВ) y=-3x+4",
+      "answer": "231",
+      "hint": "Сравните наклон прямой и её значение y(0).",
+      "solution": "А. Прямая возрастает. При x = 0 ордината равна 2. При увеличении x на 1 изменение y равно 1. Подходит график 2.\nБ. Прямая убывает. При x = 0 ордината равна -2. При увеличении x на 1 изменение y равно -2. Подходит график 3.\nВ. Прямая убывает. При x = 0 ордината равна 4. При увеличении x на 1 изменение y равно -3. Подходит график 1.\nЗапишите номера соответствующих объектов в порядке А, Б, В.",
+      "format": "code",
+      "policy": "oge11.three-digit-bijection",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=350104",
+        "https://math-oge.sdamgia.ru/problem?id=350202"
+      ],
+      "seed": 43,
+      "version": "0.2.1",
+      "image": "11-2.png"
+    },
+    {
+      "id": "12-2",
+      "no": 12,
+      "type": "OGE12-R012",
+      "prompt": "Сила Архимеда F для тела в воде вычисляется по формуле F = ρ·g·V, где ρ = 1000 кг/м³, g = 9,8 м/с², V — объём в м³. Найдите F для тела объёмом 0,72 м³. Ответ дайте в ньютонах.",
+      "answer": "7056",
+      "hint": "Подставьте плотность воды, ускорение свободного падения и объём.",
+      "solution": "Формула: F = ρ·g·V.\nПодставим: F = 1000·9,8·0,72.\nПолучаем F = 7056 Н.",
+      "format": "number",
+      "policy": "oge12.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=459972"
+      ],
+      "seed": 43,
+      "version": "0.3.0"
+    },
+    {
+      "id": "13-2",
+      "no": 13,
+      "type": "OGE13-S01",
+      "prompt": "4x + 1,7 <= 13,7\n3x + 1,2 >= -2,7",
+      "answer": "2",
+      "hint": "Решите неравенство; учтите знак сравнения и граничные точки.",
+      "solution": "1) 4x + 1,7 <= 13,7 ⇒ (−∞;3]\n2) 3x + 1,2 >= -2,7 ⇒ [-1,3;+∞)\nПересечение полученных множеств: [-1,3;3]",
+      "format": "number",
+      "policy": "oge13.option-number",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=340580",
+        "https://math-oge.sdamgia.ru/problem?id=311672"
+      ],
+      "seed": 43,
+      "version": "0.2.1",
+      "image": "13-2.png",
+      "options": [
+        "[-1,3;3)",
+        "[-1,3;3]",
+        "(-1,3;3]",
+        "(−∞;-1,3)"
+      ]
+    },
+    {
+      "id": "14-2",
+      "no": 14,
+      "type": "OGE14-A05",
+      "prompt": "Во время опыта вещество равномерно охлаждали 6 минут. Начальная температура составляла 3 °C, каждую минуту температура снижалась на 7 °C. Какова температура через 4 минуты после начала опыта?",
+      "answer": "-25",
+      "hint": "Сначала определите вид прогрессии и её первый член.",
+      "solution": "Изменение температуры за равные промежутки постоянно, это арифметическая прогрессия.\nT(4) = T₀ − t·δ = 3 − 4·7.\nТемпература через 4 минут: -25 °C.",
+      "format": "number",
+      "policy": "oge14.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=412218"
+      ],
+      "seed": 43,
+      "version": "0.1.0"
+    },
+    {
+      "id": "15-2",
+      "no": 15,
+      "type": "OGE15-F03",
+      "prompt": "В треугольнике ABC угол C равен 115°. Найдите внешний угол при вершине C. Ответ дайте в градусах.",
+      "answer": "65",
+      "hint": "Внешний угол смежен с внутренним углом при той же вершине.",
+      "solution": "Внешний угол: 180° − 115° = 65°.",
+      "format": "number",
+      "policy": "oge6.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=356190"
+      ],
+      "seed": 43,
+      "version": "oge15-triangles-2",
+      "image": "15-2.png"
+    },
+    {
+      "id": "16-2",
+      "no": 16,
+      "type": "OGE16-A03",
+      "prompt": "В окружности с центром O отрезки AC и BD — диаметры. Угол AOD равен 102°. Найдите угол ACB. Ответ дайте в градусах.",
+      "answer": "39",
+      "hint": "Углы AOB и AOD в сумме равны 180°. Угол ACB равен половине угла AOB.",
+      "solution": "Углы AOB и AOD в сумме равны 180°. Угол ACB равен половине угла AOB.\n∠ACB = (180 − 102)/2 = 39.",
+      "format": "number",
+      "policy": "oge6.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=311517"
+      ],
+      "seed": 43,
+      "version": "oge16-circles-3",
+      "image": "16-2.png"
+    },
+    {
+      "id": "17-2",
+      "no": 17,
+      "type": "OGE17-E01",
+      "prompt": "Диагональ прямоугольника образует угол 50° с одной из его сторон. Найдите острый угол между диагоналями. Ответ дайте в градусах.",
+      "answer": "80",
+      "hint": "Диагонали образуют две пары равных углов. Требуется острый угол.",
+      "solution": "Углы между диагоналями равны 100° и 80°.\nОстрый угол равен 80°.",
+      "format": "number",
+      "policy": "oge17.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=323537"
+      ],
+      "seed": 43,
+      "version": "oge17-quadrilaterals-1",
+      "image": "17-2.png"
+    },
+    {
+      "id": "18-2",
+      "no": 18,
+      "type": "OGE18-L01",
+      "prompt": "На клетчатой бумаге с размером клетки 1 × 1 изображён ромб. Найдите длину его большей диагонали.",
+      "answer": "10",
+      "hint": "Найдите две пары противоположных вершин ромба.",
+      "solution": "Диагонали равны 6 и 10.\nДлина большей диагонали равна 10.",
+      "format": "number",
+      "policy": "oge6.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=348446"
+      ],
+      "seed": 43,
+      "version": "oge18-grid-2",
+      "image": "18-2.png"
+    },
+    {
+      "id": "19-2",
+      "no": 19,
+      "type": "OGE19-AREAS-METRICS",
+      "prompt": "Какие из следующих утверждений верны? В ответ запишите их номера.\n\n1. В любом треугольнике синус угла равен отношению противолежащей стороны к гипотенузе.\n2. Косинус острого угла прямоугольного треугольника равен отношению прилежащего катета к гипотенузе.\n3. В прямоугольном треугольнике квадрат любого катета равен сумме квадратов двух других сторон.",
+      "answer": "2",
+      "hint": "Проверьте, какие условия нужны для каждого известного признака или свойства. Обратное утверждение может быть неверным.",
+      "solution": "1. Неверно: В тупоугольном треугольнике нет гипотенузы; это определение относится к прямоугольному треугольнику.\n2. Верно: Это определение косинуса острого угла в прямоугольном треугольнике.\n3. Неверно: В треугольнике 3–4–5 квадрат катета 3 равен 9, а 4²+5²=41.",
+      "format": "code",
+      "policy": "oge19.answer-statement-set",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=67",
+        "https://math-oge.sdamgia.ru/problem?id=401388",
+        "https://math-oge.sdamgia.ru/problem?id=341358"
+      ],
+      "seed": 43,
+      "version": "oge19-triples-5"
+    },
+    {
+      "id": "6-3",
+      "no": 6,
+      "type": "OGE06-F009-PRESCRIBED-NUMERATOR",
+      "prompt": "Найдите значение выражения: 3/10 - 1/4. Запишите выражение в виде дроби со знаменателем 60. В ответ запишите числитель полученной дроби",
+      "answer": "3",
+      "hint": "Приведи обе дроби к указанному знаменателю.",
+      "solution": "Числители после приведения: 18 и 15.\nРазность равна 3/60; ответ — 3.",
+      "format": "number",
+      "policy": "oge6.prescribed-denominator-numerator",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=450504"
+      ],
+      "seed": 48,
+      "version": "0.2.1"
+    },
+    {
+      "id": "7-3",
+      "no": 7,
+      "type": "OGE07-C01",
+      "prompt": "Какой из указанных десятичных отрезков содержит число 14/69?",
+      "answer": "3",
+      "hint": "Сравните дробь с границами отрезков.",
+      "solution": "0,2 < 14/69 < 0,3.\nОтвет — единственный содержащий число отрезок.",
+      "format": "number",
+      "policy": "oge07.single-choice",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=317132",
+        "https://math-oge.sdamgia.ru/problem?id=353058"
+      ],
+      "seed": 48,
+      "version": "0.4.0",
+      "options": [
+        "[0; 0,1]",
+        "[0,4; 0,5]",
+        "[0,2; 0,3]",
+        "[−0,2; −0,1]"
+      ]
+    },
+    {
+      "id": "8-3",
+      "no": 8,
+      "type": "OGE08-R05",
+      "prompt": "Вычислите: √(20)·√(40)/√(32)",
+      "answer": "5",
+      "hint": "Произведение положительных корней можно записать под одним корнем.",
+      "solution": "Получаем √((20·40)/32).\nПод корнем 800/32 = 25.\nКвадратный корень из 25 равен 5.",
+      "format": "number",
+      "policy": "oge8.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=406280"
+      ],
+      "seed": 48,
+      "version": "0.1.0"
+    },
+    {
+      "id": "9-3",
+      "no": 9,
+      "type": "OGE09-L1",
+      "prompt": "Решите уравнение: 3x + 2 = 11",
+      "answer": "3",
+      "hint": "Раскрой скобки и собери слагаемые с x отдельно от чисел.",
+      "solution": "Запишем уравнение и приведём подобные: 3x + 2 = 11.\nСоберём переменные и числа отдельно: 3x = 9.\nРазделим обе части на 3: x = 3.",
+      "format": "number",
+      "policy": "oge9.numeric-single-root",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=338606",
+        "https://math-oge.sdamgia.ru/problem?id=338658"
+      ],
+      "seed": 48,
+      "version": "0.2.0"
+    },
+    {
+      "id": "10-3",
+      "no": 10,
+      "type": "OGE10-F005-WEIGHTED-POINTS",
+      "prompt": "На диаграмме показаны все исходы опыта. У каждой точки указана её вероятность. Найдите вероятность события \\(\\overline{A} \\cup B\\) «не A или B».",
+      "answer": "0,61",
+      "hint": "Отметьте области, где выполняется условие «не A или B».",
+      "solution": "Берём следующие области: пересечение A и B; только B; вне обоих кругов.\nИскомая вероятность равна 0,13 + 0,13 + 0,13 + 0,02 + 0,07 + 0,13 = 0,61.",
+      "format": "number",
+      "policy": "oge10.probability-decimal",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=472255",
+        "https://math-oge.sdamgia.ru/problem?id=472259"
+      ],
+      "seed": 48,
+      "version": "0.2.0",
+      "image": "10-3.png"
+    },
+    {
+      "id": "11-3",
+      "no": 11,
+      "type": "OGE11-F03",
+      "prompt": "Соотнесите графики А, Б, В со знаками коэффициентов k и b:\n1) k +, b −\n2) k −, b −\n3) k +, b +",
+      "answer": "132",
+      "hint": "Знак k задаёт направление прямой; знак b — её пересечение с Oy, то есть y(0).",
+      "solution": "А. Прямая возрастает. При x = 0 ордината равна -4. При увеличении x на 1 изменение y равно 3. Подходит вариант 1.\nБ. Прямая возрастает. При x = 0 ордината равна 3. При увеличении x на 1 изменение y равно 3. Подходит вариант 3.\nВ. Прямая убывает. При x = 0 ордината равна -2. При увеличении x на 1 изменение y равно -3. Подходит вариант 2.\nЗапишите номера соответствующих объектов в порядке А, Б, В.",
+      "format": "code",
+      "policy": "oge11.three-digit-bijection",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=341702"
+      ],
+      "seed": 48,
+      "version": "0.2.1",
+      "image": "11-3.png"
+    },
+    {
+      "id": "12-3",
+      "no": 12,
+      "type": "OGE12-R005",
+      "prompt": "Площадь выпуклого четырёхугольника вычисляют по формуле S = d₁·d₂·sin(α)/2, где d₁ и d₂ — диагонали, α — угол между ними. Найдите sin(α), если S = 10, d₁ = 20, d₂ = 5.",
+      "answer": "0,2",
+      "hint": "В формуле неизвестен множитель sin(α).",
+      "solution": "Формула: S = d₁·d₂·sin(α)/2.\nВыразим синус: sin(α) = 2S/(d₁·d₂).\nПодставим: sin(α) = 2·10/(20·5) = 0,2.",
+      "format": "number",
+      "policy": "oge12.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=311543"
+      ],
+      "seed": 48,
+      "version": "0.3.0"
+    },
+    {
+      "id": "13-3",
+      "no": 13,
+      "type": "OGE13-Q01",
+      "prompt": "x² - 10,36x < 0",
+      "answer": "4",
+      "hint": "Решите неравенство; учтите знак сравнения и граничные точки.",
+      "solution": "Раскладываем: x² - 10,36x = x(x - 10,36); корни: x = 0 и x = 10,36.\nЗнаки выражения на промежутках: (−∞;0): +; (0;10,36): −; (10,36;+∞): +.\nДля условия < 0 выбираем подходящие промежутки; корни не включаем, так как неравенство строгое.\nОтвет: (0;10,36).",
+      "format": "number",
+      "policy": "oge13.option-number",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=311310"
+      ],
+      "seed": 48,
+      "version": "0.2.1",
+      "options": [
+        "(−∞;0)",
+        "(0;9,36)",
+        "(1;10,36)",
+        "(0;10,36)"
+      ]
+    },
+    {
+      "id": "14-3",
+      "no": 14,
+      "type": "OGE14-A09",
+      "prompt": "Бригада маляров красит забор длиной 92 м, ежедневно увеличивая норму покраски на одно и то же число метров. За первый и последний дни вместе покрасили 46 м забора. Сколько дней бригада красила весь забор?",
+      "answer": "4",
+      "hint": "Сначала определите вид прогрессии и её первый член.",
+      "solution": "Суммарный объём покраски за первый и последний дни — сумма крайних членов прогрессии.\nПо условию a₁+aₙ = 46 м, а длина всего забора S = 92 м.\nn = 2S/(a₁+aₙ) = 2·92/46 = 4.\nОтвет: бригада красила забор 4 дня.",
+      "format": "number",
+      "policy": "oge14.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=394279"
+      ],
+      "seed": 48,
+      "version": "0.1.0"
+    },
+    {
+      "id": "15-3",
+      "no": 15,
+      "type": "OGE15-F21",
+      "prompt": "В треугольнике ABC AB = 8, BC = 8, sin ∠ABC = 0,5. Найдите площадь ABC.",
+      "answer": "16",
+      "hint": "Используйте площадь через две стороны и синус угла между ними.",
+      "solution": "S = AB · BC · sin B / 2 = 8 · 8 · 0,5 / 2 = 16.",
+      "format": "number",
+      "policy": "oge6.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=356159"
+      ],
+      "seed": 48,
+      "version": "oge15-triangles-2",
+      "image": "15-3.png"
+    },
+    {
+      "id": "16-3",
+      "no": 16,
+      "type": "OGE16-D05",
+      "prompt": "Точка O является серединой стороны CD квадрата ABCD. Радиус окружности с центром O, проходящей через вершину A, равен 5. Найдите площадь квадрата ABCD.",
+      "answer": "20",
+      "hint": "Если сторона квадрата a, то OA² = a² + (a/2)² = 5a²/4. Поэтому S = 4R²/5.",
+      "solution": "Если сторона квадрата a, то OA² = a² + (a/2)² = 5a²/4. Поэтому S = 4R²/5.\nS = 4 · 5²/5 = 20.",
+      "format": "number",
+      "policy": "oge6.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=462105"
+      ],
+      "seed": 48,
+      "version": "oge16-circles-3",
+      "image": "16-3.png"
+    },
+    {
+      "id": "17-3",
+      "no": 17,
+      "type": "OGE17-T06",
+      "prompt": "Основания трапеции ABCD равны 7 и 31, а высота BH равна 11. Найдите площадь этой трапеции.",
+      "answer": "209",
+      "hint": "Площадь трапеции равна произведению полусуммы оснований на высоту.",
+      "solution": "S = (7 + 31) · 11 / 2 = 209.",
+      "format": "number",
+      "policy": "oge17.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=356717"
+      ],
+      "seed": 48,
+      "version": "oge17-quadrilaterals-1",
+      "image": "17-3.png"
+    },
+    {
+      "id": "18-3",
+      "no": 18,
+      "type": "OGE18-A07",
+      "prompt": "На клетчатой бумаге с размером клетки 1 × 1 изображена фигура. Найдите её площадь.",
+      "answer": "22",
+      "hint": "Продлите вертикальную сторону выемки вверх и вниз.",
+      "solution": "Слева от выемки получаем прямоугольник 1 × 8.\nОстаются нижний выступ 1 × 2 и верхний 3 × 4.\nS = 1 · 8 + 1 · 2 + 3 · 4 = 22.",
+      "format": "number",
+      "policy": "oge6.numeric-short",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=341675"
+      ],
+      "seed": 48,
+      "version": "oge18-grid-2",
+      "image": "18-3.png"
+    },
+    {
+      "id": "19-3",
+      "no": 19,
+      "type": "OGE19-MIXED",
+      "prompt": "Какие из следующих утверждений верны? В ответ запишите их номера.\n\n1. Медиана треугольника делит его на два треугольника равной площади.\n2. Каждая биссектриса равнобедренного треугольника является медианой.\n3. Две прямые, параллельные одной прямой, перпендикулярны друг другу.",
+      "answer": "1",
+      "hint": "Проверьте, какие условия нужны для каждого известного признака или свойства. Обратное утверждение может быть неверным.",
+      "solution": "1. Верно: Основания этих треугольников — равные половины исходной стороны, а высота из противоположной вершины у них общая.\n2. Неверно: Контрпример: в треугольнике 5, 5, 6 биссектриса при угле основания не делит противоположную сторону пополам.\n3. Неверно: В евклидовой плоскости обе параллельны общей прямой и друг другу.",
+      "format": "code",
+      "policy": "oge19.answer-statement-set",
+      "source": [
+        "https://math-oge.sdamgia.ru/problem?id=341410",
+        "https://math-oge.sdamgia.ru/problem?id=314818",
+        "https://math-oge.sdamgia.ru/problem?id=348535"
+      ],
+      "seed": 48,
+      "version": "oge19-triples-5"
+    }
+  ]
+}

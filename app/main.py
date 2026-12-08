@@ -3,7 +3,7 @@ import hmac
 import logging
 import re
 import traceback
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any
@@ -12,12 +12,21 @@ import asyncpg
 from aiogram import Bot, Dispatcher
 from aiogram.types import Update
 from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 
 from app.admin.identities import LearnerProfiles
 from app.admin.repository import AdminRepository
 from app.bot.presentation import MathDeliveryUncertain
 from app.bot.router import build_router
-from app.config import GRADING_REASONING, get_settings
+from app.config import GRADING_REASONING, get_settings, test_settings
+from app.mini_app_pilot import (
+    PILOT_PREFIX,
+    PilotCORSMiddleware,
+    companion_learning_settings,
+    is_pilot_path,
+    pilot_launch_url,
+    pilot_origin,
+)
 from app.persistence.repository import PostgresRepository, Repository, read_migration
 from app.persistence.scenario_repository import ScenarioPostgresRepository
 
@@ -150,6 +159,10 @@ def create_app(
     run_schema_migrations: bool = True,
 ) -> FastAPI:
     settings = get_settings()
+    pilot_url = pilot_launch_url(settings)
+    pilot_settings = companion_learning_settings(settings, pilot_url)
+    if settings.companion_mini_app_enabled and pilot_url is None:
+        logger.warning("companion_mini_app_unavailable invalid_configuration")
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -242,12 +255,25 @@ def create_app(
             from app.persistence.part2_grades import maintain_work
 
             maintenance = asyncio.create_task(maintain_work(pool))
+        game_maintenance = None
+        game_pool = repo._pool if isinstance(repo, PostgresRepository) else None
+        if settings.mini_app_enabled and game_pool is not None:
+            from app.mini_app_awards import season_activation
+            from app.mini_app_economy import maintain_game
+
+            try:
+                async with game_pool.acquire() as conn:
+                    await season_activation(conn, await conn.fetchval("SELECT clock_timestamp()"))
+            except Exception as error:
+                logger.warning("game_startup_unavailable type=%s", type(error).__name__)
+            game_maintenance = asyncio.create_task(maintain_game(game_pool))
         from app.companion.runtime import Companion
 
         analytics = AdminRepository(repo._pool) if isinstance(repo, PostgresRepository) else None
         profiles = LearnerProfiles(analytics, telegram_bot.get_chat) if analytics else None
         companion = Companion(
-            settings, telegram_bot.id, analytics_repository=analytics, learner_profiles=profiles
+            settings, telegram_bot.id, analytics_repository=analytics, learner_profiles=profiles,
+            pilot_url=pilot_url,
         )
         application.state.companion = companion
         companion.start()  # Optional background startup never gates primary readiness.
@@ -255,6 +281,10 @@ def create_app(
             yield
         finally:
             await companion.close()
+            if game_maintenance:
+                game_maintenance.cancel()
+                with suppress(asyncio.CancelledError):
+                    await game_maintenance
             if maintenance:
                 maintenance.cancel()
                 with suppress(asyncio.CancelledError):
@@ -265,6 +295,73 @@ def create_app(
                 await pool.close()
 
     application = FastAPI(title="OGE Trainer", lifespan=lifespan)
+    if settings.mini_app_enabled or pilot_url:
+        from app.companion.storage import TestRepository
+        from app.mini_app import PREFIX, router
+        from app.mini_app_auth import authenticate
+
+        if settings.mini_app_enabled:
+            application.include_router(router(settings))
+        if pilot_url:
+            application.include_router(router(pilot_settings, prefix=PILOT_PREFIX))
+
+        @application.middleware("http")
+        async def protect_mini_app(
+            request: Request, call_next: Callable[[Request], Awaitable[Response]],
+        ) -> Response:
+            response: Response
+            is_pilot = bool(pilot_url and is_pilot_path(request.url.path))
+            is_primary = settings.mini_app_enabled and request.url.path.startswith(PREFIX + "/")
+            if not (is_pilot or is_primary):
+                return await call_next(request)
+            try:
+                # Authenticate before reading any JSON or photo bytes.
+                learner = authenticate(request, pilot_settings if is_pilot else settings)
+                if is_pilot:
+                    companion = getattr(request.app.state, "companion", None)
+                    if companion is None or companion.status != "ready":
+                        raise HTTPException(503, detail="pilot_unavailable")
+                    if learner not in companion.owner_ids:
+                        raise HTTPException(403, detail="pilot_access_denied")
+                    pilot_repo = companion.pilot_repository
+                    if (not isinstance(pilot_repo, TestRepository) or companion.bot is None
+                            or pilot_repo.bot_id != companion.bot.id):
+                        raise HTTPException(503, detail="pilot_unavailable")
+                    request.state.mini_app_repository = pilot_repo
+                else:
+                    request.state.mini_app_repository = getattr(
+                        request.app.state, "repository", None,
+                    )
+                request.state.mini_app_learner = learner
+                length = request.headers.get("content-length", "")
+                maximum = 4_000_000 if request.url.path.endswith("/written-check") else 96_000
+                if length and (not length.isascii() or not length.isdecimal()
+                               or len(length) > 10 or int(length) > maximum):
+                    raise HTTPException(413, detail="request_too_large")
+                if is_pilot:
+                    token = test_settings.set(pilot_settings)
+                    try:
+                        response = await call_next(request)
+                    finally:
+                        test_settings.reset(token)
+                else:
+                    response = await call_next(request)
+            except HTTPException as error:
+                response = JSONResponse({"detail": error.detail}, status_code=error.status_code)
+            except Exception as error:
+                logger.error("mini_app_request_failed traceback=%s", _safe_traceback(error))
+                response = JSONResponse({"detail": "backend_unavailable"}, status_code=500)
+            response.headers["Cache-Control"] = "private, no-store"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            return response
+
+    if pilot_url:
+        application.add_middleware(
+            PilotCORSMiddleware,
+            allow_origins=[pilot_origin(pilot_url)],
+            allow_methods=["GET", "POST", "PUT"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
 
     @application.get("/health")
     async def health() -> dict[str, str]:

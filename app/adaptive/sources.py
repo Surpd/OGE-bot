@@ -25,6 +25,7 @@ class Fact:
     grade_status: str | None = None
     used_hint: bool | None = None
     solution_before: bool | None = None
+    channel: str | None = None
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,28 @@ class Item:
     source: str
     task: str
     facts: list[Fact]
+    mode: str | None = None
+    channel: str = "bot"
+    game_facts: tuple[Fact, ...] | None = None
+
+
+def _replay_attempts(raw: str) -> tuple[Fact, ...]:
+    facts = []
+    for entry in json.loads(raw):
+        try:
+            at = datetime.fromisoformat(entry["created_at"])
+            attempt = int(entry["attempt_no"])
+            if at.tzinfo is None or type(entry["is_correct"]) is not bool:
+                continue
+        except (ValueError, KeyError, TypeError):
+            continue
+        hint = entry.get("used_hint")
+        known_help = hint if type(hint) is bool else None
+        facts.append(Fact(
+            at, "correct" if entry["is_correct"] else "wrong", attempt, attempt,
+            known_help, used_hint=known_help, solution_before=False,
+        ))
+    return tuple(facts)
 
 
 def scenario_variant(scene: ScenarioSnapshot, number: int) -> str:
@@ -47,12 +70,12 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
         return await _written(conn, owner, int(task))
     if source == "replay":
         row = await conn.fetchrow(
-            """SELECT source_type,source_id,source_position,status,finished_at
+            """SELECT source_type,source_id,source_position,status,finished_at,attempts
                FROM training_error_replays WHERE user_id=$1 AND id=$2""",
             owner,
             UUID(task),
         )
-        if not row or not row["finished_at"]:
+        if not row:
             return None
         ref = str(row["source_id"])
         if row["source_type"] == "scenario":
@@ -66,7 +89,8 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
             original.variant,
             source,
             task,
-            [Fact(row["finished_at"], "replay", 1)],
+            [Fact(row["finished_at"], "replay", 1)] if row["finished_at"] else [],
+            game_facts=_replay_attempts(row["attempts"]),
         )
     args: tuple[object, ...]
     if source == "scenario":
@@ -94,7 +118,12 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
                    substring(s.mode from '^task([0-9]+)$')::int,
                    substring(p.snapshot->>'number' from '^([1-5])$')::int,0) number,
                    CASE WHEN p.family_id !~ '^OGE' THEN p.snapshot->'scenario_snapshot' END scene,
-                   EXISTS(SELECT FROM adaptive_slots a WHERE a.problem=p.id) personal
+                   EXISTS(SELECT FROM adaptive_slots a WHERE a.problem=p.id) personal,
+                   s.mode='mini_app' AS mini_app,
+                   CASE WHEN s.mode='mini_app' THEN s.state->>'mode'
+                        WHEN EXISTS(SELECT FROM adaptive_slots a
+                                    WHERE a.problem=p.id AND a.selection='repeat')
+                        THEN 'mistakes' END AS game_mode
                    FROM issued_problems p LEFT JOIN sessions s ON s.id=p.session_id
                    WHERE p.user_id=$1 AND p.id=$2""",
                 *args,
@@ -133,7 +162,10 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
     facts = [Fact(row["issued_at"], "issued", 0)]
     for a in await conn.fetch(attempt_sql + " ORDER BY attempt_no", *args):
         at = a["created_at"]
-        helped = a["used_hint"] if a["telegram_message_id"] is not None else None
+        helped = (
+            a["used_hint"]
+            if a["telegram_message_id"] is not None or row.get("mini_app") else None
+        )
         solution = bool(row["solution_viewed_at"] and row["solution_viewed_at"] <= at)
         facts.append(
             Fact(
@@ -151,7 +183,9 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
     if row["outcome"] == "skipped":
         facts.append(Fact(facts[-1].at, "skip", 101))
     return Item(
-        row["number"], family, variant, "personal" if row.get("personal") else source, task, facts
+        row["number"], family, variant, "personal" if row.get("personal") else source, task, facts,
+        mode=row.get("game_mode"),
+        channel="mini_app" if row.get("mini_app") else "bot",
     )
 
 
@@ -169,6 +203,7 @@ async def _written(conn: asyncpg.Connection, owner: UUID, issue: int) -> Item | 
     facts = [Fact(row["issued_at"], "issued", 0)]
     for grade in await conn.fetch(
         """SELECT g.revision,g.score,status,created_at,adaptive_hint,adaptive_solution,
+           g.game_channel,
            review.score AS teacher_score,
            result->>'needs_review' review, result->>'status' assessed_status,
            result->>'score' assessed_score,
@@ -194,7 +229,10 @@ async def _written(conn: asyncpg.Connection, owner: UUID, issue: int) -> Item | 
             outcome = "correct" if score == 2 else "wrong"
         hint, solution = grade["adaptive_hint"], grade["adaptive_solution"]
         helped = None if hint is None or solution is None else hint or solution
-        facts.append(Fact(at, outcome, rev, rev, helped, score, grade["status"], hint, solution))
+        facts.append(Fact(
+            at, outcome, rev, rev, helped, score, grade["status"], hint, solution,
+            grade["game_channel"] or "unknown",
+        ))
         if (
             outcome == "ungraded"
             and grade["status"] == "graded"

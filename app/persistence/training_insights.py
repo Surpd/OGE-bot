@@ -566,9 +566,11 @@ async def training_record_detail(repository: Any, telegram_user_id: int,
             row = await repository._pool.fetchrow(
                 """SELECT '№'||CASE WHEN p.family_id ~ '^OGE0?[0-9]{1,2}-'
                      THEN substring(p.family_id from '^OGE0?([0-9]{1,2})-')::int
+                     WHEN p.snapshot->>'number' ~ '^[1-5]$'
+                     THEN (p.snapshot->>'number')::int
                      ELSE 0 END AS number,p.family_id,p.outcome,p.issued_at,
                      p.snapshot->>'condition' AS condition,p.snapshot,
-                     NULL::text AS story_code
+                     p.snapshot->>'story_code' AS story_code
                    FROM issued_problems p JOIN users u ON u.id=p.user_id
                    WHERE u.telegram_user_id=$1 AND p.id=$2""", telegram_user_id, problem_id)
             if row is None:

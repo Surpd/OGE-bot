@@ -317,6 +317,32 @@ async def test_mixed_and_scenario_share_variant_and_only_fresh_results_count(ban
         )
         # Same transaction timestamp for both exposures. No proof either was independent.
         assert practice == "0"
+        from app.mini_app_economy import sync_game
+        from app.mini_app_math import story_question
+
+        mini = await conn.fetchval(
+            """INSERT INTO sessions(user_id,mode,state)
+               VALUES($1,'mini_app','{"mode":"scenario"}') RETURNING id""", owner,
+        )
+        snapshot = story_question(scene.to_snapshot(), pos)
+        problem = await conn.fetchval(
+            """INSERT INTO issued_problems(user_id,session_id,family_id,generator_version,
+               fingerprint,snapshot) VALUES($1,$2,$3,$4,$5,$6) RETURNING id""",
+            owner, mini, snapshot["family_id"], snapshot["generator_version"],
+            snapshot["fingerprint"], json.dumps(snapshot),
+        )
+        await conn.execute(
+            """INSERT INTO attempts(problem_id,user_id,attempt_no,raw_answer,is_correct)
+               VALUES($1,$2,1,'answer',true)""", problem, owner,
+        )
+        await sync_game(conn, owner)
+        assert await conn.fetchval(
+            """SELECT count(DISTINCT source_type) FROM mini_app_activity
+               WHERE owner=$1 AND variant=$2""", owner, f"{first.skill}:{canonical}",
+        ) == 3
+        assert await conn.fetchval(
+            "SELECT sum(points) FROM mini_app_xp WHERE owner=$1", owner,
+        ) == 10
 
 
 @pytest.mark.parametrize(("selection", "independent_count"), [("strategy", "1"), ("repeat", "0")])

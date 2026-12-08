@@ -8,7 +8,9 @@ import math
 from io import BytesIO
 from typing import Any, cast
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+from app.math.diagram_font import diagram_font
 
 
 def audit_png(snapshot: dict[str, Any]) -> None:
@@ -59,7 +61,7 @@ def audit_png(snapshot: dict[str, Any]) -> None:
     allowed = expected_ink.copy()
     boxes = layout["labels"]
     require(set(boxes) == set(points) - set(g.get("hidden_labels", [])), "Missing/swapped labels")
-    font = ImageFont.truetype("DejaVuSans.ttf", 28)
+    font = diagram_font(28)
     for name, box in boxes.items():
         require(
             isinstance(box, list) and len(box) == 4 and all(type(v) is int for v in box),

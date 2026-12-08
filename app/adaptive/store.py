@@ -120,7 +120,11 @@ async def _project(
     after = saved["latest"] if incremental else None
     state = restore(saved["state"]) if incremental else State()
     rows = await conn.fetch(
-        """SELECT e.*, issued.occurred AS issued_at, NOT EXISTS(SELECT FROM adaptive_evidence prev
+        """SELECT e.*, issued.occurred AS issued_at,
+           EXISTS(SELECT FROM issued_problems p JOIN sessions s ON s.id=p.session_id
+                  WHERE p.user_id=e.owner AND s.mode='mini_app'
+                  AND p.id=CASE WHEN e.source='ordinary' THEN e.task::uuid END) AS mini_app,
+           NOT EXISTS(SELECT FROM adaptive_evidence prev
            WHERE prev.owner=e.owner
            AND (prev.skill=e.skill OR e.number=19 AND prev.number=19)
            AND prev.variant=e.variant AND prev.outcome='issued'
@@ -188,6 +192,9 @@ async def _project(
                 row["task"], row["ordinal"], skill, json.dumps(before_compact),
                 json.dumps(after_compact), reason or "progress_changed",
             )
+        delta = None
+        if row["mini_app"] and (before_compact != after_compact or reason):
+            delta = json.dumps({"before": before_compact, "after": after_compact})
         updates.append(
             (
                 owner,
@@ -197,10 +204,11 @@ async def _project(
                 reason,
                 state.stage,
                 CURRENT.version,
+                delta,
             )
         )
     await conn.executemany(
-        """UPDATE adaptive_evidence SET reason=$5,stage_after=$6,policy=$7
+        """UPDATE adaptive_evidence SET reason=$5,stage_after=$6,policy=$7,mini_app_delta=$8
         WHERE owner=$1 AND source=$2 AND task=$3 AND ordinal=$4""",
         updates,
     )

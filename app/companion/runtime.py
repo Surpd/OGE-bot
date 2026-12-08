@@ -47,6 +47,7 @@ class Companion:
         *,
         analytics_repository: AdminRepository | None = None,
         learner_profiles: LearnerProfiles | None = None,
+        pilot_url: str | None = None,
     ) -> None:
         self.settings = settings
         self.primary_id = primary_id
@@ -54,6 +55,9 @@ class Companion:
         self.bot: Bot | None = None
         self.identity: Any | None = None
         self.repository: TestRepository | None = None
+        self.pilot_url = pilot_url
+        self.pilot_repository: TestRepository | None = None
+        self._pilot_game_task: asyncio.Task[None] | None = None
         self.admin_service: AdminService | None = None
         self._analytics_repository = analytics_repository
         self._learner_profiles = learner_profiles
@@ -119,6 +123,7 @@ class Companion:
                         self.sha,
                         admin_service=self.admin_service,
                         companion=self,
+                        pilot_url=self.pilot_url,
                     )
                 )
                 self.dispatcher.include_router(build_router())
@@ -154,6 +159,28 @@ class Companion:
 
         if self.status == "ready" and self._analytics_repository is not None:
             await self._probe_analytics()
+        if self.status == "ready" and self.pilot_url:
+            await self._initialize_pilot_storage()
+            if self.pilot_repository:
+                from app.mini_app_economy import maintain_game
+
+                self._pilot_game_task = asyncio.create_task(
+                    maintain_game(self.pilot_repository._pool)
+                )
+
+    async def _initialize_pilot_storage(self) -> None:
+        assert self.bot and self.repository
+        configured_url = self.settings.companion_study_database_url
+        if configured_url is None:
+            self.pilot_repository = self.repository
+            return
+        try:
+            async with asyncio.timeout(25):
+                self.pilot_repository = await open_storage(
+                    configured_url.get_secret_value(), self.bot.id,
+                )
+        except Exception as exc:
+            logger.warning("companion_study_storage_unavailable type=%s", type(exc).__name__)
 
     async def _probe_analytics(self) -> None:
         if self.admin_service is None:
@@ -200,12 +227,29 @@ class Companion:
                     update,
                     repository=repo,
                     oge15_repository=ScenarioPostgresRepository(repo._pool, bot_id=self.bot.id),
+                    pilot_repository=self.pilot_repository,
                 )
             finally:
                 # Do not replay an uncertain Telegram send automatically. Exact retry is explicit.
                 await repo.finish_update(update.update_id, bot_id=self.bot.id)
 
     async def close_resources(self) -> None:
+        if self._pilot_game_task:
+            self._pilot_game_task.cancel()
+            try:
+                await self._pilot_game_task
+            except asyncio.CancelledError:
+                pass
+            except Exception as exc:
+                logger.warning("companion_game_cleanup_failed type=%s", type(exc).__name__)
+            self._pilot_game_task = None
+        if self.pilot_repository and self.pilot_repository is not self.repository:
+            try:
+                async with asyncio.timeout(5):
+                    await self.pilot_repository._pool.close()
+            except Exception as exc:
+                logger.warning("companion_study_cleanup_failed type=%s", type(exc).__name__)
+        self.pilot_repository = None
         if self.bot:
             try:
                 await self.bot.session.close()

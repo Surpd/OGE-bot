@@ -1,0 +1,126 @@
+import { expect, test } from "@playwright/test";
+import type { Bootstrap } from "../src/next/api";
+
+const row = {
+  record_id: "o:practice-example", number: 6, family_name: "Действия с дробями",
+  outcome: "solved", issued_at: "2026-11-30T12:00:00Z", correct_attempt_no: 2, has_error: true,
+};
+
+const example: Bootstrap = {
+  awards: [],
+  preferences: { alias: "", avatar: "avatar", motion: false, favorites: [] },
+  catalog: {
+    stories: [], numbers: [{ number: 6, title: "Вычисления",
+      families: [{ id: "OGE06-F003-UNIT-SUM", title: "Действия с дробями", available: true }] }],
+  },
+  progress: {
+    total: { correct: 3, answered_tasks: 4, first_correct: 2, success_rate: 75 },
+    families: { "OGE06-F003-UNIT-SUM": { stage: "practice", practice: 2, target: 3, attempts: 4 } },
+    history: [row], errors: [row], history_total: 4, errors_total: 1,
+    activity: [{ day: "2026-11-30", answered: 4, correct: 3, independent: 2 }],
+    exams: [{ id: "exam1", day: "2026-11-30", score: 11, max_points: 19 }],
+  },
+  arena: {
+    day: "2026-12-01", xp: 0, streak: 1,
+    daily_goal: { progress: 0, target: 3 }, daily_challenges: [], weekly_challenges: [],
+    daily_challenge: { played: false, correct: null },
+    league: { opted_in: false, participants: 0, rank: null, xp: 0, ends_on: "2026-12-06", entries: [] },
+    season: { id: "2026-Q4", progress: 0, target: 500, ends_on: "2027-01-01" },
+    territories: [{ id: "algebra", confirmed: 0, target: 1, earned: false }],
+  },
+  active_session: null,
+  capabilities: { written: false, exam_max: 19 },
+};
+
+test.use({ viewport: { width: 390, height: 844 }, isMobile: true });
+test("live progress shows real outcomes and replays the original error", async ({ page }) => {
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: example }));
+  await page.route("**/api/mini-app/v1/sessions", (route) => route.fulfill({
+    status: 422, json: { detail: "not_available_on_test" },
+  }));
+  await page.goto("/next.html?mode=server#progress?node=6");
+  await expect(page.getByRole("heading", { name: "Учебный прогресс" })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText("75%")).toBeVisible();
+  await expect(page.getByText("Закрепляется · 2/3 подряд")).toBeVisible();
+  await page.getByRole("button", { name: "Все номера" }).click();
+  await expect(page.getByRole("heading", { name: "Календарь занятий" })).toHaveCount(0);
+  await page.getByRole("button", { name: "История", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Календарь занятий" })).toBeVisible();
+  await page.getByRole("button", { name: /заданий с ответом: 4/ }).click();
+  await expect(page.getByText("С ответом: 4 · верно: 3 · самостоятельно: 2")).toBeVisible();
+  await page.getByRole("button", { name: "История", exact: true }).click();
+  await expect(page.getByText("Верно со второй попытки")).toBeVisible();
+  await page.getByRole("button", { name: "Ошибки", exact: true }).click();
+  const request = page.waitForRequest("**/api/mini-app/v1/sessions");
+  await page.getByRole("button", { name: "Повторить" }).click();
+  expect((await request).postDataJSON()).toMatchObject({ mode: "mistakes", record_id: row.record_id });
+  await page.getByRole("button", { name: "Пробники", exact: true }).click();
+  await expect(page.getByText("11/19 баллов")).toBeVisible();
+});
+
+test("mobile arena uses real league, challenge, and season records", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 620 });
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: {
+    ...example,
+    awards: [
+      { id: "season:2026-Q3", current: 500, target: 500, earned: true },
+      { id: "season:2026-Q4", current: 100, target: 500, earned: false },
+    ],
+    arena: {
+      ...example.arena,
+      league: { opted_in: true, participants: 3, rank: 2, xp: 40, ends_on: "2026-12-07",
+        promotion_boundary: 1, entries: [
+          { name: "Альфа", rank: 1, xp: 60, is_you: false },
+          { name: "Ты", rank: 2, xp: 40, is_you: true },
+          { name: "Бета", rank: 3, xp: 30, is_you: false },
+        ] },
+      daily_challenge: { played: true, correct: false },
+      daily_challenges: [{ id: "independent_three", progress: 3, target: 3 }],
+      season: { ...example.arena.season, progress: 100 },
+    },
+  }}));
+  await page.goto("/next.html?mode=server#league");
+  const navigation = page.getByRole("navigation", { name: "Разделы арены" });
+  await expect(navigation.getByRole("link")).toHaveCount(4, { timeout: 25_000 });
+  expect(await navigation.getByRole("link").evaluateAll((links) =>
+    new Set(links.map((link) => link.getBoundingClientRect().top)).size,
+  )).toBe(1);
+  await expect(page.getByText("Зона повышения · топ-1")).toBeVisible();
+  await expect(page.getByText("Альфа")).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "XP относительно границы повышения" })).toHaveAttribute("max", "60");
+  await expect(page.getByRole("button", { name: "Начать тренировку" })).toBeVisible();
+  await page.getByRole("button", { name: "Выйти из рейтинга" }).click();
+  const confirmation = page.getByRole("dialog", { name: "Выйти из рейтинга?" });
+  await expect(confirmation).toContainText("набранные очки сохранятся");
+  await confirmation.getByRole("button", { name: "Остаться в рейтинге" }).click();
+  await expect(confirmation).toBeHidden();
+  if (process.env.CLUB_CAPTURE_DIR) await page.screenshot({ path: process.env.CLUB_CAPTURE_DIR + "/league-server-fixture.jpg", fullPage: true });
+  await navigation.getByRole("link", { name: "Вызов дня" }).click();
+  await expect(page.getByText("0/1", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Повторить вне зачёта" })).toBeVisible();
+  await navigation.getByRole("link", { name: "Испытания" }).click();
+  await expect(page.getByText("Выполнено", { exact: true })).toBeVisible();
+  await navigation.getByRole("link", { name: "Сезон", exact: true }).click();
+  await expect(page.getByRole("progressbar", { name: "Опыт сезона" })).toHaveAttribute("value", "100");
+  await page.getByText("Архив сезонов").click();
+  await expect(page.getByText("Сезон 2026-Q3")).toBeVisible();
+  await page.getByRole("button", { name: "Профиль", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Настройки профиля" })).toBeVisible();
+  await page.getByRole("link", { name: "История тренировок" }).click();
+  await expect(page.getByRole("heading", { name: "Журнал заданий" })).toBeVisible();
+});
+
+test("completed exam result can be reopened after a temporary network error", async ({ page }) => {
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: example }));
+  let attempts = 0;
+  await page.route("**/api/mini-app/v1/sessions/exam1", (route) => {
+    attempts += 1;
+    return attempts === 1 ? route.abort() : route.fulfill({ json: { result: { exam_score: 11, exam_max: 19 } } });
+  });
+  await page.goto("/next.html?mode=server#exam");
+  const open = page.getByRole("button", { name: "Первая часть ОГЭ" });
+  await open.click();
+  await expect(page.getByRole("status")).toContainText("Нажми ещё раз");
+  await open.click();
+  await expect(page.getByRole("status")).toHaveText("Верно: 11 из 19. Ошибки и пропуски: 8.");
+});

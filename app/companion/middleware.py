@@ -11,18 +11,23 @@ from typing import Any
 from aiogram import BaseMiddleware
 from aiogram.types import (
     CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
     KeyboardButton,
     Message,
     ReplyKeyboardMarkup,
     TelegramObject,
     Update,
+    WebAppInfo,
 )
 
 from app.bot.callbacks import answer_callback
 from app.companion.qa import Desk
 from app.companion.storage import TestRepository, assert_namespace
-from app.config import Settings, test_settings
+from app.config import Settings, get_settings, test_settings
+from app.mini_app_pilot import companion_learning_settings
 from app.persistence.repository import Repository
+from app.persistence.scenario_repository import ScenarioPostgresRepository
 
 
 def allowed_payload(payload: dict[str, Any], owner: int | None) -> bool:
@@ -92,16 +97,10 @@ class CompanionMiddleware(BaseMiddleware):
         sha: str,
         admin_service: Any | None = None,
         companion: Any | None = None,
+        pilot_url: str | None = None,
     ) -> None:
-        self.settings = settings.model_copy(
-            update={
-                "oge_part2_enabled": True,
-                "oge_adaptive_enabled": settings.oge_companion_adaptive_enabled,
-                "oge_visual_companion_only": False,
-                "oge_grading_enabled": False,
-                "openai_api_key": None,
-            }
-        )
+        self.settings = companion_learning_settings(settings, None)
+        self.pilot_settings = companion_learning_settings(settings, pilot_url)
         self.owner_ids = owner_ids
         self.sha = sha
         self.admin_service = admin_service
@@ -113,7 +112,8 @@ class CompanionMiddleware(BaseMiddleware):
         event: TelegramObject,
         data: dict[str, Any],
     ) -> Any:
-        token = test_settings.set(self.settings)
+        pilot_active = isinstance(data.get("pilot_repository"), TestRepository)
+        token = test_settings.set(self.pilot_settings if pilot_active else self.settings)
         try:
             return await self.process(handler, event, data)
         finally:
@@ -140,6 +140,9 @@ class CompanionMiddleware(BaseMiddleware):
             return None
         owner = actor.id
         repository = data["repository"]
+        study_repository = data.get("pilot_repository")
+        if not isinstance(study_repository, TestRepository):
+            study_repository = repository
         # The ordinary upload flow receives only a synthetic marker, never a real file ID.
         if incoming and incoming.photo:
             incoming = incoming.model_copy(
@@ -356,9 +359,9 @@ class CompanionMiddleware(BaseMiddleware):
                     state.pop("pending", None)
                     after = "student"
                 elif parts[2] == "reset_confirm":
-                    if not isinstance(repository, TestRepository):
+                    if not isinstance(study_repository, TestRepository):
                         raise RuntimeError("Reset requires isolated storage")
-                    await repository.reset_owner(owner)
+                    await study_repository.reset_owner(owner)
                     archive = state.get("archive", {})
                     order = state.get("archive_order", list(archive))
                     state.clear()
@@ -394,16 +397,30 @@ class CompanionMiddleware(BaseMiddleware):
                             "Похожая задача не подставлена.",
                             [[("К проверкам", "home"), ("Выйти", "exit")]],
                         )
+        if isinstance(study_repository, TestRepository) and study_repository is not repository:
+            repository = study_repository
+            data["repository"] = study_repository
+            data["oge15_repository"] = ScenarioPostgresRepository(
+                study_repository._pool, bot_id=study_repository.bot_id,
+            )
         if after in {"student", "menu"}:
             from app.bot.router import continue_session, start
 
-            await message.answer(
-                "Режим ученика · только тестовая история. Фото: явная имитация, без модели."
-            )
             user_message = message.model_copy(update={"from_user": copy.copy(actor)}).as_(
                 message.bot
             )
-            if after == "student" and await repository.last_training_mode(owner):
+            resume = after == "student" and await repository.last_training_mode(owner)
+            launch = None
+            pilot_url = get_settings().mini_app_public_url
+            if resume and pilot_url:
+                launch = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+                    text="Открыть bop Math", web_app=WebAppInfo(url=pilot_url),
+                )]])
+            await message.answer(
+                "Режим ученика · только тестовая история. Фото: явная имитация, без модели.",
+                reply_markup=launch,
+            )
+            if resume:
                 await continue_session(
                     user_message, repository, data.get("oge15_repository"), user_id_override=owner
                 )

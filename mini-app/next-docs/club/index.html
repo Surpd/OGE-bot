@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Галерея приёмки · bop Math</title>
+  <style>
+    :root {
+      color: #24201c;
+      background: #f7f2e9;
+      font: 1rem/1.5 system-ui, sans-serif;
+      --line: #ded3c6;
+      --paper: #fffaf3;
+      --accent: #9f3516;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 77rem; margin: auto; padding: 2rem clamp(1rem, 3.5vw, 2.5rem) 4rem; }
+    header { border-bottom: 1px solid var(--line); padding-bottom: 1.15rem; }
+    h1 { font-size: clamp(2rem, 6vw, 3.35rem); line-height: 1.05; margin: .15rem 0 .6rem; letter-spacing: -.033em; }
+    h2 { font-size: clamp(1.4rem, 4vw, 2rem); margin: 0 0 .85rem; line-height: 1.14; letter-spacing: -.02em; }
+    h3 { font-size: 1.1rem; margin: 0 0 .6rem; }
+    p { margin: .45rem 0; }
+    a { color: var(--accent); text-underline-offset: .16em; }
+    a:focus-visible, video:focus-visible { outline: 3px solid #326c9f; outline-offset: 3px; }
+    nav { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin-top: 1rem; }
+    nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+    section { margin-top: 2.2rem; scroll-margin-block-start: 1rem; }
+    .comparison, .grid, .videos { display: grid; align-items: start; gap: .85rem; }
+    .comparison { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 1rem; }
+    .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+    .videos { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr)); }
+    figure { min-width: 0; margin: 0; }
+    figure a { display: block; border-radius: .55rem; }
+    figure img, video {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--line);
+      border-radius: .55rem;
+      background: var(--paper);
+    }
+    video { max-height: 34rem; background: #2a2520; }
+    figcaption { margin-top: .35rem; font-size: .88rem; font-weight: 640; }
+    .wide { margin: 1rem 0; }
+    .comparison figure { max-width: 28rem; }
+    @media (max-width: 24rem) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Галерея приёмки bop Math</h1>
+      <p>Рабочие экраны Mini App, сравнение версий и записи сценариев.</p>
+      <nav aria-label="Разделы галереи">
+        <a href="../../next.html">Открыть Mini App</a>
+        <a href="#comparison">До и после</a>
+        <a href="#practice">Практика</a>
+        <a href="#solver">Решатель</a>
+        <a href="#live">Серверный стенд</a>
+        <a href="#screens">Остальные экраны</a>
+        <a href="#videos">Видео</a>
+      </nav>
+    </header>
+
+    <section id="comparison" aria-labelledby="comparison-title">
+      <h2 id="comparison-title">До и после</h2>
+      <h3>Главная</h3>
+      <div class="comparison">
+        <figure><a href="../polish/home.png"><img src="../polish/home.png" alt="Главная предыдущей версии" loading="lazy"></a><figcaption>Предыдущая версия</figcaption></figure>
+        <figure><a href="home-390.png"><img src="home-390.png" alt="Текущая главная при ширине 390 пикселей" loading="lazy"></a><figcaption>Текущая версия · 390 px</figcaption></figure>
+      </div>
+      <h3>Практика</h3>
+      <div class="comparison">
+        <figure><a href="../polish/catalog.png"><img src="../polish/catalog.png" alt="Каталог предыдущей версии" loading="lazy"></a><figcaption>Предыдущая версия</figcaption></figure>
+        <figure><a href="route-practical.png"><img src="route-practical.png" alt="Текущий маршрут практики с сюжетами заданий 1–5" loading="lazy"></a><figcaption>Текущая версия · 390 px</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="practice" aria-labelledby="practice-title">
+      <h2 id="practice-title">Маршрут и тренировки</h2>
+      <figure class="wide">
+        <a href="route-comparison.jpg"><img src="route-comparison.jpg" alt="Алгебра и геометрия на референсе №3 и в рабочем Mini App" loading="lazy"></a>
+        <figcaption>Сопоставление с референсом №3 · <a href="route-comparison.md">выводы проверки</a></figcaption>
+      </figure>
+      <div class="grid">
+        <figure><a href="route-practical.png"><img src="route-practical.png" alt="Территория практической математики" loading="lazy"></a><figcaption>Практическая математика · №1–5</figcaption></figure>
+        <figure><a href="route-algebra.png"><img src="route-algebra.png" alt="Территория алгебры и вероятности" loading="lazy"></a><figcaption>Алгебра и вероятность · №6–14</figcaption></figure>
+        <figure><a href="route-geometry.png"><img src="route-geometry.png" alt="Территория геометрии" loading="lazy"></a><figcaption>Геометрия · №15–19</figcaption></figure>
+        <figure><a href="route-written.png"><img src="route-written.png" alt="Территория письменных заданий" loading="lazy"></a><figcaption>Вторая часть · №20–25</figcaption></figure>
+        <figure><a href="practice-personal.png"><img src="practice-personal.png" alt="Отдельная персональная точка с Бопом" loading="lazy"></a><figcaption>Персональная точка</figcaption></figure>
+        <figure><a href="practice-number.png"><img src="practice-number.png" alt="Список типов задания с деталями закрепления" loading="lazy"></a><figcaption>Типы задания</figcaption></figure>
+        <figure><a href="practice-selection.png"><img src="practice-selection.png" alt="Окно сборки тренировки из выбранных типов" loading="lazy"></a><figcaption>Своя подборка</figcaption></figure>
+        <figure><a href="practice-modes.png"><img src="practice-modes.png" alt="Меню режимов с основным персональным действием" loading="lazy"></a><figcaption>Режимы тренировок</figcaption></figure>
+      </div>
+    </section>
+
+    <figure><a href="route-after-training.png"><img src="route-after-training.png" alt="Тема №6 после трёх ответов" loading="lazy" width="195"></a><figcaption>Состояние темы №6 после записанной тренировки</figcaption></figure>
+    <section id="solver" aria-labelledby="solver-title">
+      <h2 id="solver-title">Решатель и результаты</h2>
+      <div class="grid">
+        <figure><a href="live-snapshot.png"><img src="live-snapshot.png" alt="Математическое задание из локального серверного стенда" loading="lazy"></a><figcaption>Снимок серверного задания</figcaption></figure>
+        <figure><a href="solver/01-short-answer.png"><img src="solver/01-short-answer.png" alt="Условие и поле краткого ответа" loading="lazy"></a><figcaption>Краткий ответ</figcaption></figure>
+        <figure><a href="solver/02-geometry-390.png"><img src="solver/02-geometry-390.png" alt="Исходный чертёж геометрической задачи" loading="lazy"></a><figcaption>Геометрия · <a href="solver/02-geometry-360.png">360</a> · 390 · <a href="solver/02-geometry-430.png">430</a> · <a href="solver/02-geometry-1440.png">1440 px</a></figcaption></figure>
+        <figure><a href="solver/03-tyres-table.png"><img src="solver/03-tyres-table.png" alt="Исходная таблица размеров шин в сюжетном комплекте" loading="lazy"></a><figcaption>Сюжет №1–5 · таблица шин</figcaption></figure>
+        <figure><a href="solver/04-flat-plan.png"><img src="solver/04-flat-plan.png" alt="Полноразмерный план квартиры" loading="lazy"></a><figcaption>Сюжет №1–5 · план квартиры</figcaption></figure>
+        <figure><a href="solver/05-graphs-zoom.png"><img src="solver/05-graphs-zoom.png" alt="Полноэкранный просмотр исходных графиков" loading="lazy"></a><figcaption>Масштабирование графиков</figcaption></figure>
+        <figure><a href="solver/06-written-work.png"><img src="solver/06-written-work.png" alt="Интерфейс письменного решения" loading="lazy"></a><figcaption>Письменная работа</figcaption></figure>
+        <figure><a href="solver/08-live-written-photo-fixture.png"><img src="solver/08-live-written-photo-fixture.png" alt="Проверка отображения ответа API после отправки фото" loading="lazy"></a><figcaption>Фото и результат · изолированный тест API</figcaption></figure>
+        <figure><a href="solver/09-live-learning-result-fixture.png"><img src="solver/09-live-learning-result-fixture.png" alt="Изменение серии самостоятельных решений в итоге тренировки" loading="lazy"></a><figcaption>Итог закрепления · изолированный тест API</figcaption></figure>
+        <figure><a href="result-390.png"><img src="result-390.png" alt="Итог завершённой тренировки" loading="lazy"></a><figcaption>Итог тренировки</figcaption></figure>
+        <figure><a href="exam-390.png"><img src="exam-390.png" alt="Выбор пробного экзамена" loading="lazy"></a><figcaption>Меню пробников</figcaption></figure>
+        <figure><a href="solver/07-exam-result.png"><img src="solver/07-exam-result.png" alt="Первичный балл и результаты заданий пробника" loading="lazy"></a><figcaption>Итог пробника</figcaption></figure>
+      </div>
+    </section>
+
+<section id="live"><h2>Серверный стенд</h2><p>Учебная запись в изолированном PostgreSQL. Экраны используют ответ API.</p><div class="grid"><figure><a href="live-home.png"><img src="live-home.png" alt="Главная ученика" loading="lazy"></a><figcaption>Главная ученика</figcaption></figure><figure><a href="live-league.png"><img src="live-league.png" alt="Добровольная лига" loading="lazy"></a><figcaption>Добровольная лига</figcaption></figure><figure><a href="live-progress.png"><img src="live-progress.png" alt="Освоение типов" loading="lazy"></a><figcaption>Освоение типов</figcaption></figure><figure><a href="live-awards.png"><img src="live-awards.png" alt="Условия наград" loading="lazy"></a><figcaption>Условия наград</figcaption></figure><figure><a href="live-profile.png"><img src="live-profile.png" alt="Профиль ученика" loading="lazy"></a><figcaption>Профиль ученика</figcaption></figure></div></section>
+    <section id="screens" aria-labelledby="screens-title">
+      <h2 id="screens-title">Остальные экраны</h2>
+      <div class="grid">
+        <figure><a href="home-360.png"><img src="home-360.png" alt="Главная при ширине 360 пикселей" loading="lazy"></a><figcaption>Главная · 360 px</figcaption></figure>
+        <figure><a href="home-430.png"><img src="home-430.png" alt="Главная при ширине 430 пикселей" loading="lazy"></a><figcaption>Главная · 430 px</figcaption></figure>
+        <figure><a href="profile-390.png"><img src="profile-390.png" alt="Профиль ученика" loading="lazy"></a><figcaption>Профиль</figcaption></figure>
+        <figure><a href="progress-390.png"><img src="progress-390.png" alt="Экран учебного прогресса" loading="lazy"></a><figcaption>Учебный прогресс</figcaption></figure>
+        <figure><a href="settings-390.png"><img src="settings-390.png" alt="Настройки приложения" loading="lazy"></a><figcaption>Настройки</figcaption></figure>
+        <figure><a href="league-390.png"><img src="league-390.png" alt="Недельная лига" loading="lazy"></a><figcaption>Лига</figcaption></figure>
+        <figure><a href="daily-390.png"><img src="daily-390.png" alt="Экран вызова дня" loading="lazy"></a><figcaption>Вызов дня</figcaption></figure>
+        <figure><a href="challenges-390.png"><img src="challenges-390.png" alt="Дневные и недельные испытания" loading="lazy"></a><figcaption>Испытания</figcaption></figure>
+        <figure><a href="season-390.png"><img src="season-390.png" alt="Текущий игровой сезон" loading="lazy"></a><figcaption>Сезон</figcaption></figure>
+        <figure><a href="awards-390.png"><img src="awards-390.png" alt="Коллекция достижений" loading="lazy"></a><figcaption>Коллекция</figcaption></figure>
+        <figure><a href="award-earned.png"><img src="award-earned.png" alt="Раскрытие полученной награды" loading="lazy"></a><figcaption>Получение награды</figcaption></figure>
+        <figure><a href="studio-390.png"><img src="studio-390.png" alt="Внутренняя галерея визуальных компонентов" loading="lazy"></a><figcaption>Студия</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="videos" aria-labelledby="videos-title">
+      <h2 id="videos-title">Видео сценариев</h2>
+      <div class="videos">
+        <figure><video controls preload="none" playsinline src="practice-mobile.webm" aria-label="Видео маршрута и запуска персональной тренировки"></video><figcaption>Маршрут · поиск номера, выбор типа и переход к решению</figcaption></figure>
+        <figure><video controls preload="none" playsinline src="training-and-award.webm" aria-label="Видео тренировки и получения награды"></video><figcaption>Тренировка, результат и раскрытие награды</figcaption></figure>
+        <figure><video controls preload="none" playsinline src="solver/01-answer-and-focus.webm" aria-label="Ответ, ошибка, исправление и следующее задание"></video><figcaption>Ответ, исправление и переход к следующему заданию</figcaption></figure>
+        <figure><video controls preload="none" playsinline src="solver/02-graphs-and-matching.webm" aria-label="Масштаб, панорама и сопоставление графиков"></video><figcaption>Масштаб, панорама и сопоставление графиков</figcaption></figure>
+        <figure><video controls preload="none" playsinline src="solver/03-pinch.webm" aria-label="Масштабирование двумя касаниями в браузерной эмуляции"></video><figcaption>Масштабирование двумя касаниями · эмуляция</figcaption></figure>
+        <figure><video controls preload="none" playsinline src="solver/04-tyre-story.webm" aria-label="Сюжет про шины с переходом между материалами и сохранённым ответом"></video><figcaption>Сюжет «Шины» · материалы и сохранённый ответ</figcaption></figure>
+        <figure><video controls preload="none" playsinline src="solver/05-exam-score.webm" aria-label="Пробник и самооценка письменной работы"></video><figcaption>Пробник и письменная самооценка</figcaption></figure>
+        <figure><video controls preload="none" playsinline src="solver/06-written-photo-fixture.webm" aria-label="Отправка фото и пояснение результата, изолированный тест API"></video><figcaption>Фото, балл и пояснение · изолированный тест API</figcaption></figure>
+        <figure><video controls preload="none" playsinline src="solver/07-learning-result-fixture.webm" aria-label="Отображение изменения закрепления типа, изолированный тест API"></video><figcaption>Изменение закрепления типа · изолированный тест API</figcaption></figure>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,242 @@
+[
+  {
+    "width": 360,
+    "route": "home",
+    "title": "Главная"
+  },
+  {
+    "width": 360,
+    "route": "practice",
+    "title": "Маршрут"
+  },
+  {
+    "width": 360,
+    "route": "exam",
+    "title": "Пробники"
+  },
+  {
+    "width": 360,
+    "route": "league",
+    "title": "Лига"
+  },
+  {
+    "width": 360,
+    "route": "daily",
+    "title": "Вызов дня"
+  },
+  {
+    "width": 360,
+    "route": "challenges",
+    "title": "Испытания"
+  },
+  {
+    "width": 360,
+    "route": "season",
+    "title": "Сезон"
+  },
+  {
+    "width": 360,
+    "route": "awards",
+    "title": "Коллекция"
+  },
+  {
+    "width": 360,
+    "route": "progress",
+    "title": "Учебный прогресс"
+  },
+  {
+    "width": 360,
+    "route": "profile",
+    "title": "Профиль"
+  },
+  {
+    "width": 360,
+    "route": "result",
+    "title": "Итог из истории"
+  },
+  {
+    "width": 360,
+    "route": "studio",
+    "title": "Студия"
+  },
+  {
+    "width": 390,
+    "route": "home",
+    "title": "Главная"
+  },
+  {
+    "width": 390,
+    "route": "practice",
+    "title": "Маршрут"
+  },
+  {
+    "width": 390,
+    "route": "exam",
+    "title": "Пробники"
+  },
+  {
+    "width": 390,
+    "route": "league",
+    "title": "Лига"
+  },
+  {
+    "width": 390,
+    "route": "daily",
+    "title": "Вызов дня"
+  },
+  {
+    "width": 390,
+    "route": "challenges",
+    "title": "Испытания"
+  },
+  {
+    "width": 390,
+    "route": "season",
+    "title": "Сезон"
+  },
+  {
+    "width": 390,
+    "route": "awards",
+    "title": "Коллекция"
+  },
+  {
+    "width": 390,
+    "route": "progress",
+    "title": "Учебный прогресс"
+  },
+  {
+    "width": 390,
+    "route": "profile",
+    "title": "Профиль"
+  },
+  {
+    "width": 390,
+    "route": "result",
+    "title": "Итог из истории"
+  },
+  {
+    "width": 390,
+    "route": "studio",
+    "title": "Студия"
+  },
+  {
+    "width": 430,
+    "route": "home",
+    "title": "Главная"
+  },
+  {
+    "width": 430,
+    "route": "practice",
+    "title": "Маршрут"
+  },
+  {
+    "width": 430,
+    "route": "exam",
+    "title": "Пробники"
+  },
+  {
+    "width": 430,
+    "route": "league",
+    "title": "Лига"
+  },
+  {
+    "width": 430,
+    "route": "daily",
+    "title": "Вызов дня"
+  },
+  {
+    "width": 430,
+    "route": "challenges",
+    "title": "Испытания"
+  },
+  {
+    "width": 430,
+    "route": "season",
+    "title": "Сезон"
+  },
+  {
+    "width": 430,
+    "route": "awards",
+    "title": "Коллекция"
+  },
+  {
+    "width": 430,
+    "route": "progress",
+    "title": "Учебный прогресс"
+  },
+  {
+    "width": 430,
+    "route": "profile",
+    "title": "Профиль"
+  },
+  {
+    "width": 430,
+    "route": "result",
+    "title": "Итог из истории"
+  },
+  {
+    "width": 430,
+    "route": "studio",
+    "title": "Студия"
+  },
+  {
+    "width": 1280,
+    "route": "home",
+    "title": "Главная"
+  },
+  {
+    "width": 1280,
+    "route": "practice",
+    "title": "Маршрут"
+  },
+  {
+    "width": 1280,
+    "route": "exam",
+    "title": "Пробники"
+  },
+  {
+    "width": 1280,
+    "route": "league",
+    "title": "Лига"
+  },
+  {
+    "width": 1280,
+    "route": "daily",
+    "title": "Вызов дня"
+  },
+  {
+    "width": 1280,
+    "route": "challenges",
+    "title": "Испытания"
+  },
+  {
+    "width": 1280,
+    "route": "season",
+    "title": "Сезон"
+  },
+  {
+    "width": 1280,
+    "route": "awards",
+    "title": "Коллекция"
+  },
+  {
+    "width": 1280,
+    "route": "progress",
+    "title": "Учебный прогресс"
+  },
+  {
+    "width": 1280,
+    "route": "profile",
+    "title": "Профиль"
+  },
+  {
+    "width": 1280,
+    "route": "result",
+    "title": "Итог из истории"
+  },
+  {
+    "width": 1280,
+    "route": "studio",
+    "title": "Студия"
+  }
+]

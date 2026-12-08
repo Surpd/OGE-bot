@@ -1,0 +1,49 @@
+{
+  "environment": "Loopback static build, Chromium, 390x844, desktop host; one cold sample; no network shaping",
+  "cold": {
+    "requests": 27,
+    "transfer_bytes": 1475666,
+    "decoded_bytes": 1467566,
+    "duration_to_ready_ms": 377,
+    "longest_resources": [
+      [
+        "/assets/BopBeat-DkZcufj7.js",
+        395505
+      ],
+      [
+        "/assets/client-sRDTNRIa.js",
+        224269
+      ],
+      [
+        "/assets/App-CSh1Ip7x.js",
+        112967
+      ],
+      [
+        "/assets/store-DLbzdE2k.js",
+        71482
+      ]
+    ]
+  },
+  "navigation": [
+    {
+      "screen": "Практика",
+      "click_to_heading_ms": 364
+    },
+    {
+      "screen": "Арена",
+      "click_to_heading_ms": 365
+    },
+    {
+      "screen": "Профиль",
+      "click_to_heading_ms": 375
+    },
+    {
+      "screen": "Главная",
+      "click_to_heading_ms": 72
+    },
+    {
+      "screen": "Практика",
+      "click_to_heading_ms": 76
+    }
+  ]
+}

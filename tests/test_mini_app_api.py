@@ -1,0 +1,736 @@
+import asyncio
+import hmac
+import json
+import os
+import time
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
+from statistics import median
+from urllib.parse import urlencode
+from uuid import uuid4
+
+import asyncpg
+import pytest
+from httpx import ASGITransport, AsyncClient
+from PIL import ImageFont
+
+from app import mini_app_awards
+from app.config import Settings, test_settings
+from app.main import _run_schema_migrations, create_app
+from app.math.diagram_font import diagram_font
+from app.mini_app import PREFIX
+from app.mini_app_auth import AUTH_MAX_AGE_SECONDS, telegram_learner
+from app.mini_app_awards import achievement_progress, earn, mark_seen
+from app.mini_app_economy import arena, periods, try_sync_game
+from app.mini_app_league import honours, join, project_league, standings, withdraw
+from app.mini_app_sessions import owner_id
+from app.persistence.part2_bank import import_bank
+from app.persistence.part2_training import Part2Training
+from app.persistence.repository import PostgresRepository
+from app.persistence.training_insights import training_insights
+
+TOKEN = "123456:unit-test-only"
+
+
+def init_data(user: int, timestamp: int | None = None) -> str:
+    fields = {
+        "auth_date": str(timestamp if timestamp is not None else int(time.time())),
+        "user": json.dumps({"id": user, "first_name": "Иван"}, ensure_ascii=False),
+        "signature": "opaque-test-signature",
+    }
+    data = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", TOKEN.encode(), sha256).digest()
+    return urlencode({**fields, "hash": hmac.new(secret, data.encode(), sha256).hexdigest()})
+
+
+def auth(user: int) -> dict[str, str]:
+    return {"Authorization": f"tma {init_data(user)}"}
+
+
+def test_telegram_init_data() -> None:
+    now = int(time.time())
+    valid = init_data(1234, now)
+    assert telegram_learner(valid, TOKEN, now) == 1234
+    with pytest.raises(ValueError):
+        telegram_learner(valid.replace("1234", "4321"), TOKEN, now)
+    with pytest.raises(ValueError):
+        telegram_learner(valid + "&auth_date=20", TOKEN, now)
+    with pytest.raises(ValueError):
+        telegram_learner(valid, TOKEN, now + AUTH_MAX_AGE_SECONDS + 1)
+
+
+def test_arena_periods_switch_at_moscow_midnight() -> None:
+    sunday = datetime(2026, 12, 6, 20, 59, 59, tzinfo=UTC)
+    day, daily_start, monday_start, quarter_start = periods(sunday)
+    next_day, next_daily, next_monday, next_quarter = periods(sunday + timedelta(seconds=1))
+    assert day.isoformat() == "2026-12-06"
+    assert next_day.isoformat() == "2026-12-07"
+    assert next_daily - daily_start == timedelta(days=1)
+    assert next_monday - monday_start == timedelta(days=7)
+    assert next_quarter == quarter_start
+
+
+def test_diagram_font_uses_bundled_dejavu_when_os_font_is_missing(monkeypatch) -> None:
+    load = ImageFont.truetype
+
+    def missing_system_font(font, size, *args, **kwargs):
+        if font == "DejaVuSans.ttf":
+            raise OSError("No system font")
+        return load(font, size, *args, **kwargs)
+
+    monkeypatch.setattr(ImageFont, "truetype", missing_system_font)
+    assert diagram_font(28).getname()[0] == "DejaVu Sans"
+
+
+@pytest.fixture
+async def api():
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        pytest.skip("DATABASE_URL not configured")
+    pool = await asyncpg.create_pool(url, min_size=1, max_size=5)
+    try:
+        await _run_schema_migrations(pool)
+        settings = test_settings.set(Settings(
+            telegram_bot_token=TOKEN, mini_app_enabled=True, oge_part2_enabled=True,
+        ))
+        try:
+            application = create_app()
+        finally:
+            test_settings.reset(settings)
+        application.state.repository = PostgresRepository(pool)
+        async with AsyncClient(
+            transport=ASGITransport(app=application), base_url=f"http://localhost{PREFIX}/"
+        ) as client:
+            yield client, pool, application.state.repository
+    finally:
+        await pool.close()
+
+
+def learner() -> int:
+    return 1 + uuid4().int % (2**51 - 1)
+
+
+def action(item: str, **values: object) -> dict[str, object]:
+    return {"item_id": item, "request_id": str(uuid4()), **values}
+
+
+@pytest.mark.asyncio
+async def test_training_idempotency_archive_and_isolation(api) -> None:
+    client, pool, repository = api
+    user = learner()
+    headers = auth(user)
+    initial = await client.get("bootstrap", headers=headers)
+    assert initial.status_code == 200, initial.text
+    assert initial.headers["Cache-Control"] == "private, no-store"
+    assert initial.json()["arena"]["xp"] == 0
+    assert len(initial.json()["catalog"]["stories"]) >= 6
+    assert (await client.put(
+        "league/membership", headers=headers,
+        json={"participate": True, "ends_on": initial.json()["arena"]["league"]["ends_on"]},
+    )).status_code == 200
+    start = {"request_id": str(uuid4()), "mode": "number", "number": 6, "count": 1}
+    starts = await asyncio.gather(
+        *(client.post("sessions", json=start, headers=headers) for _ in range(2))
+    )
+    assert [r.status_code for r in starts] == [200, 200], [r.text for r in starts]
+    session = starts[0].json()
+    assert starts[1].json()["id"] == session["id"]
+    path = f"sessions/{session['id']}"
+    item = session["item"]["id"]
+    assert session["item"]["feedback"] is None
+    assert "correct_answer" not in json.dumps(session)
+    assert (await client.get(path, headers=auth(learner()))).status_code == 404
+    for rev, value in ((2, "321"), (1, "123")):
+        draft = await client.put(
+            f"{path}/draft", json={"item_id": item, "revision": rev, "answer": value},
+            headers=headers,
+        )
+        assert draft.status_code == 200, draft.text
+        assert draft.json()["item"]["draft"] == "321"
+    stale = await client.put(
+        f"{path}/draft", headers=headers,
+        json={"item_id": item, "revision": 100, "answer": "old attempt", "attempt": 1},
+    )
+    assert stale.status_code == 409
+    boot = await client.get("bootstrap", headers=headers)
+    assert boot.json()["active_session"]["item"]["draft"] == "321"
+    invalid = await client.post(
+        f"{path}/answer", json=action(item, answer="текст", attempt=0), headers=headers
+    )
+    assert invalid.status_code == 422
+    snapshot = json.loads(await pool.fetchval(
+        "SELECT snapshot FROM issued_problems WHERE id=$1", item,
+    ))
+    right = snapshot["correct_answer"]
+    responses = await asyncio.gather(
+        *(client.post(f"{path}/answer", json=action(item, answer=right, attempt=0),
+                      headers=headers) for _ in range(2))
+    )
+    assert sorted(r.status_code for r in responses) == [200, 409], [r.text for r in responses]
+    assert await pool.fetchval("SELECT count(*) FROM attempts WHERE problem_id=$1", item) == 1
+    next_action = action(item)
+    finishes = await asyncio.gather(
+        *(client.post(f"{path}/next", json=next_action, headers=headers) for _ in range(2))
+    )
+    assert all(r.status_code == 200 for r in finishes), [r.text for r in finishes]
+    assert all(r.json()["result"]["correct"] == 1 for r in finishes)
+    shared = await training_insights(repository, user, "numbers")
+    assert shared["numbers"][6]["first_correct"] == 1
+    updated = (await client.get("bootstrap", headers=headers)).json()
+    assert updated["arena"]["xp"] == 10
+    assert updated["arena"]["league"]["xp"] == 10
+    assert updated["progress"]["families"][snapshot["family_id"]]["attempts"] == 1
+    assert updated["active_session"] is None
+    assert updated["progress"]["activity"][0]["independent"] == 1
+    earned = next(award for award in updated["awards"] if award["id"] == "independent-1")
+    assert earned["earned"] is True
+    prefs = {"favorites": ["independent-1"], "haptics": False, "alias": "Комета"}
+    response = await client.put("preferences", headers=headers, json=prefs)
+    assert response.status_code == 200, response.text
+    owner_preferences = response.json()["preferences"]
+    assert all(owner_preferences[key] == value for key, value in prefs.items())
+    stranger = auth(learner())
+    assert (
+        await client.put("preferences", headers=stranger, json={"favorites": ["independent-1"]})
+    ).status_code == 422
+    other_preferences = (await client.get("bootstrap", headers=stranger)).json()["preferences"]
+    assert other_preferences["alias"] == ""
+    assert other_preferences["haptics"] is True
+    assert other_preferences["favorites"] == []
+
+
+@pytest.mark.asyncio
+async def test_delayed_game_projection_reconciles_result_and_award_origin(api, monkeypatch) -> None:
+    client, pool, _ = api
+    headers = auth(learner())
+    boot = await client.get("bootstrap", headers=headers)
+    assert boot.status_code == 200, boot.text
+    ends_on = boot.json()["arena"]["league"]["ends_on"]
+    joined = await client.put(
+        "league/membership", headers=headers, json={"participate": True, "ends_on": ends_on},
+    )
+    assert joined.status_code == 200, joined.text
+    started = await client.post("sessions", headers=headers, json={
+        "request_id": str(uuid4()), "mode": "number", "number": 6, "count": 1,
+    })
+    assert started.status_code == 200, started.text
+    sid, item = started.json()["id"], started.json()["item"]["id"]
+    path = f"sessions/{sid}"
+    owner, snapshot = await pool.fetchrow(
+        "SELECT user_id,snapshot FROM issued_problems WHERE id=$1", item,
+    )
+    await pool.execute(
+        """INSERT INTO mini_app_awards(owner,award_id,earned_at)
+           SELECT $1,'streak-30',started_at-interval '1 day' FROM mini_app_season_epoch""", owner,
+    )
+
+    async def unavailable(conn, *_):
+        # A PostgreSQL error after projection writes exercises the savepoint.
+        await conn.execute("SELECT 1 / 0")
+
+    next_action = action(item)
+    with monkeypatch.context() as game_failure:
+        game_failure.setattr(mini_app_awards, "earn", unavailable)
+        answer = await client.post(f"{path}/answer", headers=headers, json=action(
+            item, attempt=0, answer=json.loads(snapshot)["correct_answer"],
+        ))
+        assert answer.status_code == 200, answer.text
+        finish = await client.post(f"{path}/next", headers=headers, json=next_action)
+        assert finish.status_code == 200, finish.text
+        result = finish.json()["result"]
+        assert finish.json()["status"] == "completed"
+        assert result["correct"] == result["independent"] == 1
+        assert (result["xp"], result["xp_pending"], result["award_ids"]) == (0, True, [])
+        assert result["learning_details"][0]["steps"][0]["after"]["practice"] == 1
+        assert await pool.fetchval("SELECT count(*) FROM mini_app_xp WHERE owner=$1", owner) == 0
+
+    async def worker():
+        async with pool.acquire() as conn:
+            return await try_sync_game(conn, owner)
+
+    _, first, second = await asyncio.gather(
+        client.post(f"{path}/next", headers=headers, json=next_action), worker(), worker(),
+    )
+    assert int(first) + int(second) == 1
+    reloaded = await client.get(path, headers=headers)
+    assert reloaded.status_code == 200, reloaded.text
+    result = reloaded.json()["result"]
+    assert result["xp"] == 10 and result["xp_pending"] is False
+    assert set(result["award_ids"]) == {"runs-1", "independent-1"}
+    assert await pool.fetchval("SELECT count(*) FROM mini_app_xp WHERE owner=$1", owner) == 1
+    profile = (await client.get("bootstrap", headers=headers)).json()
+    assert profile["arena"]["xp"] == profile["arena"]["league"]["xp"] == 10
+    assert profile["arena"]["season"]["progress"] == 10
+    assert profile["progress"]["activity"][0]["independent"] == 1
+    restored = next(a for a in profile["awards"] if a["id"] == "streak-30")
+    assert restored["earned"] and restored["seen_at"] is None and restored["origin"] == "restored"
+    origins = {a["id"]: a["origin"] for a in profile["awards"]}
+    assert origins["runs-1"] == origins["independent-1"] == "session"
+    seen = await client.post("awards/seen", headers=headers, json={"ids": ["runs-1"]})
+    assert seen.status_code == 200, seen.text
+    reviewed = (await client.get(path, headers=headers)).json()["result"]
+    assert reviewed["award_ids"] == ["independent-1"]
+
+
+@pytest.mark.asyncio
+async def test_training_result_keeps_interrupted_and_rebuilt_streak(api) -> None:
+    client, pool, _ = api
+    headers = auth(learner())
+
+    async def practice(correctness):
+        started = await client.post("sessions", headers=headers, json={
+            "request_id": str(uuid4()), "mode": "number", "number": 6,
+            "count": len(correctness), "family_ids": ["OGE06-F004-DEC-ADD"],
+        })
+        assert started.status_code == 200, started.text
+        session = started.json()
+        for correct in correctness:
+            item = session["item"]["id"]
+            snapshot = json.loads(await pool.fetchval(
+                "SELECT snapshot FROM issued_problems WHERE id=$1", item,
+            ))
+            path = f"sessions/{session['id']}"
+            value = snapshot["correct_answer"] if correct else "99999"
+            answer = await client.post(
+                f"{path}/answer", headers=headers, json=action(item, answer=value, attempt=0),
+            )
+            assert answer.status_code == 200, answer.text
+            if not correct:
+                skipped = await client.post(f"{path}/skip", headers=headers, json=action(item))
+                assert skipped.status_code == 200, skipped.text
+            advance = await client.post(f"{path}/next", headers=headers, json=action(item))
+            assert advance.status_code == 200, advance.text
+            session = advance.json()
+        return session["result"]["learning_details"][0]
+
+    await practice([True, True])
+    interrupted = await practice([False, True, True])
+    assert [(s["before"]["practice"], s["after"]["practice"]) for s in interrupted["steps"]] == [
+        (2, 0), (0, 1), (1, 2),
+    ]
+    assert interrupted["without_hint"] == 2
+    mastered = await practice([True])
+    assert mastered["steps"][0]["reason"] == "skill_confirmed"
+    assert mastered["steps"][0]["after"]["stage"] == "confirmed"
+
+
+@pytest.mark.asyncio
+async def test_numeric_training_does_not_replace_active_bot_session(api) -> None:
+    client, pool, repository = api
+    user = learner()
+    await repository.register_user(user)
+    bot_session = await repository.ensure_task6_session(user)
+    await repository.save_user_state(user, "task6")
+    response = await client.post(
+        "sessions", headers=auth(user),
+        json={"request_id": str(uuid4()), "mode": "number", "number": 6, "count": 1},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] != bot_session
+    assert await repository.user_state(user) == "task6"
+    assert await repository.ensure_task6_session(user) == bot_session
+    assert await pool.fetchval("SELECT finished_at FROM sessions WHERE id=$1", bot_session) is None
+
+
+@pytest.mark.asyncio
+async def test_same_daily_snapshot_and_first_result(api) -> None:
+    client, pool, _ = api
+    a, b = auth(learner()), auth(learner())
+
+    async def begin(headers):
+        response = await client.post(
+            "sessions", json={"request_id": str(uuid4()), "mode": "challenge"}, headers=headers
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    left, right = await asyncio.gather(begin(a), begin(b))
+    assert left["item"]["prompt"] == right["item"]["prompt"]
+    assert left["item"]["id"] != right["item"]["id"]
+    answer = await pool.fetchval(
+        "SELECT snapshot->>'correct_answer' FROM issued_problems WHERE id=$1", left["item"]["id"],
+    )
+
+    async def play(session, accepted):
+        item = session["item"]["id"]
+        path = f"sessions/{session['id']}"
+        submitted = await client.post(
+            f"{path}/answer", json=action(item, answer=accepted, attempt=0), headers=a
+        )
+        assert submitted.status_code == 200, submitted.text
+        assert submitted.json()["item"]["outcome"] == "submitted"
+        assert submitted.json()["item"]["feedback"] is None
+        finished = await client.post(f"{path}/next", json=action(item), headers=a)
+        assert finished.status_code == 200, finished.text
+        return finished.json()
+
+    wrong = "1" if answer == "0" else "0"
+    assert (await play(left, wrong))["result"]["correct"] == 0
+    assert (await play(await begin(a), answer))["result"]["correct"] == 1
+    assert (await client.get("bootstrap", headers=a)).json()["arena"]["daily_challenge"] == {
+        "played": True, "correct": False,
+    }
+
+
+@pytest.mark.asyncio
+async def test_saved_apartment_png_requires_owner(api) -> None:
+    client, _, _ = api
+    headers = auth(learner())
+    response = await client.post(
+        "sessions", headers=headers,
+        json={"request_id": str(uuid4()), "mode": "scenario", "scenario_id": "FLAT"},
+    )
+    assert response.status_code == 200, response.text
+    session = response.json()
+    assert session["count"] == 5
+    assert session["story"]["id"] == "FLAT"
+    url = "http://localhost" + session["item"]["materials"][0]["url"]
+    image = await client.get(url, headers=headers)
+    assert image.status_code == 200, image.text[:150] if image.status_code != 200 else ""
+    assert image.content.startswith(bytes.fromhex("89504e470d0a1a0a"))
+    assert (await client.get(url, headers=auth(learner()))).status_code == 404
+    resumed = (await client.get(f"sessions/{session['id']}", headers=headers)).json()
+    assert resumed == session
+
+
+@pytest.mark.asyncio
+async def test_written_bank_draft_and_score_contract(api) -> None:
+    client, pool, repository = api
+    async with pool.acquire() as conn:
+        await import_bank(conn)
+    user = learner()
+    await repository.register_user(user)
+    headers = auth(user)
+    bank = Part2Training(pool)
+    telegram_issue = await bank.open(user, 20)
+    assert telegram_issue
+    conflicting_issue = await client.post(
+        "sessions", headers=headers,
+        json={"request_id": str(uuid4()), "mode": "written", "number": 21},
+    )
+    assert conflicting_issue.status_code == 409
+    assert conflicting_issue.json()["detail"] == "resume_current_written_work"
+    response = await client.post(
+        "sessions", headers=headers,
+        json={"request_id": str(uuid4()), "mode": "written", "number": 20},
+    )
+    assert response.status_code == 200, response.text
+    session = response.json()
+    item = session["item"]
+    path = f"sessions/{session['id']}"
+    assert (await bank.current(user))["id"] == telegram_issue
+    assert (await client.get(path, headers=auth(learner()))).status_code == 404
+    assert item["input"] == "written"
+    assert item["written"]["max_score"] == 2
+    assert item["written"]["allow_photo"] is False
+    assert item["feedback"] is None
+    draft = await client.put(
+        f"{path}/draft", headers=headers,
+        json={"item_id": item["id"], "revision": 1, "answer": "x = 5"},
+    )
+    assert draft.status_code == 200, draft.text
+    assert draft.json()["item"]["draft"] == "x = 5"
+    check = await client.post(
+        f"{path}/written-check", headers=headers, content=b"arbitrary",
+        params={"item_id": item["id"], "revision": item["written"]["revision"]},
+    )
+    assert check.status_code == 503, check.text
+    solution = await client.post(f"{path}/solution", headers=headers, json=action(item["id"]))
+    assert solution.status_code == 200, solution.text
+    assert solution.json()["item"]["feedback"]["solution"]
+    completed = await client.post(f"{path}/next", headers=headers, json=action(item["id"]))
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["result"]["written_score"] is None
+    assert completed.json()["result"]["correct"] == 0
+
+
+@pytest.mark.asyncio
+async def test_exam_withholds_grades_while_active(api) -> None:
+    client, pool, repository = api
+    user = learner()
+    headers = auth(user)
+    response = await client.post(
+        "sessions", headers=headers,
+        json={"request_id": str(uuid4()), "mode": "exam", "scenario_id": "FLAT"},
+    )
+    assert response.status_code == 200, response.text
+    session = response.json()
+    assert session["count"] == 19
+    path = f"sessions/{session['id']}"
+    item = session["item"]["id"]
+    answer = await pool.fetchval(
+        "SELECT snapshot->>'correct_answer' FROM issued_problems WHERE id=$1", item,
+    )
+    graded = await client.post(
+        f"{path}/answer", headers=headers, json=action(item, answer=answer, attempt=0),
+    )
+    assert graded.status_code == 200, graded.text
+    assert graded.json()["item"]["outcome"] == "submitted"
+    assert graded.json()["item"]["feedback"] is None
+    assert (await training_insights(repository, user, "numbers"))["total"]["correct"] == 0
+    assert (await client.post(
+        f"{path}/hint", headers=headers, json=action(item),
+    )).status_code == 409
+    forwarded = await client.post(f"{path}/next", headers=headers, json=action(item))
+    assert forwarded.status_code == 200, forwarded.text
+    assert forwarded.json()["item"]["number"] == 2
+    current = forwarded.json()
+    for number in range(2, 20):
+        task = current["item"]
+        assert task["number"] == number
+        if number in {11, 16, 17, 18}:
+            assert task["materials"], f"Missing material for №{number}"
+            image = await client.get("http://localhost" + task["materials"][0]["url"],
+                                     headers=headers)
+            assert image.status_code == 200, image.text[:150]
+            assert image.content.startswith(bytes.fromhex("89504e470d0a1a0a"))
+        skipped = await client.post(f"{path}/skip", headers=headers, json=action(task["id"]))
+        assert skipped.status_code == 200, skipped.text
+        forwarded = await client.post(f"{path}/next", headers=headers, json=action(task["id"]))
+        assert forwarded.status_code == 200, forwarded.text
+        current = forwarded.json()
+    assert current["result"]["exam_score"] == 1
+    assert current["result"]["exam_max"] == 19
+    assert (await training_insights(repository, user, "numbers"))["total"]["correct"] == 1
+    exams = (await client.get("bootstrap", headers=headers)).json()["progress"]["exams"]
+    assert len(exams) == 1
+    assert exams[0]["id"] == session["id"]
+    assert exams[0]["score"] == 1
+    assert exams[0]["max_points"] == 19
+
+
+@pytest.mark.asyncio
+async def test_concurrent_bootstraps(api) -> None:
+    if not os.environ.get("MINI_APP_LOAD_CHECK"):
+        pytest.skip("Set MINI_APP_LOAD_CHECK=1 for the isolated concurrency probe")
+    client, _, _ = api
+
+    async def open_new_user() -> float:
+        started = time.perf_counter()
+        response = await client.get("bootstrap", headers=auth(learner()))
+        assert response.status_code == 200, response.text
+        assert response.json()["arena"]["xp"] == 0
+        return (time.perf_counter() - started) * 1000
+
+    samples = sorted(await asyncio.gather(*(open_new_user() for _ in range(24))))
+    print(f"bootstrap concurrency=24 p50={median(samples):.0f}ms p95={samples[22]:.0f}ms")
+
+
+@pytest.mark.asyncio
+async def test_league_closed_week_minimum_and_promotion(api) -> None:
+    _, pool, _ = api
+    async with pool.acquire() as conn:
+        tx = conn.transaction()
+        await tx.start()
+        try:
+            users = [learner() for _ in range(4)]
+            owners = [await owner_id(conn, user) for user in users]
+            sparse_week = date(2025, 1, 6)
+            eligible = sparse_week + timedelta(days=7)
+            following = eligible + timedelta(days=7)
+            sparse_join = datetime(2025, 1, 6, 9, tzinfo=UTC)
+            entered = sparse_join + timedelta(days=7)
+            new = await standings(conn, owners[0], users[0], sparse_week)
+            assert new["tier"] == "bronze" and not new["opted_in"]
+            assert new["rank"] is None
+            for owner, user in zip(owners[:2], users[:2], strict=True):
+                await join(conn, owner, user, sparse_join)
+                await project_league(conn, owner, sparse_join + timedelta(minutes=1), 20)
+            sparse = await standings(conn, owners[0], users[0], sparse_week)
+            assert sparse["participants"] == 2
+            assert sparse["rank"] is None and sparse["promotion_boundary"] is None
+            assert sparse["entries"] == []
+
+            await project_league(conn, owners[0], entered - timedelta(minutes=1), 10)
+            for points, owner, user in zip((40, 50, 20, 10), owners, users, strict=True):
+                await join(conn, owner, user, entered)
+                initial = await standings(conn, owner, user, eligible)
+                assert initial["opted_in"] and initial["xp"] == 0 and initial["rank"] is None
+                await project_league(conn, owner, entered + timedelta(minutes=2), points)
+                await join(conn, owner, user, entered + timedelta(minutes=2))
+                assert (await standings(conn, owner, user, eligible))["xp"] == points
+            assert await honours(conn, owners[0]) == []
+            await withdraw(conn, owners[0], entered + timedelta(minutes=3))
+            assert not (await standings(conn, owners[0], users[0], eligible))["opted_in"]
+            await join(conn, owners[0], users[0], entered + timedelta(minutes=5))
+            await project_league(conn, owners[0], entered + timedelta(minutes=4), 10)
+            await project_league(conn, owners[0], entered + timedelta(minutes=6), 10)
+            live = await standings(conn, owners[0], users[0], eligible)
+            assert live["rank"] == 1 and live["xp"] == 50
+            assert live["promotion_boundary"] == 1
+            assert live["promotion_tier"] == "silver"
+            assert [entry["rank"] for entry in live["entries"]] == [1, 1, 3, 4]
+            assert all(set(entry) == {"name", "rank", "xp", "is_you"} for entry in live["entries"])
+            assert all(
+                entry["name"].startswith("Игрок ")
+                for entry in live["entries"] if not entry["is_you"]
+            )
+            pending_id = await conn.fetchval(
+                """INSERT INTO mini_app_game_dirty(owner,source,task)
+                   VALUES($1,'ordinary','pending-answer') RETURNING id""", owners[0],
+            )
+            assert (await standings(conn, owners[0], users[0], following))["tier"] == "bronze"
+            assert await honours(conn, owners[0]) == []
+            await conn.execute("DELETE FROM mini_app_game_dirty WHERE id=$1", pending_id)
+            promoted = await standings(conn, owners[0], users[0], following)
+            assert promoted["tier"] == "silver"
+            assert not promoted["opted_in"]
+            assert promoted["rank"] is None and promoted["participants"] == 0
+            expected = {"league-win-bronze", "league-promotion-silver"}
+            assert {award_id for award_id, _ in await honours(conn, owners[0])} == expected
+            assert (await standings(conn, owners[1], users[1], following))["tier"] == "silver"
+            assert (await standings(conn, owners[2], users[2], following))["tier"] == "bronze"
+            await project_league(conn, owners[0], entered + timedelta(minutes=7), 10)
+            assert await conn.fetchval(
+                "SELECT points FROM mini_app_league_standings WHERE owner=$1 AND week=$2",
+                owners[0], eligible,
+            ) == 50
+        finally:
+            await tx.rollback()
+
+
+@pytest.mark.asyncio
+async def test_league_closure_waits_for_concurrent_credit(api) -> None:
+    _, pool, _ = api
+    entered = datetime(2000, 1, 3, 10, tzinfo=UTC)
+    week = entered.date()
+    following = week + timedelta(days=7)
+    user = learner()
+    async with pool.acquire() as projection, pool.acquire() as closure:
+        async with projection.transaction():
+            owner = await owner_id(projection, user)
+            await join(projection, owner, user, entered)
+
+        async def close_board():
+            async with closure.transaction():
+                return await standings(closure, owner, user, following)
+
+        final = None
+        try:
+            async with projection.transaction():
+                await project_league(projection, owner, entered + timedelta(minutes=1), 10)
+                final = asyncio.create_task(close_board())
+                async with asyncio.timeout(5):
+                    while not await projection.fetchval(
+                        "SELECT $1::integer = ANY(pg_blocking_pids($2))",
+                        projection.get_server_pid(), closure.get_server_pid(),
+                    ):
+                        assert not final.done()
+                        await asyncio.sleep(0.01)
+            result = await asyncio.wait_for(final, timeout=5)
+            assert result["last_result"]["xp"] == 10
+            assert result["last_result"]["rank"] is None
+        finally:
+            if final is not None and not final.done():
+                final.cancel()
+                await asyncio.gather(final, return_exceptions=True)
+            async with projection.transaction():
+                await projection.execute("DELETE FROM users WHERE id=$1", owner)
+                await projection.execute("DELETE FROM mini_app_league_closed WHERE week=$1", week)
+
+
+@pytest.mark.asyncio
+async def test_historical_awards_keep_original_dates_and_acknowledge_separately(api) -> None:
+    _, pool, _ = api
+    async with pool.acquire() as conn:
+        tx = conn.transaction()
+        await tx.start()
+        try:
+            user = learner()
+            owner = await owner_id(conn, user)
+            await conn.execute(
+                """INSERT INTO mini_app_season_epoch(started_at) VALUES('2025-01-06 09:00+00')
+                   ON CONFLICT (singleton) DO UPDATE SET started_at=excluded.started_at""",
+            )
+            await conn.execute(
+                """INSERT INTO mini_app_xp
+                       (owner,source,variant,points,independent,corrected,occurred)
+                   SELECT $1,n::text,n::text,10,true,false,
+                          '2025-01-06 09:00:00+00'::timestamptz+
+                          make_interval(days=>n/10,mins=>n%10)
+                   FROM generate_series(0,51) n""",
+                owner,
+            )
+            await conn.execute(
+                """INSERT INTO mini_app_activity(
+                     owner,source_type,source,ordinal,variant,number,outcome,attempt,mode,channel,
+                     occurred
+                   )
+                   SELECT $1,'ordinary',n::text,1,n::text,6,'correct',1,'ordinary','bot',
+                          '2025-01-06 09:00:00+00'::timestamptz+make_interval(days=>n)
+                   FROM generate_series(0,3) n""",
+                owner,
+            )
+            now = datetime(2025, 4, 5, 12, 0, tzinfo=UTC)
+            await earn(conn, owner, now)
+            assert await conn.fetchval(
+                "SELECT earned_at FROM mini_app_awards WHERE owner=$1 AND award_id='streak-3'",
+                owner,
+            ) == datetime(2025, 1, 8, 9, tzinfo=UTC)
+            game = await arena(conn, owner, user, {}, now)
+            game["territories"] = []
+            first = await achievement_progress(conn, owner, game, now)
+            pending = {row["id"]: row for row in first if row["earned"]}
+            award_id = "daily:2025-01-06:independent_three"
+            assert pending[award_id]["earned_at"] == datetime(2025, 1, 6, 9, 2, tzinfo=UTC)
+            assert pending[award_id]["seen_at"] is None
+            assert "season:2025-Q1" in pending and "season:2025-Q2" not in pending
+            assert "corrections-1" not in pending
+            await conn.execute(
+                """INSERT INTO mini_app_activity
+                       (owner,source_type,source,ordinal,variant,number,outcome,attempt,mode,
+                        channel,occurred)
+                   VALUES
+                     ($1,'ordinary','miss',1,'error-1',6,'wrong',1,'ordinary',
+                      'bot','2025-01-06 09:00+00'),
+                     ($1,'replay','too-early',1,'error-1',6,'correct',1,'replay',
+                      'bot','2025-01-06 10:00+00'),
+                     ($1,'ordinary','linked-review',1,'error-1',6,'correct',1,'mistakes',
+                      'mini_app','2025-01-07 10:00+00'),
+                     ($1,'replay','later',1,'error-1',6,'correct',1,'replay',
+                      'bot','2025-01-08 10:00+00')""",
+                owner,
+            )
+            await earn(conn, owner, now)
+            correction = await conn.fetchval(
+                "SELECT earned_at FROM mini_app_awards WHERE owner=$1 AND award_id='corrections-1'",
+                owner,
+            )
+            assert correction == datetime(2025, 1, 7, 10, tzinfo=UTC)
+            await mark_seen(conn, owner, [award_id, "xp-2500"], now)
+            await mark_seen(conn, owner, [award_id], now + timedelta(hours=1))
+            second = await achievement_progress(conn, owner, game, now)
+            earned = {row["id"]: row for row in second if row["earned"]}
+            assert earned.keys() == pending.keys() | {"corrections-1"}
+            assert earned[award_id]["seen_at"] == now
+            assert earned[award_id]["earned_at"] == pending[award_id]["earned_at"]
+        finally:
+            await tx.rollback()
+
+
+@pytest.mark.asyncio
+async def test_confirmed_territory_award_is_earned_during_background_projection(api) -> None:
+    from app.bot.adaptive import catalog
+    from app.mini_app_economy import sync_game
+
+    _, pool, _ = api
+    async with pool.acquire() as conn:
+        tx = conn.transaction()
+        await tx.start()
+        try:
+            owner = await owner_id(conn, learner())
+            at = datetime(2025, 1, 7, 10, tzinfo=UTC)
+            await conn.executemany(
+                """INSERT INTO adaptive_skills(owner,skill,number,state,latest,policy)
+                   VALUES($1,$2,$3,jsonb_build_object('stage','confirmed',
+                          'confirmed_at',extract(epoch FROM $4::timestamptz)),$4,1)""",
+                [(owner, skill, number, at) for skill, number in catalog().items() if number <= 5],
+            )
+            assert await sync_game(conn, owner)
+            row = await conn.fetchrow(
+                """SELECT earned_at,seen_at FROM mini_app_awards
+                   WHERE owner=$1 AND award_id='territory-scenarios'""", owner,
+            )
+            assert row["earned_at"] == at and row["seen_at"] is None
+        finally:
+            await tx.rollback()

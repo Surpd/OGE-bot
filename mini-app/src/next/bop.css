@@ -1,0 +1,56 @@
+.bop-beat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.bop-poses {
+  position: relative;
+  flex: none;
+  width: 50px;
+  height: 56px;
+  overflow: hidden;
+}
+.bop-poses img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  user-select: none;
+  pointer-events: none;
+}
+.bop-line {
+  color: inherit;
+  font:
+    640 14px/1.27 Onest,
+    sans-serif;
+  max-width: 22ch;
+  text-wrap: balance;
+}
+.bop-beat:is([data-bop-event="strong"], [data-bop-event="finish"]) {
+  flex-direction: column;
+  gap: 3px;
+}
+.bop-beat:is([data-bop-event="strong"], [data-bop-event="finish"]) .bop-poses {
+  width: 95px;
+  height: 109px;
+}
+.bop-beat:is([data-bop-event="strong"], [data-bop-event="finish"]) .bop-line {
+  text-align: center;
+}
+.bop-beat[data-bop-event="strong"] .bop-hold {
+  object-fit: cover;
+  object-position: 50% 7%;
+}
+.bop-beat[data-bop-event="award"] .bop-poses,
+.bop-beat[data-bop-event="promotion"] .bop-poses {
+  width: 46px;
+  height: 56px;
+}
+.bop-beat[data-bop-event="award"] .bop-hold,
+.bop-beat[data-bop-event="promotion"] .bop-hold {
+  object-fit: cover;
+  object-position: 50% 8%;
+}

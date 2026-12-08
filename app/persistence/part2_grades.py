@@ -81,6 +81,7 @@ async def reserve(
     revision: int,
     *,
     photo_message: int | None = None,
+    web_photo: bool = False,
 ) -> tuple[str, list[asyncpg.Record]]:
     async with pool.acquire() as conn, conn.transaction():
         await conn.execute("SELECT pg_advisory_xact_lock($1)", owner)
@@ -126,22 +127,25 @@ async def reserve(
         if any(item["media_group"] for item in work):
             return "Альбом нельзя проверить частично. Уберите фото и пришлите один снимок.", []
         photo_count = sum(bool(item["photo"]) for item in work)
+        if web_photo and photo_count:
+            return "Для этой работы уже прикреплено фото в Telegram. Проверьте его там.", []
         if photo_count > 1:
             return "В черновике несколько фото. Ответьте на одно из них новым общим снимком.", []
-        if not photo_count:
+        if not photo_count and not web_photo:
             return "Для проверки пришлите одно фото с ходом решения.", []
         notice = budget_notice(s, await budget_usage(conn, owner))
         if notice:
             return notice + " Работа сохранена.", []
         await conn.execute(
             """INSERT INTO part2_grades(issue_id,revision,model,prompt_version,rubric_version,
-            status,reserved_usd) VALUES ($1,$2,$3,$4,$5,'pending',$6)""",
+            status,reserved_usd,game_channel) VALUES ($1,$2,$3,$4,$5,'pending',$6,$7)""",
             issue,
             revision,
             s.oge_grading_model,
             PROMPT_VERSION,
             version,
             ceiling(s),
+            "mini_app" if web_photo else "bot",
         )
         await conn.execute("UPDATE part2_issues SET revision=revision+1 WHERE id=$1", issue)
         return "", list(work)

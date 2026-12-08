@@ -1,5 +1,7 @@
 # OGE Trainer
 
+[Закрытый тест bop Math через Companion](mini-app/next-docs/pilot/README.md) · [Порядок будущего запуска и отката](mini-app/next-docs/pilot/ROLLOUT.md).
+
 Telegram-тренажёр ОГЭ по математике. Первая часть включает практические сюжеты №1–5 и генераторы №6–19. В письменной части №20–25 ученик решает задачи банка.
 
 **[Открыть атлас всех заданий №1–25](atlas/README.md)** · [Что ещё предстоит покрыть](atlas/GAPS.md)
@@ -46,4 +48,4 @@ CI запускает эти проверки и интеграционные т
 Архитектура и совместимость: `specs/TRAINING_ARCHITECTURE.md`. Контракт интерфейса:
 `specs/TRAINING_UX_CONTRACT.md`. Математическое оформление, контрольные примеры
 и ограничения Telegram: `specs/MATH_PRESENTATION.md`. Порядок выпуска —
-`specs/ROADMAP.md`. Mini App и рекомендательный движок не входят в этот этап.
+`specs/ROADMAP.md`. Для отдельного кандидата Mini App в Draft PR #128 доступны [описание, проверки и материалы приёмки](mini-app/next-docs/integration/README.md).

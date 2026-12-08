@@ -6,7 +6,9 @@ from io import BytesIO
 from math import atan2, cos, hypot, pi, sin
 from typing import Any
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw
+
+from app.math.diagram_font import diagram_font
 
 VERSION = "oge15-pillow-1"
 VERSION_V2 = "oge15-pillow-2"
@@ -120,7 +122,7 @@ def render(scene: dict[str, Any], version: str = VERSION) -> bytes:
         )
     for points in marks(scene, coords):
         path(points, "#202020", 2)
-    font = ImageFont.truetype("DejaVuSans.ttf", 32 * scale)
+    font = diagram_font(32 * scale)
     for name, (x, y) in label_boxes(scene, coords, version).items():
         draw.text(
             (round(x * scale), round(y * scale)), name, font=font, fill="#202020", anchor="mm"

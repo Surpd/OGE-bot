@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>bop Math · Материалы сравнения</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+      body { margin: 0 auto; max-width: 1540px; padding: 1.25rem; }
+      p, h1, h2, h3 { max-width: 68ch; }
+      a { color: inherit; }
+      img, video { display: block; max-width: 100%; height: auto; border-radius: .6rem; }
+      figure { margin: 1rem 0; }
+      figcaption { margin-top: .5rem; }
+      .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+      .strip figure { margin: 0; }
+      .video { width: min(390px, 100%); }
+      details { margin: 1rem 0; }
+      summary { cursor: pointer; margin: .75rem 0; }
+    </style>
+  </head>
+  <body>
+    <a href="../../next.html#home-art">Вернуться к интерактивной галерее</a>
+    <h1>Главная bop Math</h1>
+    <p>Снимки сделаны в мобильном окне браузера. Все данные в новых вариантах демонстрационные.</p>
+    <h2>Сравнение в одном масштабе</h2>
+    <figure>
+      <a href="comparison-light.jpg"><img src="comparison-light.jpg" alt="Sport, Adventure и Club в светлой теме и состоянии активной серии"></a>
+      <figcaption>Активная серия · 390 × 680 · Sport, Adventure и Club</figcaption>
+    </figure>
+    <details>
+      <summary>Тёмная тема</summary>
+      <a href="comparison-dark.jpg"><img loading="lazy" src="comparison-dark.jpg" alt="Sport, Adventure и Club в тёмной теме и состоянии активной серии"></a>
+    </details>
+    <p><a href="original-new-390.jpg">Исходная главная · новый ученик · 390 × 680</a></p>
+    <details>
+      <summary>Нижняя навигация в светлой и тёмной темах</summary>
+      <figure><a href="navigation-light.jpg"><img loading="lazy" src="navigation-light.jpg" alt="Светлая нижняя навигация в трёх вариантах"></a></figure>
+      <figure><a href="navigation-dark.jpg"><img loading="lazy" src="navigation-dark.jpg" alt="Тёмная нижняя навигация в трёх вариантах"></a></figure>
+    </details>
+    <h2>Мобильные состояния и взаимодействия</h2>
+    <p>В каждой записи открывается состав начатой тренировки, затем учебный прогресс.</p>
+    <div id="directions"></div>
+    <script type="module">
+      const scenes = [
+        ["new", "Новый ученик", 390],
+        ["streak", "Активная серия", 430],
+        ["resume", "Незавершённая тренировка", 360],
+        ["goal", "Дневная цель выполнена", 390],
+        ["award", "Получено достижение", 390],
+      ];
+      const directions = document.querySelector("#directions");
+      for (const label of ["Sport", "Adventure", "Club"]) {
+        const key = label.toLowerCase();
+        const section = document.createElement("section");
+        section.innerHTML = `
+          <h3>${label}</h3>
+          <div class="strip">${scenes.map(([scene, title, width]) => {
+            const image = `${key}-${scene}-${width}.jpg`;
+            return `<figure>
+              <a href="${image}"><img loading="lazy" src="${image}" alt="${label}, ${title}"></a>
+              <figcaption>${title} · ${width} px</figcaption>
+            </figure>`;
+          }).join("")}</div>
+          <p><a href="${key}-large-text-360.jpg">Снимок при 125% размере текста · 360 px</a></p>
+          <figure>
+            <video class="video" controls playsinline preload="none" poster="${key}-resume-360.jpg" aria-label="${label}, состав тренировки и учебный прогресс">
+              <source src="${key}-interaction.webm" type="video/webm">
+            </video>
+            <figcaption><a href="${key}-interaction.webm">Открыть запись ${label}</a></figcaption>
+          </figure>`;
+        directions.append(section);
+      }
+    </script>
+  </body>
+</html>
