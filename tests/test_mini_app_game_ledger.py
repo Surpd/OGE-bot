@@ -229,3 +229,41 @@ async def test_error_replay_uses_original_attempt_dates_without_xp(game_db) -> N
     assert await game_db.fetchval(
         "SELECT earned_at FROM mini_app_awards WHERE owner=$1 AND award_id='corrections-1'", owner,
     ) == today
+
+
+async def test_long_archive_survives_interrupted_projection(game_db) -> None:
+    owner = await learner(game_db)
+    await game_db.execute(
+        """WITH variants AS (
+            INSERT INTO issued_problems
+                (user_id,family_id,fingerprint,generator_version,snapshot,issued_at)
+            SELECT $1,'OGE06-F001-ADD','archive-'||i,'test','{}',
+                   timestamptz '2025-01-01 12:00:00+03'+i*interval '1 hour'
+            FROM generate_series(1,512) AS i RETURNING id,issued_at
+        )
+        INSERT INTO attempts(problem_id,user_id,attempt_no,raw_answer,is_correct,
+                             created_at,telegram_message_id,used_hint)
+        SELECT id,$1,1,'4',true,issued_at+interval '1 minute',row_number() OVER (),false
+        FROM variants""", owner,
+    )
+    await migrate_game(game_db)
+    async with game_db.acquire() as conn:
+        transaction = conn.transaction()
+        await transaction.start()
+        try:
+            assert await sync_game(conn, owner)
+        finally:
+            await transaction.rollback()
+    assert not await game_db.fetchval(
+        "SELECT count(*) FROM mini_app_activity WHERE owner=$1", owner,
+    )
+    assert await drain(game_db, owner)
+    assert not await drain(game_db, owner)
+    totals = await game_db.fetchrow(
+        """SELECT count(*) AS activity,count(DISTINCT (occurred AT TIME ZONE 'Europe/Moscow')::date)
+           AS days FROM mini_app_activity WHERE owner=$1""", owner,
+    )
+    assert totals and totals["activity"] == 512 and totals["days"] == 22
+    assert await game_db.fetchval(
+        "SELECT sum(points) FROM mini_app_xp WHERE owner=$1", owner,
+    ) == 2200

@@ -20,7 +20,7 @@ from app.adaptive.store import restore, sync
 from app.bot.adaptive import _select, catalog
 from app.bot.mixed_training import _is_correct
 from app.bot.task_view import answer_instruction
-from app.mini_app_economy import game_lock, periods, try_sync_game
+from app.mini_app_economy import XP_MODES, game_lock, periods, try_sync_game
 from app.mini_app_math import (
     STORIES,
     input_spec,
@@ -118,17 +118,21 @@ async def read_item(conn: asyncpg.Connection, session: asyncpg.Record) -> asyncp
     )
 
 
-async def present(conn: asyncpg.Connection, row: asyncpg.Record) -> dict[str, Any]:
+async def present(
+    conn: asyncpg.Connection, row: asyncpg.Record, *, prefix: str,
+) -> dict[str, Any]:
     state = json.loads(row["state"])
     status = state.get("status", "active")
     mode = state["mode"]
     item: dict[str, Any] | None
     if mode == "written":
-        item = present_written(row, state, await read_written(conn, row, state))
+        item = present_written(row, state, await read_written(conn, row, state), prefix=prefix)
     else:
         ordinary = await read_item(conn, row)
-        item = present_item(row, state, ordinary) if ordinary else None
+        item = present_item(row, state, ordinary, prefix=prefix) if ordinary else None
     result = state.get("result")
+    if result is not None and mode != "written":
+        result.update(await session_game(conn, row, mode))
     story = state.get("story")
     return {
         "id": row["id"], "mode": mode, "status": status, "position": state["position"] + 1,
@@ -138,8 +142,60 @@ async def present(conn: asyncpg.Connection, row: asyncpg.Record) -> dict[str, An
     }
 
 
+async def session_game(
+    conn: asyncpg.Connection, row: asyncpg.Record, mode: str,
+) -> dict[str, Any]:
+    # Read the queue and ledger in one snapshot. Projection consumes the queue
+    # and writes XP and awards atomically, including after a worker restart.
+    game = await conn.fetchrow(
+        """WITH problems AS (
+               SELECT id,outcome FROM issued_problems WHERE user_id=$1 AND session_id=$2
+           ), pending AS (
+               SELECT q.source,p.outcome FROM mini_app_game_dirty q
+               LEFT JOIN problems p ON q.source='ordinary' AND q.task=p.id::text
+               WHERE q.owner=$1
+                 AND (p.id IS NOT NULL OR q.source='completion' AND q.task=$2::uuid::text)
+           )
+           SELECT (SELECT coalesce(sum(x.points),0) FROM problems p JOIN mini_app_xp x
+                   ON x.owner=$1 AND x.source_type='ordinary' AND x.source=p.id::text) AS xp,
+                  ($3 AND EXISTS(SELECT FROM pending WHERE outcome='solved')) AS xp_pending,
+                  EXISTS(SELECT FROM pending) AS game_pending,
+                  ARRAY(SELECT award_id FROM mini_app_awards WHERE owner=$1 AND earned_session=$2
+                        AND seen_at IS NULL ORDER BY earned_at,award_id) AS award_ids""",
+        row["user_id"], row["id"], mode in XP_MODES,
+    )
+    return dict(game)
+
+
+async def session_learning(conn: asyncpg.Connection, row: asyncpg.Record) -> list[dict[str, Any]]:
+    facts = await conn.fetch(
+        """SELECT p.family_id,e.mini_app_delta,e.reason,e.outcome,e.attempt,e.used_hint
+           FROM issued_problems p LEFT JOIN adaptive_evidence e ON e.owner=p.user_id
+             AND e.source='ordinary' AND e.task=p.id::text
+             AND e.outcome IN ('correct','wrong','solution')
+           WHERE p.user_id=$1 AND p.session_id=$2
+           ORDER BY p.issued_at,p.id,e.ordinal""",
+        row["user_id"], row["id"],
+    )
+    families: dict[str, dict[str, Any]] = {}
+    for fact in facts:
+        family = fact["family_id"]
+        summary = families.setdefault(family, {
+            "family_id": family, "title": title(family), "target": CURRENT.practice_count,
+            "steps": [], "with_hint": 0, "without_hint": 0, "retried": 0,
+        })
+        if fact["outcome"] == "correct":
+            if fact["used_hint"] is not None:
+                summary["with_hint" if fact["used_hint"] else "without_hint"] += 1
+            summary["retried"] += int(fact["attempt"] > 1)
+        if fact["mini_app_delta"]:
+            delta = json.loads(fact["mini_app_delta"])
+            summary["steps"].append({**delta, "reason": fact["reason"]})
+    return list(families.values())
+
+
 def present_item(
-    row: asyncpg.Record, state: dict[str, Any], item: asyncpg.Record
+    row: asyncpg.Record, state: dict[str, Any], item: asyncpg.Record, *, prefix: str,
 ) -> dict[str, Any]:
     number = state["number"]
     snapshot = json.loads(item["snapshot"])
@@ -164,7 +220,7 @@ def present_item(
     item_id = item["id"]
     materials = [
         {"kind": "image", "id": material_id, "title": label,
-         "url": f"/api/mini-app/v1/sessions/{row['id']}/items/{item_id}/materials/{index}"}
+         "url": f"{prefix}/sessions/{row['id']}/items/{item_id}/materials/{index}"}
         for index, (material_id, label) in enumerate(
             state.get("materials") or materials_meta(number, snapshot, state["material_count"])
         )
@@ -349,13 +405,6 @@ async def issue(
         raise HTTPException(409, detail="verified_variant_unavailable")
     problem_id = uuid4() if family in {"challenge", "replay"} else UUID(snapshot["problem_id"])
     family = snapshot["family_id"]
-    baseline = state.setdefault("baseline", {})
-    if family not in baseline:
-        await project(conn, owner)
-        previous = await conn.fetchval(
-            "SELECT state FROM adaptive_skills WHERE owner=$1 AND skill=$2", owner, family,
-        )
-        baseline[family] = restore(previous).stage if previous else "unchecked"
     await conn.execute(
         """INSERT INTO issued_problems
            (id,user_id,session_id,family_id,generator_version,seed,fingerprint,snapshot)
@@ -414,26 +463,14 @@ async def finalize(
                    AND old.variant=e.variant AND old.task<>e.task AND old.outcome='issued'
                    AND old.occurred<=p.issued_at
                )
-           )) AS independent,
-           coalesce(sum(x.points),0) AS xp
-           FROM issued_problems p LEFT JOIN mini_app_xp x
-           ON x.owner=p.user_id AND x.source_type='ordinary' AND x.source=p.id::text
+           )) AS independent
+           FROM issued_problems p
            WHERE p.session_id=$1""",
         row["id"],
     )
     state["result"] = dict(total)
-    if state.get("baseline"):
-        changed = await conn.fetch(
-            """SELECT skill,state FROM adaptive_skills WHERE owner=$1 AND skill=ANY($2::text[])""",
-            owner, list(state["baseline"]),
-        )
-        state["result"]["learning_changes"] = [
-            {"family_id": value["skill"], "title": title(value["skill"]),
-             "before": state["baseline"][value["skill"]], "after": latest.stage,
-             "practice": latest.practice}
-            for value in changed for latest in [restore(value["state"])]
-            if latest.stage != state["baseline"][value["skill"]]
-        ]
+    state["result"]["learning_details"] = await session_learning(conn, row)
+    state.pop("baseline", None)
     state["status"] = "abandoned" if abandoned else "completed"
     if state["mode"] == "exam" and not abandoned:
         state["result"].update(exam_score=total["correct"], exam_max=len(state["plan"]))

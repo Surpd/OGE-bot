@@ -15,14 +15,17 @@ const eventDate = new Intl.DateTimeFormat("ru-RU", {
 });
 const moscowMidnight = (day: string) => Date.parse(day + "T00:00:00+03:00");
 
-function League({ league, busy, toggleRank }: {
+function League({ league, busy, joinLeague, requestLeave, train, hasActiveTraining }: {
   league: ArenaData["league"];
   busy: boolean;
-  toggleRank: () => void;
+  joinLeague: () => void;
+  requestLeave: () => void;
+  train: () => void;
+  hasActiveTraining: boolean;
 }) {
   const boundary = league.promotion_boundary;
   const deadline = moscowMidnight(league.ends_on);
-  const cutoff = league.entries.find((row) => row.rank === boundary);
+  const cutoff = boundary == null ? undefined : league.entries.filter((row) => row.rank <= boundary).at(-1);
   const xpGap = cutoff && boundary != null && league.rank != null && league.rank > boundary
     ? cutoff.xp - league.xp : undefined;
   return <>
@@ -39,6 +42,11 @@ function League({ league, busy, toggleRank }: {
         </div>}
       </div>
     </EventHero>
+    <Action className="sport-arena-action" isDisabled={busy} onPress={league.opted_in ? train : joinLeague}>
+      {league.opted_in
+        ? hasActiveTraining ? "Продолжить тренировку" : "Начать тренировку"
+        : "Участвовать на этой неделе"}
+    </Action>
     {league.entries.length ? <section className="arena-section">
       <h2>Таблица недели</h2>
       {boundary != null && <p className="sport-zone-label">
@@ -47,7 +55,7 @@ function League({ league, busy, toggleRank }: {
           : `До повышения — войти в топ-${boundary}`}
       </p>}
       {xpGap !== undefined && xpGap > 0 && cutoff && <div className="sport-chase">
-        <strong>{xpGap} <small>XP</small></strong><span>до текущей границы повышения</span>
+        <strong>{xpGap} <small>XP</small></strong><span>до счёта на границе повышения</span>
         <MetricRail progress={league.xp} target={cutoff.xp} label="XP относительно границы повышения" />
       </div>}
       <ol className="arena-standings sport-standings">
@@ -75,18 +83,29 @@ function League({ league, busy, toggleRank }: {
         <h2>{league.opted_in ? "Стартовая группа" : "Вступай в лигу"}</h2>
         <p>{league.opted_in
           ? league.participants < 3
-            ? `В группе ${league.participants} из 3 участников для старта. Очки уже идут в зачёт.`
+            ? `В группе ${league.participants} из 3 участников для рейтинга. Очки уже идут в зачёт.`
             : "Группа собралась. Таблица появится после первых зачётных решений."
           : "После вступления решения в боте и приложении принесут очки до конца недели."}</p>
       </div>
     </section>}
-    <Action className="sport-arena-action" isDisabled={busy} onPress={toggleRank}>
-      {league.opted_in ? "Выйти из рейтинга" : "Участвовать на этой неделе"}
-    </Action>
+    <details className="arena-archive">
+      <summary>Как работает лига</summary>
+      <p>Очки начисляются за зачётные решения коротких заданий в боте и приложении
+        за время участия. Недельный зачёт заканчивается в понедельник в 00:00 по Москве.
+        На каждую неделю нужно записываться отдельно.</p>
+      <p>Рейтинг открывается от трёх участников лиги. Место появляется, когда набраны очки.
+        При равном счёте участники делят место. {boundary != null && `Для повышения нужно
+        занять место в топ-${boundary} к закрытию недели.`}</p>
+    </details>
+    {league.opted_in && <button className="nx-inline" type="button" disabled={busy} onClick={requestLeave}>
+      Выйти из рейтинга
+    </button>}
     {league.last_result && <section className="arena-section">
       <h2>Последняя неделя участия</h2>
       <p>С {eventDate.format(moscowMidnight(league.last_result.week))} · {league.last_result.xp} XP
         {league.last_result.rank != null && ` · ${league.last_result.rank} место`}</p>
+      {league.last_result.tier !== league.last_result.next_tier &&
+        <p>Повышение · {leagues[league.last_result.next_tier]}</p>}
     </section>}
   </>;
 }
@@ -180,16 +199,22 @@ function Season({ season, awards }: { season: ArenaData["season"]; awards: LiveA
   </>;
 }
 
-export default function LiveArena({ game, awards, screen, busy, toggleRank, startChallenge }: {
+export default function LiveArena({
+  game, awards, screen, busy, joinLeague, requestLeave, train, hasActiveTraining, startChallenge,
+}: {
   game: ArenaData;
   awards: LiveAward[];
   screen: string;
   busy: boolean;
-  toggleRank: () => void;
+  joinLeague: () => void;
+  requestLeave: () => void;
+  train: () => void;
+  hasActiveTraining: boolean;
   startChallenge: () => void;
 }) {
   return <ArenaFrame active={screen}>
-    {screen === "league" && <League league={game.league} busy={busy} toggleRank={toggleRank} />}
+    {screen === "league" && <League league={game.league} busy={busy}
+      joinLeague={joinLeague} requestLeave={requestLeave} train={train} hasActiveTraining={hasActiveTraining} />}
     {screen === "daily" && <Daily day={game.day} result={game.daily_challenge} busy={busy} start={startChallenge} />}
     {screen === "challenges" && <Challenges game={game} awards={awards} />}
     {screen === "season" && <Season season={game.season} awards={awards} />}

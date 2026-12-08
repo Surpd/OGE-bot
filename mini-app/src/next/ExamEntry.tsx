@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Clock3, ProductIcon } from "./icons";
 import "./exam-entry.css";
 
@@ -9,18 +10,32 @@ interface Props {
   taskTotal?: number;
   scoreMaximum?: number;
   time?: string;
+  instructions?: string;
   modes?: ExamOption[];
   selected?: string;
   select?: (id: string) => void;
   history?: ExamHistory[];
+  readResult?: (id: string) => Promise<{ correct: number; missed: number; total: number }>;
   resume?: () => void;
   start: () => void;
   busy?: boolean;
 }
 
 export default function ExamEntry({
-  title, taskTotal, scoreMaximum, time, modes = [], selected, select, history = [], resume, start, busy,
+  title, taskTotal, scoreMaximum, time, instructions, modes = [], selected, select, history = [], readResult, resume, start, busy,
 }: Props) {
+  const [results, setResults] = useState<Record<string, string>>({});
+  async function showResult(id: string) {
+    if (!readResult) return;
+    setResults((current) => ({ ...current, [id]: "Загружаем результат…" }));
+    try {
+      const result = await readResult(id);
+      const note = `Верно: ${result.correct} из ${result.total}. Ошибки и пропуски: ${result.missed}.`;
+      setResults((current) => ({ ...current, [id]: note }));
+    } catch {
+      setResults((current) => ({ ...current, [id]: "Не удалось загрузить. Нажми ещё раз." }));
+    }
+  }
   return (
     <section className="pp-exams">
       <header className="pp-exam-head">
@@ -42,6 +57,7 @@ export default function ExamEntry({
           <button className="pp-exam-action" type="button" data-secondary={!!resume || undefined} disabled={busy} onClick={start}>{resume ? "Новый пробник" : "Начать пробник"} <ArrowRight size={17} /></button>
         </div>
       </article>
+      {instructions && <p className="pp-exam-instructions">{instructions}</p>}
       {modes.length > 1 && <div className="pp-exam-options" role="group" aria-label="Формат пробника">
         {modes.map(({ id, title, description }) => (
           <button type="button" key={id} aria-pressed={id === selected} onClick={() => select?.(id)}>
@@ -54,7 +70,11 @@ export default function ExamEntry({
         <h2>Последние пробники</h2>
         <ul>{history.map(({ id, title, date, score, maximum }) =>
           <li key={id}>
-            <span><strong>{title}</strong><small>{date}</small></span>
+            <span>{readResult
+              ? <button className="pp-exam-history-open" type="button" onClick={() => void showResult(id)}
+                  disabled={results[id] === "Загружаем результат…"}>{title}</button>
+              : <strong>{title}</strong>}<small>{date}</small>
+              {results[id] && <small role="status">{results[id]}</small>}</span>
             <span className="pp-exam-score">{score}{maximum !== undefined && <small>/{maximum}</small>}</span>
           </li>)}
         </ul>

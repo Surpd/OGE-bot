@@ -14,13 +14,14 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from PIL import ImageFont
 
+from app import mini_app_awards
 from app.config import Settings, test_settings
 from app.main import _run_schema_migrations, create_app
 from app.math.diagram_font import diagram_font
 from app.mini_app import PREFIX
 from app.mini_app_auth import AUTH_MAX_AGE_SECONDS, telegram_learner
 from app.mini_app_awards import achievement_progress, earn, mark_seen
-from app.mini_app_economy import arena, periods
+from app.mini_app_economy import arena, periods, try_sync_game
 from app.mini_app_league import honours, join, project_league, standings, withdraw
 from app.mini_app_sessions import owner_id
 from app.persistence.part2_bank import import_bank
@@ -196,6 +197,121 @@ async def test_training_idempotency_archive_and_isolation(api) -> None:
     assert other_preferences["alias"] == ""
     assert other_preferences["haptics"] is True
     assert other_preferences["favorites"] == []
+
+
+@pytest.mark.asyncio
+async def test_delayed_game_projection_reconciles_result_and_award_origin(api, monkeypatch) -> None:
+    client, pool, _ = api
+    headers = auth(learner())
+    boot = await client.get("bootstrap", headers=headers)
+    assert boot.status_code == 200, boot.text
+    ends_on = boot.json()["arena"]["league"]["ends_on"]
+    joined = await client.put(
+        "league/membership", headers=headers, json={"participate": True, "ends_on": ends_on},
+    )
+    assert joined.status_code == 200, joined.text
+    started = await client.post("sessions", headers=headers, json={
+        "request_id": str(uuid4()), "mode": "number", "number": 6, "count": 1,
+    })
+    assert started.status_code == 200, started.text
+    sid, item = started.json()["id"], started.json()["item"]["id"]
+    path = f"sessions/{sid}"
+    owner, snapshot = await pool.fetchrow(
+        "SELECT user_id,snapshot FROM issued_problems WHERE id=$1", item,
+    )
+    await pool.execute(
+        """INSERT INTO mini_app_awards(owner,award_id,earned_at)
+           SELECT $1,'streak-30',started_at-interval '1 day' FROM mini_app_season_epoch""", owner,
+    )
+
+    async def unavailable(conn, *_):
+        # A PostgreSQL error after projection writes exercises the savepoint.
+        await conn.execute("SELECT 1 / 0")
+
+    next_action = action(item)
+    with monkeypatch.context() as game_failure:
+        game_failure.setattr(mini_app_awards, "earn", unavailable)
+        answer = await client.post(f"{path}/answer", headers=headers, json=action(
+            item, attempt=0, answer=json.loads(snapshot)["correct_answer"],
+        ))
+        assert answer.status_code == 200, answer.text
+        finish = await client.post(f"{path}/next", headers=headers, json=next_action)
+        assert finish.status_code == 200, finish.text
+        result = finish.json()["result"]
+        assert finish.json()["status"] == "completed"
+        assert result["correct"] == result["independent"] == 1
+        assert (result["xp"], result["xp_pending"], result["award_ids"]) == (0, True, [])
+        assert result["learning_details"][0]["steps"][0]["after"]["practice"] == 1
+        assert await pool.fetchval("SELECT count(*) FROM mini_app_xp WHERE owner=$1", owner) == 0
+
+    async def worker():
+        async with pool.acquire() as conn:
+            return await try_sync_game(conn, owner)
+
+    _, first, second = await asyncio.gather(
+        client.post(f"{path}/next", headers=headers, json=next_action), worker(), worker(),
+    )
+    assert int(first) + int(second) == 1
+    reloaded = await client.get(path, headers=headers)
+    assert reloaded.status_code == 200, reloaded.text
+    result = reloaded.json()["result"]
+    assert result["xp"] == 10 and result["xp_pending"] is False
+    assert set(result["award_ids"]) == {"runs-1", "independent-1"}
+    assert await pool.fetchval("SELECT count(*) FROM mini_app_xp WHERE owner=$1", owner) == 1
+    profile = (await client.get("bootstrap", headers=headers)).json()
+    assert profile["arena"]["xp"] == profile["arena"]["league"]["xp"] == 10
+    assert profile["arena"]["season"]["progress"] == 10
+    assert profile["progress"]["activity"][0]["independent"] == 1
+    restored = next(a for a in profile["awards"] if a["id"] == "streak-30")
+    assert restored["earned"] and restored["seen_at"] is None and restored["origin"] == "restored"
+    origins = {a["id"]: a["origin"] for a in profile["awards"]}
+    assert origins["runs-1"] == origins["independent-1"] == "session"
+    seen = await client.post("awards/seen", headers=headers, json={"ids": ["runs-1"]})
+    assert seen.status_code == 200, seen.text
+    reviewed = (await client.get(path, headers=headers)).json()["result"]
+    assert reviewed["award_ids"] == ["independent-1"]
+
+
+@pytest.mark.asyncio
+async def test_training_result_keeps_interrupted_and_rebuilt_streak(api) -> None:
+    client, pool, _ = api
+    headers = auth(learner())
+
+    async def practice(correctness):
+        started = await client.post("sessions", headers=headers, json={
+            "request_id": str(uuid4()), "mode": "number", "number": 6,
+            "count": len(correctness), "family_ids": ["OGE06-F004-DEC-ADD"],
+        })
+        assert started.status_code == 200, started.text
+        session = started.json()
+        for correct in correctness:
+            item = session["item"]["id"]
+            snapshot = json.loads(await pool.fetchval(
+                "SELECT snapshot FROM issued_problems WHERE id=$1", item,
+            ))
+            path = f"sessions/{session['id']}"
+            value = snapshot["correct_answer"] if correct else "99999"
+            answer = await client.post(
+                f"{path}/answer", headers=headers, json=action(item, answer=value, attempt=0),
+            )
+            assert answer.status_code == 200, answer.text
+            if not correct:
+                skipped = await client.post(f"{path}/skip", headers=headers, json=action(item))
+                assert skipped.status_code == 200, skipped.text
+            advance = await client.post(f"{path}/next", headers=headers, json=action(item))
+            assert advance.status_code == 200, advance.text
+            session = advance.json()
+        return session["result"]["learning_details"][0]
+
+    await practice([True, True])
+    interrupted = await practice([False, True, True])
+    assert [(s["before"]["practice"], s["after"]["practice"]) for s in interrupted["steps"]] == [
+        (2, 0), (0, 1), (1, 2),
+    ]
+    assert interrupted["without_hint"] == 2
+    mastered = await practice([True])
+    assert mastered["steps"][0]["reason"] == "skill_confirmed"
+    assert mastered["steps"][0]["after"]["stage"] == "confirmed"
 
 
 @pytest.mark.asyncio
@@ -426,10 +542,13 @@ async def test_league_closed_week_minimum_and_promotion(api) -> None:
             assert sparse["entries"] == []
 
             await project_league(conn, owners[0], entered - timedelta(minutes=1), 10)
-            for points, owner, user in zip((40, 30, 20, 10), owners, users, strict=True):
+            for points, owner, user in zip((40, 50, 20, 10), owners, users, strict=True):
                 await join(conn, owner, user, entered)
-                await join(conn, owner, user, entered + timedelta(minutes=1))
+                initial = await standings(conn, owner, user, eligible)
+                assert initial["opted_in"] and initial["xp"] == 0 and initial["rank"] is None
                 await project_league(conn, owner, entered + timedelta(minutes=2), points)
+                await join(conn, owner, user, entered + timedelta(minutes=2))
+                assert (await standings(conn, owner, user, eligible))["xp"] == points
             assert await honours(conn, owners[0]) == []
             await withdraw(conn, owners[0], entered + timedelta(minutes=3))
             assert not (await standings(conn, owners[0], users[0], eligible))["opted_in"]
@@ -440,7 +559,12 @@ async def test_league_closed_week_minimum_and_promotion(api) -> None:
             assert live["rank"] == 1 and live["xp"] == 50
             assert live["promotion_boundary"] == 1
             assert live["promotion_tier"] == "silver"
-            assert all("owner" not in entry for entry in live["entries"])
+            assert [entry["rank"] for entry in live["entries"]] == [1, 1, 3, 4]
+            assert all(set(entry) == {"name", "rank", "xp", "is_you"} for entry in live["entries"])
+            assert all(
+                entry["name"].startswith("Игрок ")
+                for entry in live["entries"] if not entry["is_you"]
+            )
             pending_id = await conn.fetchval(
                 """INSERT INTO mini_app_game_dirty(owner,source,task)
                    VALUES($1,'ordinary','pending-answer') RETURNING id""", owners[0],
@@ -454,7 +578,8 @@ async def test_league_closed_week_minimum_and_promotion(api) -> None:
             assert promoted["rank"] is None and promoted["participants"] == 0
             expected = {"league-win-bronze", "league-promotion-silver"}
             assert {award_id for award_id, _ in await honours(conn, owners[0])} == expected
-            assert (await standings(conn, owners[1], users[1], following))["tier"] == "bronze"
+            assert (await standings(conn, owners[1], users[1], following))["tier"] == "silver"
+            assert (await standings(conn, owners[2], users[2], following))["tier"] == "bronze"
             await project_league(conn, owners[0], entered + timedelta(minutes=7), 10)
             assert await conn.fetchval(
                 "SELECT points FROM mini_app_league_standings WHERE owner=$1 AND week=$2",
@@ -462,6 +587,46 @@ async def test_league_closed_week_minimum_and_promotion(api) -> None:
             ) == 50
         finally:
             await tx.rollback()
+
+
+@pytest.mark.asyncio
+async def test_league_closure_waits_for_concurrent_credit(api) -> None:
+    _, pool, _ = api
+    entered = datetime(2000, 1, 3, 10, tzinfo=UTC)
+    week = entered.date()
+    following = week + timedelta(days=7)
+    user = learner()
+    async with pool.acquire() as projection, pool.acquire() as closure:
+        async with projection.transaction():
+            owner = await owner_id(projection, user)
+            await join(projection, owner, user, entered)
+
+        async def close_board():
+            async with closure.transaction():
+                return await standings(closure, owner, user, following)
+
+        final = None
+        try:
+            async with projection.transaction():
+                await project_league(projection, owner, entered + timedelta(minutes=1), 10)
+                final = asyncio.create_task(close_board())
+                async with asyncio.timeout(5):
+                    while not await projection.fetchval(
+                        "SELECT $1::integer = ANY(pg_blocking_pids($2))",
+                        projection.get_server_pid(), closure.get_server_pid(),
+                    ):
+                        assert not final.done()
+                        await asyncio.sleep(0.01)
+            result = await asyncio.wait_for(final, timeout=5)
+            assert result["last_result"]["xp"] == 10
+            assert result["last_result"]["rank"] is None
+        finally:
+            if final is not None and not final.done():
+                final.cancel()
+                await asyncio.gather(final, return_exceptions=True)
+            async with projection.transaction():
+                await projection.execute("DELETE FROM users WHERE id=$1", owner)
+                await projection.execute("DELETE FROM mini_app_league_closed WHERE week=$1", week)
 
 
 @pytest.mark.asyncio

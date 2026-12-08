@@ -13,6 +13,7 @@ const tabs: { screen: NextScreen; label: string; icon: ProductIconName }[] = [
 export function currentScreen(): NextScreen {
   const name = location.hash.slice(1).split("?")[0];
   if (name === "catalog") return "practice";
+  if (name === "studio" && import.meta.env.MODE === "pilot") return "home";
   return nextScreens.includes(name as NextScreen)
     ? (name as NextScreen)
     : "home";

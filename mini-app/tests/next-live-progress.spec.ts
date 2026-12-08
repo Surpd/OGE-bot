@@ -88,6 +88,12 @@ test("mobile arena uses real league, challenge, and season records", async ({ pa
   await expect(page.getByText("Зона повышения · топ-1")).toBeVisible();
   await expect(page.getByText("Альфа")).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "XP относительно границы повышения" })).toHaveAttribute("max", "60");
+  await expect(page.getByRole("button", { name: "Начать тренировку" })).toBeVisible();
+  await page.getByRole("button", { name: "Выйти из рейтинга" }).click();
+  const confirmation = page.getByRole("dialog", { name: "Выйти из рейтинга?" });
+  await expect(confirmation).toContainText("набранные очки сохранятся");
+  await confirmation.getByRole("button", { name: "Остаться в рейтинге" }).click();
+  await expect(confirmation).toBeHidden();
   if (process.env.CLUB_CAPTURE_DIR) await page.screenshot({ path: process.env.CLUB_CAPTURE_DIR + "/league-server-fixture.jpg", fullPage: true });
   await navigation.getByRole("link", { name: "Вызов дня" }).click();
   await expect(page.getByText("0/1", { exact: true })).toBeVisible();
@@ -102,4 +108,19 @@ test("mobile arena uses real league, challenge, and season records", async ({ pa
   await expect(page.getByRole("button", { name: "Настройки профиля" })).toBeVisible();
   await page.getByRole("link", { name: "История тренировок" }).click();
   await expect(page.getByRole("heading", { name: "Журнал заданий" })).toBeVisible();
+});
+
+test("completed exam result can be reopened after a temporary network error", async ({ page }) => {
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: example }));
+  let attempts = 0;
+  await page.route("**/api/mini-app/v1/sessions/exam1", (route) => {
+    attempts += 1;
+    return attempts === 1 ? route.abort() : route.fulfill({ json: { result: { exam_score: 11, exam_max: 19 } } });
+  });
+  await page.goto("/next.html?mode=server#exam");
+  const open = page.getByRole("button", { name: "Первая часть ОГЭ" });
+  await open.click();
+  await expect(page.getByRole("status")).toContainText("Нажми ещё раз");
+  await open.click();
+  await expect(page.getByRole("status")).toHaveText("Верно: 11 из 19. Ошибки и пропуски: 8.");
 });

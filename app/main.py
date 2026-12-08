@@ -13,12 +13,19 @@ from aiogram import Bot, Dispatcher
 from aiogram.types import Update
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from starlette.staticfiles import StaticFiles
 
 from app.admin.identities import LearnerProfiles
 from app.admin.repository import AdminRepository
 from app.bot.presentation import MathDeliveryUncertain
 from app.bot.router import build_router
-from app.config import GRADING_REASONING, get_settings
+from app.config import GRADING_REASONING, get_settings, test_settings
+from app.mini_app_pilot import (
+    PILOT_PREFIX,
+    PILOT_STATIC,
+    companion_learning_settings,
+    pilot_launch_url,
+)
 from app.persistence.repository import PostgresRepository, Repository, read_migration
 from app.persistence.scenario_repository import ScenarioPostgresRepository
 
@@ -26,6 +33,7 @@ logger = logging.getLogger("oge_trainer")
 _MIGRATION_PATTERN = re.compile(r"(?P<number>\d{4})_[a-z0-9_]+\.sql\Z")
 _MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 _MIGRATION_LOCK_ID = 74120608
+_PILOT_DIST = Path(__file__).resolve().parent.parent / "mini-app" / "dist-pilot"
 
 
 def _safe_traceback(error: BaseException) -> str:
@@ -151,6 +159,12 @@ def create_app(
     run_schema_migrations: bool = True,
 ) -> FastAPI:
     settings = get_settings()
+    pilot_url = pilot_launch_url(settings)
+    if pilot_url and not (_PILOT_DIST / "next.html").is_file():
+        pilot_url = None
+    pilot_settings = companion_learning_settings(settings, pilot_url)
+    if settings.companion_mini_app_enabled and pilot_url is None:
+        logger.warning("companion_mini_app_unavailable configuration_or_build_missing")
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -260,7 +274,8 @@ def create_app(
         analytics = AdminRepository(repo._pool) if isinstance(repo, PostgresRepository) else None
         profiles = LearnerProfiles(analytics, telegram_bot.get_chat) if analytics else None
         companion = Companion(
-            settings, telegram_bot.id, analytics_repository=analytics, learner_profiles=profiles
+            settings, telegram_bot.id, analytics_repository=analytics, learner_profiles=profiles,
+            pilot_url=pilot_url,
         )
         application.state.companion = companion
         companion.start()  # Optional background startup never gates primary readiness.
@@ -282,28 +297,60 @@ def create_app(
                 await pool.close()
 
     application = FastAPI(title="OGE Trainer", lifespan=lifespan)
-    if settings.mini_app_enabled:
+    if settings.mini_app_enabled or pilot_url:
+        from app.companion.storage import TestRepository
         from app.mini_app import PREFIX, router
         from app.mini_app_auth import authenticate
 
-        application.include_router(router(settings))
+        if settings.mini_app_enabled:
+            application.include_router(router(settings))
+        if pilot_url:
+            application.include_router(router(pilot_settings, prefix=PILOT_PREFIX))
+            application.mount(
+                PILOT_STATIC, StaticFiles(directory=_PILOT_DIST), name="companion-mini-app"
+            )
 
         @application.middleware("http")
         async def protect_mini_app(
             request: Request, call_next: Callable[[Request], Awaitable[Response]],
         ) -> Response:
             response: Response
-            if not request.url.path.startswith(PREFIX + "/"):
+            is_pilot = bool(pilot_url and request.url.path.startswith(PILOT_PREFIX + "/"))
+            is_primary = settings.mini_app_enabled and request.url.path.startswith(PREFIX + "/")
+            if not (is_pilot or is_primary):
                 return await call_next(request)
             try:
                 # Authenticate before reading any JSON or photo bytes.
-                request.state.mini_app_learner = authenticate(request, settings)
+                learner = authenticate(request, pilot_settings if is_pilot else settings)
+                if is_pilot:
+                    companion = getattr(request.app.state, "companion", None)
+                    if companion is None or companion.status != "ready":
+                        raise HTTPException(503, detail="pilot_unavailable")
+                    if learner not in companion.owner_ids:
+                        raise HTTPException(403, detail="pilot_access_denied")
+                    pilot_repo = companion.pilot_repository
+                    if (not isinstance(pilot_repo, TestRepository) or companion.bot is None
+                            or pilot_repo.bot_id != companion.bot.id):
+                        raise HTTPException(503, detail="pilot_unavailable")
+                    request.state.mini_app_repository = pilot_repo
+                else:
+                    request.state.mini_app_repository = getattr(
+                        request.app.state, "repository", None,
+                    )
+                request.state.mini_app_learner = learner
                 length = request.headers.get("content-length", "")
                 maximum = 4_000_000 if request.url.path.endswith("/written-check") else 96_000
                 if length and (not length.isascii() or not length.isdecimal()
                                or len(length) > 10 or int(length) > maximum):
                     raise HTTPException(413, detail="request_too_large")
-                response = await call_next(request)
+                if is_pilot:
+                    token = test_settings.set(pilot_settings)
+                    try:
+                        response = await call_next(request)
+                    finally:
+                        test_settings.reset(token)
+                else:
+                    response = await call_next(request)
             except HTTPException as error:
                 response = JSONResponse({"detail": error.detail}, status_code=error.status_code)
             except Exception as error:

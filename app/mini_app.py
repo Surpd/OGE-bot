@@ -14,7 +14,6 @@ from app.adaptive.engine import Stage, family_status
 from app.adaptive.skills import title
 from app.bot.adaptive import catalog
 from app.config import Settings
-from app.mini_app_auth import authenticate
 from app.mini_app_awards import TERRITORIES, achievement_progress, mark_seen
 from app.mini_app_economy import arena, periods, try_sync_game
 from app.mini_app_league import join, league_lock, withdraw
@@ -124,11 +123,11 @@ def public_preferences(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def repo_learner(request: Request, settings: Settings) -> tuple[PostgresRepository, int]:
+def repo_learner(request: Request) -> tuple[PostgresRepository, int]:
     learner: int = getattr(request.state, "mini_app_learner", 0)
     if not learner:
-        learner = authenticate(request, settings)
-    repo = request.app.state.repository
+        raise HTTPException(401, detail="invalid_telegram_session")
+    repo = getattr(request.state, "mini_app_repository", None)
     if not isinstance(repo, PostgresRepository):
         raise HTTPException(503, detail="database_unavailable")
     return repo, learner
@@ -181,12 +180,12 @@ async def replay_snapshot(
     return snapshot, source.number
 
 
-def router(settings: Settings) -> APIRouter:
-    routes = APIRouter(prefix=PREFIX)
+def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
+    routes = APIRouter(prefix=prefix)
 
     @routes.get("/bootstrap")
     async def bootstrap(request: Request) -> dict[str, Any]:
-        repo, learner = repo_learner(request, settings)
+        repo, learner = repo_learner(request)
         pool = repo._pool
         insights, recent, errors = await asyncio.gather(
             training_insights(repo, learner, "numbers"),
@@ -241,20 +240,21 @@ def router(settings: Settings) -> APIRouter:
                      "title": title(part.family), "reason": part.reason}
                     for part in plan.reasons
                 ],
-                "active_session": await present(conn, active) if active else None,
+                "active_session": await present(conn, active, prefix=prefix) if active else None,
                 "capabilities": {"written": bool(subtypes), "exam_max": 19},
             }
 
     @routes.get("/sessions/{session_id}")
     async def get_session(request: Request, session_id: UUID) -> dict[str, Any]:
-        repo, learner = repo_learner(request, settings)
+        repo, learner = repo_learner(request)
         async with repo._pool.acquire() as conn:
             owner = await owner_id(conn, learner)
-            return await present(conn, await require_session(conn, owner, session_id))
+            row = await require_session(conn, owner, session_id)
+            return await present(conn, row, prefix=prefix)
 
     @routes.post("/sessions")
     async def start(request: Request, payload: Start) -> dict[str, Any]:
-        repo, learner = repo_learner(request, settings)
+        repo, learner = repo_learner(request)
         data = payload.model_dump(exclude={"request_id"})
         if payload.mode == "written" and not settings.oge_part2_enabled:
             raise HTTPException(409, detail="written_training_available_in_bot")
@@ -271,7 +271,8 @@ def router(settings: Settings) -> APIRouter:
             await lock_owner(conn, owner)
             reused, digest = await receipt(conn, owner, payload.request_id, "start", data)
             if reused:
-                return await present(conn, await require_session(conn, owner, reused))
+                row = await require_session(conn, owner, reused)
+                return await present(conn, row, prefix=prefix)
             if await current(conn, owner):
                 raise HTTPException(409, detail="active_session_exists")
             if payload.mode == "written":
@@ -291,11 +292,11 @@ def router(settings: Settings) -> APIRouter:
             if payload.mode != "written":
                 await issue(conn, row, state)
             await remember(conn, owner, payload.request_id, "start", digest, row["id"])
-            return await present(conn, await require_session(conn, owner, row["id"]))
+            return await present(conn, await require_session(conn, owner, row["id"]), prefix=prefix)
 
     @routes.put("/sessions/{session_id}/draft")
     async def draft(request: Request, session_id: UUID, payload: Draft) -> dict[str, Any]:
-        repo, learner = repo_learner(request, settings)
+        repo, learner = repo_learner(request)
         async with repo._pool.acquire() as conn, conn.transaction():
             owner = await owner_id(conn, learner)
             await lock_owner(conn, owner)
@@ -321,12 +322,12 @@ def router(settings: Settings) -> APIRouter:
                     "UPDATE sessions SET state=$2 WHERE id=$1 RETURNING *",
                     session_id, json.dumps(state, ensure_ascii=False),
                 )
-            return await present(conn, row)
+            return await present(conn, row, prefix=prefix)
 
     async def act(
         request: Request, session_id: UUID, payload: Action, action: str,
     ) -> dict[str, Any]:
-        repo, learner = repo_learner(request, settings)
+        repo, learner = repo_learner(request)
         data = {"session_id": session_id, **payload.model_dump(exclude={"request_id"})}
         async with repo._pool.acquire() as conn, conn.transaction():
             owner = await owner_id(conn, learner)
@@ -341,7 +342,8 @@ def router(settings: Settings) -> APIRouter:
                     row, item = await require_active_item(conn, owner, session_id, payload.item_id)
                     await apply_action(conn, row, item, action, data)
                 await remember(conn, owner, payload.request_id, action, digest, session_id)
-            return await present(conn, await require_session(conn, owner, session_id))
+            row = await require_session(conn, owner, session_id)
+            return await present(conn, row, prefix=prefix)
 
     @routes.post("/sessions/{session_id}/answer")
     async def answer(request: Request, session_id: UUID, payload: Answer) -> dict[str, Any]:
@@ -351,7 +353,7 @@ def router(settings: Settings) -> APIRouter:
     async def written_check(
         request: Request, session_id: UUID, item_id: UUID, revision: Annotated[int, Field(ge=1)],
     ) -> dict[str, Any]:
-        repo, learner = repo_learner(request, settings)
+        repo, learner = repo_learner(request)
         if not settings.oge_part2_enabled:
             raise HTTPException(409, detail="written_training_available_in_bot")
         async with repo._pool.acquire() as conn:
@@ -363,7 +365,8 @@ def router(settings: Settings) -> APIRouter:
             state["issue"], revision, request,
         )
         async with repo._pool.acquire() as conn:
-            return await present(conn, await require_session(conn, owner, session_id))
+            row = await require_session(conn, owner, session_id)
+            return await present(conn, row, prefix=prefix)
 
     @routes.post("/sessions/{session_id}/{action}")
     async def action_endpoint(
@@ -376,7 +379,7 @@ def router(settings: Settings) -> APIRouter:
     async def material(
         request: Request, session_id: UUID, item_id: UUID, index: int,
     ) -> Response:
-        repo, learner = repo_learner(request, settings)
+        repo, learner = repo_learner(request)
         row = await repo._pool.fetchrow(
             """SELECT p.snapshot,p.user_id FROM issued_problems p JOIN users u ON u.id=p.user_id
                JOIN sessions s ON s.id=p.session_id AND s.user_id=p.user_id
@@ -409,7 +412,7 @@ def router(settings: Settings) -> APIRouter:
 
     @routes.put("/league/membership")
     async def membership(request: Request, payload: Membership) -> dict[str, bool]:
-        repo, learner = repo_learner(request, settings)
+        repo, learner = repo_learner(request)
         async with repo._pool.acquire() as conn, conn.transaction():
             owner = await owner_id(conn, learner)
             await league_lock(conn)
@@ -424,7 +427,7 @@ def router(settings: Settings) -> APIRouter:
 
     @routes.post("/awards/seen")
     async def seen(request: Request, payload: SeenAwards) -> dict[str, bool]:
-        repo, learner = repo_learner(request, settings)
+        repo, learner = repo_learner(request)
         async with repo._pool.acquire() as conn, conn.transaction():
             owner = await owner_id(conn, learner)
             now = await conn.fetchval("SELECT clock_timestamp()")
@@ -433,7 +436,7 @@ def router(settings: Settings) -> APIRouter:
 
     @routes.put("/preferences")
     async def save_preferences(request: Request, payload: Preferences) -> dict[str, Any]:
-        repo, learner = repo_learner(request, settings)
+        repo, learner = repo_learner(request)
         data = {
             f"mini_app_{key}": val for key, val in
             payload.model_dump(exclude_none=True, exclude={"daily_goal"}).items()

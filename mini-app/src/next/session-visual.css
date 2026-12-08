@@ -206,7 +206,14 @@
   gap: .38rem;
 }
 .ln-result .ln-result-stats-live {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+}
+.ln-result-game {
+  display: grid;
+  gap: .45rem;
+}
+.ln-result-game .ln-result-stats-live {
+  margin-block: 0;
 }
 .ln-result .ln-result-stats div {
   padding: .62rem .25rem;

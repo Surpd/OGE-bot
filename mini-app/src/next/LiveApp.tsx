@@ -52,7 +52,7 @@ const ExamEntry = lazy(() => import("./ExamEntry"));
 const ServerSolve = lazy(() =>
   import("./server-solve").then((m) => ({ default: m.ServerSolve })),
 );
-const Studio = lazy(() => import("./Studio"));
+const Studio = import.meta.env.MODE === "pilot" ? null : lazy(() => import("./Studio"));
 const HybridHome = lazy(() => import("./HybridHome"));
 const hybrid = hybridOptions(location.search);
 type Start =
@@ -122,8 +122,9 @@ export default function LiveApp() {
     [compose, setCompose] = useState(false),
     [authKey, keyInput] = useState("");
   const [pending, setPending] = useState<Start | null>(null);
+  const [leaveLeagueWeek, setLeaveLeagueWeek] = useState<string>();
   const [revealId, setRevealId] = useState<string>();
-  const newAwards = data?.awards.filter((award) => award.earned && !award.seen_at).map((award) => award.id) ?? [];
+  const unseenAwards = data?.awards.filter((award) => award.earned && !award.seen_at) ?? [];
   const [recommendationChanged, setRecommendationChanged] = useState(false);
   const actionVersion = useRef(0);
   const solverBack = useRef<(() => void) | null>(null);
@@ -145,9 +146,6 @@ export default function LiveApp() {
   };
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const version = actionVersion.current;
-    const next = await api<Bootstrap>("/bootstrap", "GET", undefined, signal);
-    if (signal?.aborted) return;
-
     const resultId = location.hash.startsWith("#result?")
       ? new URLSearchParams(location.hash.split("?")[1]).get("session")
       : null;
@@ -160,6 +158,7 @@ export default function LiveApp() {
             signal,
           )
         : null;
+    const next = await api<Bootstrap>("/bootstrap", "GET", undefined, signal);
     if (signal?.aborted) return;
     if (version !== actionVersion.current) return;
     setData(next);
@@ -176,6 +175,27 @@ export default function LiveApp() {
     );
     setError("");
   }, []);
+  const gamePending = session?.result?.game_pending;
+  const pendingResultId = gamePending ? session?.id : undefined;
+  useEffect(() => {
+    if (screen !== "result" || !pendingResultId) return;
+    const ctrl = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const update = async () => {
+      try {
+        if (!document.hidden && !locked.current) {
+          const current = await api<ServerSolveSession>("/sessions/" + pendingResultId, "GET", undefined, ctrl.signal);
+          if (!current.result?.game_pending && !ctrl.signal.aborted) await refresh(ctrl.signal);
+        }
+      } catch {
+        // The next check can recover without replacing the saved learning result.
+      } finally {
+        if (!ctrl.signal.aborted) timer = setTimeout(() => void update(), 5000);
+      }
+    };
+    timer = setTimeout(() => void update(), 5000);
+    return () => { ctrl.abort(); clearTimeout(timer); };
+  }, [screen, pendingResultId, refresh]);
   useEffect(() => {
     const ctrl = new AbortController();
     const update = () => {
@@ -339,7 +359,10 @@ export default function LiveApp() {
     .filter((a) => !a.earned && a.target > 0)
     .sort((a, b) => b.current / b.target - a.current / a.target)[0];
   const reveal = data?.awards.find((award) => award.id === revealId);
-  const obtained = data?.awards.find((a) => a.id === newAwards[0]);
+  const resultAwards = (session?.result?.award_ids ?? []).flatMap((id) => {
+    const award = data?.awards.find((candidate) => candidate.id === id);
+    return award && !award.seen_at ? [award] : [];
+  });
   const markSeen = useCallback(async (id: string) => {
     try {
       await api("/awards/seen", "POST", { ids: [id] });
@@ -396,7 +419,7 @@ export default function LiveApp() {
             <Suspense fallback={<p role="status">Открываем раздел…</p>}>
               {hybridHome && (
                 <HybridHome
-                  data={liveHybridData(data, session, device.prefs.count, busy, newAwards, recommendationChanged)}
+                  data={liveHybridData(data, session, device.prefs.count, busy, [], recommendationChanged)}
                   go={jump}
                   onPersonal={personal}
                   motion={data.preferences.motion}
@@ -528,12 +551,12 @@ export default function LiveApp() {
                     loadMaterial={loadMaterial}
                     refresh={refresh}
                     exit={() => session.status === "active" ? leaveSolver("practice") : goScreen(session.mode === "exam" ? "exam" : "practice")}
-                    awardAction={obtained && (
-                      <button className="nx-award-alert" type="button" onClick={() => setRevealId(obtained.id)}>
-                        <span>Открыта награда<strong>{describeAward(obtained, data.awards).title}</strong></span>
+                    awardAction={resultAwards.map((award) => (
+                      <button key={award.id} className="nx-award-alert" type="button" onClick={() => setRevealId(award.id)}>
+                        <span>Открыта награда<strong>{describeAward(award, data.awards).title}</strong></span>
                         <span>Посмотреть <ChevronRight size={16} aria-hidden="true" /></span>
                       </button>
-                    )}
+                    ))}
                   />
                 ) : (
                   <>
@@ -547,6 +570,7 @@ export default function LiveApp() {
               {screen === "exam" && (
                 <ExamEntry
                   title="Первая часть ОГЭ"
+                  instructions="№1–19 идут по порядку. Ответ можно сохранить или пропустить. После перехода изменить его нельзя. При сдаче ты увидишь первичный балл. XP за пробник не начисляется."
                   taskTotal={data.capabilities.exam_max}
                   scoreMaximum={data.capabilities.exam_max}
                   history={data.progress.exams?.slice(0, 3).map((run) => ({
@@ -556,20 +580,34 @@ export default function LiveApp() {
                     score: run.score,
                     maximum: run.max_points,
                   }))}
+                  readResult={async (id) => {
+                    const archived = await api<ServerSolveSession>("/sessions/" + id, "GET");
+                    if (archived.result?.exam_score == null || archived.result.exam_max == null) throw new Error("Missing exam result");
+                    return { correct: archived.result.exam_score, total: archived.result.exam_max,
+                      missed: archived.result.exam_max - archived.result.exam_score };
+                  }}
                   resume={live?.activeMode === "exam" ? () => jump("solve") : undefined}
                   start={() => void start({ mode: "exam" })}
                   busy={busy}
                 />
               )}
               {arenaScreen && <LiveArena game={game} awards={data.awards} screen={screen} busy={busy}
-                toggleRank={() => void perform(async () => {
-                  await api("/league/membership", "PUT", { participate: !game.league.opted_in, ends_on: game.league.ends_on });
+                joinLeague={() => void perform(async () => {
+                  await api("/league/membership", "PUT", { participate: true, ends_on: game.league.ends_on });
                   await refresh();
                 })}
+                requestLeave={() => setLeaveLeagueWeek(game.league.ends_on)}
+                train={personal}
+                hasActiveTraining={active}
                 startChallenge={() => void start({ mode: "challenge" })} />}
               {screen === "profile" && <section className="nx-profile">
                 <ProfileHeading onSettings={() => jump("settings")} />
                 <ProfileIdentity {...data.preferences} xp={game.xp} streak={game.streak} />
+                {unseenAwards.length > 0 && <button className="nx-award-alert" type="button" onClick={() => jump("awards")}>
+                  <span>{unseenAwards.some((award) => award.origin === "restored")
+                    ? "Награды за прошлые занятия восстановлены" : "Непросмотренные награды"}</span>
+                  <span>{unseenAwards.length} <ChevronRight size={16} aria-hidden="true" /></span>
+                </button>}
                 <Shelf awards={data.awards} ids={data.preferences.favorites} />
                 <StudyShortcuts />
               </section>}
@@ -633,6 +671,7 @@ export default function LiveApp() {
                   </div>
                   <fieldset className="nx-goal-choices">
                     <legend>Дневная цель</legend>
+                    <p>Ответь на выбранное число разных заданий за день. Попытка с ошибкой тоже считается.</p>
                     {[3, 5, 10].map((n) => (
                       <button
                         key={n}
@@ -673,10 +712,6 @@ export default function LiveApp() {
                   onPin={(favorites) => preference({ favorites })}
                 />
               )}
-              {screen === "home" && obtained && <button className="nx-award-alert" onClick={() => setRevealId(obtained.id)}>
-                <span>Новое в коллекции<strong>{describeAward(obtained, data.awards).title}</strong></span>
-                <span>{newAwards.length} <ChevronRight size={16} /></span>
-              </button>}
               {reveal && (
                 <Reveal
                   award={reveal}
@@ -688,7 +723,7 @@ export default function LiveApp() {
                   }}
                 />
               )}
-              {screen === "studio" && <Studio />}
+              {screen === "studio" && Studio && <Studio />}
             </Suspense>
           )}
         </main>
@@ -719,6 +754,25 @@ export default function LiveApp() {
             </ol>
           ) : null}
           <Action onPress={personal}>{active ? "Продолжить" : "Начать"}</Action>
+        </Sheet>
+        <Sheet
+          open={!!leaveLeagueWeek}
+          onOpenChange={(opened) => { if (!opened) setLeaveLeagueWeek(undefined); }}
+          title="Выйти из рейтинга?"
+        >
+          <p>Твоё место скроется, а новые очки перестанут идти в зачёт. Если вернёшься
+            до конца недели, набранные очки сохранятся. Для итогового места нужно
+            оставаться в рейтинге к закрытию недели.</p>
+          <Action onPress={() => setLeaveLeagueWeek(undefined)}>Остаться в рейтинге</Action>
+          <button className="nx-inline" type="button" disabled={busy} onClick={() => {
+            if (!leaveLeagueWeek) return;
+            const endsOn = leaveLeagueWeek;
+            setLeaveLeagueWeek(undefined);
+            void perform(async () => {
+              await api("/league/membership", "PUT", { participate: false, ends_on: endsOn });
+              await refresh();
+            });
+          }}>Подтвердить выход</button>
         </Sheet>
         <Sheet
           open={!!pending}

@@ -4,6 +4,11 @@
 __pycache__
 .pytest_cache
 tests
+mini-app/node_modules
+mini-app/dist
+mini-app/dist-pilot
+mini-app/next-docs
+mini-app/screenshots
 atlas/*
 !atlas/part2/
 atlas/part2/cards/

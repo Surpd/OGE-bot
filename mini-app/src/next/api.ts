@@ -1,7 +1,9 @@
 import type { LivePractice } from "./practice-model";
 import type { LiveProgressData } from "./live-progress-model";
 import type { ServerSolveSession } from "./server-solve";
-export const apiRoot = "/api/mini-app/v1";
+export const apiRoot = import.meta.env.MODE === "pilot"
+  ? "/api/mini-app/pilot/v1"
+  : "/api/mini-app/v1";
 export type Meter = { progress: number; target: number };
 export type LiveAward = {
   id: string;
@@ -9,6 +11,7 @@ export type LiveAward = {
   target: number;
   earned: boolean;
   seen_at?: string | null;
+  origin?: "session" | "event" | "restored" | "bot" | "legacy" | null;
   earned_at?: string | null;
 };
 export interface Bootstrap {
@@ -44,7 +47,11 @@ export interface Bootstrap {
       ends_on: string;
       tier?: "bronze" | "silver" | "gold" | "diamond";
       tier_index?: number;
-      last_result?: { week: string; rank: number | null; xp: number; participants: number } | null;
+      last_result?: {
+        week: string; rank: number | null; xp: number; participants: number;
+        tier: "bronze" | "silver" | "gold" | "diamond";
+        next_tier: "bronze" | "silver" | "gold" | "diamond";
+      } | null;
       promotion_boundary?: number | null;
       entries: { name: string; xp: number; rank: number; is_you: boolean }[];
     };
@@ -69,7 +76,7 @@ export const liveMode =
   !!telegramData ||
   launchParams.has("tgWebAppVersion") ||
   new URLSearchParams(location.search).get("mode") === "server";
-export const supportsLocal = loopback && !telegramData;
+export const supportsLocal = import.meta.env.MODE !== "pilot" && loopback && !telegramData;
 export function setLocalKey(value: string) {
   if (supportsLocal) localKey = value;
 }
@@ -182,6 +189,8 @@ export async function uploadPhoto(
 }
 export function errorLabel(e: unknown) {
   if (e instanceof ApiError) {
+    if (e.detail === "pilot_access_denied")
+      return "Доступ к тестовой версии открыт только участникам пилота.";
     if (e.status === 401 || e.status === 403)
       return "Открой приложение из Telegram, чтобы подтвердить учётную запись.";
     if (e.detail === "league_week_changed")

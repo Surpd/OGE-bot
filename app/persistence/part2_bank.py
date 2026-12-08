@@ -18,11 +18,11 @@ def figure(path: str, root: Path = ATLAS) -> bytes:
 
 
 def load_bank(root: Path = ATLAS) -> tuple[list[dict[str, Any]], list[tuple[str, int, str, str]]]:
-    subtypes = json.loads((root / "taxonomy.json").read_text())["subtypes"]
+    subtypes = json.loads((root / "taxonomy.json").read_text(encoding="utf-8"))["subtypes"]
     expected = {tid: item for item in subtypes for tid in item["card_ids"]}
     seen: set[str] = set()
     cards = []
-    for line in (root / "tasks.jsonl").read_text().splitlines():
+    for line in (root / "tasks.jsonl").read_text(encoding="utf-8").splitlines():
         task = json.loads(line)
         tid = task["task_id"]
         subtype = expected.get(tid)
@@ -46,7 +46,7 @@ def load_bank(root: Path = ATLAS) -> tuple[list[dict[str, Any]], list[tuple[str,
 async def import_bank(connection: asyncpg.Connection, root: Path = ATLAS) -> int:
     subtypes, cards = load_bank(root)
     taxonomy = {item["subtype_id"]: item for item in subtypes}
-    approved = json.loads((root / "reviewed_versions.json").read_text())
+    approved = json.loads((root / "reviewed_versions.json").read_text(encoding="utf-8"))
     async with connection.transaction():
         await connection.execute("SELECT pg_advisory_xact_lock(202725)")
         for item in subtypes:

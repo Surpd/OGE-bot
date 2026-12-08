@@ -23,7 +23,7 @@ TERRITORIES = {
     "scenarios": range(1, 6), "algebra": range(6, 15), "geometry": range(15, 20),
 }
 CORRECTIONS = """
-    SELECT min(a.occurred) AS occurred
+    SELECT DISTINCT ON (a.variant) a.occurred,a.source_type,a.source
     FROM mini_app_activity a
     WHERE a.owner=$1 AND a.mode IN ('replay','mistakes') AND a.outcome='correct'
       AND a.variant<>''
@@ -33,7 +33,7 @@ CORRECTIONS = """
             AND original.mode NOT IN ('replay','mistakes')
             AND original.occurred < date_trunc('day', a.occurred, 'Europe/Moscow')
       )
-    GROUP BY a.variant
+    ORDER BY a.variant,a.occurred,a.source_type,a.source,a.ordinal
 """
 
 
@@ -88,50 +88,79 @@ async def metric_events(
 ) -> list[asyncpg.Record]:
     events: list[asyncpg.Record] = await conn.fetch(
         f"""WITH corrections AS ({CORRECTIONS}), days AS (
-               SELECT min(occurred) AS occurred
+               SELECT DISTINCT ON ((occurred AT TIME ZONE 'Europe/Moscow')::date)
+                      occurred,source_type,source
                FROM mini_app_activity
-               WHERE owner=$1 GROUP BY (occurred AT TIME ZONE 'Europe/Moscow')::date
-           ), events AS (
-               SELECT occurred,'xp' AS metric,points AS amount FROM mini_app_xp
+               WHERE owner=$1
+               ORDER BY (occurred AT TIME ZONE 'Europe/Moscow')::date,
+                        occurred,source_type,source,ordinal
+           ), facts AS (
+               SELECT occurred,'xp' AS metric,points AS amount,source_type,source FROM mini_app_xp
                WHERE owner=$1 AND points>0
                UNION ALL
-               SELECT occurred,'independent',1 FROM mini_app_xp WHERE owner=$1 AND independent
+               SELECT occurred,'independent',1,source_type,source
+               FROM mini_app_xp WHERE owner=$1 AND independent
                UNION ALL
-               SELECT occurred,'corrections',1 FROM corrections
+               SELECT occurred,'corrections',1,source_type,source FROM corrections
                UNION ALL
-               SELECT occurred,'streak',1 FROM days
+               SELECT occurred,'streak',1,source_type,source FROM days
                UNION ALL
-               SELECT occurred,'daily',1 FROM mini_app_daily_results WHERE owner=$1 AND correct
+               SELECT d.occurred,'daily',1,a.source_type,a.source
+               FROM mini_app_daily_results d
+               LEFT JOIN LATERAL (
+                   SELECT source_type,source FROM mini_app_activity
+                   WHERE owner=$1 AND occurred=d.occurred AND mode='challenge'
+                     AND outcome='correct' ORDER BY source_type,source,ordinal LIMIT 1
+               ) a ON true WHERE d.owner=$1 AND d.correct
+           ), events AS (
+               SELECT f.occurred,f.metric,f.amount,s.id AS session_id FROM facts f
+               LEFT JOIN issued_problems p ON p.user_id=$1
+                 AND p.id=CASE WHEN f.source_type='ordinary' THEN f.source::uuid END
+               LEFT JOIN sessions s ON s.id=p.session_id AND s.mode='mini_app'
                UNION ALL
-               SELECT finished_at,'runs',1 FROM sessions WHERE user_id=$1 AND mode='mini_app'
+               SELECT finished_at,'runs',1,id FROM sessions WHERE user_id=$1 AND mode='mini_app'
                  AND state->>'status'='completed'
                  AND state->>'mode' IN ('personal','mixed','number','custom','scenario')
                  AND (state #>> '{{result,correct}}')::int>0
                UNION ALL
-               SELECT finished_at,'exam',(state #>> '{{result,exam_score}}')::int
+               SELECT finished_at,'exam',(state #>> '{{result,exam_score}}')::int,id
                FROM sessions WHERE user_id=$1 AND mode='mini_app' AND state->>'mode'='exam'
                  AND state->>'status'='completed'
            )
-           SELECT * FROM events WHERE occurred <= $2 ORDER BY occurred,metric""",
+           SELECT * FROM events WHERE occurred <= $2
+           ORDER BY occurred,metric,session_id NULLS FIRST""",
         owner, now,
     )
     return events
 
 
-async def territory_awards(conn: asyncpg.Connection, owner: UUID) -> dict[str, datetime]:
+async def territory_awards(
+    conn: asyncpg.Connection, owner: UUID,
+) -> dict[str, tuple[datetime, UUID | None]]:
     from app.bot.adaptive import catalog
 
     confirmed = await conn.fetch(
-        """SELECT skill,to_timestamp((state->>'confirmed_at')::double precision) AS at
-           FROM adaptive_skills WHERE owner=$1 AND state->>'stage'='confirmed'
-           AND state->>'confirmed_at' IS NOT NULL""", owner,
+        """SELECT k.skill,to_timestamp((k.state->>'confirmed_at')::double precision) AS at,
+                  evidence.session_id
+           FROM adaptive_skills k LEFT JOIN LATERAL (
+               SELECT p.session_id FROM adaptive_evidence e
+               JOIN issued_problems p ON p.user_id=e.owner
+                 AND p.id=CASE WHEN e.source='ordinary' THEN e.task::uuid END
+               WHERE e.owner=k.owner AND e.skill=k.skill AND e.mini_app_delta IS NOT NULL
+                 AND e.occurred=to_timestamp((k.state->>'confirmed_at')::double precision)
+                 AND e.reason IN ('gap_closed','skill_confirmed')
+               ORDER BY e.task LIMIT 1
+           ) evidence ON true
+           WHERE k.owner=$1 AND k.state->>'stage'='confirmed'
+             AND k.state->>'confirmed_at' IS NOT NULL""", owner,
     )
-    dates = {row["skill"]: row["at"] for row in confirmed}
+    dates = {row["skill"]: (row["at"], row["session_id"]) for row in confirmed}
     awards = {}
     for area, numbers in TERRITORIES.items():
         families = {skill for skill, number in catalog().items() if number in numbers}
         if families and families.issubset(dates):
-            awards[f"territory-{area}"] = max(dates[skill] for skill in families)
+            last = max(families, key=lambda skill: (dates[skill][0], skill))
+            awards[f"territory-{area}"] = dates[last]
     return awards
 
 
@@ -141,11 +170,12 @@ async def earn(
     activation = await season_activation(conn, now)
     totals: Counter[str] = Counter()
     periods: Counter[str] = Counter()
-    met: dict[str, datetime] = {}
+    met: dict[str, tuple[datetime, UUID | None]] = {}
     streak = 0
     previous_day = None
     for event in await metric_events(conn, owner, now):
         metric, at, amount = event["metric"], event["occurred"], event["amount"]
+        origin = at, event["session_id"]
         day = at.astimezone(MOSCOW).date()
         if metric == "streak":
             streak = streak + 1 if previous_day == day - timedelta(days=1) else 1
@@ -157,7 +187,7 @@ async def earn(
             totals[metric] += amount
         for target in TARGETS[metric]:
             if totals[metric] >= target:
-                met.setdefault(f"{metric}-{target}", at)
+                met.setdefault(f"{metric}-{target}", origin)
         if metric == "independent":
             key, limit = f"daily:{day}:independent_three", 3
         elif metric == "corrections":
@@ -169,13 +199,14 @@ async def earn(
             continue
         periods[key] += amount
         if periods[key] >= limit:
-            met.setdefault(key, at)
+            met.setdefault(key, (at, None) if metric == "xp" else origin)
     met.update(await territory_awards(conn, owner))
     await conn.executemany(
-        """INSERT INTO mini_app_awards(owner,award_id,earned_at) VALUES($1,$2,$3)
-           ON CONFLICT(owner,award_id) DO UPDATE SET earned_at=excluded.earned_at
+        """INSERT INTO mini_app_awards(owner,award_id,earned_at,earned_session) VALUES($1,$2,$3,$4)
+           ON CONFLICT(owner,award_id) DO UPDATE SET earned_at=excluded.earned_at,
+               earned_session=excluded.earned_session
            WHERE excluded.earned_at<mini_app_awards.earned_at""",
-        [(owner, key, at) for key, at in met.items()],
+        [(owner, key, at, session) for key, (at, session) in met.items()],
     )
     return dict(totals)
 
@@ -220,8 +251,17 @@ async def achievement_progress(
     for tier in TIERS[1:]:
         progress.append({"id": f"league-promotion-{tier}", "current": 0, "target": 1})
     rows = await conn.fetch(
-        """SELECT award_id,earned_at,seen_at FROM mini_app_awards
-           WHERE owner=$1 AND award_id NOT LIKE 'dailyPerfect-%' ORDER BY award_id""", owner,
+        """SELECT r.award_id,r.earned_at,r.seen_at,
+                  CASE WHEN r.earned_session IS NOT NULL THEN 'session'
+                       WHEN r.award_id LIKE 'league-%' OR r.award_id LIKE 'season:%' THEN 'event'
+                       WHEN r.earned_at < (SELECT started_at FROM mini_app_season_epoch)
+                         THEN 'restored'
+                       WHEN EXISTS(SELECT FROM mini_app_activity a WHERE a.owner=r.owner
+                                   AND a.occurred=r.earned_at AND a.channel='bot') THEN 'bot'
+                       ELSE 'legacy'
+                  END AS origin
+           FROM mini_app_awards r
+           WHERE r.owner=$1 AND r.award_id NOT LIKE 'dailyPerfect-%' ORDER BY r.award_id""", owner,
     )
     earned = {row["award_id"]: row for row in rows}
     for entry in progress:
@@ -229,11 +269,12 @@ async def achievement_progress(
         entry["earned"] = row is not None
         entry["earned_at"] = row["earned_at"] if row else None
         entry["seen_at"] = row["seen_at"] if row else None
+        entry["origin"] = row["origin"] if row else None
         if row and entry["id"].startswith("league-"):
             entry["current"] = 1
     for award_id, row in earned.items():
         progress.append({
             "id": award_id, "current": 1, "target": 1, "earned": True,
-            "earned_at": row["earned_at"], "seen_at": row["seen_at"],
+            "earned_at": row["earned_at"], "seen_at": row["seen_at"], "origin": row["origin"],
         })
     return progress

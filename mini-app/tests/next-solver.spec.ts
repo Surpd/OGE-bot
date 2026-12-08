@@ -474,14 +474,27 @@ test("серверная практика показывает реакции и
   });
   await page.route("**/api/mini-app/v1/sessions/*/next", async (route) => {
     bootstrap.active_session = null;
-    bootstrap.awards = [{ id: "runs-1", current: 1, target: 1, earned: true }];
+    bootstrap.awards = [
+      { id: "runs-1", current: 1, target: 1, earned: true },
+      { id: "independent-1", current: 1, target: 1, earned: true },
+      { id: "streak-2", current: 2, target: 2, earned: true },
+    ];
     await route.fulfill({
       json: {
         ...session,
         status: "completed",
         result: {
           correct: 1, total: 1, independent: 0, xp: 0,
-          learning_changes: [{ family_id: item.family_id, title: item.title, before: "check", after: "practice", practice: 1 }],
+          award_ids: ["runs-1", "independent-1"],
+          learning_details: [{
+            family_id: item.family_id, title: item.title, target: 3,
+            with_hint: 1, without_hint: 2, retried: 1,
+            steps: [
+              { before: { stage: "practice", practice: 2 }, after: { stage: "gap", practice: 0 } },
+              { before: { stage: "gap", practice: 0 }, after: { stage: "practice", practice: 1 } },
+              { before: { stage: "practice", practice: 1 }, after: { stage: "practice", practice: 2 } },
+            ],
+          }],
         },
       },
     });
@@ -504,13 +517,46 @@ test("серверная практика показывает реакции и
   await expect(page.locator('[data-bop-event="repair"]')).toBeVisible();
   await page.getByRole("button", { name: "К результату" }).click();
   await expect(page.getByRole("heading", { name: "Изменения по типам" })).toBeVisible();
-  await expect(page.getByText("Было «Нужно проверить» · Стало «Закрепляется»")).toBeVisible();
+  await expect(page.getByText("2/3 → 0/3 → 1/3 → 2/3")).toBeVisible();
+  await expect(page.getByText("Серия прервана и восстановлена")).toBeVisible();
+  await expect(page.getByText("Верно с подсказкой — 1 · без подсказки — 2")).toBeVisible();
   await capture(page, "09-live-learning-result-fixture");
-  await page.getByRole("button", { name: /Открыта награда/ }).click();
+  const resultAwards = page.getByRole("button", { name: /Открыта награда/ });
+  await expect(resultAwards).toHaveCount(2);
+  await resultAwards.first().click();
   const reveal = page.getByRole("dialog", { name: "Новая награда" });
   await expect(reveal).toBeVisible({ timeout: 15_000 });
   await capture(page, "award-reveal-fixture");
   await reveal.getByRole("button", { name: "Готово" }).click();
   await expect(reveal).toBeHidden();
   await expect(page.getByRole("heading", { name: "Тренировка завершена" })).toBeVisible();
+  await expect(resultAwards).toHaveCount(1);
+});
+
+test("итог обновляет запоздалый XP и сохраняет учебный результат", async ({ page }) => {
+  const session: ServerSolveSession = {
+    id: "6c8daeef-f2dc-4640-829e-8ef70a711dac", mode: "number", status: "completed",
+    position: 1, count: 1,
+  };
+  const bootstrap = liveBootstrap(session);
+  bootstrap.active_session = null;
+  bootstrap.awards = [{ id: "streak-30", current: 30, target: 30, earned: true, origin: "restored" }];
+  let credited = false;
+  await page.route("**/api/mini-app/v1/sessions/" + session.id, (route) => route.fulfill({
+    json: {
+      ...session,
+      result: { correct: 1, total: 1, independent: 1, xp: credited ? 10 : 0,
+        xp_pending: !credited, game_pending: !credited, award_ids: [] },
+    },
+  }));
+  await openLive(page, bootstrap, "result?session=" + session.id);
+  await expect(page.getByText("XP начисляются")).toBeVisible();
+  await expect(page.getByText("+0", { exact: true })).toHaveCount(0);
+  await expect(page.locator(".ln-result-score")).toHaveText("1 из 1");
+  credited = true;
+  await expect(page.getByText("+10", { exact: true })).toBeVisible({ timeout: 12_000 });
+  await expect(page.locator(".ln-result-score")).toHaveText("1 из 1");
+  await expect(page.getByRole("button", { name: /Открыта награда/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Профиль", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Награды за прошлые занятия восстановлены/ })).toBeVisible();
 });

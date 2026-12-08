@@ -165,7 +165,7 @@ function TrainingMenu({ choices }: {
   choices: {
     personal: () => void; mistakes: () => void; mixed: () => void; custom: () => void; exam: () => void;
     personalAvailable: boolean; resumePersonal: boolean; resumeExam: boolean;
-    mistakeCount?: number; selectedCount: number; busy: boolean;
+    live: boolean; mistakeCount?: number; selectedCount: number; busy: boolean;
   };
 }) {
   return <div className="pp-training">
@@ -183,7 +183,7 @@ function TrainingMenu({ choices }: {
     </article>
     <div className="pp-mode-grid">
       {([
-        ["errors", "Работа над ошибками", choices.mistakeCount === 0 ? "Пока нет заданий" : "", choices.mistakeCount || undefined, choices.mistakes],
+        ["errors", "Работа над ошибками", choices.mistakeCount === 0 ? "Пока нет заданий" : choices.live ? "Повтор без XP" : "", choices.mistakeCount || undefined, choices.mistakes],
         ["mixed", "Смешанная", "Разные номера ОГЭ", undefined, choices.mixed],
         ["custom", "Своя подборка", choices.selectedCount ? "Выбрано типов" : "Выбери типы", choices.selectedCount || undefined, choices.custom],
         ["exam", "Пробники", choices.resumeExam ? "Есть незавершённый" : "Экзамен", undefined, choices.exam],
@@ -368,7 +368,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
         <p className="pp-map-end"><CircleCheck size={19}/> Все номера ОГЭ</p>
       </>}
     </> : <TrainingMenu choices={{
-      personal, personalAvailable, resumePersonal, mistakeCount, busy,
+      personal, personalAvailable, resumePersonal, mistakeCount, busy, live: !!live,
       resumeExam: (live ? live.activeMode : state.active?.mode) === "exam",
       selectedCount: drafts.custom?.selected?.length ?? 0,
       mixed: () => setMixOpen(true),
@@ -420,6 +420,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
             {masks.map(({ id, number, title }) => <option key={id} value={id}>{number ? "№" + number : "№1–5"} · {title}</option>)}
           </select>
         </label>}
+        {live && (node?.number ?? 0) >= 20 && <p>Письменное решение оценивается отдельно, по шкале задания. XP за него не начисляется.</p>}
         {detail && <fieldset className="pp-families">
           <legend>Типы заданий</legend>
           {!!shownFamilies.length && <div className="pp-select-actions">

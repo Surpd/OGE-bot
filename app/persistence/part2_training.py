@@ -13,7 +13,7 @@ from app.persistence.part2_bank import ATLAS
 
 @cache
 def _rotation_groups(number: int) -> str:
-    catalog = json.loads((ATLAS / "rotation.json").read_text())
+    catalog = json.loads((ATLAS / "rotation.json").read_text(encoding="utf-8"))
     active_groups = {
         group["id"]
         for subtype, groups in catalog.items()

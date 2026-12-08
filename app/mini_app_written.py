@@ -81,7 +81,7 @@ async def read_written(
 
 
 def present_written(
-    row: asyncpg.Record, state: dict[str, Any], work: asyncpg.Record,
+    row: asyncpg.Record, state: dict[str, Any], work: asyncpg.Record, *, prefix: str,
 ) -> dict[str, Any]:
     card = json.loads(work["payload"])
     result = json.loads(work["grade"]) if work["grade"] else {}
@@ -99,7 +99,7 @@ def present_written(
     materials = [
         {"kind": "image", "id": str(index),
          "title": "Чертёж к условию" if visual["role"] == "condition" else "Рисунок к разбору",
-         "url": f"/api/mini-app/v1/sessions/{row['id']}/items/{state['item_id']}/materials/{index}"}
+         "url": f"{prefix}/sessions/{row['id']}/items/{state['item_id']}/materials/{index}"}
         for index, visual in enumerate(card["visuals"]) if visual["role"] in material_roles
     ]
     return {

@@ -11,6 +11,16 @@ import "./learning.css";
 import "./session-visual.css";
 
 type ServerMaterial = { kind: "image"; id: string; title: string; url: string };
+type SkillState = { stage: string; practice: number };
+type SkillResult = {
+  family_id: string;
+  title: string;
+  target: number;
+  steps: { before: SkillState; after: SkillState; reason?: string | null }[];
+  with_hint: number;
+  without_hint: number;
+  retried: number;
+};
 
 export type ServerSolveItem = {
   id: string;
@@ -61,11 +71,15 @@ export type ServerSolveSession = {
     total: number;
     independent: number;
     xp: number;
+    xp_pending?: boolean;
+    game_pending?: boolean;
+    award_ids?: string[];
     exam_score?: number;
     exam_max?: number;
     written_score?: number | null;
     written_max?: number;
     learning_changes?: { family_id: string; title: string; before: string; after: string; practice: number }[];
+    learning_details?: SkillResult[];
   } | null;
 };
 
@@ -468,6 +482,54 @@ const stageLabel: Record<string, string> = {
   reopened: "Нужно потренировать снова",
 };
 
+function SkillProgress({ skill }: { skill: SkillResult }) {
+  const stages: string[][] = [];
+  const sequences: number[][] = [];
+  for (const { before, after } of skill.steps) {
+    if (before.stage !== after.stage) {
+      const last = stages.at(-1);
+      if (last?.at(-1) === before.stage) last.push(after.stage);
+      else stages.push([before.stage, after.stage]);
+    }
+    if (before.practice !== after.practice) {
+      const last = sequences.at(-1);
+      if (last?.at(-1) === before.practice) last.push(after.practice);
+      else sequences.push([before.practice, after.practice]);
+    }
+  }
+  const reasons = new Set(skill.steps.map((step) => step.reason));
+  let interrupted = false;
+  let recovered = false;
+  for (const path of sequences) {
+    let lostAt = 0;
+    for (let index = 1; index < path.length; index++) {
+      if (path[index] < path[index - 1]) {
+        interrupted = true;
+        recovered = false;
+        lostAt = Math.max(lostAt, path[index - 1]);
+      } else if (lostAt > 0 && path[index] >= lostAt) {
+        recovered = true;
+        lostAt = 0;
+      }
+    }
+  }
+  const notes = [
+    interrupted && (recovered || reasons.has("gap_closed") ? "Серия прервана и восстановлена" : "Серия прервана"),
+    reasons.has("gap_closed") ? "Прежняя ошибка исправлена, навык закреплён" : reasons.has("skill_confirmed") && "Навык закреплён",
+    reasons.has("independent_review") && "Снова получилось после перерыва",
+  ].filter(Boolean);
+  return (
+    <li>
+      <strong>{skill.title}</strong>
+      {stages.map((path, index) => <span key={index}>{path.map((stage) => stageLabel[stage] ?? stageLabel.unchecked).join(" → ")}</span>)}
+      {notes.length > 0 && <span>{notes.join(" · ")}</span>}
+      {sequences.map((path, index) => <span key={index}>{path.map((value) => Math.min(value, skill.target) + "/" + skill.target).join(" → ")}</span>)}
+      {skill.with_hint > 0 && <small>Верно с подсказкой — {skill.with_hint} · без подсказки — {skill.without_hint}</small>}
+      {skill.retried > 0 && <small>Верно после ошибки в этой тренировке — {skill.retried}</small>}
+    </li>
+  );
+}
+
 export function ServerSolve(props: ServerSolveProps) {
   const { session, exit, awardAction } = props;
   if (session.status === "active" && session.item) {
@@ -479,7 +541,10 @@ export function ServerSolve(props: ServerSolveProps) {
   const scoredResult = session.mode === "exam" || hasWrittenResult;
   const scoreMaximum = scoredResult ? result?.exam_max ?? result?.written_max : result?.total;
   const changes = result?.learning_changes ?? [];
-  const mastered = changes.some((change) => change.after === "confirmed");
+  const details = result?.learning_details ?? [];
+  const mastered = details.some((skill) => skill.steps.some((step) =>
+    step.reason === "skill_confirmed" || step.reason === "gap_closed"))
+    || changes.some((change) => change.after === "confirmed");
   const strong = result && result.total > 0 && result.total === result.independent;
   return (
     <section className="ln-screen ln-result">
@@ -500,18 +565,16 @@ export function ServerSolve(props: ServerSolveProps) {
                   <p>{scoredResult ? "Баллы ОГЭ" : "Верных ответов"}</p>
                 </>
               )}
+              {!hasWrittenResult && <p>Самостоятельно — {result.independent}</p>}
             </div>
             <div className="ln-result-pose"><BopBeat event={mastered ? "mastery" : strong ? "strong" : "finish"} /></div>
           </div>
-          {!hasWrittenResult && <div className="ln-result-stats ln-result-stats-live">
-            <div><strong>{result.independent}</strong><small>Самостоятельно</small></div>
-            <div><strong>+{result.xp}</strong><small>Опыт, XP</small></div>
-          </div>}
-          {awardAction}
-          {!hasWrittenResult && session.mode !== "exam" && (
+          {!hasWrittenResult && session.mode !== "exam" && (details.length > 0 || changes.length > 0) && (
             <section className="ln-comparison ln-result-evidence">
               <h2>Изменения по типам</h2>
-              {!!changes.length && <ul className="ln-skill-changes">
+              {details.length > 0 ? <ul className="ln-skill-changes">
+                {details.map((skill) => <SkillProgress key={skill.family_id} skill={skill} />)}
+              </ul> : <ul className="ln-skill-changes">
                 {changes.map((change) => (
                   <li key={change.family_id}>
                     <strong>{change.title}</strong>
@@ -521,9 +584,17 @@ export function ServerSolve(props: ServerSolveProps) {
                   </li>
                 ))}
               </ul>}
-              <p>Сервер показывает переходы между этапами. Изменения внутри этапа пока недоступны.</p>
             </section>
           )}
+          {(!hasWrittenResult || awardAction) && <section aria-label="Игровой итог" className="ln-result-game">
+            {!hasWrittenResult && <div className="ln-result-stats ln-result-stats-live">
+              <div aria-live="polite">
+                <strong>{result.xp_pending ? "…" : "+" + result.xp}</strong>
+                <small>{result.xp_pending ? "XP начисляются" : "Игровой опыт, XP"}</small>
+              </div>
+            </div>}
+            {awardAction}
+          </section>}
         </>
       )}
       <button className="ln-primary" type="button" onClick={exit}>

@@ -47,3 +47,7 @@
 .pp-exam-history li { justify-content:space-between; }
 .pp-exam-history li .pp-exam-score { font:600 1.3rem/1 Oswald, sans-serif; white-space:nowrap; }
 .pp-exam-history li .pp-exam-score small { display:inline; font-size:.85em; }
+
+.pp-exam-instructions { line-height: 1.5; margin: 0; }
+
+.pp-exam-history-open { font: inherit; font-weight: 700; color: inherit; text-align: start; padding: 8px 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px; }

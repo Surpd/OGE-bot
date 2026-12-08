@@ -14,6 +14,7 @@ try {
 }
 await mkdir(join(destination, "polish"), { recursive: true });
 await Promise.all([
+  cp(join(source, "pilot"), join(destination, "pilot"), { recursive: true }),
   cp(join(source, "integration"), join(destination, "integration"), { recursive: true }),
   cp(join(source, "candidate"), join(destination, "candidate"), { recursive: true }),
   cp(join(source, "home-final"), join(destination, "home-final"), { recursive: true }),
