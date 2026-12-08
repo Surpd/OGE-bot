@@ -61,7 +61,10 @@ CREATE TABLE IF NOT EXISTS adaptive_grade_reviews (
 ALTER TABLE adaptive_grade_reviews ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON adaptive_grade_reviews FROM PUBLIC;
 CREATE OR REPLACE VIEW adaptive_learning_events WITH (security_invoker=true) AS
- SELECT e.*,CASE WHEN o.task IS NOT NULL THEN 'similar' ELSE e.source END AS activity,
+ SELECT e.owner,e.skill,e.number,e.source,e.task,e.ordinal,e.variant,e.occurred,e.outcome,
+        e.assisted,e.used_hint,e.solution_before,e.attempt,e.score,e.grade_status,
+        e.reason,e.stage_after,e.policy,
+        CASE WHEN o.task IS NOT NULL THEN 'similar' ELSE e.source END AS activity,
  COALESCE(o.original_source,r.source_type,e.source) AS original_source,
  COALESCE(o.original_task,r.source_id::text ||
    CASE WHEN r.source_type='scenario' THEN ':'||r.source_position ELSE '' END,e.task) AS original_task,
