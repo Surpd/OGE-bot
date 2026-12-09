@@ -5,7 +5,12 @@ from uuid import uuid4
 from PIL import Image, ImageChops
 
 from app.bot.mixed_training import _is_correct
-from app.math.inequalities import LEGACY_GENERATOR_VERSION, PRACTICE_GENERATOR_VERSION, generate
+from app.math.inequalities import (
+    LEGACY_GENERATOR_VERSION,
+    PRACTICE_GENERATOR_VERSION,
+    generate,
+    render_option_sheet_snapshot_png,
+)
 from app.mini_app_math import (
     materials_meta,
     math_text,
@@ -13,6 +18,7 @@ from app.mini_app_math import (
     saved_materials,
     solve_presentation,
 )
+from app.persistence.image_retention import compact_snapshot
 
 
 def test_math_presentation_keeps_known_notation_and_explicit_math() -> None:
@@ -62,15 +68,24 @@ def test_graph_panels_preserve_legacy_material_and_order() -> None:
         f"/materials/{index}" for index in range(1, 5)
     ]
 
-    _, materials = saved_materials(13, json.dumps(snapshot), uuid4())
+    owner = uuid4()
+    _, materials = saved_materials(13, json.dumps(snapshot), owner)
+    _, compacted_materials = saved_materials(13, json.dumps(compact_snapshot(snapshot)), owner)
+    assert compacted_materials == materials
     assert len(materials) == 5
     assert materials_meta(13, snapshot, 1) == materials_meta(13, snapshot, len(materials))
-    with Image.open(BytesIO(materials[0])) as sheet:
+    assert materials[0] == render_option_sheet_snapshot_png(snapshot)
+    readable = render_option_sheet_snapshot_png(snapshot, mobile=True, legible_labels=True)
+    with Image.open(BytesIO(readable)) as sheet:
         for index, panel_bytes in enumerate(materials[1:]):
             with Image.open(BytesIO(panel_bytes)) as panel:
                 top = index * 250
+                row = sheet.crop((86, top, 1195, top + 250))
+                panel_ink = ImageChops.difference(panel, Image.new("RGB", panel.size, "white"))
+                row_ink = ImageChops.difference(row, Image.new("RGB", row.size, "white"))
+                assert panel.height < row.height
                 assert ImageChops.difference(
-                    sheet.crop((86, top, 1195, top + 250)), panel
+                    panel_ink.crop(panel_ink.getbbox()), row_ink.crop(row_ink.getbbox())
                 ).getbbox() is None
 
 

@@ -155,4 +155,8 @@ test("обычная ссылка открывает кандидат, техн�
   await expect(page).toHaveURL(/home=legacy#home$/);
   await expect(page.locator("main.nx-screen-home h1")).toBeVisible();
   await expect(page.locator("[data-home-final]")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Три главные" })).toBeVisible();
+  await page.goForward();
+  await expect(page.locator("main.nx-screen-home h1")).toBeVisible();
 });

@@ -2,6 +2,19 @@
 
 Снимки собраны из `next.html` в мобильных профилях Playwright Chromium и WebKit. В сравнении использованы одни и те же реальные снимки задач. Исходная сборка сделана с `e1ba831ee392cb4c27652a2e3beaea734f97ee1a`. PNG открываются отдельно по каждой ссылке.
 
+## Выпуск PR №133
+
+| Реальная сессия через локальный PostgreSQL | Chromium | WebKit |
+| --- | --- | --- |
+| Пустой ответ, 346 px, тёмная тема | [PNG](release/chromium-empty-dark-346.png) | [PNG](release/webkit-empty-dark-346.png) |
+| Ноль введён, «Проверить» доступна | [PNG](release/chromium-zero-dark-346.png) | [PNG](release/webkit-zero-dark-346.png) |
+| Система неравенств, 346 px | [PNG](release/chromium-system-346.png) | [PNG](release/webkit-system-346.png) |
+| Выбран текст утверждения №19, 390 px | [PNG](release/chromium-statements-390.png) | [PNG](release/webkit-statements-390.png) |
+
+При запуске с данными от Telegram клиент загружает код интерфейса параллельно с SDK. Подписанный запрос профиля отправляется после инициализации SDK. В локальной проверке с искусственно удержанным ответом SDK оба браузера начали запрашивать код приложения до освобождения SDK, затем получили HTTP 200 от настоящего тестового API.
+
+В трёх последовательных стартах с новым тестовым учеником в каждом браузере HTML с локального сервера получен за 5–261 мс, подписанный bootstrap занял 92–724 мс, выбор темы стал доступен через 0,87–1,78 с от начала навигации. В эти интервалы входят первый запрос к серверу и повторные запуски на том же компьютере.
+
 ## До и после
 
 ![Выбор №13 до и после](compare-picker.png)
@@ -42,6 +55,16 @@
 | №15–18, чертежи | [№15](after/chromium/solve-15-geometry.png) · [№16](after/chromium/solve-16-geometry.png) · [№17](after/chromium/solve-17-geometry.png) · [№18](after/chromium/solve-18-geometry.png) | [№15](after/webkit/solve-15-geometry.png) · [№16](after/webkit/solve-16-geometry.png) · [№17](after/webkit/solve-17-geometry.png) · [№18](after/webkit/solve-18-geometry.png) |
 | №19, утверждения | [Светлая](after/chromium/solve-19-statements.png) · [Тёмная](after/chromium/solve-19-dark.png) | [Светлая](after/webkit/solve-19-statements.png) · [Тёмная](after/webkit/solve-19-dark.png) |
 | №21–25, письменное решение | [№21](after/chromium/solve-21-written.png) · [№22](after/chromium/solve-22-written.png) · [№23](after/chromium/solve-23-written.png) · [№24](after/chromium/solve-24-written.png) · [№25](after/chromium/solve-25-written.png) | [№21](after/webkit/solve-21-written.png) · [№22](after/webkit/solve-22-written.png) · [№23](after/webkit/solve-23-written.png) · [№24](after/webkit/solve-24-written.png) · [№25](after/webkit/solve-25-written.png) |
+
+### Приёмка графиков №13
+
+| Экран | Chromium | WebKit |
+| --- | --- | --- |
+| 390 px, тёмная тема | [PNG](after/chromium/solve-13-graph-dark.png) | [PNG](after/webkit/solve-13-graph-dark.png) |
+| 346 px, светлая тема | [PNG](after/chromium/solve-13-graph-narrow-light.png) | [PNG](after/webkit/solve-13-graph-narrow-light.png) |
+| 346 px, тёмная тема, масштаб 150% | [PNG](after/chromium/detail-13-graph-narrow-dark.png) | [PNG](after/webkit/detail-13-graph-narrow-dark.png) |
+
+Во всех восьми сочетаниях движка, ширины и темы проверены четыре карточки, открытие просмотра, масштаб 150%, закрытие просмотра и выбор последней карточки выше кнопки «Проверить». На первом экране до прокрутки все четыре карточки видны целиком. При ширине 346 px от четвёртой карточки до верхней границы области кнопки остаётся 66,4 px в Chromium и 58,3 px в WebKit в обеих темах. Нижний отступ кнопки составляет 26 и 36 px соответственно. При ширине 346 px график занимает 268 px, расчётный кегль подписей точек составляет 14 px, диаметр маркеров — 9,9 px. При 390 px размеры составляют 312 px, 16,3 px и 11,5 px соответственно. Горизонтальное переполнение и сбои загрузки отсутствуют. [Замеры](after/checks-13-graph.json).
 
 ## Состояния
 

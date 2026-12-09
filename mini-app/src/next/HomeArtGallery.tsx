@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { directions, scenes, type Scene, type Direction } from "./art-scenes";
 import { ProductIcon } from "./icons";
 import "./home-art-gallery.css";
@@ -13,7 +13,7 @@ const poses = {
   approve: "Отмечает цель",
   trophy: "Показывает награду",
 };
-export default function HomeArtGallery() {
+export default function HomeArtGallery({ onOpenLegacy }: { onOpenLegacy?: (event: MouseEvent<HTMLAnchorElement>) => void }) {
   const [direction, select] = useState<Direction>("sport");
   const [scene, setScene] = useState<Scene>("streak");
   const [theme, setTheme] = useState("light");
@@ -127,7 +127,7 @@ export default function HomeArtGallery() {
       </div>
       <footer>
         <a href="./next.html#studio">15 эскизов поз ↗</a>
-        <a href="./next.html?home=legacy#home">Исходная главная ↗</a>
+        <a href="./next.html?home=legacy#home" onClick={onOpenLegacy}>Исходная главная ↗</a>
       </footer>
     </main>
   );

@@ -10,6 +10,46 @@ export type NumericInputPolicy = {
   decimal?: boolean;
 };
 
+export function answerReady(
+  input: "numeric" | "choice" | "code" | "matching",
+  draft: string,
+  policy: NumericInputPolicy,
+  options: {
+    count?: number;
+    choices?: string[];
+    multiple?: boolean;
+    minLength?: number;
+    maxLength?: number;
+    unique?: boolean;
+    ignoreSpaces?: boolean;
+  } = {},
+): boolean {
+  const value = options.ignoreSpaces ? draft.trim().replace(/[ \u00a0]/g, "") : draft.trim();
+  if (!value) return false;
+  if (options.choices && !options.multiple) return options.choices.includes(value);
+
+  const allowed = policy.digits ?? (input === "matching" ? "123" : "0123456789");
+  if (options.multiple || input === "matching" || input === "code") {
+    const digits = [...value];
+    const choices = options.choices ?? allowed;
+    if (!digits.every((digit) => choices.includes(digit))) return false;
+    const requireUnique = input === "matching" || options.multiple || options.unique;
+    if (requireUnique && new Set(digits).size !== digits.length) return false;
+    if (input === "matching") return value === draft && digits.length === (options.count ?? 3);
+    return digits.length >= (options.minLength ?? 1) && digits.length <= (options.maxLength ?? 48);
+  }
+  if (input === "choice") return false;
+
+  const normalized = value.replace("−", "-").replace("٫", ",");
+  if (policy.minus === false && normalized.startsWith("-")) return false;
+  const number = policy.decimal === false
+    ? /^[+-]?\p{Nd}+$/u
+    : /^[+-]?(?:\p{Nd}+(?:[,.]\p{Nd}+)?|[,.]\p{Nd}+)$/u;
+  return number.test(normalized) && (!policy.digits || [...normalized].every((symbol) =>
+    !/\p{Nd}/u.test(symbol) || allowed.includes(symbol),
+  ));
+}
+
 const keyDisplay = { "{bksp}": "⌫", "-": "−" };
 const keyAttributes = [
   {

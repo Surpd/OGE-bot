@@ -7,7 +7,7 @@ from io import BytesIO
 from typing import Any
 from uuid import UUID, uuid4
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import title, written
@@ -22,7 +22,8 @@ from app.bot.scenario_training import STORY_NAMES, public_registry
 from app.bot.task_view import question_text, system_rows, task13_is_graph_choice
 from app.bot.trainings import BY_NUMBER, PART2_TRAININGS, TRAININGS
 from app.config import get_settings
-from app.math.inequalities import PRACTICE_LEVELS
+from app.math.answer_policy import PRESCRIBED_NUMERATOR, REDUCED_NUMERATOR
+from app.math.inequalities import PRACTICE_LEVELS, render_option_sheet_snapshot_png
 from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
@@ -31,6 +32,7 @@ from app.math.scenario_engine import (
 )
 from app.math.scenarios.mobile_photos import _photo_indexes
 from app.math.scenarios.recent_questions import rotated_plan
+from app.persistence.image_retention import image_payload_keys, restore_graphic_snapshot
 
 STORIES = {**STORY_NAMES, "ROUTE": "Маршруты"}
 STORY_MATERIALS = {
@@ -131,15 +133,26 @@ def saved_materials(number: int, serialized: str, owner: UUID) -> tuple[str, tup
         if snapshot.get("scenario_digest") != snapshot_digest(scene):
             raise ValueError("Invalid saved scenario identity")
         return prepare_scenario_materials(scene, number)
+    uses_graph_options = graph_options(number, snapshot)
+    if uses_graph_options and not image_payload_keys(snapshot):
+        restored = restore_graphic_snapshot(snapshot)
+        if restored is None:
+            raise ValueError("Cannot restore verified task image")
+        snapshot = restored
     image = _render_image(number, snapshot)
-    if image and graph_options(number, snapshot):
-        with Image.open(BytesIO(image)) as sheet:
+    if image and uses_graph_options:
+        readable = render_option_sheet_snapshot_png(snapshot, mobile=True, legible_labels=True)
+        with Image.open(BytesIO(readable)) as sheet:
             # The verified four-row sheet is kept at index 0 for existing clients.
             panels = [image]
-            for index in range(4):
-                top = index * 250
+            rows = [sheet.crop((86, top, 1195, top + 250)) for top in range(0, 1000, 250)]
+            white = Image.new("RGB", rows[0].size, "white")
+            bounds = [box for row in rows if (box := ImageChops.difference(row, white).getbbox())]
+            top = max(0, min(box[1] for box in bounds) - 8)
+            bottom = min(250, max(box[3] for box in bounds) + 8)
+            for row in rows:
                 with BytesIO() as panel:
-                    sheet.crop((86, top, 1195, top + 250)).save(panel, format="PNG")
+                    row.crop((0, top, row.width, bottom)).save(panel, format="PNG")
                     panels.append(panel.getvalue())
             return "", tuple(panels)
     return "", (image,) if image else ()
@@ -246,17 +259,29 @@ def input_spec(number: int, snapshot: dict[str, Any]) -> dict[str, Any]:
         return {"input": "choice", "allowed_digits": "1234"}
     policy = snapshot.get("answer_policy_id", "")
     if number == 19:
+        if policy == "oge19.answer-single-true":
+            return {"input": "choice", "allowed_digits": "123"}
         return {
-            "input": "choice" if policy == "oge19.answer-single-true" else "code",
-            "allowed_digits": "123",
+            "input": "code", "allowed_digits": "123",
+            "code_min_length": 1, "code_max_length": 3, "code_unique": True,
         }
     if policy == "paper.mapping_four":
-        return {"input": "code", "allowed_digits": "1234"}
+        return {
+            "input": "code", "allowed_digits": "1234",
+            "code_min_length": 4, "code_max_length": 4, "code_unique": True,
+        }
     if policy == "digit_sequence_exact_3":
-        return {"input": "code", "allowed_digits": "123"}
+        return {
+            "input": "code", "allowed_digits": "123",
+            "code_min_length": 3, "code_max_length": 3,
+        }
     if isinstance(policy, str) and policy.endswith("months-minutes"):
-        return {"input": "code", "allowed_digits": "0123456789"}
-    return {"input": "numeric", "allow_minus": True, "allow_decimal": True}
+        return {
+            "input": "code", "allowed_digits": "0123456789",
+            "code_min_length": 4, "code_max_length": 8, "code_ignore_spaces": True,
+        }
+    integer_only = policy in (PRESCRIBED_NUMERATOR.policy_id, REDUCED_NUMERATOR.policy_id)
+    return {"input": "numeric", "allow_minus": True, "allow_decimal": not integer_only}
 
 
 def materials_meta(

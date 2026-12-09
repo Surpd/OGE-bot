@@ -139,6 +139,12 @@ test("personal launch and custom type selection reach the shared solver", async 
   await expect(start).toBeEnabled();
   if (captures) await page.screenshot({ path: join(captures, "practice-selection.png") });
   await dialog.getByRole("button", { name: "Закрыть" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: /Своя подборка/ }).click();
+  await expect(dialog.getByLabel("Номер или сюжет")).toHaveValue("6");
+  await expect(options.first()).toBeChecked();
+  const count = dialog.getByRole("group", { name: "Количество заданий" });
+  await expect(count.getByRole("button", { name: "1", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Начать", exact: true }).click();
   await expect(page).toHaveURL(/#solve$/);
 });

@@ -86,7 +86,7 @@ try {
         failures.push(`${engine}/${location}: Unexpected API request ${path}`);
         return route.fulfill({ status: 404, json: { detail: 'capture_route_not_found' } });
       });
-      await page.goto(base + `&theme=${theme}#${location}`, { waitUntil: 'domcontentloaded' });
+      await page.goto(base + `&theme=${theme}#${location}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
     }
 
     async function shot(name, target = page.locator('main h1').first()) {
@@ -99,7 +99,9 @@ try {
       const metrics = await page.evaluate(() => ({
         footerClearance: (() => {
           const button = document.querySelector('.ln-solve-dock button');
-          return button ? Math.round(innerHeight - button.getBoundingClientRect().bottom) : null;
+          if (!button) return null;
+          if (getComputedStyle(button.parentElement).position === 'static' && button.getBoundingClientRect().bottom > innerHeight) return null;
+          return Math.round(innerHeight - button.getBoundingClientRect().bottom);
         })(),
         elapsed: performance.now(),
         overflow: Math.max(document.documentElement.scrollWidth - innerWidth, 0),
@@ -129,7 +131,62 @@ try {
       return heading;
     }
 
+    async function graphShots() {
+      for (const [name, theme, viewport] of [
+        ['options', 'light', size()],
+        ['dark', 'dark', size()],
+        ['narrow-light', 'light', size(346, 650)],
+        ['narrow-dark', 'dark', size(346, 650)],
+      ]) {
+        const heading = await solve('13-graph-options', { theme, viewport });
+        const rows = page.locator('.ln-server-options[data-graphs] .ln-choice');
+        await expect(rows).toHaveCount(4);
+        await shot('solve-13-graph-' + name, heading);
+        const last = rows.last();
+        const dock = page.locator('.ln-solve-dock');
+        await expect(last).toBeInViewport({ ratio: 1 });
+        const [initialLastBox, initialDockBox] = await Promise.all([last.boundingBox(), dock.boundingBox()]);
+        const initialFooterGap = initialDockBox.y - initialLastBox.y - initialLastBox.height;
+        expect(initialFooterGap).toBeGreaterThanOrEqual(0);
+        Object.assign(checks[engine + '/solve-13-graph-' + name], {
+          initialFooterGap: Math.round(initialFooterGap * 10) / 10,
+          initialLastCardBottom: Math.round((initialLastBox.y + initialLastBox.height) * 10) / 10,
+        });
+        const firstImage = rows.first().locator('img');
+        const firstGraph = await firstImage.boundingBox();
+        expect(firstGraph.width).toBeGreaterThanOrEqual(viewport.width - 80);
+        const scale = firstGraph.width / await firstImage.evaluate((image) => image.naturalWidth);
+        Object.assign(checks[engine + '/solve-13-graph-' + name], {
+          graphOptions: await rows.count(),
+          graphWidth: Math.round(firstGraph.width),
+          endpointMarkerCssDiameter: Math.round(41 * scale * 10) / 10,
+          endpointLabelCssEm: Math.round(58 * scale * 10) / 10,
+        });
+        const check = page.getByRole('button', { name: 'Проверить', exact: true });
+        await page.getByRole('button', { name: /Увеличить графики/ }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByRole('img')).toBeVisible();
+        await dialog.getByRole('button', { name: 'Увеличить', exact: true }).click();
+        await expect(dialog.getByRole('button', { name: 'Сбросить масштаб' })).toHaveText('150%');
+        if (name === 'narrow-dark') await shot('detail-13-graph-narrow-dark', dialog);
+        await dialog.getByRole('button', { name: 'Закрыть просмотр' }).click();
+        await expect(dialog).toHaveCount(0);
+        await last.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+        await expect(last).toBeInViewport({ ratio: 1 });
+        await last.locator('label').click();
+        await expect(last.getByRole('radio')).toBeChecked();
+        await check.scrollIntoViewIfNeeded();
+        await expect(check).toBeInViewport({ ratio: 1 });
+        const [lastBox, checkBox] = await Promise.all([last.boundingBox(), check.boundingBox()]);
+        expect(lastBox.y + lastBox.height).toBeLessThan(checkBox.y);
+      }
+    }
+
     try {
+      if (mode === 'after' && process.env.BOP_VISUAL_GRAPHS_ONLY === '1') {
+        await graphShots();
+        continue;
+      }
       let dialog = await picker(13);
       await shot('picker-13-closed', dialog);
       await dialog.getByRole('button', { name: /Квадратные неравенства/ }).click();
@@ -148,6 +205,7 @@ try {
       }
       const subset = ['06-fractions', '08-powers', '08-roots', '13-text-options', '13-graph-options', '20-written', '01-05-story'];
       for (const key of mode === 'before' ? subset : Object.keys(cases)) {
+        if (mode === 'after' && key === '13-graph-options') continue;
         const heading = await solve(key);
         if (key === '01-05-story') await page.getByRole('tab', { name: /Таблица размеров/ }).click();
         await shot(`solve-${key}`, heading);
@@ -171,8 +229,7 @@ try {
       await solve('13-text-options', { theme: 'dark', viewport: size(430, 830) });
       await page.locator('.ln-options').getByRole('radio').first().click();
       await shot('state-selected-dark', page.locator('.ln-solve h1').first());
-      await solve('13-graph-options', { theme: 'dark', viewport: size(346, 650) });
-      await shot('solve-13-graph-narrow-dark', page.locator('.ln-solve h1').first());
+      await graphShots();
 
       await solve('06-fractions');
       const field = page.getByRole('textbox', { name: 'Ответ', exact: true });

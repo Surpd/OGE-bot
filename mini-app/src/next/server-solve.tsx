@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
 import { Tabs } from "@base-ui/react/tabs";
 import { MathText } from "../MathText";
-import { MatchingAnswer, NumberAnswer } from "./answer-input";
+import { MatchingAnswer, NumberAnswer, answerReady } from "./answer-input";
 import { BopBeat } from "./BopBeat";
 import { ArrowLeft, ArrowRight, BookOpen, Check, Lightbulb, SkipForward } from "./icons";
 import { MaterialImage } from "./material-viewer";
@@ -38,6 +38,10 @@ export type ServerSolveItem = {
   instruction: string;
   input: "numeric" | "choice" | "code" | "matching" | "written";
   allowed_digits?: string;
+  code_min_length?: number;
+  code_max_length?: number;
+  code_unique?: boolean;
+  code_ignore_spaces?: boolean;
   allow_minus?: boolean;
   allow_decimal?: boolean;
   letters?: string[];
@@ -242,6 +246,7 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
   const waitingForGrade = item.written?.status === "pending";
   const canAnswer = !terminal && !waitingForGrade;
   const canSubmit = canAnswer && (!written || allowPhoto || canWrite);
+  const advancing = terminal || (hasGrade && !photo);
   const itemId = item.id;
   const choices = item.answer_options ?? (item.choices ?? [...(item.allowed_digits ?? "")]).map(
     (text, index) => ({ value: String(index + 1), text, image: undefined }),
@@ -261,6 +266,25 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
     decimal: item.allow_decimal ?? !code,
   };
 
+  const photoError = photo && (photo.size === 0
+    ? "Этот снимок пуст. Выбери другую фотографию."
+    : photo.size > 4_000_000
+      ? "Снимок слишком большой. Прикрепи фотографию меньшего размера."
+      : "");
+  const ready = canSubmit && (photo
+    ? allowPhoto && !photoError
+    : item.input === "written"
+      ? canWrite && Boolean(draft.trim()) && !draft.includes("\0")
+      : answerReady(item.input, draft, policy, {
+        count: item.letters?.length,
+        choices: usesOptions ? choices.map(({ value }) => value) : undefined,
+        multiple: item.multiple,
+        minLength: item.code_min_length,
+        maxLength: item.code_max_length,
+        unique: item.code_unique,
+        ignoreSpaces: item.code_ignore_spaces,
+      }));
+
   useEffect(() => { transport.current = onAction; }, [onAction]);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -268,8 +292,10 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
   }, []);
   useEffect(() => {
     if (item.attempts && !terminal && !scored) focusAnswer();
-    if (terminal) action.current?.focus({ preventScroll: true });
   }, [scored, item.attempts, terminal]);
+  useEffect(() => {
+    if (terminal && !pending) action.current?.focus({ preventScroll: true });
+  }, [terminal, pending]);
   useEffect(() => {
     if (terminal || pending || (draft === item.draft && !saving.current)) return;
     const timeout = window.setTimeout(() => {
@@ -311,16 +337,11 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (!ready || inFlight.current) return;
     if (photo) void send("photo", { file: photo, revision: item.written?.revision });
-    else if (written && !canWrite) setError("Выбери фотографию решения.");
-    else if (draft.trim()) {
+    else {
       setSubmitted({ value: draft, attempt: item.attempts + 1 });
       void send("answer", { answer: draft, attempt: item.attempts });
-    }
-    else {
-      setError(item.instruction || "Введи ответ.");
-      focusAnswer();
     }
   }
 
@@ -431,6 +452,9 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
           {usesOptions ? (
             <fieldset className="ln-options ln-server-options" data-graphs={usesGraphs || undefined}>
               <legend>{revealCorrect ? "Ответ" : item.multiple ? "Выбери утверждения" : "Выбери вариант ответа"}</legend>
+              {usesGraphs && item.materials[0] && (
+                <MaterialImage src={item.materials[0].url} label="Варианты ответа на числовой прямой" load={loadMaterial} previewAction="Увеличить графики" />
+              )}
               {choices.map(({ value, text, image }) => {
                 const checked = draft.includes(value);
                 const correct = revealCorrect && item.feedback?.answer?.includes(value);
@@ -471,7 +495,10 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
               <label className="ln-field-label" htmlFor="next-server-field">{canWrite ? "Твоё решение" : "Твои записи"}</label>
               <textarea className="ln-answer-input" id="next-server-field" maxLength={6000} rows={5} value={draft} onChange={(event) => setDraft(event.target.value)} />
               {!canWrite && <p className="ln-format">Текст остаётся в черновике. Для оценки приложи фотографию.</p>}
-              {allowPhoto && <PhotoInput file={photo} disabled={Boolean(pending)} onChange={setPhoto} />}
+              {allowPhoto && <PhotoInput file={photo} disabled={Boolean(pending)} onChange={(file) => {
+                setError("");
+                setPhoto(file);
+              }} />}
             </>
           )}
 
@@ -480,7 +507,7 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
       {solution?.length ? (
         <div className="ln-note ln-solution"><strong>{written ? "Эталонный разбор" : "Разбор"}</strong><ol>{solution.map((step, index) => <li key={index}><MathText text={step} /></li>)}</ol></div>
       ) : null}
-      {error && <p className="ln-feedback" role="alert">{error}</p>}
+      {(photoError || error) && <p className="ln-feedback" role="alert">{photoError || error}</p>}
       {draftError && <p className="ln-feedback" role="status">Черновик пока не сохранился.</p>}
       {!terminal && !waitingForGrade && (
         <div className="ln-help-actions">
@@ -499,15 +526,15 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
         <div className="ln-solve-dock">
           <button
             ref={action}
-            type={terminal || (hasGrade && !photo) ? "button" : "submit"}
-            form={terminal || (hasGrade && !photo) ? undefined : "next-server-answer"}
+            type={advancing ? "button" : "submit"}
+            form={advancing ? undefined : "next-server-answer"}
             className="ln-primary"
             aria-busy={Boolean(pending)}
-            aria-disabled={Boolean(pending)}
-            onClick={terminal || (hasGrade && !photo) ? () => void send("next") : undefined}
+            disabled={Boolean(pending) || (!advancing && !ready)}
+            onClick={advancing ? () => void send("next") : undefined}
           >
-            {pending === "photo" ? "Проверяем решение…" : pending ? "Подожди…" : terminal || (hasGrade && !photo) ? session.position >= session.count ? "К результату" : "Следующее задание" : written ? "Отправить на проверку" : scored ? "Сохранить ответ" : "Проверить"}
-            {terminal || (hasGrade && !photo) ? <ArrowRight size={19} aria-hidden="true" /> : <Check size={19} aria-hidden="true" />}
+            {pending === "photo" ? "Проверяем решение…" : pending ? "Подожди…" : advancing ? session.position >= session.count ? "К результату" : "Следующее задание" : written ? "Отправить на проверку" : scored ? "Сохранить ответ" : "Проверить"}
+            {advancing ? <ArrowRight size={19} aria-hidden="true" /> : <Check size={19} aria-hidden="true" />}
           </button>
         </div>
       )}

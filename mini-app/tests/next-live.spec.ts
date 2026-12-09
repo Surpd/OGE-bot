@@ -147,6 +147,15 @@ test("№13 открывает выбранную тему без фильтра
   await configure.click();
   await expect(sheet.getByRole("checkbox")).toHaveCount(0);
   await sheet.getByRole("group", { name: "Количество заданий" }).getByRole("button", { name: "3", exact: true }).click();
+  await page.reload();
+  await expect(quadratic).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("group", { name: "Количество заданий" }).getByRole("button", { name: "3", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await configure.click();
+  const enabledSkills = quadraticSkills.getByRole("checkbox", { disabled: false });
+  const skillCount = await enabledSkills.count();
+  expect(skillCount).toBeGreaterThan(0);
+  for (const skill of await enabledSkills.all()) await expect(skill).toBeChecked();
   const start = page.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/api/mini-app/v1/sessions"),
   );
@@ -157,6 +166,7 @@ test("№13 открывает выбранную тему без фильтра
   expect(first.count).toBe(3);
   expect(first.item?.family_id).toMatch(/^OGE13-Q/);
   expect(response.request().postDataJSON()).not.toHaveProperty("level");
+  expect(response.request().postDataJSON().skill_ids).toHaveLength(skillCount);
   await expect(page.getByRole("heading", { name: first.item!.number_title ?? first.item!.title })).toBeVisible();
   const resumed = page.waitForResponse((response) =>
     response.url().endsWith("/api/mini-app/v1/bootstrap"),

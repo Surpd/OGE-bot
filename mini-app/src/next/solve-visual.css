@@ -116,17 +116,39 @@
   text-align: end;
 }
 
+.ln-server-solve .ln-server-options[data-graphs] {
+  gap: 0.3rem;
+}
+
 .ln-server-options[data-graphs] .ln-choice {
   display: grid;
-  grid-template-columns: 2.9rem minmax(0, 1fr);
+  grid-template-columns: 2.25rem minmax(0, 1fr);
   align-items: center;
-  padding-inline-end: 0.4rem;
+  min-height: 46px;
+  padding-inline-end: 0.25rem;
+  scroll-margin-block-end: 7rem;
 }
 
 .ln-server-options[data-graphs] .ln-choice img {
   display: block;
   width: 100%;
-  margin-block: 0.3rem;
+  margin-block: 0.2rem;
+  border-radius: 0.45rem;
+}
+
+.ln-server-options[data-graphs] .ln-choice-label {
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+}
+
+.ln-server-options[data-graphs] .ln-material-trigger-only {
+  justify-self: end;
+}
+
+.ln-material-trigger-only .ln-material-expand {
+  padding: 0 0.6rem;
+  border: 1px solid var(--ln-line);
   border-radius: 0.45rem;
 }
 
@@ -164,4 +186,32 @@
 .ln-server-solve .ln-solve-dock {
   bottom: 0;
   padding-bottom: max(10px, env(safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+}
+
+@media (max-height: 700px) {
+  .ln-server-solve:has(.ln-server-options[data-graphs]) .ln-solve-dock {
+    position: static;
+    padding-bottom: calc(0.5rem + max(10px, env(safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px)));
+  }
+
+  .ln-server-solve:has(.ln-server-options[data-graphs]) .ln-problem:not(.ln-problem-compact) {
+    padding-block-end: 0.4rem;
+    margin-block-end: 0;
+  }
+
+  .ln-server-solve .ln-answer:has(.ln-server-options[data-graphs]) {
+    margin-block-start: 0.45rem;
+  }
+
+  .ln-server-solve:has(.ln-server-options[data-graphs]) .ln-problem .session-formula {
+    margin-block: 0.25rem 0;
+  }
+
+  .ln-server-solve:has(.ln-server-options[data-graphs]) .ln-problem .katex-display {
+    margin-block: 0;
+  }
+
+  .ln-server-solve .ln-answer:has(.ln-server-options[data-graphs]) + .ln-help-actions {
+    margin-bottom: 0;
+  }
 }
