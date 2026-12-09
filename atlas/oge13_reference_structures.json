@@ -2,7 +2,7 @@
   "schema_version": "5.0-research-only-parametric",
   "date": "2026-11-01",
   "mode": "research_design_for_generator_not_implementation",
-  "official_KIM_independently_verified": 0,
+  "official_KIM_independently_verified": 1,
   "family_count": 12,
   "all_production_enabled": false,
   "policy": "New NUMERIC variants of verified mathematical exam forms allowed. No new story, no unexplained math type, never claim generated variant is verbatim OGE.",
@@ -194,10 +194,10 @@
       ],
       "mathematical_shape": "reverse_graph_to_quadratic",
       "answer_layout": "graph_plus_four_equations",
-      "research_state": "needs_visual_anchor_review",
+      "research_state": "confirmed_official_kim_and_reference_mirror",
       "production_enabled": false,
-      "parameter_contract": "Исходный рисунок интервала, уникальная эквивалентность одному из четырёх неравенств; семантика рисунка должна быть сверена визуально.",
-      "distractor_types": "Все x, пустое множество, внутренний/внешний промежуток.",
+      "parameter_contract": "Границы 0 и ±k или −k и k, k от 1 до 16. Открытый или замкнутый промежуток либо два луча.",
+      "distractor_types": "Парные противоположные знаки при той же строгости и второй многочлен с другими корнями или без действительных корней.",
       "requirements": [
         "real_reference_id",
         "exact_semantic_solution_set",
@@ -207,9 +207,34 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "notes": "Экзаменационные аналоги для версии 0.5.0 подтверждены. Исторический 185 и авторская 0.3.0 сохраняются отдельно.",
       "practice_version": "0.3.0",
-      "practice_answer_layout": "graph_plus_four_equations"
+      "practice_answer_layout": "graph_plus_four_equations",
+      "exam_bank_version": "0.5.0",
+      "exam_bank_reference_cases": [
+        {
+          "id": "FIPI-2026-DEMO-13",
+          "url": "https://egeresheniye.ru/download_file/2026/demoversiya-oge-2026-matematika.pdf#page=6",
+          "target": "x² − 7x > 0",
+          "answer": "3"
+        },
+        {
+          "id": "FIPI-2027-TRAINER-13-75",
+          "url": "https://100ballnik.com/wp-content/uploads/2026/11/zadanie-13-mat-9-klass-oge-2027-fipi.pdf#page=15",
+          "forms": [
+            "x² − 4x",
+            "x² − 16"
+          ]
+        },
+        {
+          "id": "FIPI-2027-TRAINER-13-78",
+          "url": "https://100ballnik.com/wp-content/uploads/2026/11/zadanie-13-mat-9-klass-oge-2027-fipi.pdf#page=16",
+          "forms": [
+            "x² − 64",
+            "x² + 64"
+          ]
+        }
+      ]
     },
     {
       "family_id": "OGE13-Q06",
@@ -345,11 +370,11 @@
         "https://math-oge.sdamgia.ru/problem?id=322330"
       ],
       "mathematical_shape": "intersection_empty",
-      "answer_layout": "four_options_one_empty_text",
-      "research_state": "blocked_until_independent_visual_source",
+      "answer_layout": "four_graphs_with_text_empty_choice",
+      "research_state": "confirmed_catalogue_mirrors_with_fipi_task_ids",
       "production_enabled": false,
-      "parameter_contract": "Нижняя граница ≥ верхней с корректной обработкой равенства; подтверждённая на сайте карточка есть, но показанное решение относится к прототипу.",
-      "distractor_types": "Кандидаты ложные: левый луч, правый луч, ограниченный интервал; уникальный верный вариант ∅.",
+      "parameter_contract": "Два строгих луча x < a и x > b, целые a < b из [−10;10], коэффициенты по модулю 2–6.",
+      "distractor_types": "Каждый луч отдельно, либо интервал между границами, либо объединение обоих лучей.",
       "requirements": [
         "real_reference_id",
         "exact_semantic_solution_set",
@@ -359,7 +384,33 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Пустое пересечение подтверждено несколькими карточками открытого банка. Исторический 322330 сохранён отдельно.",
+      "exam_bank_version": "0.5.0",
+      "exam_bank_reference_cases": [
+        {
+          "id": "F763FF",
+          "url": "https://sdamgia.online/oge/matematika/zadanie-13/sistema-lineynykh-neravenstv-i-peresechenie-fipi-f763ff",
+          "condition": [
+            "6x - 48 > 0",
+            "6 - 5x > -4"
+          ],
+          "answer": "3"
+        },
+        {
+          "id": "BAE28B",
+          "url": "https://sdamgia.online/oge/matematika/zadanie-13/sistema-lineynykh-neravenstv-i-peresechenie-fipi-bae28b",
+          "condition": [
+            "-9 + 3x < 0",
+            "2 - 3x < -10"
+          ],
+          "answer": "2"
+        },
+        {
+          "id": "64ED50",
+          "url": "https://sdamgia.online/oge/matematika/zadanie-13/sistema-lineynykh-neravenstv-i-peresechenie-fipi-64ed50",
+          "answer": "1"
+        }
+      ]
     },
     {
       "family_id": "OGE13-Q07",

@@ -132,6 +132,10 @@ def _policy_for(source: ReplaySource) -> Any:
         from app.math.oge11 import POLICY_ID, POLICY_VERSION
 
         policy = ("oge11" if (policy_id, policy_version) == (POLICY_ID, POLICY_VERSION) else None)
+    elif number == 8:
+        from app.math.oge8 import policy_for_snapshot as powers_policy
+
+        policy = powers_policy(snapshot)
     elif number == 19:
         from app.math.oge19 import policy_for_snapshot
 

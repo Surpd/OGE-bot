@@ -242,3 +242,38 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
     finally:
         await bot.session.close()
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("mode", ["personal", "mixed", "number"])
+async def test_confirmed_bank_version_is_issued_and_resumed_in_bot(bank_pool, monkeypatch, mode):
+    from app.math.equations import EQUATION_EXAM_VERSION
+
+    monkeypatch.setenv("OGE_ADAPTIVE_ENABLED", "true")
+    get_settings.cache_clear()
+    monkeypatch.setattr(adaptive, "catalog", lambda: {"OGE09-L1": 9})
+    repository = PostgresRepository(bank_pool)
+    learner = User(id=1, is_bot=False, first_name="Иван")
+    transport = MixedCaptureSession(f"bank-{mode}")
+    bot = Bot(token="123456:offline-test", session=transport)
+    message = Message(
+        message_id=1, date=datetime.now(UTC), chat=Chat(id=learner.id, type="private"),
+        from_user=learner,
+    ).as_(bot)
+    try:
+        extra = {"number": 9, "practice": (0, -1, 5, 0)} if mode == "number" else {}
+        await adaptive.start(message, repository, strategy=mode, **extra)
+        store = Session(repository, learner.id)
+        issued = await store.current()
+        assert issued and issued["problem"]
+        scope = adaptive._scope(issued)
+        assert scope["practice_versions"]["OGE09-L1"] == EQUATION_EXAM_VERSION
+        snapshot = adaptive.problem_data(issued)
+        assert snapshot["generator_version"] == EQUATION_EXAM_VERSION
+        assert adaptive._is_correct(9, snapshot, snapshot["correct_answer"])
+        await store.start([])
+        resumed = await store.current()
+        assert resumed["problem"] == issued["problem"]
+        assert adaptive._scope(resumed) == scope
+    finally:
+        await bot.session.close()
+        get_settings.cache_clear()

@@ -13,6 +13,7 @@ from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
+from app.adaptive.content_types import TYPES_BY_ID, types_for_number
 from app.adaptive.engine import CURRENT, Stage
 from app.adaptive.planner import (
     History,
@@ -25,10 +26,12 @@ from app.adaptive.planner import (
 )
 from app.adaptive.practice import (
     LEGACY_TOPIC_IDS,
+    confirmed_versions,
     practice_catalog,
     practice_versions,
     resolve_topic_ids,
     select_families,
+    session_catalog,
 )
 from app.adaptive.session import (
     BLOCK_SIZE,
@@ -68,7 +71,7 @@ from app.math.inequalities import (
     SUPPORTED_GENERATOR_VERSIONS,
 )
 from app.math.oge13_scheduler import build_task13_candidate_batch
-from app.math.practice_variants import scoped_snapshot
+from app.math.practice_variants import finite_trial_reuse_history, scoped_snapshot
 from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
@@ -291,8 +294,9 @@ def _select(
     recommendations_only: bool = False,
     difficulties: dict[str, int] | None = None,
     include_practice: bool = True,
+    available: dict[str, int] | None = None,
 ) -> PlanResult:
-    choices = catalog()
+    choices = catalog() if available is None else available
     if number is not None:
         choices = {f: n for f, n in choices.items() if n == number}
     if strategy == "mixed":
@@ -365,6 +369,7 @@ async def progress_target(repository: Any, learner: int, insights: dict[str, Any
     recommendations = _select(
         "personal", learner, history, insights,
         excluded=await store.excluded_for_learner(), size=1, recommendations_only=True,
+        available=practice_catalog(catalog()),
     ).reasons
     if recommendations:
         item = recommendations[0]
@@ -462,11 +467,12 @@ async def _issue_task(
     position, strategy = row["position"], row["strategy"]
     scope = _scope(row)
     exact = strategy == "family" or scope.get("similar_position") == position
+    available = session_catalog(catalog(), scope.get("practice_versions"))
     mixed_options: list[str] | None = None
     mixed_claim = None
     if strategy == "mixed" and not exact and "mixed_rotation" in scope:
         mixed_number, mixed_options, next_rotation = await store.mixed_choices(
-            row, catalog(), scope,
+            row, available, scope,
         )
         mixed_claim = mixed_number, next_rotation
     excluded = (
@@ -502,6 +508,7 @@ async def _issue_task(
             reasons = _select(
                 "personal", store.learner, history, insights, size=1,
                 excluded=excluded, seed=str(scope.get("plan_seed", store.learner)),
+                available=available,
             ).reasons
             if reasons and reasons[0].family != skills[0]:
                 reasons = ()
@@ -538,6 +545,7 @@ async def _issue_task(
                 strategy, store.learner, history, insights, prefix=skills[:position],
                 excluded=excluded, number=scope.get("number"), size=len(skills),
                 seed=str(scope.get("plan_seed", store.learner)),
+                available=available,
             )
             updated = list(selection.slots)
             reasons = selection.reasons
@@ -548,6 +556,7 @@ async def _issue_task(
         skills = updated
         skill = skills[position]
         seen = await store.seen(row["owner"], skill)
+        repeat_candidate = repeat
         try:
             kwargs: dict[str, Any] = {}
             preferred_event = scope.get("probability_event")
@@ -559,6 +568,11 @@ async def _issue_task(
             if version:
                 kwargs["generator_version"] = version
             candidate = await asyncio.to_thread(generate, skill, seen, **kwargs)
+            if candidate is None and not repeat and version:
+                reuse = finite_trial_reuse_history(skill, seen)
+                if reuse is not None:
+                    candidate = await asyncio.to_thread(generate, skill, reuse, **kwargs)
+                    repeat_candidate = bool(candidate)
         except NoFreshScenarioVariant:
             exhausted_plan = skills
             try:
@@ -576,7 +590,7 @@ async def _issue_task(
                 candidate = None
             technical_failure |= candidate is None
         if candidate:
-            save_kwargs: dict[str, Any] = {"repeat": repeat}
+            save_kwargs: dict[str, Any] = {"repeat": repeat_candidate}
             if mixed_claim is not None:
                 save_kwargs["mixed_claim"] = mixed_claim
             if not await store.save(row, skill, candidate, **save_kwargs):
@@ -642,7 +656,11 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
     skills = skills_for_number(number, include_practice=True)
     topic_mask, skill_mask, size, level = choice or (0, 0, BLOCK_SIZE, 0)
     enhanced = number == 13 and get_settings().oge13_practice_enabled
-    if not (0 <= topic_mask < 1 << len(topics) and 0 <= skill_mask < 1 << len(skills)):
+    types = types_for_number(number)
+    if not (
+        0 <= topic_mask < 1 << len(topics)
+        and -(1 << len(types)) < skill_mask < 1 << len(skills)
+    ):
         raise ValueError("invalid curriculum scope")
     if size not in PRACTICE_BLOCK_SIZES or not 0 <= level < len(_PRACTICE_LEVELS):
         raise ValueError("invalid practice options")
@@ -651,14 +669,23 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
     topic_ids = list(resolve_topic_ids(
         [topic.id for index, topic in enumerate(topics) if topic_mask & (1 << index)]
     ))
-    skill_ids = [skill.id for index, skill in enumerate(skills) if skill_mask & (1 << index)]
-    if topic_ids and any(skill.topic_id not in topic_ids for skill in skills
-                         if skill.id in skill_ids):
-        raise ValueError("skill outside selected topics")
+    # Existing callbacks keep positive skill masks. Type selection uses the negative range.
+    skill_ids = [
+        skill.id for index, skill in enumerate(skills)
+        if skill_mask > 0 and skill_mask & (1 << index)
+    ]
+    type_ids = [
+        item.id for index, item in enumerate(types) if skill_mask < 0 and -skill_mask & (1 << index)
+    ]
+    if topic_ids and (
+        any(skill.topic_id not in topic_ids for skill in skills if skill.id in skill_ids)
+        or any(TYPES_BY_ID[item].topic_id not in topic_ids for item in type_ids)
+    ):
+        raise ValueError("type outside selected topics")
     available = practice_catalog(catalog(), include_authored_13=enhanced and bool(level))
     eligible = select_families(
-        available, number=number, topic_ids=topic_ids if not skill_ids else [],
-        skill_ids=skill_ids,
+        available, number=number, topic_ids=topic_ids if not (skill_ids or type_ids) else [],
+        skill_ids=skill_ids, type_ids=type_ids,
         level=_PRACTICE_LEVELS[level],
     )
     if not eligible:
@@ -667,6 +694,8 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
         "number": number, "topic_ids": topic_ids, "skill_ids": skill_ids,
         "eligible_families": list(eligible), "block_size": size,
     }
+    if type_ids:
+        scope["type_ids"] = type_ids
     if choice is not None and choice != (0, 0, BLOCK_SIZE, 0):
         scope["practice_choice"] = list(choice)
     if enhanced and level:
@@ -678,6 +707,8 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
 
 
 def _curriculum_title(scope: dict[str, Any]) -> str:
+    if type_ids := scope.get("type_ids"):
+        return TYPES_BY_ID[type_ids[0]].title if len(type_ids) == 1 else "Выбранные типы"
     if skill_ids := scope.get("skill_ids"):
         return title(skill_ids[0]) if len(skill_ids) == 1 else "Выбранные навыки"
     if topic_ids := scope.get("topic_ids"):
@@ -703,7 +734,10 @@ async def _curriculum_plan(
 
 
 def _practice_args(parts: list[str]) -> tuple[int, tuple[int, int, int, int]]:
-    if len(parts) != 5 or any(not part.isdecimal() or len(part) > 8 for part in parts):
+    if len(parts) != 5 or any(
+        not (part.removeprefix("-") if i == 2 else part).isdecimal() or len(part) > 8
+        for i, part in enumerate(parts)
+    ):
         raise ValueError("invalid practice selection")
     number, topics, skills, size, level = map(int, parts)
     if not 6 <= number <= 19:
@@ -722,6 +756,7 @@ async def _curriculum_picker(
     state = {skill: value for _, skill, value, _ in history}
     topics = topics_for_number(number)
     skills = skills_for_number(number, include_practice=True)
+    types = types_for_number(number)
     # Show sibling types even after selection, so the learner can change the set.
     visible = practice_catalog(catalog(), include_authored_13=bool(scope.get("generator_version")))
     active = {
@@ -750,6 +785,17 @@ async def _curriculum_picker(
             visual_entries.append(VisualEntry(topic.title, detail=progress_label))
         if len(topics) > 1:
             rows.append([button("Выбрать несколько тем", f"train:u:{number}:0")])
+    elif types and skill_mask <= 0:
+        selected_types = -skill_mask
+        for index, item in enumerate(types):
+            shown = any(family in visible for family in item.family_ids)
+            if item.topic_id not in scope["topic_ids"] or not shown:
+                continue
+            bit = 1 << index
+            mark = "✓ " if selected_types & bit else ""
+            action = open_selection(topic_mask, -(selected_types ^ bit), 0)
+            rows.append([button(f"{mark}{item.title}", action)])
+            visual_entries.append(VisualEntry(f"{mark}{item.title}"))
     else:
         for index, skill in enumerate(skills):
             if skill.topic_id not in scope["topic_ids"] or skill.id not in active:
@@ -791,7 +837,7 @@ async def _curriculum_picker(
     visual = None
     if visual_entries and visual_enabled("types", message, learner):
         visual = build_visual("types", lambda: VisualCard(
-            screen="types", title="Выбери навыки" if topic_mask else "Выбери тему",
+            screen="types", title="Выбери типы" if topic_mask else "Выбери тему",
             subtitle=heading, sections=(VisualSection("", tuple(visual_entries)),),
             personalized=True,
         ))
@@ -837,6 +883,7 @@ def _mode_plan(
     seed: str | None = None,
     story: str | None = None,
     recent_story: list[str] | None = None,
+    available: dict[str, int] | None = None,
 ) -> list[str]:
     if strategy == "number" and number is not None and 1 <= number <= 5:
         return _story_slots(
@@ -847,6 +894,7 @@ def _mode_plan(
         return [family] * 5 if family is not None and family in catalog() else []
     return list(_select(
         strategy, learner, history, insights, number=number, excluded=excluded, seed=seed,
+        available=available,
     ).slots)
 
 
@@ -954,7 +1002,8 @@ async def start(
             if story_number and number is not None else []
         )
         plan_seed = secrets.token_hex(8)
-        mixed_catalog = catalog() if strategy == "mixed" else None
+        available = practice_catalog(catalog()) if strategy in {"personal", "mixed"} else None
+        mixed_catalog = available if strategy == "mixed" else None
         excluded = await store.excluded_for_learner()
         if curriculum:
             selection = await _curriculum_plan(store, history, curriculum, excluded, plan_seed)
@@ -964,6 +1013,7 @@ async def start(
             skills = [] if mixed_catalog else _mode_plan(
                 strategy, learner, history, insights, number=number, family=family,
                 excluded=excluded, seed=plan_seed, story=story, recent_story=recent_story,
+                available=available,
             )
         if not skills and not mixed_catalog:
             await send_text(
@@ -981,6 +1031,8 @@ async def start(
             scope["story"] = story
         scope.update(curriculum)
         scope["plan_seed"] = plan_seed
+        if available is not None:
+            scope["practice_versions"] = confirmed_versions(available)
         if strategy == "personal":
             scope["persisted_plan"] = True
         if mixed_catalog:
@@ -1444,6 +1496,7 @@ async def _result_recommendation(
     reasons = _select(
         "personal", store.learner, history, insights,
         excluded=await store.excluded_for_learner(), size=1, recommendations_only=True,
+        available=practice_catalog(catalog()),
         difficulties=await store.difficulties(session_id, from_position=from_position),
         include_practice=totals["independent"] < totals["issued"],
     ).reasons
@@ -1760,8 +1813,11 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
         elif action in {"c", "u"}:
             try:
                 args = parts[2:]
-                if (action == "c" and len(args) != 4 or action == "u" and len(args) != 2
-                        or any(not arg.isdecimal() or len(arg) > 8 for arg in args)):
+                expected = 4 if action == "c" else 2
+                numbers = [arg.removeprefix("-") if i == 2 else arg for i, arg in enumerate(args)]
+                if len(args) != expected or any(
+                    not token.isdecimal() or len(token) > 8 for token in numbers
+                ):
                     raise ValueError("invalid practice selection")
                 selected, *options = map(int, args)
                 if not 6 <= selected <= 19:
@@ -1914,6 +1970,7 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                 strategy, learner, history, insights, number=practice_number,
                 family=scope.get("family"), seed=next_seed,
                 story=scope.get("story"), recent_story=recent_story,
+                available=session_catalog(catalog(), scope.get("practice_versions")),
             )
         if not next_block:
             await answer_callback(cb, "Нет свежих задач для продолжения тренировки.")

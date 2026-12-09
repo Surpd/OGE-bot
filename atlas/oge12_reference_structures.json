@@ -69,7 +69,7 @@
       ],
       "source_status": "подтверждено в каталоге; 338232 указан как ОГЭ-2023",
       "wording": "найдите радиус R (в метрах)",
-      "note": "341532 — более короткая формулировка того же действия.",
+      "note": "Позиции 75 и 86 подборки на 2027 год подтверждают дробный радиус и дробную угловую скорость. Версия oge12-decimal-radius-1.",
       "ship_eligible": false,
       "implementation_status": "enabled",
       "implementation_reason": "Генератор, политика ответа, oracle отображённого условия и quality acceptance пройдены; структура включена в ограниченный планировщик №12."
@@ -122,7 +122,7 @@
       ],
       "source_status": "каталог проверен",
       "wording": "Ответ округлите до десятых",
-      "note": "Обязательно отдельная policy округления; проверять способ tie-breaking.",
+      "note": "Позиции 15 и 17 подборки на 2027 год подтверждают явную формулу C = 5(F − 32)/9 с точным результатом. Версия oge12-temperature-exact-1 сохраняет отдельный маршрут округления в старых снимках.",
       "ship_eligible": false,
       "implementation_status": "enabled",
       "implementation_reason": "Генератор, политика ответа, oracle отображённого условия и quality acceptance пройдены; структура включена в ограниченный планировщик №12."
@@ -161,16 +161,20 @@
       "implementation_status": "enabled",
       "implementation_reason": "Генератор, политика ответа, oracle отображённого условия и quality acceptance пройдены; структура включена в ограниченный планировщик №12.",
       "verified_practice_revision": {
-        "version": "oge12-quadrilateral-targets-1",
+        "version": "oge12-quadrilateral-targets-2",
+        "previous_version": "oge12-quadrilateral-targets-1",
         "source_ids": [
           "311543",
-          "341054"
+          "341054",
+          "100ballnik-oge2027-12-099",
+          "100ballnik-oge2027-12-100"
         ],
         "targets": [
           "sin_alpha",
+          "d1",
           "d2"
         ],
-        "scope": "ordinary_number_topic_or_type"
+        "scope": "ordinary_personal_and_mixed_practice"
       }
     },
     {
@@ -407,10 +411,10 @@
       ],
       "source_status": "Карточки 124, 314118, 314142 проверены индивидуально.",
       "wording": "рассчитайте стоимость колодца",
-      "note": "Формула с параметрами тарифов — отдельная конструкция R015.",
+      "note": "Позиции 1–2 подборки на 2027 год подтверждают два фиксированных тарифа. Версия oge12-well-tariffs-2 использует 6000 + 4100n и 6500 + 4000n.",
       "ship_eligible": true,
       "implementation_status": "enabled",
-      "implementation_reason": "Тип 12 №124. Ограниченный банк: 5–20 колец, фиксированная цена 6000 и 4100 за кольцо; 16 разных задач."
+      "implementation_reason": "Тип 12 №124. Ограниченный банк: 5–20 колец, фиксированная цена 6000 и 4100 за кольцо; 16 разных задач в базовой версии и 32 в проверенной версии для тренировок."
     },
     {
       "id": "OGE12-R015",

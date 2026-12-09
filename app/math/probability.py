@@ -9,6 +9,8 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from fractions import Fraction
+from itertools import combinations, product
+from math import comb
 from typing import cast
 from uuid import NAMESPACE_URL, uuid5
 
@@ -25,6 +27,7 @@ from app.math.probability_events import (
 GENERATOR_VERSION = "0.1.0"
 DIAGRAM_GENERATOR_VERSION = "0.2.0"
 COMPLEMENT_PRACTICE_VERSION = "0.3.0"
+INDEPENDENT_TRIALS_VERSION = "0.4.0"
 ANSWER_POLICY = AnswerPolicy(
     "oge10.probability-decimal",
     "1",
@@ -42,6 +45,8 @@ _COMPLEMENT_PROBABILITY_STATEMENT = re.compile(
     r"Покупатель выбирает одну такую ручку\. "
     r"Найдите вероятность того, что ручка пишет хорошо\."
 )
+INDEPENDENT_TRIALS = "OGE10-F003-INDEPENDENT-TRIALS"
+INDEPENDENT_TRIAL_FINGERPRINT_PREFIX = f"{INDEPENDENT_TRIALS}:"
 EMPIRICAL = "OGE10-F006-EMPIRICAL-FREQUENCY"
 DISJOINT_UNION = "OGE10-F007-DISJOINT-UNION-RESIDUAL"
 REMAINDER_CATEGORY = "OGE10-F008-REMAINDER-CATEGORY"
@@ -64,6 +69,8 @@ ENABLED_FAMILIES = (
     *GRAPH_FAMILIES,
 )
 
+EXAM_FAMILIES = (*ENABLED_FAMILIES, INDEPENDENT_TRIALS)
+
 SOURCE_IDS: dict[str, tuple[str, ...]] = {
     EQUAL_POINTS: ("472222", "472238", "472239"),
     WEIGHTED_POINTS: ("472255", "472259"),
@@ -76,6 +83,7 @@ SOURCE_IDS: dict[str, tuple[str, ...]] = {
     DISJOINT_UNION: ("325580",),
     OVERLAPPING_GROUP: ("311512",),
     EMPIRICAL: ("132746", "132748"),
+    INDEPENDENT_TRIALS: ("325486", "341364", "325498", "325492", "325496", "325494", "325490"),
 }
 
 CountForms = tuple[str, str, str]
@@ -200,15 +208,17 @@ def _problem(
     semantic_values: tuple[int, ...],
     hints: tuple[str, str],
     solution: tuple[str, ...],
+    *,
+    generator_version: str = GENERATOR_VERSION,
 ) -> ProbabilityProblem:
     event_value = dict(event)
     answer = enumerate_probability(sample_space, event_value)
     rendered_answer = _exact_answer(answer)
     fingerprint = _fingerprint(family_id, semantic_values)
     return ProbabilityProblem(
-        problem_id=str(uuid5(NAMESPACE_URL, f"oge10:{GENERATOR_VERSION}:{family_id}:{seed}")),
+        problem_id=str(uuid5(NAMESPACE_URL, f"oge10:{generator_version}:{family_id}:{seed}")),
         seed=seed,
-        generator_version=GENERATOR_VERSION,
+        generator_version=generator_version,
         family_id=family_id,
         reference_ids=SOURCE_IDS[family_id],
         condition=condition,
@@ -221,6 +231,138 @@ def _problem(
         hints=hints,
         solution=solution,
         fingerprint=fingerprint,
+    )
+
+
+_COIN = "Симметричную монету бросают {} раза. Какова вероятность выпадения орла ровно {}?"
+_DICE = "Правильную игральную кость бросают дважды. Найдите вероятность того, что "
+_TRIAL_FORMS = (
+    _COIN,
+    _DICE + "сумма очков равна {} или {}.",
+    _DICE + "сумма очков {}.",
+    _DICE + "меньшее из двух выпавших чисел равно {}.",
+    _DICE + "хотя бы один раз выпадет больше {} очков.",
+)
+_TRIAL_PATTERNS = tuple(
+    re.compile(re.escape(form).replace(r"\{\}", r"([^.?]+)"))
+    for form in _TRIAL_FORMS
+)
+_COIN_WORDS = ("0 раз", "1 раз", "2 раза", "3 раза")
+_PARITY_WORDS = ("чётная", "нечётная")
+_TRIAL_TARGETS = (
+    *((0, n, k) for n in (2, 3) for k in range(n + 1)),
+    *((1, a, b) for a, b in combinations(range(2, 13), 2)
+      if 12 - abs(7 - a) - abs(7 - b) == 9),
+    (2, 0), (2, 1), (3, 2), (4, 3),
+)
+INDEPENDENT_TRIAL_VARIANT_COUNT = len(_TRIAL_TARGETS)
+
+
+def _parsed_trial(statement: str) -> tuple[int, ...] | None:
+    target: tuple[int, ...]
+    for kind, pattern in enumerate(_TRIAL_PATTERNS):
+        match = pattern.fullmatch(statement)
+        if match is None:
+            continue
+        try:
+            if kind == 0:
+                target = kind, int(match[1]), _COIN_WORDS.index(match[2])
+            elif kind == 2:
+                target = kind, _PARITY_WORDS.index(match[1])
+            else:
+                target = (kind, *(int(value) for value in match.groups()))
+        except ValueError:
+            return None
+        return target if target in _TRIAL_TARGETS else None
+    return None
+
+
+def _trial_ratio(target: tuple[int, ...]) -> tuple[int, int]:
+    kind, first, *rest = target
+    if kind == 0:
+        return comb(first, rest[0]), 2**first
+    if kind == 1:
+        return (6 - abs(7 - first)) + (6 - abs(7 - rest[0])), 36
+    if kind == 2:
+        return 2 * 3 * 3, 36
+    if kind == 3:
+        return (7 - first) ** 2 - (6 - first) ** 2, 36
+    return 36 - first ** 2, 36
+
+
+def _independent_trials(seed: int) -> ProbabilityProblem:
+    target = _TRIAL_TARGETS[seed % INDEPENDENT_TRIAL_VARIANT_COUNT]
+    kind, first, *rest = target
+    form = _TRIAL_FORMS[kind]
+    sources: tuple[str, ...]
+    if kind == 0:
+        condition = form.format(first, _COIN_WORDS[rest[0]])
+        space = tuple(
+            frozenset({f"heads:{sum(throws)}"}) for throws in product((0, 1), repeat=first)
+        )
+        event: dict[str, object] = {"kind": "has", "label": f"heads:{rest[0]}"}
+        sources = ("325486",)
+        hint = "Перечислите возможные позиции орлов среди всех бросков."
+        method = "Выбираем позиции, на которых выпадет орёл. Остальные занимает решка."
+    else:
+        space = tuple(
+            frozenset({
+                f"sum:{a + b}", f"parity:{(a + b) % 2}", f"min:{min(a, b)}", f"max:{max(a, b)}"
+            })
+            for a, b in product(range(1, 7), repeat=2)
+        )
+        if kind == 1:
+            condition = form.format(first, rest[0])
+            event = {"kind": "or", "events": [
+                {"kind": "has", "label": f"sum:{first}"},
+                {"kind": "has", "label": f"sum:{rest[0]}"},
+            ]}
+            sources = ("341364", "325498")
+            hint = "Считайте пары для каждой суммы отдельно."
+            method = (
+                f"Сумму {first} дают {6 - abs(7 - first)} пар, "
+                f"сумму {rest[0]} — {6 - abs(7 - rest[0])}. Складываем числа пар."
+            )
+        elif kind == 2:
+            condition = form.format(_PARITY_WORDS[first])
+            event = {"kind": "has", "label": f"parity:{first}"}
+            sources = ("325496",) if first else ("325492",)
+            hint = "У кости по три грани каждой чётности."
+            method = (
+                f"Чётности двух результатов {'разные' if first else 'одинаковые'}. "
+                "Два порядка чётностей дают по 3 · 3 исходов."
+            )
+        elif kind == 3:
+            condition = form.format(first)
+            event = {"kind": "has", "label": f"min:{first}"}
+            sources = ("325494",)
+            hint = f"Уберите пары, в которых оба числа строго больше {first}."
+            method = f"Считаем пары, в которых минимум {first}: {7 - first}² − {6 - first}²."
+        else:
+            condition = form.format(first)
+            event = {"kind": "or", "events": [
+                {"kind": "has", "label": f"max:{value}"} for value in range(first + 1, 7)
+            ]}
+            sources = ("325490",)
+            hint = "Найдите вероятность противоположного события."
+            method = (
+                f"Противоположное событие — оба результата не превышают {first}. "
+                f"Оно содержит {first} · {first} исходов, вычитаем их из всех 36."
+            )
+    favorable, total = _trial_ratio(target)
+    solution = (
+        method,
+        f"Подходящих исходов {favorable} из {total}. "
+        f"Искомая вероятность — {_exact_answer(Fraction(favorable, total))}.",
+    )
+    return replace(
+        _problem(
+            INDEPENDENT_TRIALS, seed, condition, space, event, target,
+            ("Учитывайте порядок результатов бросков.", hint), solution,
+            generator_version=INDEPENDENT_TRIALS_VERSION,
+        ),
+        reference_ids=sources,
+        fingerprint=INDEPENDENT_TRIAL_FINGERPRINT_PREFIX + _fingerprint(INDEPENDENT_TRIALS, target),
     )
 
 
@@ -916,6 +1058,13 @@ _GENERATORS = {
 def generate(family_id: str, seed: int, generator_version: str | None = None) -> ProbabilityProblem:
     if seed < 0:
         raise ValueError("seed must be non-negative")
+    if family_id == INDEPENDENT_TRIALS and generator_version in {
+        None, INDEPENDENT_TRIALS_VERSION
+    }:
+        problem = _independent_trials(seed)
+        if not validate_rendered_problem(problem):
+            raise RuntimeError("Inconsistent independent trial probability")
+        return problem
     if family_id == COMPLEMENT and generator_version == COMPLEMENT_PRACTICE_VERSION:
         if seed % 2:
             variant = _complement_from_probability(seed)
@@ -975,6 +1124,9 @@ def generate(family_id: str, seed: int, generator_version: str | None = None) ->
 
 def solve_rendered_condition(problem: ProbabilityProblem) -> Fraction | None:
     """Reconstruct the probability from the student-facing Russian text alone."""
+    if problem.family_id == INDEPENDENT_TRIALS:
+        trial_target = _parsed_trial(problem.condition)
+        return Fraction(*_trial_ratio(trial_target)) if trial_target is not None else None
     if problem.generator_version == DIAGRAM_GENERATOR_VERSION:
         return _rendered_diagram_v2(problem)
     if problem.family_id == EQUAL_POINTS:
@@ -1086,6 +1238,22 @@ def solve_rendered_condition(problem: ProbabilityProblem) -> Fraction | None:
 
 def validate_rendered_problem(problem: ProbabilityProblem) -> bool:
     """Require the visible condition, explicit sample space and event oracle to agree."""
+    if problem.family_id == INDEPENDENT_TRIALS:
+        if problem.generator_version != INDEPENDENT_TRIALS_VERSION:
+            return False
+        expected = _independent_trials(problem.seed)
+        rendered = solve_rendered_condition(problem)
+        return (
+            rendered is not None
+            and rendered == problem.answer
+            and problem.correct_answer == _exact_answer(rendered)
+            and problem.condition == expected.condition
+            and problem.sample_space == expected.sample_space
+            and problem.event == expected.event
+            and problem.reference_ids == expected.reference_ids
+            and problem.fingerprint == expected.fingerprint
+            and rendered == enumerate_probability(problem.sample_space, problem.event)
+        )
     rendered = solve_rendered_condition(problem)
     if rendered is None or rendered != problem.answer:
         return False

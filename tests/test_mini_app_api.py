@@ -871,3 +871,34 @@ async def test_verified_rational_graph_persists_in_number_practice(api):
     assert resumed.is_success and resumed.json()["item"]["id"] == item["id"]
     replayed_image = await client.get(graph_url, headers=headers)
     assert replayed_image.content == graph.content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["personal", "mixed", "number"])
+async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mode):
+    from app import mini_app_sessions
+    from app.math.equations import EQUATION_EXAM_VERSION
+
+    stock = {"OGE09-L1": 9}
+    monkeypatch.setattr(mini_app_sessions, "catalog", lambda: stock)
+    client, pool, _ = api
+    headers = auth(learner())
+    data = {"request_id": str(uuid4()), "mode": mode, "count": 1}
+    if mode == "number":
+        data.update(number=9, type_ids=["oge09_type_linear"])
+    started = await client.post("sessions", headers=headers, json=data)
+    assert started.is_success, started.text
+    session = started.json()
+    item = session["item"]
+    assert item["family_id"] == "OGE09-L1"
+    snapshot = json.loads(await pool.fetchval(
+        "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
+    ))
+    assert snapshot["generator_version"] == EQUATION_EXAM_VERSION
+    saved = await client.get(f"sessions/{session['id']}", headers=headers)
+    assert saved.is_success and saved.json()["item"]["id"] == item["id"]
+    submitted = await client.post(
+        f"sessions/{session['id']}/answer", headers=headers,
+        json=action(item["id"], answer=snapshot["correct_answer"], attempt=0),
+    )
+    assert submitted.is_success, submitted.text

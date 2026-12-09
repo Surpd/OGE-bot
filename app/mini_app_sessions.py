@@ -15,7 +15,12 @@ from fastapi import HTTPException
 from app.adaptive.engine import CURRENT
 from app.adaptive.mixed_rotation import preview_plan
 from app.adaptive.planner import PlanResult, plan_scoped, recent_families
-from app.adaptive.practice import practice_catalog, practice_versions, select_families
+from app.adaptive.practice import (
+    confirmed_versions,
+    practice_catalog,
+    practice_versions,
+    select_families,
+)
 from app.adaptive.skills import adaptive_skill_id, title
 from app.adaptive.store import restore, sync
 from app.adaptive.taxonomy import skill_for_family
@@ -24,6 +29,7 @@ from app.bot.mixed_training import _is_correct
 from app.bot.task_view import answer_instruction
 from app.config import get_settings
 from app.math.inequalities import PRACTICE_FAMILIES, PRACTICE_GENERATOR_VERSION
+from app.math.practice_variants import finite_trial_reuse_history
 from app.mini_app_economy import XP_MODES, game_lock, periods, try_sync_game
 from app.mini_app_math import (
     STORIES,
@@ -83,12 +89,13 @@ async def history(conn: asyncpg.Connection, owner: UUID) -> list[tuple[int, str,
 def personal_plan(
     learner: int, owner: UUID, records: list[tuple[int, str, Any, datetime]],
     insights: dict[str, Any], now: datetime, *, size: int = 5, number: int | None = None,
-    excluded: list[str] | None = None,
+    excluded: list[str] | None = None, available: dict[str, int] | None = None,
 ) -> PlanResult:
     day, *_ = periods(now)
     return _select(
         "personal", learner, records, insights, size=size, seed=f"{owner}:{day}",
         number=number, excluded=excluded, as_of=now,
+        available=practice_catalog(catalog()) if available is None else available,
     )
 
 
@@ -299,11 +306,14 @@ async def build_plan(
     requested = data["family_ids"]
     topics = data.get("topic_ids", ())
     skills = data.get("skill_ids", ())
+    types = data.get("type_ids", ())
     level = data.get("level")
     if mode in {"number", "custom"}:
         available = practice_catalog(available, include_authored_13=bool(level))
         if level and get_settings().oge13_practice_enabled:
             scope["oge13_version"] = PRACTICE_GENERATOR_VERSION
+    elif mode in {"mixed", "personal"}:
+        available = practice_catalog(available)
     number = data["number"]
     story = data["scenario_id"]
     if mode == "number" and number not in range(1, 20):
@@ -314,12 +324,15 @@ async def build_plan(
     try:
         eligible = select_families(
             {f: n for f, n in available.items() if not story or f.startswith(f"{story}-")},
-            number=number, family_ids=requested, topic_ids=topics, skill_ids=skills, level=level,
+            number=number, family_ids=requested, topic_ids=topics, skill_ids=skills,
+            type_ids=types, level=level,
         )
     except ValueError as exc:
         raise HTTPException(422, detail="family_unavailable") from exc
-    if not eligible or mode == "custom" and not (requested or topics or skills):
+    if not eligible or mode == "custom" and not (requested or topics or skills or types):
         raise HTTPException(422, detail="family_unavailable")
+    if mode in {"mixed", "personal"}:
+        scope["practice_versions"] = confirmed_versions(eligible)
     scoped = mode in {"number", "custom"} and any(n >= 6 for n in eligible.values())
     if scoped:
         now = await conn.fetchval("SELECT clock_timestamp()")
@@ -346,7 +359,7 @@ async def build_plan(
             now = await conn.fetchval("SELECT clock_timestamp()")
             selection = personal_plan(
                 learner, owner, values, insights, now, number=number, size=count,
-                excluded=excluded,
+                excluded=excluded, available=eligible,
             )
         else:
             selection = _select(
@@ -437,10 +450,15 @@ async def issue(
                        ORDER BY max(occurred),variant""",
                     owner, candidates_for_skill, number, adaptive_skill_id(family),
                 )
-                snapshot = await asyncio.to_thread(
-                    ordinary_question, family, [r["variant"] for r in recent],
-                    **({"generator_version": version} if version else {}),
-                )
+                seen = [record["variant"] for record in recent]
+                kwargs = {"generator_version": version} if version else {}
+                snapshot = await asyncio.to_thread(ordinary_question, family, seen, **kwargs)
+                if snapshot is None and version:
+                    reuse = finite_trial_reuse_history(family, seen)
+                    if reuse is not None:
+                        snapshot = await asyncio.to_thread(
+                            ordinary_question, family, reuse, **kwargs,
+                        )
             if snapshot:
                 serialized = json.dumps(snapshot, ensure_ascii=False)
                 canonical = snapshot.get("correct_answer")
