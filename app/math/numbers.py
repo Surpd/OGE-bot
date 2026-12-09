@@ -14,6 +14,8 @@ from uuid import NAMESPACE_URL, uuid5
 from app.math.answer_policy import AnswerFormat, AnswerPolicy
 
 GENERATOR_VERSION = "0.4.0"
+FRAC_INTERVAL_PRACTICE_VERSION = "0.5.0"
+FRAC_INTERVAL_FAMILY = "OGE07-C04"
 LEGACY_GENERATOR_VERSIONS = frozenset({"0.3.0"})
 # Keep numeric parameters stable for this explanation-only revision.
 _PARAMETER_STREAM_VERSION = "0.2.0"
@@ -90,7 +92,10 @@ class Problem:
             "seed": self.seed,
             "generator_version": self.generator_version,
             "reference_ids": list(self.reference_ids),
-            "content_provenance": "generated_analogue",
+            "content_provenance": (
+                "authored_practice" if self.generator_version == FRAC_INTERVAL_PRACTICE_VERSION
+                else "generated_analogue"
+            ),
             "condition": self.condition,
             "options": list(self.options),
             "correct_option_index": self.correct_option_index,
@@ -128,7 +133,7 @@ def _build(
         family,
         seed,
         generator_version,
-        SOURCES[family],
+        () if generator_version == FRAC_INTERVAL_PRACTICE_VERSION else SOURCES[family],
         condition,
         options_tuple,
         index,
@@ -138,7 +143,107 @@ def _build(
     )
 
 
+def _practice_fraction_interval(seed: int) -> Problem:
+    rng = random.Random(f"oge07:{FRAC_INTERVAL_FAMILY}:{seed}:{FRAC_INTERVAL_PRACTICE_VERSION}")
+    lower = rng.randint(-7, 6)
+    upper = lower + rng.randint(1, 4)
+    left_closed, right_closed = rng.choice(
+        ((True, True), (True, False), (False, True), (False, False))
+    )
+    correct_den, left_den, right_den, fourth_den = rng.sample(range(2, 14), 4)
+    interior = rng.randrange(lower * correct_den + 1, upper * correct_den)
+    valid = [interior, interior]
+    if left_closed:
+        valid.append(lower * correct_den)
+    if right_closed:
+        valid.append(upper * correct_den)
+    correct_num = rng.choice(valid)
+    left_num = lower * left_den - 1
+    right_num = upper * right_den + 1
+    excluded_boundaries = ([lower] if not left_closed else []) + (
+        [upper] if not right_closed else []
+    )
+    if excluded_boundaries:
+        fourth_num = rng.choice(excluded_boundaries) * fourth_den
+    else:
+        bound, sign = rng.choice(((lower, -1), (upper, 1)))
+        fourth_num = bound * fourth_den + sign
+    left_bracket = "[" if left_closed else "("
+    right_bracket = "]" if right_closed else ")"
+    left_sign = "≤" if left_closed else "<"
+    right_sign = "≤" if right_closed else "<"
+    return _build(
+        FRAC_INTERVAL_FAMILY,
+        seed,
+        f"Какая обыкновенная дробь принадлежит промежутку "
+        f"{left_bracket}{lower}; {upper}{right_bracket}?",
+        [
+            f"{correct_num}/{correct_den}",
+            f"{left_num}/{left_den}",
+            f"{right_num}/{right_den}",
+            f"{fourth_num}/{fourth_den}",
+        ],
+        0,
+        (
+            "Для каждой дроби умножьте обе границы на её положительный знаменатель.",
+            f"Для границ проверяйте условие {lower} {left_sign} x {right_sign} {upper}.",
+        ),
+        (
+            f"Для дроби со знаменателем {correct_den} проверяем: "
+            f"{lower * correct_den} {left_sign} {correct_num} "
+            f"{right_sign} {upper * correct_den}.",
+            f"Значит, {lower} {left_sign} {correct_num}/{correct_den} {right_sign} {upper}.",
+            "Ответ: вариант {answer_index}.",
+        ),
+        FRAC_INTERVAL_PRACTICE_VERSION,
+    )
+
+
+def _read_practice_interval(condition: str) -> tuple[Fraction, str, str, Fraction]:
+    match = re.fullmatch(
+        r"Какая обыкновенная дробь принадлежит промежутку ([\[(])(-?\d+); (-?\d+)([\])])\?",
+        condition,
+    )
+    if match is None:
+        raise ValueError("Invalid visible practice interval")
+    left_bracket, raw_lower, raw_upper, right_bracket = match.groups()
+    lower, upper = Fraction(raw_lower), Fraction(raw_upper)
+    if lower >= upper:
+        raise ValueError("Practice interval must have two ordered bounds")
+    return lower, "≤" if left_bracket == "[" else "<", "≤" if right_bracket == "]" else "<", upper
+
+
+def _validate_practice_explanation(problem: Problem) -> bool:
+    lower, left_sign, right_sign, upper = _read_practice_interval(problem.condition)
+    option = problem.options[problem.correct_option_index - 1]
+    numerator, denominator = map(int, option.split("/"))
+    hint = f"Для границ проверяйте условие {lower} {left_sign} x {right_sign} {upper}."
+    proof = re.fullmatch(
+        r"Для дроби со знаменателем (\d+) проверяем: "
+        r"(-?\d+) (≤|<) (-?\d+) (≤|<) (-?\d+)\.",
+        problem.solution[0],
+    )
+    chain_prefix = "Значит, "
+    if not proof or not problem.solution[1].startswith(chain_prefix):
+        return False
+    chain = _read_chain(problem.solution[1][len(chain_prefix):])
+    den, lo, lo_sign, n, hi_sign, hi = proof.groups()
+    return (
+        problem.hints[1] == hint
+        and (int(den), int(lo), int(n), int(hi))
+        == (denominator, int(lower) * denominator, numerator, int(upper) * denominator)
+        and (lo_sign, hi_sign) == (left_sign, right_sign)
+        and chain == (lower, left_sign, Fraction(option), right_sign, upper)
+        and problem.solution[2] == f"Ответ: вариант {problem.correct_option_index}."
+    )
+
+
 def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSION) -> Problem:
+    if family_id == FRAC_INTERVAL_FAMILY and generator_version == FRAC_INTERVAL_PRACTICE_VERSION:
+        problem = _practice_fraction_interval(seed)
+        if not audit_explanation(problem):
+            raise RuntimeError("Rendered fraction interval practice failed its audit")
+        return problem
     if (
         generator_version not in {GENERATOR_VERSION, *LEGACY_GENERATOR_VERSIONS}
         or family_id not in FAMILIES
@@ -380,9 +485,15 @@ def audit_condition(
     generator_version: str = GENERATOR_VERSION,
 ) -> bool:
     """Parse only displayed text/options and independently establish one answer."""
+    practice = (
+        family == FRAC_INTERVAL_FAMILY and generator_version == FRAC_INTERVAL_PRACTICE_VERSION
+    )
     if (
         family not in FAMILIES
-        or generator_version not in {GENERATOR_VERSION, *LEGACY_GENERATOR_VERSIONS}
+        or (
+            not practice
+            and generator_version not in {GENERATOR_VERSION, *LEGACY_GENERATOR_VERSIONS}
+        )
         or len(options) != 4
         or answer not in range(1, 5)
     ):
@@ -390,7 +501,19 @@ def audit_condition(
     if len(set(options)) != 4 or any(not option.strip() for option in options):
         return False
     try:
-        if family == "OGE07-C01":
+        if practice:
+            lower, left_sign, right_sign, upper = _read_practice_interval(condition)
+            if any(not re.fullmatch(r"-?\d+/[1-9]\d*", choice) for choice in options):
+                return False
+            practice_values = [Fraction(choice) for choice in options]
+            if len(set(practice_values)) != 4:
+                return False
+            truths = [
+                _relation_holds(lower, left_sign, value)
+                and _relation_holds(value, right_sign, upper)
+                for value in practice_values
+            ]
+        elif family == "OGE07-C01":
             match = re.fullmatch(
                 r"Какой из указанных десятичных отрезков содержит число (\d+)/(\d+)\?", condition
             )
@@ -528,6 +651,8 @@ def audit_explanation(problem: Problem) -> bool:
         return False
     try:
         family = problem.family_id
+        if problem.generator_version == FRAC_INTERVAL_PRACTICE_VERSION:
+            return _validate_practice_explanation(problem)
         if family == "OGE07-C01":
             match = re.fullmatch(
                 r"Какой из указанных десятичных отрезков содержит число (\d+)/(\d+)\?",

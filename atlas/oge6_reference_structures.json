@@ -44,6 +44,7 @@
       "number_ranges": "каталожный пример: числители 4,15; знаменатели 25,4",
       "difficulty": "одно действие, приведение к общему знаменателю",
       "generator": "OGE06-F001-ADD",
+      "practice_version": "0.3.0",
       "status": "confirmed_prototype; prevalence preliminary"
     },
     {

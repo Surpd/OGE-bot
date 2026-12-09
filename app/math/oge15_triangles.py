@@ -11,7 +11,13 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 from app.math.answer_policy import NUMERIC_SHORT_ANSWER
-from app.math.oge15_complete import ALL_FAMILIES
+from app.math.oge15_complete import (
+    ALL_FAMILIES,
+    AREA_REARRANGEMENT_FAMILY,
+    AREA_REARRANGEMENT_PRACTICE_VERSION,
+    area_rearrangement_content,
+    audit_area_rearrangement,
+)
 from app.math.oge15_oracle import answer
 
 POLICY = NUMERIC_SHORT_ANSWER
@@ -179,17 +185,33 @@ def generate(
     from app.math.oge15_render import VERSION as RENDERER_VERSION
     from app.math.oge15_render import VERSION_V2, render
 
-    if generator_version != VERSION or type(seed) is not int or not 0 <= seed < 2**63:
+    practice = (
+        generator_version == AREA_REARRANGEMENT_PRACTICE_VERSION
+        and family_id == AREA_REARRANGEMENT_FAMILY
+    )
+    if (
+        (generator_version != VERSION and not practice)
+        or type(seed) is not int
+        or not 0 <= seed < 2**63
+    ):
         raise ValueError("Unknown generator contract or invalid seed")
     n = number(family_id)
     if n == 1 and renderer_version is not None:
         raise ValueError("Text-only triangle has no renderer")
     p = parameters(n, seed)
-    text, hints, solution, value = complete_content(n, p)
+    if practice:
+        text, hints, solution, value, target = area_rearrangement_content(seed, p)
+        visible_area, visible_target = audit_area_rearrangement(text, p, value)
+        if visible_target != target:
+            raise ValueError("Visible inverse area target differs from the generation model")
+    else:
+        text, hints, solution, value = complete_content(n, p)
+        target = "area"
+        visible_area = value
     scene = construct(n, p)
     if n == 5:
         scene["exterior_label"] = f"{p[0]}°"
-    validate(n, p, scene, value)
+    validate(n, p, scene, visible_area)
     from app.math.oge15_complete import display
 
     result = display(value).replace(",", ".")
@@ -223,6 +245,14 @@ def generate(
             "kind": "generated_analogue",
         },
     }
+    if practice:
+        snapshot.update(
+            content_mode="extended_practice",
+            provenance={"kind": "authored_practice"},
+            fingerprint=hashlib.sha256(
+                json.dumps([family_id, content_key(n, p), target]).encode()
+            ).hexdigest(),
+        )
     if n != 1:
         import base64
 
@@ -231,6 +261,10 @@ def generate(
         if selected not in (RENDERER_VERSION, current):
             raise ValueError("Unsupported triangle renderer")
         png = render(scene, selected)
+        if practice:
+            from app.math.oge15_render import audit
+
+            audit(png, scene, version=selected, expected_png=png)
         snapshot.update(
             renderer_version=selected,
             png_base64=base64.b64encode(png).decode(),
@@ -260,12 +294,13 @@ def from_snapshot(snapshot: dict[str, Any], *, audit_pixels: bool = True) -> Tri
             from app.math.oge15_coordinate_oracle import validate
 
             n = number(snapshot["family_id"])
-            validate(
-                n,
-                tuple(snapshot["parameters"]),
-                snapshot["geometry"],
-                Fraction(str(snapshot["correct_answer"])),
-            )
+            params = tuple(snapshot["parameters"])
+            checked_value = Fraction(str(snapshot["correct_answer"]))
+            if snapshot["generator_version"] == AREA_REARRANGEMENT_PRACTICE_VERSION:
+                checked_value, _ = audit_area_rearrangement(
+                    snapshot["condition"], params, checked_value
+                )
+            validate(n, params, snapshot["geometry"], checked_value)
             if n != 1 and audit_pixels:
                 import base64
 

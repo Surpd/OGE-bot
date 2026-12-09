@@ -358,6 +358,18 @@
     },
     {
       "family_id": "OGE18-A03",
+      "practice_variant_v3": {
+        "generator_version": "oge18-grid-practice-3",
+        "status": "practice_only_opt_in",
+        "variation": "Треугольник без сторон вдоль линий сетки. Площадь находится достроением до прямоугольника и вычитанием площадей внешних треугольников.",
+        "source_status": "Авторская учебная практика. Исходный образец относится к треугольнику с основанием вдоль линии сетки.",
+        "quality": {
+          "seed_start": 0,
+          "samples": 300,
+          "unique_fingerprints": 235,
+          "half_integer_answers": 109
+        }
+      },
       "exam_number": 18,
       "name": "Площадь треугольника",
       "status": "research_only",

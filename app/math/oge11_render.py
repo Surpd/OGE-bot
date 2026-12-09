@@ -199,6 +199,8 @@ def audit_png(
     viewport: tuple[Fraction, Fraction, Fraction, Fraction],
     family_id: str,
     graph_labels: tuple[str, str, str] | None = None,
+    *,
+    audit_line_landmarks: bool = False,
 ) -> None:
     image = Image.open(io.BytesIO(png_bytes)).convert("RGB")
     if image.size != (WIDTH, HEIGHT):
@@ -259,6 +261,10 @@ def audit_png(
             if not left_has_curve or not right_has_curve:
                 raise ValueError("inverse branch missing from raster")
         curve_pixels += visible
+    if audit_line_landmarks:
+        _audit_distinct_line_landmarks(
+            pixels, graphs, graph_order, viewport, image.width, image.height
+        )
     if curve_pixels < 6:
         raise ValueError("insufficient graph landmarks")
     if all(graphs[index].kind == "inverse" for index in graph_order):
@@ -273,6 +279,36 @@ def audit_png(
         )
         if min(separations) < 10:
             raise ValueError("inverse graphs are not visually distinguishable at unit scale")
+
+
+def _audit_distinct_line_landmarks(
+    pixels: Any,
+    graphs: tuple[Graph, Graph, Graph],
+    graph_order: tuple[int, int, int],
+    viewport: tuple[Fraction, Fraction, Fraction, Fraction],
+    width: int,
+    height: int,
+) -> None:
+    """Check that each pair can be distinguished at a common visible x value."""
+    from itertools import combinations
+
+    for first, second in combinations(range(3), 2):
+        for x in (Fraction(step, 2) for step in (0, 2, -2, 4, -4, 1, -1)):
+            first_y = graphs[graph_order[first]].value(x)
+            second_y = graphs[graph_order[second]].value(x)
+            lower_y, upper_y = viewport[2], viewport[3]
+            if not (lower_y <= first_y <= upper_y and lower_y <= second_y <= upper_y):
+                continue
+            first_px = _pixels(float(x), float(first_y), viewport, first)
+            second_px = _pixels(float(x), float(second_y), viewport, second)
+            separation = abs(first_px[1] - first * ROW_HEIGHT - second_px[1] + second * ROW_HEIGHT)
+            if separation >= 10 and all(
+                _has_curve_near(pixels, px, py, width, height)
+                for px, py in (first_px, second_px)
+            ):
+                break
+        else:
+            raise ValueError("practice line panels have no distinct visible control points")
 
 
 def _decode_panel_label(pixels: Any, panel: int, width: int, height: int) -> str:

@@ -16,6 +16,8 @@ from app.math.numbers import (
 )
 from app.math.numbers import (
     FAMILIES,
+    FRAC_INTERVAL_FAMILY,
+    FRAC_INTERVAL_PRACTICE_VERSION,
     GENERATOR_VERSION,
     LEGACY_GENERATOR_VERSIONS,
     POLICY,
@@ -502,3 +504,63 @@ def test_saved_task7_queue_rotates_all_families_across_cycle_boundaries():
     assert all(a != b for a, b in zip(issued, issued[1:], strict=False))
     for start in (0, 7, 14):
         assert set(issued[start : start + 7]) == set(ENABLED_FAMILIES)
+
+
+@pytest.mark.mass
+def test_c04_practice_covers_signed_intervals_distinct_denominators_and_four_brackets():
+    brackets = set()
+    fingerprints = set()
+    positions = set()
+    boundary_answers = 0
+    excluded_boundaries = 0
+    for seed in range(300):
+        problem = generate(FRAC_INTERVAL_FAMILY, seed, FRAC_INTERVAL_PRACTICE_VERSION)
+        bracket_left, lower, upper, bracket_right = re.search(
+            r"([\[(])(-?\d+); (-?\d+)([\])])\?$", problem.condition
+        ).groups()
+        brackets.add((bracket_left, bracket_right))
+        lo, hi = int(lower), int(upper)
+        values = [Fraction(option) for option in problem.options]
+        membership = [
+            (lo < number or lo == number and bracket_left == "[")
+            and (number < hi or number == hi and bracket_right == "]")
+            for number in values
+        ]
+        index = problem.correct_option_index - 1
+        assert membership.count(True) == 1 and membership[index]
+        assert len({option.split("/")[1] for option in problem.options}) == 4
+        assert len(set(values)) == 4
+        assert validate_task7_snapshot(problem.to_snapshot())
+        assert not problem.reference_ids
+        fingerprints.add(problem.fingerprint)
+        positions.add(index)
+        boundary_answers += values[index] in (lo, hi)
+        excluded_boundaries += any(
+            number in (lo, hi) and not membership[i] for i, number in enumerate(values)
+        )
+    assert brackets == {("[", "]"), ("[", ")"), ("(", "]"), ("(", ")")}
+    assert positions == {0, 1, 2, 3}
+    assert boundary_answers >= 50 and excluded_boundaries >= 150
+    assert len(fingerprints) >= 200
+
+
+def test_c04_practice_audit_distinguishes_closed_from_open_at_a_boundary():
+    family, version = FRAC_INTERVAL_FAMILY, FRAC_INTERVAL_PRACTICE_VERSION
+    options = ["-8/4", "-5/2", "8/7", "9/8"]
+    prefix = "Какая обыкновенная дробь принадлежит промежутку "
+    assert audit_condition(family, prefix + "[-2; 1)?", options, 1, version)
+    assert not audit_condition(family, prefix + "(-2; 1)?", options, 1, version)
+    assert not audit_condition(family, prefix + "[-2; 1)?", [*options[:3], "-6/3"], 1, version)
+
+    task = generate(family, 17, version)
+    assert not audit_explanation(replace(task, solution=("invalid", *task.solution[1:])))
+    snapshot = task.to_snapshot()
+    assert not validate_task7_snapshot({**snapshot, "content_provenance": "generated_analogue"})
+    assert generate(family, 17) == generate(family, 17, GENERATOR_VERSION)
+    state = {"family_queue": [family]}
+    assert (
+        build_task7_candidate_batch(state, 17, limit=1)[0]["generator_version"] == GENERATOR_VERSION
+    )
+    selected = build_task7_candidate_batch(state, 17, limit=1, c04_version=version)[0]
+    assert selected["generator_version"] == version
+    assert validate_task7_snapshot(selected)

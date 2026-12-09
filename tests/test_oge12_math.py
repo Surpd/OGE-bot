@@ -431,3 +431,40 @@ def test_complete_well_bank_and_exhaustion() -> None:
     )
     assert candidates and all(c["family_id"] == R004 for c in candidates)
     assert generate(family, 45, "0.3.0").generator_version == "0.3.0"
+
+
+def test_kinetic_practice_converts_units_without_changing_original_generation():
+    from dataclasses import replace
+    from fractions import Fraction
+
+    from app.math.formulas import (
+        GENERATOR_VERSION,
+        R010,
+        R010_PRACTICE_VERSION,
+        generate,
+        validate_rendered_problem,
+    )
+
+    unit_pairs = set()
+    fingerprints = set()
+    for seed in range(300):
+        problem = generate(R010, seed, R010_PRACTICE_VERSION)
+        unit_pairs.add(("массой" in problem.condition and " г," in problem.condition,
+                        " кДж." in problem.condition))
+        fingerprints.add(problem.fingerprint)
+        mass = Fraction(problem.variables["m_kg"].replace(",", "."))
+        energy = Fraction(problem.variables["E_J"].replace(",", "."))
+        speed = Fraction(problem.correct_answer)
+        assert mass * speed**2 == 2 * energy
+        assert validate_rendered_problem(problem)
+        assert problem.reference_ids == ()
+        assert problem.to_snapshot()["content_provenance"] == "authored_practice"
+
+    assert unit_pairs == {(True, False), (False, True), (True, True)}
+    assert len(fingerprints) >= 200
+    assert generate(R010, 37).generator_version == GENERATOR_VERSION
+    example = next(p for s in range(30)
+                   if " кДж." in (p := generate(R010, s, R010_PRACTICE_VERSION)).condition)
+    assert not validate_rendered_problem(replace(
+        example, condition=example.condition.replace(" кДж.", " Дж."),
+    ))

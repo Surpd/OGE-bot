@@ -8,11 +8,20 @@ from io import BytesIO
 import pytest
 from PIL import Image, ImageDraw
 
-from app.math.oge15_complete import ALL_FAMILIES, VERSION, content
+from app.math.oge15_complete import (
+    ALL_FAMILIES,
+    AREA_REARRANGEMENT_FAMILY,
+    AREA_REARRANGEMENT_PRACTICE_VERSION,
+    VERSION,
+    audit_area_rearrangement,
+    content,
+)
 from app.math.oge15_coordinate_oracle import validate
 from app.math.oge15_geometry import construct
 from app.math.oge15_render import audit
+from app.math.oge15_scheduler import build_task15_candidate_batch
 from app.math.oge15_triangles import from_snapshot, generate
+from app.persistence.image_retention import compact_snapshot, restore_graphic_snapshot
 
 CONTROLS = (
     ((54, 58), 68),
@@ -204,3 +213,42 @@ def test_new_baseline_labels_leave_the_edge_clear_and_replay_both_rasters(family
         # White space between the horizontal baseline and the full glyph below it.
         assert image.crop((x - 12, y + 6, x + 12, y + 14)).convert("L").getextrema() == (255, 255)
         assert image.crop((x - 14, y + 15, x + 14, y + 47)).convert("L").getextrema()[0] < 64
+
+@pytest.mark.mass
+def test_f20_practice_varies_unknown_and_checks_exact_area_and_mobile_rasters():
+    target_counts = {"side": 0, "height": 0}
+    fingerprints = set()
+    for seed in range(300):
+        task = generate(AREA_REARRANGEMENT_FAMILY, seed, AREA_REARRANGEMENT_PRACTICE_VERSION)
+        snapshot = task.to_snapshot()
+        a, height = snapshot["parameters"]
+        answer = Fraction(snapshot["correct_answer"])
+        area, target = audit_area_rearrangement(snapshot["condition"], (a, height), answer)
+        assert area == Fraction(a * height, 2)
+        assert answer == (height if target == "height" else a)
+        assert snapshot["provenance"] == {"kind": "authored_practice"}
+        target_counts[target] += 1
+        fingerprints.add(task.fingerprint)
+    assert min(target_counts.values()) >= 110
+    assert len(fingerprints) >= 200
+
+
+def test_f20_practice_keeps_the_same_diagram_contract_and_immutable_history():
+    family, version = AREA_REARRANGEMENT_FAMILY, AREA_REARRANGEMENT_PRACTICE_VERSION
+    ordinary = generate(family, 42, VERSION)
+    practice = generate(family, 42, version)
+    snapshot = practice.to_snapshot()
+    assert practice.png_bytes == ordinary.png_bytes
+    assert practice.fingerprint != ordinary.fingerprint
+    assert from_snapshot(snapshot) == practice
+    assert restore_graphic_snapshot(compact_snapshot(snapshot)) == snapshot
+    with pytest.raises(ValueError, match="Corrupted triangle snapshot"):
+        from_snapshot({**snapshot, "correct_answer": "0"})
+    with pytest.raises(ValueError, match="inconsistent"):
+        audit_area_rearrangement(snapshot["condition"], tuple(snapshot["parameters"]), Fraction(0))
+
+    state = {"family_queue": [family]}
+    assert build_task15_candidate_batch(state, 42)[0]["generator_version"] == VERSION
+    selected = build_task15_candidate_batch(state, 42, f20_version=version)[0]
+    assert selected["generator_version"] == version
+    assert from_snapshot(selected).to_snapshot()["content_mode"] == "extended_practice"

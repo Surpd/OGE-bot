@@ -261,6 +261,48 @@ async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, mo
 
 
 @pytest.mark.asyncio
+async def test_authored_practice_version_is_saved_with_the_plan(api, monkeypatch):
+    from app.math.generator import FRACTION_ADDITION_PRACTICE_VERSION
+
+    client, pool, _ = api
+    headers = auth(learner())
+    try:
+        monkeypatch.setenv("OGE_PRACTICE_VARIANTS_ENABLED", "true")
+        get_settings.cache_clear()
+        response = await client.post("sessions", headers=headers, json={
+            "request_id": str(uuid4()), "mode": "number", "number": 6, "count": 2,
+            "family_ids": ["OGE06-F001-ADD"],
+        })
+        assert response.is_success, response.text
+        session = response.json()
+        session_id = UUID(session["id"])
+        path = f"sessions/{session_id}"
+        item = session["item"]["id"]
+        snapshot = json.loads(await pool.fetchval(
+            "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item),
+        ))
+        assert snapshot["generator_version"] == FRACTION_ADDITION_PRACTICE_VERSION
+        answered = await client.post(
+            f"{path}/answer", headers=headers,
+            json=action(item, answer=snapshot["correct_answer"], attempt=0),
+        )
+        assert answered.is_success, answered.text
+
+        monkeypatch.setenv("OGE_PRACTICE_VARIANTS_ENABLED", "false")
+        get_settings.cache_clear()
+        continued = await client.post(f"{path}/next", headers=headers, json=action(item))
+        assert continued.is_success, continued.text
+        other = json.loads(await pool.fetchval(
+            "SELECT snapshot FROM issued_problems WHERE id=$1",
+            UUID(continued.json()["item"]["id"]),
+        ))
+        assert other["generator_version"] == FRACTION_ADDITION_PRACTICE_VERSION
+        assert other["fingerprint"] != snapshot["fingerprint"]
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
 async def test_delayed_game_projection_reconciles_result_and_award_origin(api, monkeypatch) -> None:
     client, pool, _ = api
     headers = auth(learner())

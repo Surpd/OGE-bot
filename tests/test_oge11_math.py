@@ -14,6 +14,9 @@ from PIL import Image, ImageDraw
 from app.math.oge11 import (
     ENABLED_FAMILIES,
     FAMILIES,
+    GENERATOR_VERSION,
+    LINE_RELATION_FAMILY,
+    LINE_RELATION_PRACTICE_VERSION,
     RENDERER_VERSION,
     _semantic_fingerprint,
     all_matching_codes,
@@ -30,6 +33,7 @@ from app.math.oge11_render import (
     _pixels,
     audit_png,
 )
+from app.math.oge11_scheduler import build_task11_candidate_batch
 
 _TEST_GLYPHS = {
     "1": ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
@@ -513,3 +517,49 @@ def test_mobile_sized_png_keeps_three_visible_panels() -> None:
             for y in range(top, min(top + 250, image.height))
         ]
         assert any(blue > red + 25 and blue > green + 15 for red, green, blue in panel)
+
+
+@pytest.mark.mass
+def test_f06_practice_covers_line_relations_with_independently_verified_rasters() -> None:
+    structures = set()
+    coefficient_sets = set()
+    codes = set()
+    for seed in range(300):
+        task = generate(LINE_RELATION_FAMILY, seed, LINE_RELATION_PRACTICE_VERSION)
+        coefficients = {graph.coefficients for graph in task.graphs}
+        slopes = {k for k, _ in coefficients}
+        intercepts = {b for _, b in coefficients}
+        structures.add((len(slopes), len(intercepts)))
+        coefficient_sets.add(frozenset(coefficients))
+        codes.add(task.correct_answer)
+        assert all(graph.kind == "linear" for graph in task.graphs)
+        assert sorted(task.correct_answer) == ["1", "2", "3"]
+        assert task.to_snapshot()["reference_ids"] == []
+    assert structures == {(1, 3), (3, 1), (2, 2)}
+    assert codes == all_matching_codes()
+    assert len(coefficient_sets) >= 200
+
+
+def test_f06_practice_preserves_snapshot_and_detects_shifted_curve() -> None:
+    family, version = LINE_RELATION_FAMILY, LINE_RELATION_PRACTICE_VERSION
+    task = generate(family, 17, version)
+    snapshot = task.to_snapshot()
+    assert from_snapshot(snapshot) == task
+    with pytest.raises(ValueError, match="practice provenance"):
+        from_snapshot({**snapshot, "reference_ids": ["350104"]})
+
+    # Change only the first plot pixels, then recompute both integrity hashes.
+    image = Image.open(BytesIO(task.png_bytes)).convert("RGB")
+    left, top, right, bottom = PLOT
+    plot = image.crop((left, top, right + 1, bottom + 1))
+    image.paste(plot, (left, top + 18))
+    assert verify(_reintegrity(task, image)) == (False, "graph or formula audit failed")
+
+    state = {"family_queue": [family]}
+    assert (
+        build_task11_candidate_batch(state, 17, limit=1)[0]["generator_version"]
+        == GENERATOR_VERSION
+    )
+    selected = build_task11_candidate_batch(state, 17, limit=1, f06_version=version)[0]
+    assert selected["generator_version"] == version
+    assert from_snapshot(selected).generator_version == version

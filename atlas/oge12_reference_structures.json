@@ -263,6 +263,11 @@
     },
     {
       "id": "OGE12-R010",
+      "authored_practice": {
+        "generator_version": "oge12-kinetic-units-1",
+        "scope": "Перевод массы из граммов и энергии из килоджоулей перед вычислением скорости.",
+        "status": "practice_only"
+      },
       "name": "Кинетическая энергия",
       "formula": "E = m·v²/2",
       "operations": [

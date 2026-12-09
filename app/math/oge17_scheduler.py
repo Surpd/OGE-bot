@@ -5,13 +5,24 @@ from __future__ import annotations
 import random
 
 from app.math.oge17_generator import generate
-from app.math.oge17_models import ENABLED_FAMILIES
+from app.math.oge17_models import ENABLED_FAMILIES, GENERATOR_VERSION, PRACTICE_GENERATOR_VERSION
+from app.math.oge17_trapezoids import MIDLINE_FAMILY
 
 
 def build_task17_candidate_batch(
-    state: dict[str, object], seed: int, *, enabled_families: tuple[str, ...] | None = None
+    state: dict[str, object], seed: int, *, enabled_families: tuple[str, ...] | None = None,
+    generator_version: str = GENERATOR_VERSION,
 ) -> list[dict[str, object]]:
-    families = ENABLED_FAMILIES if enabled_families is None else enabled_families
+    available: tuple[str, ...]
+    if generator_version == PRACTICE_GENERATOR_VERSION:
+        available = (MIDLINE_FAMILY,)
+    elif generator_version == GENERATOR_VERSION:
+        available = ENABLED_FAMILIES
+    else:
+        raise ValueError("Unknown №17 generator contract")
+    families = available if enabled_families is None else enabled_families
+    if generator_version == PRACTICE_GENERATOR_VERSION and not set(families) <= set(available):
+        raise ValueError("Family unsupported under requested generator contract")
     rng = random.Random(seed)
     queue = state.get("family_queue")
     queue = [f for f in queue if f in families] if isinstance(queue, list) else []
@@ -25,7 +36,7 @@ def build_task17_candidate_batch(
     for i, family in enumerate(queue):
         for _ in range(12):
             attempts += 1
-            problem = generate(family, rng.randrange(2**63)).to_snapshot()
+            problem = generate(family, rng.randrange(2**63), generator_version).to_snapshot()
             if isinstance(recent, list) and problem["fingerprint"] in recent:
                 continue
             problem.update(

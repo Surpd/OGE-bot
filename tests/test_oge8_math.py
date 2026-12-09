@@ -9,7 +9,9 @@ import pytest
 
 from app.math.oge8 import (
     ALL_FAMILIES,
+    BINOMIAL_SQUARE_PRACTICE_VERSION,
     ENABLED_FAMILIES,
+    GENERATOR_VERSION,
     POLICY,
     R01,
     R02,
@@ -116,3 +118,56 @@ def test_candidate_scheduler_cycles_families_and_avoids_recent_fingerprints() ->
     recent = [first[0]["fingerprint"]]
     second = build_task8_candidate_batch({"recent_fingerprints": recent}, 2026)
     assert all(item["fingerprint"] not in recent for item in second)
+
+
+@pytest.mark.mass
+def test_practice_radical_binomials_cover_three_distinct_cancellation_paths() -> None:
+    seen: set[str] = set()
+    subtypes: set[str] = set()
+    coefficients: set[int] = set()
+    for seed in range(300):
+        task = generate(R08, seed, BINOMIAL_SQUARE_PRACTICE_VERSION)
+        n, k, outside, mode = task.parameters
+        assert verify_problem(task)
+        assert _oracle_text(task.condition) == Fraction(
+            (outside**2 * n + k**2) * (2 if mode == 2 else 1)
+        )
+        assert not task.reference_ids
+        assert task.to_snapshot()["content_provenance"] == "authored_practice"
+        assert task.answer_policy == POLICY
+        assert len(task.hints) == 2 and len(task.solution) == 3
+        seen.add(task.fingerprint)
+        subtypes.add(task.subtype)
+        coefficients.add(outside)
+    assert len(seen) >= 200
+    assert subtypes == {
+        "square_sum_cancel_radical",
+        "square_difference_cancel_radical",
+        "sum_of_conjugate_squares",
+    }
+    assert coefficients == {1, 2, 3}
+
+
+def test_r08_practice_requires_opt_in_and_detects_a_changed_operation() -> None:
+    seed = 41
+    assert generate(R08, seed) == generate(R08, seed, GENERATOR_VERSION)
+    task = generate(R08, seed, BINOMIAL_SQUARE_PRACTICE_VERSION)
+    assert task == generate(R08, seed, BINOMIAL_SQUARE_PRACTICE_VERSION)
+    original_expression = task.expression
+    changed_expression = original_expression.replace("^2", "^1", 1)
+    assert changed_expression != original_expression
+    assert not verify_problem(
+        replace(
+            task,
+            expression=changed_expression,
+            condition=f"Вычислите: {changed_expression}",
+        )
+    )
+    state = {"family_queue": [R08]}
+    assert {row["generator_version"] for row in build_task8_candidate_batch(state, seed)} == {
+        GENERATOR_VERSION,
+    }
+    practice = build_task8_candidate_batch(
+        state, seed, r08_version=BINOMIAL_SQUARE_PRACTICE_VERSION
+    )
+    assert {row["generator_version"] for row in practice} == {BINOMIAL_SQUARE_PRACTICE_VERSION}

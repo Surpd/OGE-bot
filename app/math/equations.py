@@ -14,6 +14,7 @@ from app.math.answer_policy import AnswerFormat, AnswerPolicy, format_decimal
 
 GENERATOR_VERSION = "0.2.0"
 K3_SOLUTION_VERSION = "0.2.1"
+K3_PRACTICE_VERSION = "0.3.0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +87,7 @@ class EquationProblem:
     fingerprint: str
 
     def to_snapshot(self) -> dict[str, object]:
-        return {
+        snapshot: dict[str, object] = {
             "problem_id": self.problem_id,
             "seed": self.seed,
             "generator_version": self.generator_version,
@@ -105,6 +106,11 @@ class EquationProblem:
             "solution": list(self.solution),
             "fingerprint": self.fingerprint,
         }
+        if self.generator_version == K3_PRACTICE_VERSION:
+            snapshot.update(
+                content_mode="extended_practice", content_provenance="authored_practice"
+            )
+        return snapshot
 
 
 POLICY = AnswerPolicy(
@@ -463,11 +469,15 @@ def _choose_roots(rng: random.Random) -> tuple[int, int]:
     return min(first, second), max(first, second)
 
 
-def _choose_rational_roots(rng: random.Random) -> tuple[Fraction, Fraction]:
+def _choose_rational_roots(
+    rng: random.Random, *, practice: bool = False
+) -> tuple[Fraction, Fraction]:
+    denominators = (1, 2, 4) if practice else (1, 2)
+    bound = 10 if practice else 8
     values = {
         Fraction(number, denominator)
-        for denominator in (1, 2)
-        for number in range(-8, 9)
+        for denominator in denominators
+        for number in range(-bound, bound + 1)
         if number != 0
     }
     choices = sorted(values)
@@ -490,7 +500,9 @@ def k6_parameter_domain() -> tuple[tuple[int, Fraction], ...]:
     )
 
 
-def _build_quadratic(family: str, rng: random.Random) -> Equation:
+def _build_quadratic(
+    family: str, rng: random.Random, *, varied_k3: bool = False
+) -> Equation:
     low, high = _choose_roots(rng)
     if family == "OGE09-K2":
         return Equation(
@@ -498,7 +510,7 @@ def _build_quadratic(family: str, rng: random.Random) -> Equation:
             _n(0),
         )
     if family == "OGE09-K3":
-        rational_low, rational_high = _choose_rational_roots(rng)
+        rational_low, rational_high = _choose_rational_roots(rng, practice=varied_k3)
         denominator_scale = math.lcm(rational_low.denominator, rational_high.denominator) ** 2
         leading = rng.randint(2, 3) * denominator_scale
         linear = -leading * (rational_low + rational_high)
@@ -511,13 +523,35 @@ def _build_quadratic(family: str, rng: random.Random) -> Equation:
             leading *= 2
             linear_int *= 2
             constant_int *= 2
+        right_linear = right_constant = 0
+        if varied_k3:
+            sign = rng.choice((-1, 1))
+            leading, linear_int, constant_int = (
+                sign * leading, sign * linear_int, sign * constant_int
+            )
+            transfer = rng.choice(("none", "constant", "linear"))
+            if transfer != "none":
+                right_constant = rng.choice(tuple(
+                    shift for shift in (-6, -4, -2, 2, 4, 6) if shift != -constant_int
+                ))
+            if transfer == "linear":
+                right_linear = rng.choice(tuple(
+                    shift for shift in (-4, -3, -1, 1, 3, 4) if shift != -linear_int
+                ))
+        right: Expr = _n(right_constant)
+        if right_linear:
+            right = _op("+", _op("*", _n(right_linear), _x()), right)
         return Equation(
             _op(
                 "+",
-                _op("+", _op("*", _n(leading), _x2()), _op("*", _n(linear_int), _x())),
-                _n(constant_int),
+                _op(
+                    "+",
+                    _op("*", _n(leading), _x2()),
+                    _op("*", _n(linear_int + right_linear), _x()),
+                ),
+                _n(constant_int + right_constant),
             ),
-            _n(0),
+            right,
         )
     if family == "OGE09-K4":
         return Equation(_op("+", _x2(), _op("*", _n(-(low + high)), _x())), _n(-low * high))
@@ -545,14 +579,17 @@ def generate_equation(
         raise ValueError("Seed must fit a signed 64-bit integer")
     if generator_version is None:
         generator_version = K3_SOLUTION_VERSION if family_id == "OGE09-K3" else GENERATOR_VERSION
-    # Only the written substitution changed. Keep the original mathematical seed stream.
+    varied_k3 = family_id == "OGE09-K3" and generator_version == K3_PRACTICE_VERSION
+    if generator_version == K3_PRACTICE_VERSION and not varied_k3:
+        raise ValueError("The task-9 practice version applies only to K3")
+    # Only the written substitution changed in 0.2.1. Keep the original seed stream.
     revised_k3 = family_id == "OGE09-K3" and generator_version == K3_SOLUTION_VERSION
     seed_version = GENERATOR_VERSION if revised_k3 else generator_version
     rng = random.Random(f"{seed_version}:{family_id}:{seed}")
     equation = (
         _build_linear(family_id, rng)
         if FAMILY_GROUP[family_id] == "linear"
-        else _build_quadratic(family_id, rng)
+        else _build_quadratic(family_id, rng, varied_k3=varied_k3)
     )
     _check_manual_complexity(equation)
     roots = solve_equation(equation)
@@ -627,17 +664,18 @@ def generate_equation(
             square_root = _sqrt_fraction(disc)
             if square_root is None:
                 raise ValueError("Equation has no exact square root for the displayed solution")
-            squared_b = f"({_fmt(b)})" if revised_k3 and b < 0 else _fmt(b)
+            squared_b = f"({_fmt(b)})" if (revised_k3 or varied_k3) and b < 0 else _fmt(b)
+            factor_a = f"({_fmt(a)})" if varied_k3 and a < 0 else _fmt(a)
             steps: list[str] = []
             steps.extend(
                 [
                     f"Перенесём всё в левую часть: {_polynomial_text(c, b, a)} = 0.",
                     f"Коэффициенты: a = {_fmt(a)}, b = {_fmt(b)}, c = {_fmt(c)}.",
-                    f"D = b² − 4ac = {squared_b}² − 4·{_fmt(a)}·({_fmt(c)})"
+                    f"D = b² − 4ac = {squared_b}² − 4·{factor_a}·({_fmt(c)})"
                     f" = {_format_root(disc)}.",
                     "Найдём корни по формуле: "
                     f"x₁,₂ = (−({_fmt(b)}) ± {_format_root(square_root)})/"
-                    f"(2·{_fmt(a)}) = {root_text}.",
+                    f"(2·{factor_a}) = {root_text}.",
                     f"Требуется {'больший' if answer_target == 'greater' else 'меньший'} корень, "
                     f"поэтому ответ: {answer}.",
                 ]
@@ -671,13 +709,16 @@ def generate_equation(
     structure_id = family_id.replace("OGE09-", "oge9.").lower().replace("-", ".")
     problem_id = str(uuid5(NAMESPACE_URL, f"oge9:{generator_version}:{family_id}:{seed}"))
     fingerprint = hashlib.sha256(f"{structure_id}|{equation_text}|{answer}".encode()).hexdigest()
-    return EquationProblem(
+    if varied_k3:
+        normalized = f"{structure_id}|{b / a}|{c / a}|{answer}"
+        fingerprint = hashlib.sha256(normalized.encode()).hexdigest()
+    problem = EquationProblem(
         problem_id=problem_id,
         seed=seed,
         generator_version=generator_version,
         family_id=family_id,
         reference_structure_id=structure_id,
-        reference_ids=_SOURCES[family_id],
+        reference_ids=() if varied_k3 else _SOURCES[family_id],
         condition=statement,
         equation_text=equation_text,
         target_root=target,
@@ -694,6 +735,9 @@ def generate_equation(
         solution=solution,
         fingerprint=fingerprint,
     )
+    if varied_k3:
+        validate_rendered_problem(problem)
+    return problem
 
 
 def _check_manual_complexity(equation: Equation) -> None:
@@ -825,7 +869,15 @@ def validate_rendered_problem(problem: EquationProblem) -> None:
         expected_target
     ):
         raise ValueError("Displayed condition and answer policy disagree")
-    _validate_visible_shape(problem.family_id, problem.equation_text)
+    if problem.family_id == "OGE09-K3" and problem.generator_version == K3_PRACTICE_VERSION:
+        left, right = problem.equation_text.split("=", maxsplit=1)
+        c, b, a = _oracle_add(_RenderedParser(left).parse(), _RenderedParser(right).parse(), True)
+        if abs(a) <= 1 or not b or not c or len(roots) != 2 or problem.answer_target != "lesser":
+            raise ValueError("K3 practice needs a full non-monic quadratic and its lesser root")
+        if problem.condition != f"Найдите меньший корень уравнения {problem.equation_text}":
+            raise ValueError("Displayed prompt and the audited equation disagree")
+    else:
+        _validate_visible_shape(problem.family_id, problem.equation_text)
     if len(problem.hints) not in {1, 2} or not problem.solution:
         raise ValueError("Problem must include hints and a worked solution")
 

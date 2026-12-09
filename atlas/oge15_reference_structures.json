@@ -500,6 +500,7 @@
     },
     {
       "family_id": "OGE15-F20",
+      "practice_version": "oge15-triangles-3",
       "name": "Площадь по основанию и высоте",
       "source_id": "169853",
       "url": "https://math-oge.sdamgia.ru/problem?id=169853",

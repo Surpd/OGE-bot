@@ -58,7 +58,9 @@ def answer(points: tuple[Point, ...]) -> Fraction:
     return expected
 
 
-def answer_family(family: str, points: tuple[Point, ...]) -> Fraction:
+def answer_family(
+    family: str, points: tuple[Point, ...], *, oblique: bool = False,
+) -> Fraction:
     """Independent integer-coordinate oracle for the six audited grid structures."""
     if family == "OGE18-C01":
         a, b, c, d = points
@@ -147,7 +149,10 @@ def answer_family(family: str, points: tuple[Point, ...]) -> Fraction:
     if family == "OGE18-A03":
         a, b, c = points
         horizontal = a[1] == c[1] and min(a[0], c[0]) < b[0] < max(a[0], c[0])
-        if not horizontal or 2 * min(abs(b[0] - a[0]), abs(c[0] - b[0])) < abs(b[1] - a[1]):
+        if oblique:
+            if len({v[0] for v in points}) != 3 or len({v[1] for v in points}) != 3:
+                raise ValueError("Oblique triangle must have no grid-aligned side")
+        elif not horizontal or 2 * min(abs(b[0] - a[0]), abs(c[0] - b[0])) < abs(b[1] - a[1]):
             raise ValueError("Triangle angle is below readable-model threshold")
         cross = abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
         if cross != area2:
