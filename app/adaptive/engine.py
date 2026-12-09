@@ -33,7 +33,7 @@ class Policy:
     review_days: int
 
 
-CURRENT = Policy(**json.loads(Path(__file__).with_name("policy_v3.json").read_text()))
+CURRENT = Policy(**json.loads(Path(__file__).with_name("policy_v4.json").read_text()))
 
 
 @dataclass(frozen=True)

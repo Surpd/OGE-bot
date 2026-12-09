@@ -14,12 +14,16 @@ from fastapi import HTTPException
 
 from app.adaptive.engine import CURRENT
 from app.adaptive.mixed_rotation import preview_plan
-from app.adaptive.planner import PlanResult
-from app.adaptive.skills import title
+from app.adaptive.planner import PlanResult, plan_scoped, recent_families
+from app.adaptive.practice import practice_catalog, select_families
+from app.adaptive.skills import adaptive_skill_id, title
 from app.adaptive.store import restore, sync
+from app.adaptive.taxonomy import skill_for_family
 from app.bot.adaptive import _select, catalog
 from app.bot.mixed_training import _is_correct
 from app.bot.task_view import answer_instruction
+from app.config import get_settings
+from app.math.inequalities import PRACTICE_FAMILIES, PRACTICE_GENERATOR_VERSION
 from app.mini_app_economy import XP_MODES, game_lock, periods, try_sync_game
 from app.mini_app_math import (
     STORIES,
@@ -179,7 +183,7 @@ async def session_learning(conn: asyncpg.Connection, row: asyncpg.Record) -> lis
     )
     families: dict[str, dict[str, Any]] = {}
     for fact in facts:
-        family = fact["family_id"]
+        family = adaptive_skill_id(fact["family_id"])
         summary = families.setdefault(family, {
             "family_id": family, "title": title(family), "target": CURRENT.practice_count,
             "steps": [], "with_hint": 0, "without_hint": 0, "retried": 0,
@@ -233,7 +237,8 @@ def present_item(
     )
     return {
         "id": item_id, "number": number, "family_id": item["family_id"],
-        "title": title(item["family_id"]), "prompt": prompt_text(number, snapshot),
+        "title": title(adaptive_skill_id(item["family_id"])),
+        "prompt": prompt_text(number, snapshot),
         "context": state.get("context", ""), "materials": materials,
         "instruction": instruction, **input_spec(number, snapshot), "attempts": attempts,
         "hints_used": hint_count, "has_hint": not scored and hint_count < len(hints),
@@ -280,6 +285,13 @@ async def build_plan(
         return plan, scope
 
     requested = data["family_ids"]
+    topics = data.get("topic_ids", ())
+    skills = data.get("skill_ids", ())
+    level = data.get("level")
+    if mode in {"number", "custom"}:
+        available = practice_catalog(available)
+        if get_settings().oge13_practice_enabled:
+            scope["oge13_version"] = PRACTICE_GENERATOR_VERSION
     number = data["number"]
     story = data["scenario_id"]
     if mode == "number" and number not in range(1, 20):
@@ -287,15 +299,28 @@ async def build_plan(
     if any(f not in available or number and available[f] != number
            or story and not f.startswith(f"{story}-") for f in requested):
         raise HTTPException(422, detail="family_unavailable")
-    eligible = [
-        family for family, n in available.items()
-        if (number is None or n == number)
-        and (story is None or family.startswith(f"{story}-"))
-        and (not requested or family in requested)
-    ]
-    if not eligible or mode == "custom" and not requested:
+    try:
+        eligible = select_families(
+            {f: n for f, n in available.items() if not story or f.startswith(f"{story}-")},
+            number=number, family_ids=requested, topic_ids=topics, skill_ids=skills, level=level,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, detail="family_unavailable") from exc
+    if not eligible or mode == "custom" and not (requested or topics or skills):
         raise HTTPException(422, detail="family_unavailable")
-    if mode == "mixed":
+    scoped = mode in {"number", "custom"} and any(n >= 6 for n in eligible.values())
+    if scoped:
+        now = await conn.fetchval("SELECT clock_timestamp()")
+        selection = plan_scoped(
+            await history(conn, owner), eligible, size=count, seed=seed, as_of=now,
+            recent_families=await recent_families(conn, owner),
+        )
+        selected = list(selection.slots)
+        scope["selection_reasons"] = [
+            {"family_id": part.family, "reason": part.reason} for part in selection.reasons
+        ]
+        scope["plan_seed"] = str(seed)
+    elif mode == "mixed":
         rotation = {"seed": str(seed)}
         selected = preview_plan({f: available[f] for f in eligible}, rotation, count)
     elif mode in {"number", "custom"} and requested:
@@ -322,7 +347,9 @@ async def build_plan(
     for family in selected:
         backups = [f for f in eligible if f != family and available[f] == available[family]]
         rng.shuffle(backups)
-        plan.append([family] if requested else [family, *backups])
+        if scoped:
+            backups = [f for f in backups if adaptive_skill_id(f) == adaptive_skill_id(family)]
+        plan.append([family] if requested and not scoped else [family, *backups])
     return plan, scope
 
 
@@ -371,21 +398,29 @@ async def issue(
                 snapshot = state["replay"]
                 number = state["replay_number"]
             else:
-                number = catalog()[family]
+                version = state.get("oge13_version") if family in PRACTICE_FAMILIES else None
+                number = 13 if version else catalog()[family]
+                skill = skill_for_family(family)
+                candidates_for_skill = (
+                    [f for f in (*catalog(), *PRACTICE_FAMILIES)
+                     if adaptive_skill_id(f) == skill.id] if skill else [family]
+                )
                 await project(conn, owner)
                 recent = await conn.fetch(
                     """SELECT variant FROM (
                        SELECT fingerprint AS variant,issued_at AS occurred FROM issued_problems
-                       WHERE user_id=$1 AND (family_id=$2 OR $3=19 AND family_id LIKE 'OGE19-%')
+                       WHERE user_id=$1
+                         AND (family_id=ANY($2::text[]) OR $3=19 AND family_id LIKE 'OGE19-%')
                        UNION ALL
                        SELECT variant,occurred FROM adaptive_evidence
-                       WHERE owner=$1 AND outcome='issued' AND (skill=$2 OR $3=19 AND number=19)
+                       WHERE owner=$1 AND outcome='issued' AND (skill=$4 OR $3=19 AND number=19)
                        ) history WHERE variant<>'' GROUP BY variant
                        ORDER BY max(occurred),variant""",
-                    owner, family, number,
+                    owner, candidates_for_skill, number, adaptive_skill_id(family),
                 )
                 snapshot = await asyncio.to_thread(
-                    ordinary_question, family, [r["variant"] for r in recent]
+                    ordinary_question, family, [r["variant"] for r in recent],
+                    **({"generator_version": version} if version else {}),
                 )
             if snapshot:
                 serialized = json.dumps(snapshot, ensure_ascii=False)

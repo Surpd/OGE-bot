@@ -11,7 +11,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.adaptive.engine import Stage, family_status
-from app.adaptive.skills import title
+from app.adaptive.practice import practice_catalog
+from app.adaptive.skills import adaptive_skill_id, title
 from app.bot.adaptive import catalog
 from app.config import Settings
 from app.mini_app_awards import TERRITORIES, achievement_progress, mark_seen
@@ -69,6 +70,13 @@ class Start(Payload):
     family_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
         default_factory=list, max_length=50,
     )
+    topic_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
+        default_factory=list, max_length=50,
+    )
+    skill_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
+        default_factory=list, max_length=50,
+    )
+    level: Literal["basic", "intermediate", "advanced"] | None = None
     scenario_id: str | None = Field(default=None, min_length=1, max_length=30)
     record_id: str | None = Field(default=None, min_length=1, max_length=80)
 
@@ -196,15 +204,18 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
         written = await summary(pool, learner) if settings.oge_part2_enabled else {}
         async with pool.acquire() as conn, conn.transaction():
             owner = await owner_id(conn, learner)
-            await try_sync_game(conn, owner)
             records = await history(conn, owner)
-            counts = {row["family_id"]: row for row in insights["families"]}
+            await try_sync_game(conn, owner)
+            counts: dict[str, int] = {}
+            for row in insights["families"]:
+                skill_id = adaptive_skill_id(row["family_id"])
+                counts[skill_id] = counts.get(skill_id, 0) + row["attempts"]
             progress = {}
             for number, family, state, _ in records:
                 status = family_status(state)
                 progress[family] = {
                     "number": number, "stage": status.key, "practice": status.practice,
-                    "target": status.target, "attempts": counts.get(family, {}).get("attempts", 0),
+                    "target": status.target, "attempts": counts.get(family, 0),
                 }
             prefs = json.loads(await conn.fetchval(
                 "SELECT preferences FROM users WHERE id=$1", owner
@@ -212,20 +223,25 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
             now = await conn.fetchval("SELECT clock_timestamp()")
             active = await current(conn, owner)
             game = await arena(conn, owner, learner, prefs, now)
-            topics = catalog()
+            families = practice_catalog(catalog())
             game["territories"] = [
-                {"id": area, "confirmed": confirmed, "target": len(families),
-                 "earned": confirmed == len(families) > 0}
+                {"id": area, "confirmed": confirmed, "target": len(skills),
+                 "earned": confirmed == len(skills) > 0}
                 for area, numbers in TERRITORIES.items()
-                for families in [[f for f, n in topics.items() if n in numbers]]
-                for confirmed in [sum(progress.get(f, {}).get("stage") == Stage.CONFIRMED
-                                      for f in families)]
+                for skills in [{adaptive_skill_id(f) for f, n in families.items() if n in numbers}]
+                for confirmed in [sum(progress.get(s, {}).get("stage") == Stage.CONFIRMED
+                                      for s in skills)]
             ]
+            legacy_progress = {
+                f: progress[skill_id] for f in families
+                if (skill_id := adaptive_skill_id(f)) in progress
+            }
             awards = await achievement_progress(conn, owner, game, now)
             plan = personal_plan(learner, owner, records, insights, now)
             return {
                 "catalog": public_catalog(subtypes),
-                "progress": {"families": progress, "numbers": insights["numbers"],
+                "progress": {"families": legacy_progress, "skills": progress,
+                             "numbers": insights["numbers"],
                              "total": insights["total"], "written": written,
                              "history": recent["history"], "errors": errors["errors"],
                              "history_total": recent["page_total"],
@@ -237,7 +253,7 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
                 "preferences": public_preferences(prefs),
                 "personal_plan": [
                     {"family_id": part.family, "number": part.number,
-                     "title": title(part.family), "reason": part.reason}
+                     "title": title(adaptive_skill_id(part.family)), "reason": part.reason}
                     for part in plan.reasons
                 ],
                 "active_session": await present(conn, active, prefix=prefix) if active else None,
@@ -256,6 +272,12 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
     async def start(request: Request, payload: Start) -> dict[str, Any]:
         repo, learner = repo_learner(request)
         data = payload.model_dump(exclude={"request_id"})
+        for key in ("topic_ids", "skill_ids", "level"):
+            if not data[key]:
+                del data[key]
+        if payload.mode not in {"number", "custom"} and (payload.topic_ids
+                or payload.skill_ids or payload.level):
+            raise HTTPException(422, detail="family_unavailable")
         if payload.mode == "written" and not settings.oge_part2_enabled:
             raise HTTPException(409, detail="written_training_available_in_bot")
         replay = (

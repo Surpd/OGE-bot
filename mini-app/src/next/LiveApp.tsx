@@ -348,7 +348,7 @@ export default function LiveApp() {
     personalAvailable: true,
     recommendedNode:
       (data.personal_plan?.[0] && practiceNodeForFamily(data.catalog, data.personal_plan[0].family_id)) ??
-      Object.entries(data.progress.families)
+      Object.entries(data.progress.skills ?? data.progress.families)
         .filter(([, v]) => ["gap", "reopened", "practice"].includes(v.stage))
         .map(([id]) => practiceNodeForFamily(data.catalog, id))
         .find(Boolean),

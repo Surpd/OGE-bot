@@ -46,6 +46,7 @@ def image_payload_keys(value: object) -> frozenset[str]:
 
 def compact_snapshot(snapshot: dict[str, object]) -> dict[str, object]:
     """Strip image byte strings recursively while retaining all other snapshot data."""
+
     def strip(node: object) -> object:
         if isinstance(node, dict):
             return {
@@ -75,7 +76,9 @@ def is_graphic_snapshot(snapshot: dict[str, object]) -> bool:
         family_id.startswith("OGE11-") and "image_sha256" in snapshot
     ):
         return True
-    if family_id in oge13_graphic_families() and "rendering_version" in snapshot:
+    if (
+        family_id in oge13_graphic_families() or snapshot.get("choice_layout") == "reverse_graph"
+    ) and "rendering_version" in snapshot:
         return True
     if family_id.startswith("OGE17-"):
         return "png_sha256" in snapshot and "renderer_version" in snapshot
@@ -139,9 +142,9 @@ def restore_graphic_snapshot(snapshot: dict[str, object]) -> dict[str, object] |
             restored["png_base64"] = expected["png_base64"]
             return restored
 
-        if family_id in oge13_graphic_families():
+        if family_id.startswith("OGE13-"):
             from app.math.inequalities import (
-                GENERATOR_VERSION,
+                SUPPORTED_GENERATOR_VERSIONS,
                 validate_snapshot,
             )
             from app.math.inequalities import (
@@ -149,7 +152,7 @@ def restore_graphic_snapshot(snapshot: dict[str, object]) -> dict[str, object] |
             )
 
             version = snapshot.get("generator_version")
-            if not isinstance(version, str) or version != GENERATOR_VERSION:
+            if not isinstance(version, str) or version not in SUPPORTED_GENERATOR_VERSIONS:
                 return None
             expected = generate_task13(family_id, seed, version).to_snapshot()
             if _generator_content(compacted) != _generator_content(expected):

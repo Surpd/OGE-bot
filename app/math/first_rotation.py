@@ -24,7 +24,7 @@ _SHARED = (
     ("OGE11-F01", "OGE11-F02"),
     ("OGE11-F03", "OGE11-F06"),
     ("OGE13-L01", "OGE13-L02"),
-    ("OGE13-Q01", "OGE13-Q02", "OGE13-Q04"),
+    ("OGE13-Q01", "OGE13-Q02", "OGE13-Q03"),
     ("OGE13-S01", "OGE13-S03"),
     ("OGE14-A03", "OGE14-A07", "OGE14-A08"),
     ("OGE14-G01", "OGE14-G02"),

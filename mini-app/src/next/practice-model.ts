@@ -12,10 +12,19 @@ export interface PracticeFamily {
   group?: string;
   ids?: string[];
   published?: boolean;
+  familyIds?: string[];
 }
+
+export type PracticeLevel = "basic" | "intermediate" | "advanced";
 
 interface CatalogNode {
   title: string;
+  topics?: {
+    id: string;
+    title: string;
+    skills: { id: string; title: string; family_ids: string[] }[];
+  }[];
+  levels?: Record<PracticeLevel, string[]>;
   families: PracticeFamily[];
   available?: boolean;
 }
@@ -43,6 +52,8 @@ export interface PracticeRequest {
   mode: "personal" | "mistakes" | "mixed" | "custom" | "scenario" | "number" | "written" | "exam";
   number?: number;
   family_ids?: string[];
+  skill_ids?: string[];
+  level?: PracticeLevel;
   scenario_id?: string;
   count?: number;
 }
@@ -51,6 +62,7 @@ export interface LivePractice {
   catalog: PracticeCatalog;
   progress: {
     families: Record<string, PracticeEvidence>;
+    skills?: Record<string, PracticeEvidence>;
     written?: Record<string, WrittenPracticeEvidence>;
   };
   recommendedNode?: string;
@@ -117,9 +129,16 @@ function mergeFamilies(staticFamilies: PracticeFamily[], live?: CatalogNode) {
 const source: PracticeCatalog = catalog;
 export function practiceNodes(live?: LivePractice): PracticeNode[] {
   const withStatus = (node: PracticeNode, remote?: CatalogNode) => {
-    const families = mergeFamilies(node.families, remote);
+    const families = remote?.topics
+      ? remote.topics.flatMap((topic) => topic.skills.map((skill): PracticeFamily => ({
+        id: skill.id, title: skill.title, group: topic.title,
+        available: remote.available !== false, familyIds: skill.family_ids,
+      })))
+      : mergeFamilies(node.families, remote);
     return {
       ...node,
+      topics: remote?.topics,
+      levels: remote?.levels,
       families: live && !remote
         ? families.map((family) => ({ ...family, published: family.available, available: false }))
         : families,
@@ -142,7 +161,10 @@ export function nodeChildren(nodes: PracticeNode[], territory: (typeof territori
 
 export function practiceNodeForFamily(catalog: PracticeCatalog, familyId: string) {
   const matches = (node: CatalogNode) => node.available !== false &&
-    node.families.some((family) => family.id === familyId && family.available);
+    (node.families.some((family) => family.id === familyId && family.available) ||
+      node.topics?.some(({ skills }) => skills.some(
+        (skill) => skill.id === familyId || skill.family_ids.includes(familyId),
+      )));
   return catalog.stories.find(matches)?.id ?? catalog.numbers.find(matches)?.number.toString();
 }
 
@@ -219,6 +241,10 @@ export function projectPreview(state: AppState) {
   return { families, written };
 }
 
+export function evidenceFor(progress: LivePractice["progress"], id: string) {
+  return progress.skills?.[id] ?? progress.families[id];
+}
+
 export function summarizeNode(
   node: PracticeNode,
   progress: LivePractice["progress"],
@@ -233,14 +259,14 @@ export function summarizeNode(
       label: total ? `${written?.first_full ?? 0}/${total} на 2 балла` : "Письменное решение",
     };
   }
-  const completed = eligible.filter(({ id }) => progress.families[id]?.stage === "confirmed").length;
+  const completed = eligible.filter(({ id }) => evidenceFor(progress, id)?.stage === "confirmed").length;
   const started = eligible.some(({ id }) => {
-    const row = progress.families[id];
+    const row = evidenceFor(progress, id);
     return !!row && (row.attempts > 0 || row.stage !== "unchecked");
   });
   return {
     status: completed === eligible.length ? "mastered" : started ? "in-progress" : "unstarted",
-    label: `${completed}/${eligible.length} типов закреплено`,
+    label: `${completed} из ${eligible.length} ${node.topics ? "навыков" : "типов"} закреплено`,
     completed,
     total: eligible.length,
   };

@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from statistics import median
 from urllib.parse import urlencode
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 import pytest
@@ -15,7 +15,7 @@ from httpx import ASGITransport, AsyncClient
 from PIL import ImageFont
 
 from app import mini_app_awards
-from app.config import Settings, test_settings
+from app.config import Settings, get_settings, test_settings
 from app.main import _run_schema_migrations, create_app
 from app.math.diagram_font import diagram_font
 from app.mini_app import PREFIX
@@ -197,6 +197,67 @@ async def test_training_idempotency_archive_and_isolation(api) -> None:
     assert other_preferences["alias"] == ""
     assert other_preferences["haptics"] is True
     assert other_preferences["favorites"] == []
+
+
+@pytest.mark.asyncio
+async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, monkeypatch):
+    from app.adaptive.taxonomy import validate_current_catalog
+
+    validate_current_catalog()
+    monkeypatch.setenv("OGE13_PRACTICE_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        client, pool, _ = api
+        headers = auth(learner())
+        boot = await client.get("bootstrap", headers=headers)
+        assert boot.is_success, boot.text
+        number = next(n for n in boot.json()["catalog"]["numbers"] if n["number"] == 13)
+        assert [t["title"] for t in number["topics"]] == [
+            "Линейные неравенства", "Квадратные неравенства", "Системы неравенств",
+        ]
+        assert set(number["levels"]) == {"basic", "intermediate", "advanced"}
+        scope = {"mode": "number", "number": 13, "count": 5,
+                 "skill_ids": ["oge13_q_incomplete"]}
+        start = await client.post("sessions", headers=headers,
+                                  json={"request_id": str(uuid4()), **scope})
+        assert start.is_success, start.text
+        current = start.json()
+        path = f"sessions/{current['id']}"
+        stored = "SELECT state FROM sessions WHERE id=$1"
+        session_id = UUID(current["id"])
+        plan = json.loads(await pool.fetchval(stored, session_id))["plan"]
+        assert len(plan) == 5
+        assert set(slot[0] for slot in plan) == {"OGE13-Q01", "OGE13-Q02", "OGE13-Q03"}
+
+        seen = set()
+        for position in range(5):
+            item = current["item"]
+            assert item["family_id"] == plan[position][0]
+            snap = json.loads(await pool.fetchval(
+                "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
+            ))
+            assert snap["generator_version"] == "0.3.0"
+            seen.add(snap["fingerprint"])
+            resolved = await client.post(f"{path}/answer", headers=headers,
+                                         json=action(item["id"], answer=snap["correct_answer"],
+                                                     attempt=0))
+            assert resolved.is_success, resolved.text
+            resumed = await client.get(path, headers=headers)
+            assert resumed.json()["item"]["id"] == item["id"]
+            assert json.loads(await pool.fetchval(stored, session_id))["plan"] == plan
+            next_step = await client.post(f"{path}/next", headers=headers,
+                                          json=action(item["id"]))
+            assert next_step.is_success, next_step.text
+            current = next_step.json()
+        result = current["result"]
+        assert len(seen) == result["correct"] == result["independent"] == 5
+        assert len(result["learning_details"]) == 1
+        steps = result["learning_details"][0]["steps"]
+        assert steps[2]["reason"] == "skill_confirmed"
+        restored = (await client.get("bootstrap", headers=headers)).json()
+        assert restored["progress"]["skills"]["oge13_q_incomplete"]["stage"] == "confirmed"
+    finally:
+        get_settings.cache_clear()
 
 
 @pytest.mark.asyncio

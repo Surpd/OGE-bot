@@ -9,6 +9,7 @@ from uuid import UUID
 import asyncpg
 
 from app.adaptive.engine import CURRENT, Evidence, State, apply, apply_written
+from app.adaptive.skills import adaptive_skill_id
 from app.adaptive.sources import item
 
 
@@ -62,37 +63,64 @@ async def sync(
             + ") a WHERE owner=$1 ON CONFLICT DO NOTHING",
             owner,
         )
-    dirty = await conn.fetch(
-        "DELETE FROM adaptive_dirty WHERE owner=$1 RETURNING source,task", owner
-    )
     touched: dict[str, datetime] = {}
     if not rebuild:
+        legacy_13 = False
         for old in await conn.fetch(
-            "SELECT skill,latest FROM adaptive_skills WHERE owner=$1 AND policy<>$2",
+            "SELECT skill,number,latest FROM adaptive_skills WHERE owner=$1 AND policy<>$2",
             owner,
             CURRENT.version,
         ):
-            touched[old["skill"]] = old["latest"]
+            previous = old["skill"]
+            legacy_13 |= old["number"] == 13
+            skill = adaptive_skill_id(previous)
+            if skill != previous:
+                await conn.execute(
+                    "UPDATE adaptive_evidence SET skill=$3 WHERE owner=$1 AND skill=$2",
+                    owner, previous, skill,
+                )
+                await conn.execute(
+                    "DELETE FROM adaptive_skills WHERE owner=$1 AND skill=$2", owner, previous,
+                )
+                await conn.execute(
+                    """DELETE FROM adaptive_session_deltas d USING adaptive_sessions s
+                    WHERE d.session_id=s.id AND s.owner=$1 AND d.skill=$2""", owner, previous,
+                )
+            touched[skill] = min(touched.get(skill, old["latest"]), old["latest"])
+        if legacy_13:
+            await conn.execute(
+                """INSERT INTO adaptive_dirty
+                   SELECT DISTINCT owner,
+                     CASE WHEN source='personal' THEN 'ordinary' ELSE source END, task
+                   FROM adaptive_evidence WHERE owner=$1 AND number=13
+                   AND source IN ('ordinary','personal','mixed')
+                   ON CONFLICT DO NOTHING""",
+                owner,
+            )
+    dirty = await conn.fetch(
+        "DELETE FROM adaptive_dirty WHERE owner=$1 RETURNING source,task", owner
+    )
     for key in dirty:
         result = await item(conn, owner, key["source"], key["task"])
         if result is None:
             continue
+        skill = adaptive_skill_id(result.skill)
         for f in result.facts:
             added = await conn.fetchval(
                 """INSERT INTO adaptive_evidence(owner,skill,number,source,task,ordinal,
                    variant,occurred,outcome,assisted,attempt,score,grade_status,used_hint,solution_before)
                    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
                    ON CONFLICT(owner,source,task,ordinal) DO UPDATE SET
-                   variant=excluded.variant,reason=NULL,stage_after=NULL,policy=NULL
+                   variant=excluded.variant,reason=NULL,stage_after=NULL
                    WHERE adaptive_evidence.variant IS DISTINCT FROM excluded.variant
                    RETURNING true""",
                 owner,
-                result.skill,
+                skill,
                 result.number,
                 result.source,
                 result.task,
                 f.ordinal,
-                result.variant,
+                result.learning_variant or result.variant,
                 f.at,
                 f.outcome,
                 f.assisted,
@@ -103,7 +131,7 @@ async def sync(
                 f.solution_before,
             )
             if added:
-                touched[result.skill] = min(touched.get(result.skill, f.at), f.at)
+                touched[skill] = min(touched.get(skill, f.at), f.at)
     milestones = []
     for skill, earliest in touched.items():
         milestones.extend(await _project(conn, owner, skill, earliest))
@@ -129,7 +157,8 @@ async def _project(
            AND (prev.skill=e.skill OR e.number=19 AND prev.number=19)
            AND prev.variant=e.variant AND prev.outcome='issued'
            AND (prev.source,prev.task)<>(e.source,e.task)
-           AND prev.occurred<=e.occurred)
+           AND (prev.source,prev.task)<>(e.source,e.task)
+           AND prev.occurred<=issued.occurred)
            AND issued.task IS NOT NULL
            AND NOT (e.source='personal' AND EXISTS(
                SELECT FROM adaptive_slots sl
@@ -159,9 +188,9 @@ async def _project(
             row["occurred"].timestamp(),
             (
                 "ambiguous"
-                if skill == "OGE19-MIXED" and row["outcome"] == "wrong"
+                if skill == adaptive_skill_id("OGE19-MIXED") and row["outcome"] == "wrong"
                 else "ungraded"
-                if skill == "OGE19-MIXED" and row["outcome"] == "correct"
+                if skill == adaptive_skill_id("OGE19-MIXED") and row["outcome"] == "correct"
                 else row["outcome"]
             ),
             row["attempt"],
