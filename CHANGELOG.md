@@ -1,5 +1,9 @@
 # Changelog
 
+## bop Math · рабочий и тестовый входы
+
+- Рабочий Mini App открывается через меню основного бота. Оба входа используют общую сборку Render и отдельные API, подписи Telegram и учебные хранилища. [Настройка и откат](mini-app/next-docs/pilot.md).
+
 ## bop Math · отдельный фронтенд Render
 
 - Пилотная сборка React публикуется независимо от Web Service. API Companion изолирует CORS от основного API, Telegram-кнопка использует заданный HTTPS-адрес. [Размещение и откат](mini-app/next-docs/pilot.md).

@@ -21,8 +21,9 @@ from app.bot.router import build_router
 from app.config import GRADING_REASONING, get_settings, test_settings
 from app.mini_app_pilot import (
     PILOT_PREFIX,
-    PilotCORSMiddleware,
+    MiniAppCORSMiddleware,
     companion_learning_settings,
+    https_launch_url,
     is_pilot_path,
     pilot_launch_url,
     pilot_origin,
@@ -355,13 +356,15 @@ def create_app(
             response.headers["X-Content-Type-Options"] = "nosniff"
             return response
 
-    if pilot_url:
-        application.add_middleware(
-            PilotCORSMiddleware,
-            allow_origins=[pilot_origin(pilot_url)],
-            allow_methods=["GET", "POST", "PUT"],
-            allow_headers=["Authorization", "Content-Type"],
-        )
+        public_url = https_launch_url(settings.mini_app_public_url)
+        if settings.mini_app_enabled and public_url:
+            application.add_middleware(
+                MiniAppCORSMiddleware, prefix=PREFIX, origin=pilot_origin(public_url),
+            )
+        if pilot_url:
+            application.add_middleware(
+                MiniAppCORSMiddleware, prefix=PILOT_PREFIX, origin=pilot_origin(pilot_url),
+            )
 
     @application.get("/health")
     async def health() -> dict[str, str]:

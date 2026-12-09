@@ -1,10 +1,9 @@
-from urllib.parse import urlsplit
-
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
 from app.bot.bop_copy import LABELS
 from app.bot.bop_voice import restore_voice
 from app.bot.visual_models import VisualCard, VisualEntry, VisualSection
+from app.mini_app_pilot import https_launch_url
 
 # Legacy reply text remains accepted by the router, but unavailable modes are hidden.
 MAIN_MENU = ("🧮 По номеру", "📊 Мой прогресс", "⚙️ Настройки", "▶ Продолжить")
@@ -29,16 +28,13 @@ def main_menu(*, has_session: bool = False, message: Message | None = None) -> I
         ]
     rows.append([_button(LABELS["progress"], "nav:progress")])
     rows.append([_button("⚙️ Настройки", "nav:display")])
-    if (settings.mini_app_enabled and settings.mini_app_public_url and message is not None
+    if (settings.mini_app_enabled and message is not None
             and message.chat.type == "private" and not message.business_connection_id):
-        try:
-            target = urlsplit(settings.mini_app_public_url)
-            if target.scheme == "https" and target.hostname and not target.username:
-                rows.append([InlineKeyboardButton(
-                    text="Открыть bop Math", web_app=WebAppInfo(url=settings.mini_app_public_url),
-                )])
-        except ValueError:
-            pass  # An invalid optional launch URL must not interrupt training.
+        target = https_launch_url(settings.mini_app_public_url)
+        if target:
+            rows.append([InlineKeyboardButton(
+                text="Открыть bop Math", web_app=WebAppInfo(url=target),
+            )])
     if has_session:
         rows.insert(0, [_button("▶ Продолжить", "nav:resume")])
     return InlineKeyboardMarkup(inline_keyboard=rows)

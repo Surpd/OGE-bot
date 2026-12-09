@@ -1,8 +1,22 @@
-# Закрытая приёмка bop Math в @Ogtestbotbot
+# Рабочий и тестовый входы bop Math
 
 React-клиент работает на [Render Static Site](https://bop-math.onrender.com/next.html). Его сборка обращается к `https://oge-trainer.onrender.com/api/mini-app/pilot/v1`. Кнопка в режиме Companion «Как ученик» получает адрес из серверной переменной `COMPANION_MINI_APP_URL`. Панель bop Admin остаётся доступной из того же тестового бота.
 
 FastAPI разрешает CORS только для origin из HTTPS-адреса пилота и только для API пилота. Предварительный запрос не требует Telegram-подпись. Запросы данных, включая рисунки и черновики, требуют проверенный `initData` и ID из списка владельцев Companion. Просто открыв публичный адрес, посетитель увидит инструкцию входа. Ограничение для владельцев общее с админ-панелью. Добавлять в этот список учеников и гостей нельзя.
+
+## Рабочий вход
+
+Основной бот открывает [рабочий вход](https://bop-math.onrender.com/public.html).
+Он использует `/api/mini-app/v1`, подпись основного бота и общую с чатом историю.
+Origin для рабочего API выводится из `MINI_APP_PUBLIC_URL`. Render публикует оба
+HTML-входа из одной сборки. В браузере без Telegram оба показывают инструкцию входа.
+
+После публикации совместимых бэкенда и фронтенда установить
+`MINI_APP_PUBLIC_URL=https://bop-math.onrender.com/public.html` и
+`MINI_APP_ENABLED=true`. Проверить preflight обоих API, невозможность входа
+с подписью другого бота, каталог, историю, XP и достижения рабочего аккаунта.
+Для отключения рабочего входа установить `MINI_APP_ENABLED=false`: кнопка и
+рабочий API выключатся при обновлении конфигурации, чат и Companion останутся доступны.
 
 ## Независимые релизы
 
@@ -11,9 +25,9 @@ FastAPI разрешает CORS только для origin из HTTPS-адрес
 | Render Static Site `bop-math` | `codex/bop-math-mini-app`. Проект `mini-app`, `npm ci --include=dev`, `npm run build:pilot`, публикация только `dist-pilot`. Публичная переменная сборки `VITE_PILOT_API_ORIGIN=https://oge-trainer.onrender.com` | Вручную после проверки SHA. Автодеплой и PR previews выключены |
 | Render Web Service `oge-trainer` | Текущая ветка `main`, текущий `Dockerfile`. Кандидат не содержит React-сборки в образе Python | Кандидат развёртывается вручную по отдельному согласованию. При настройке автоматических релизов использовать After CI Checks Pass и фильтр, исключающий `mini-app/**` |
 
-При корне репозитория в интерфейсе Render эквивалентная команда — `npm --prefix mini-app ci --include=dev && npm --prefix mini-app run build:pilot`, каталог — `mini-app/dist-pilot`. `SKIP_INSTALL_DEPS=true` отключает автоматическую установку Render. Hash-маршруты обслуживает приложение. `/` и `/next.html` имеют одинаковую оболочку.
+При корне репозитория в интерфейсе Render эквивалентная команда — `npm --prefix mini-app ci --include=dev && npm --prefix mini-app run build:pilot`, каталог — `mini-app/dist-pilot`. `SKIP_INSTALL_DEPS=true` отключает автоматическую установку Render. Hash-маршруты обслуживает приложение. `/` и `/next.html` открывают Companion, `/public.html` — основной бот.
 
-Для статического сайта при настройке Build Filters включить `mini-app/**`, исключить `mini-app/next-docs/**` и `mini-app/tests/**`. При корне `mini-app` эти шаблоны задаются относительно корня репозитория. Хешированные файлы `/assets/*` можно кешировать как `public, max-age=31536000, immutable`, HTML `/`, `/index.html`, `/next.html` — `no-cache`. Нехешированным изображениям не задавать `immutable`. Render сбрасывает CDN после успешного релиза. HTTPS-вход и политика доступа принадлежат разным уровням.
+Для статического сайта при настройке Build Filters включить `mini-app/**`, исключить `mini-app/next-docs/**` и `mini-app/tests/**`. При корне `mini-app` эти шаблоны задаются относительно корня репозитория. Хешированные файлы `/assets/*` можно кешировать как `public, max-age=31536000, immutable`, HTML `/`, `/index.html`, `/next.html`, `/public.html` — `no-cache`. Нехешированным изображениям не задавать `immutable`. Render сбрасывает CDN после успешного релиза. HTTPS-вход и политика доступа принадлежат разным уровням.
 
 Для рабочего сервиса при согласованном изменении Render включить paths `app/**`, `migrations/**`, `atlas/**`, `scripts/**`, `Dockerfile`, `pyproject.toml`, `uv.lock`, `README.md`. Последний используется Dockerfile. Отдельно исключить `mini-app/**`. Для совместимого изменения API сначала выпустить backend, проверить его со старым frontend, затем выпустить frontend того же контракта. Удалять прежний контракт можно после обновления клиента.
 

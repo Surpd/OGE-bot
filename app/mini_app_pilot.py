@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from pydantic import HttpUrl, ValidationError
 from starlette.middleware.cors import CORSMiddleware
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.config import Settings
 
@@ -15,9 +15,20 @@ def is_pilot_path(path: str) -> bool:
     return path == PILOT_PREFIX or path.startswith(PILOT_PREFIX + "/")
 
 
-class PilotCORSMiddleware(CORSMiddleware):
+class MiniAppCORSMiddleware(CORSMiddleware):
+    def __init__(self, app: ASGIApp, *, prefix: str, origin: str) -> None:
+        super().__init__(
+            app,
+            allow_origins=[origin],
+            allow_methods=["GET", "POST", "PUT"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
+        self.prefix = prefix
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and is_pilot_path(scope["path"]):
+        if scope["type"] == "http" and (
+            scope["path"] == self.prefix or scope["path"].startswith(self.prefix + "/")
+        ):
             await super().__call__(scope, receive, send)
         else:
             await self.app(scope, receive, send)
@@ -26,8 +37,12 @@ class PilotCORSMiddleware(CORSMiddleware):
 def pilot_launch_url(settings: Settings) -> str | None:
     if not settings.companion_mini_app_enabled or not settings.telegram_test_bot_token:
         return None
+    return https_launch_url(settings.companion_mini_app_url)
+
+
+def https_launch_url(value: str | None) -> str | None:
     try:
-        url = HttpUrl(settings.companion_mini_app_url or "")
+        url = HttpUrl(value or "")
         if (url.scheme != "https" or url.username is not None or url.password is not None
                 or url.query is not None or url.fragment is not None):
             return None
