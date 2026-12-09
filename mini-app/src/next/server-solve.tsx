@@ -4,7 +4,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { MathText } from "../MathText";
 import { MatchingAnswer, NumberAnswer, answerReady } from "./answer-input";
 import { BopBeat } from "./BopBeat";
-import { ArrowLeft, ArrowRight, BookOpen, Check, Lightbulb, SkipForward } from "./icons";
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Lightbulb, SkipForward } from "./icons";
 import { MaterialImage } from "./material-viewer";
 import type { MaterialLoader } from "./material-viewer";
 import "./learning.css";
@@ -107,7 +107,7 @@ type ServerSolveProps = {
   onAction: (action: ServerSolveAction) => Promise<void>;
   loadMaterial: MaterialLoader;
   refresh?: () => Promise<void>;
-  awardAction?: ReactNode;
+  awardActions?: ReactNode[];
   backHandler: RefObject<(() => void) | null>;
   exit: () => void;
 };
@@ -551,6 +551,44 @@ const stageLabel: Record<string, string> = {
   reopened: "Нужно потренировать снова",
 };
 
+const skillPlural = new Intl.PluralRules("ru-RU");
+
+function SkillSeries({ path, target }: { path: number[]; target: number }) {
+  const count = Math.min(path.at(-1) ?? 0, target);
+  const retained = Math.min(...path, target);
+  let interruptedAt = 0;
+  let lastLost = 0;
+  let restored = false;
+  for (let index = 1; index < path.length; index++) {
+    if (path[index] < path[index - 1]) {
+      lastLost = path[index - 1];
+      interruptedAt = Math.max(interruptedAt, lastLost);
+    } else if (interruptedAt > 0 && path[index] >= interruptedAt) {
+      restored = true;
+      interruptedAt = 0;
+    }
+  }
+  const interruption = interruptedAt > 0
+    ? restored ? "Серия восстановилась, затем снова прервалась" : "Серия прервана"
+    : restored ? "Серия прервана и восстановлена" : null;
+
+  return (
+    <div className="ln-skill-series">
+      <div className="ln-skill-series-value">
+        <span className="ln-skill-series-track" aria-hidden="true">
+          {Array.from({ length: target }, (_, index) =>
+            <i key={index} data-fill={index < retained ? "previous" : index < count ? "current" : "empty"} />)}
+        </span>
+        <span>Серия {count} из {target}</span>
+      </div>
+      {(retained > 0 || count > 0) && (
+        <small>{retained > 0 && `${retained} раньше`}{retained > 0 && count > retained && " · "}{count > retained && `${count - retained} за тренировку`}</small>
+      )}
+      {interruption && <small>{interruption} · до сброса {Math.min(lastLost, target)} из {target}</small>}
+    </div>
+  );
+}
+
 function SkillProgress({ skill }: { skill: SkillResult }) {
   const stages: string[][] = [];
   const sequences: number[][] = [];
@@ -567,23 +605,7 @@ function SkillProgress({ skill }: { skill: SkillResult }) {
     }
   }
   const reasons = new Set(skill.steps.map((step) => step.reason));
-  let interrupted = false;
-  let recovered = false;
-  for (const path of sequences) {
-    let lostAt = 0;
-    for (let index = 1; index < path.length; index++) {
-      if (path[index] < path[index - 1]) {
-        interrupted = true;
-        recovered = false;
-        lostAt = Math.max(lostAt, path[index - 1]);
-      } else if (lostAt > 0 && path[index] >= lostAt) {
-        recovered = true;
-        lostAt = 0;
-      }
-    }
-  }
   const notes = [
-    interrupted && (recovered || reasons.has("gap_closed") ? "Серия прервана и восстановлена" : "Серия прервана"),
     reasons.has("gap_closed") ? "Прежняя ошибка исправлена, навык закреплён" : reasons.has("skill_confirmed") && "Навык закреплён",
     reasons.has("independent_review") && "Снова получилось после перерыва",
   ].filter(Boolean);
@@ -593,17 +615,16 @@ function SkillProgress({ skill }: { skill: SkillResult }) {
       {stages.map((path, index) => <span key={index}>{path.map((stage) => stageLabel[stage] ?? stageLabel.unchecked).join(" → ")}</span>)}
       {notes.length > 0 && <span>{notes.join(" · ")}</span>}
       {sequences.map((path, index) => (
-        <span key={index}>Самостоятельно подряд: {path.map((value) =>
-          Math.min(value, skill.target) + " из " + skill.target).join(" → ")}</span>
+        <SkillSeries key={index} path={path} target={skill.target} />
       ))}
       {skill.with_hint > 0 && <small>Решено с подсказкой — {skill.with_hint}</small>}
-      {skill.retried > 0 && <small>Решено со второй попытки — {skill.retried}. Для серии засчитывается только первая попытка.</small>}
+      {skill.retried > 0 && <small>Решено со второй попытки — {skill.retried} · в серию не входит</small>}
     </li>
   );
 }
 
 export function ServerSolve(props: ServerSolveProps) {
-  const { session, exit, awardAction } = props;
+  const { session, exit, awardActions = [] } = props;
   if (session.status === "active" && session.item) {
     return <ServerQuestion {...props} item={session.item} key={session.item.id} />;
   }
@@ -613,13 +634,30 @@ export function ServerSolve(props: ServerSolveProps) {
   const scoredResult = session.mode === "exam" || hasWrittenResult;
   const scoreMaximum = scoredResult ? result?.exam_max ?? result?.written_max : result?.total;
   const changes = result?.learning_changes ?? [];
-  const details = result?.learning_details ?? [];
-  const mastered = details.some((skill) => skill.steps.some((step) =>
-    step.reason === "skill_confirmed" || step.reason === "gap_closed"))
-    || changes.some((change) => change.after === "confirmed");
+  const evidence = result?.learning_details ?? [];
+  const details = evidence.filter((skill) => skill.with_hint > 0 || skill.retried > 0 ||
+    skill.steps.some(({ before, after, reason }) =>
+      before.stage !== after.stage || before.practice !== after.practice || reason === "independent_review"));
+  const masteryCount = evidence.length
+    ? evidence.filter((skill) => skill.steps.at(-1)?.after.stage === "confirmed" &&
+      skill.steps.some(({ reason }) => reason === "skill_confirmed" || reason === "gap_closed")).length
+    : changes.filter((change) => change.before !== "confirmed" && change.after === "confirmed").length;
+  const longerSeries = evidence.filter((skill) =>
+    skill.steps.reduce((delta, { before, after }) => delta + after.practice - before.practice, 0) > 0 &&
+    skill.steps.at(-1)?.after.stage !== "confirmed").length;
+  const reviews = evidence.filter((skill) => skill.steps.some(({ reason }) => reason === "independent_review")).length;
+  const masteryForm = skillPlural.select(masteryCount);
+  const mastery = masteryForm === "one" ? `Закреплён ${masteryCount} навык`
+    : `Закреплено ${masteryCount} ${masteryForm === "few" ? "навыка" : "навыков"}`;
+  const progress = [
+    longerSeries > 0 && `Продвижение в ${longerSeries} ${skillPlural.select(longerSeries) === "one" ? "навыке" : "навыках"}`,
+    reviews > 0 && `Повторено после перерыва — ${reviews}`,
+  ].filter(Boolean);
+  const legacyChanges = evidence.length ? [] : changes.filter((change) => change.before !== change.after);
   const strong = result && result.total > 0 && result.total === result.independent;
+  const [firstAward, ...otherAwards] = awardActions;
   return (
-    <section className="ln-screen ln-result">
+    <section className="ln-screen ln-result ln-server-result">
       <header className="ln-head">
         <h1>{session.status === "abandoned" ? "Занятие закрыто" : session.status === "completed" ? session.mode === "exam" ? "Пробник завершён" : "Тренировка завершена" : "Задание недоступно"}</h1>
       </header>
@@ -637,41 +675,50 @@ export function ServerSolve(props: ServerSolveProps) {
                   <p>{scoredResult ? "Баллы ОГЭ" : "Верных ответов"}</p>
                 </>
               )}
-              {!hasWrittenResult && <p>Самостоятельно — {result.independent}</p>}
             </div>
-            <div className="ln-result-pose"><BopBeat event={mastered ? "mastery" : strong ? "strong" : "finish"} /></div>
+            <div className="ln-result-pose"><BopBeat event={masteryCount > 0 ? "mastery" : strong ? "strong" : "finish"} /></div>
           </div>
-          {!hasWrittenResult && session.mode !== "exam" && (details.length > 0 || changes.length > 0) && (
-            <section className="ln-comparison ln-result-evidence">
-              <h2>Изменения по типам</h2>
-              {details.length > 0 ? <ul className="ln-skill-changes">
-                {details.map((skill) => <SkillProgress key={skill.family_id} skill={skill} />)}
-              </ul> : <ul className="ln-skill-changes">
-                {changes.map((change) => (
-                  <li key={change.family_id}>
-                    <strong>{change.title}</strong>
-                    <span>Было «{stageLabel[change.before] ?? "Нет данных"}» · Стало «{stageLabel[change.after] ?? "Нет данных"}»</span>
-                    {change.after === "practice" && change.practice > 0 &&
-                      <small>Текущая серия — {change.practice}</small>}
-                  </li>
-                ))}
-              </ul>}
-            </section>
-          )}
-          {(!hasWrittenResult || awardAction) && <section aria-label="Игровой итог" className="ln-result-game">
-            {!hasWrittenResult && <div className="ln-result-stats ln-result-stats-live">
-              <div aria-live="polite">
+          {!hasWrittenResult && (
+            <div className="ln-result-stats ln-server-result-stats">
+              <div><strong>{result.independent}</strong><small>Самостоятельно</small></div>
+              {!scoredResult && <div aria-live="polite">
                 <strong>{result.xp_pending ? "…" : "+" + result.xp}</strong>
-                <small>{result.xp_pending ? "XP начисляются" : "Игровой опыт, XP"}</small>
-              </div>
-            </div>}
-            {awardAction}
-          </section>}
+                <small>{result.xp_pending ? "XP начисляются" : "Получено XP"}</small>
+              </div>}
+            </div>
+          )}
+          {!scoredResult && (
+            <div className="ln-result-summary">
+              {masteryCount > 0 && <p>{mastery}</p>}
+              {(progress.length > 0 || masteryCount === 0) &&
+                <p>{progress.length ? progress.join(" · ") : "Без продвижения по навыкам"}</p>}
+            </div>
+          )}
         </>
       )}
-      <button className="ln-primary" type="button" onClick={exit}>
-        {session.mode === "exam" ? "К пробникам" : "К практике"} <ArrowRight size={18} />
+      <button className="ln-primary ln-result-exit" type="button" onClick={exit}>
+        {session.mode === "exam" ? "К пробникам" : "К практике"} <ArrowRight size={18} aria-hidden="true" />
       </button>
+      {result && firstAward}
+      {result && ((!scoredResult && (details.length > 0 || legacyChanges.length > 0)) || otherAwards.length > 0) && (
+        <details key={session.id} className="ln-server-result-details">
+          <summary><ChevronRight size={17} aria-hidden="true" /> Подробности тренировки</summary>
+          {!scoredResult && (details.length > 0 || legacyChanges.length > 0) && (
+            <ul className="ln-skill-changes" aria-label="Изменения по типам">
+              {details.map((skill) => <SkillProgress key={skill.family_id} skill={skill} />)}
+              {legacyChanges.map((change) => (
+                <li key={change.family_id}>
+                  <strong>{change.title}</strong>
+                  <span>Было «{stageLabel[change.before] ?? "Нет данных"}» · Стало «{stageLabel[change.after] ?? "Нет данных"}»</span>
+                  {change.after === "practice" && change.practice > 0 &&
+                    <small>Серия {change.practice}</small>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {otherAwards}
+        </details>
+      )}
     </section>
   );
 }

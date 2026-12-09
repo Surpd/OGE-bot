@@ -151,9 +151,9 @@ export function NewAward({
       }}
     >
       <div className="club-showpiece club-reveal">
-        <ClubMedal {...art} />
+        <ClubMedal {...art} title={art.resultTitle} />
       </div>
-      <h2>{art.title}</h2>
+      <h2>{art.resultTitle}</h2>
       <BopBeat event="award" />
       <Action onPress={close}>Готово</Action>
       <button className="nx-inline" onClick={openCollection}>Открыть коллекцию</button>

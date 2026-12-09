@@ -58,6 +58,9 @@ export function describeAward(a: LiveAward, all: LiveAward[]) {
         : a.id.includes(":")
           ? name + " · " + a.id.split(":")[1]
           : name + " · " + a.target;
+  const resultTitle = key === "league" || key === "territory" ? title
+    : index >= 0 && editions.length > 1 ? `${name}, уровень ${index + 1}`
+    : name;
   const collectible = key === "xp" ? "amber-" + tier
     : key === "territory" ? a.id
     : key === "runs" && tier === 5 ? "finish-bell"
@@ -65,7 +68,7 @@ export function describeAward(a: LiveAward, all: LiveAward[]) {
     : key === "dailyChallenge" ? "sundial"
     : key === "league" && a.id.includes("promotion") ? "chevrons"
     : undefined;
-  return { family, tier, title, collectible, condition: key === "league"
+  return { family, tier, title, resultTitle, collectible, condition: key === "league"
     ? a.id.includes("promotion") ? "Заверши неделю с повышением в этот дивизион" : "Займи первое место по итогам недели в этом дивизионе"
     : condition };
 }
