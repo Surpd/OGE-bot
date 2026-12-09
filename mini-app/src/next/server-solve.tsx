@@ -78,7 +78,6 @@ export type ServerSolveSession = {
   story?: { id: string; title: string } | null;
   result?: {
     correct: number;
-    missed?: number;
     total: number;
     independent: number;
     xp: number;
@@ -655,7 +654,6 @@ export function ServerSolve(props: ServerSolveProps) {
     reviews > 0 && `Повторено после перерыва — ${reviews}`,
   ].filter(Boolean);
   const legacyChanges = evidence.length ? [] : changes.filter((change) => change.before !== change.after);
-  const missed = result?.missed ?? 0;
   const strong = result && result.total > 0 && result.total === result.independent;
   const [firstAward, ...otherAwards] = awardActions;
   return (
@@ -689,12 +687,11 @@ export function ServerSolve(props: ServerSolveProps) {
               </div>}
             </div>
           )}
-          {(!scoredResult || (!hasWrittenResult && missed > 0)) && (
+          {!scoredResult && (
             <div className="ln-result-summary">
-              {!scoredResult && masteryCount > 0 && <p>{mastery}</p>}
-              {!scoredResult && (progress.length > 0 || masteryCount === 0) &&
+              {masteryCount > 0 && <p>{mastery}</p>}
+              {(progress.length > 0 || masteryCount === 0) &&
                 <p>{progress.length ? progress.join(" · ") : "Без продвижения по навыкам"}</p>}
-              {missed > 0 && <p className="ln-result-missed">Не решено — {missed}</p>}
             </div>
           )}
         </>

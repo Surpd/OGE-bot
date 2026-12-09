@@ -415,7 +415,10 @@ for (const { origin, mode, start, label } of launchOrigins) {
     await page.route("**/api/mini-app/v1/sessions/*/next", async (route) => {
       bootstrap.active_session = null;
       await route.fulfill({
-        json: { ...session, status: "completed", result: { correct: 0, total: 1, independent: 0, xp: 0 } },
+        json: { ...session, status: "completed", result: {
+          correct: 0, total: 1, independent: 0, xp: 0, missed: 1,
+          ...(mode === "exam" ? { exam_score: 0, exam_max: 1 } : {}),
+        } },
       });
     });
     await openLive(page, bootstrap, origin);
@@ -425,6 +428,8 @@ for (const { origin, mode, start, label } of launchOrigins) {
     await page.getByRole("button", { name: "Пропустить" }).click();
     await page.getByRole("button", { name: "К результату" }).click();
     const exam = mode === "exam";
+    await expect(page.locator(".ln-result-score")).toHaveText("0 из 1");
+    await expect(page.getByText(/^Не решено/)).toHaveCount(0);
     if (exam) await expect(page.getByText("Получено XP")).toHaveCount(0);
     await page.getByRole("button", { name: exam ? "К пробникам" : "К практике" }).click();
     await expect(page).toHaveURL(exam ? /#exam$/ : /#practice$/);
