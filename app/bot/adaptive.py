@@ -23,7 +23,7 @@ from app.adaptive.planner import (
     plan_with_trace,
     recent_families,
 )
-from app.adaptive.practice import practice_catalog, select_families
+from app.adaptive.practice import practice_catalog, practice_versions, select_families
 from app.adaptive.session import (
     BLOCK_SIZE,
     OPEN_PRACTICE,
@@ -62,6 +62,7 @@ from app.math.inequalities import (
     SUPPORTED_GENERATOR_VERSIONS,
 )
 from app.math.oge13_scheduler import build_task13_candidate_batch
+from app.math.practice_variants import authored_snapshot
 from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
@@ -167,6 +168,8 @@ def generate(
             generator_version=generator_version,
         )
         return candidates[0] if candidates else None
+    if generator_version is not None:
+        return authored_snapshot(skill, secrets.randbits(63), generator_version, seen)
     number = catalog().get(skill)
     if number is None:
         return None
@@ -544,8 +547,11 @@ async def _issue_task(
             preferred_event = scope.get("probability_event")
             if type(preferred_event) is int:
                 kwargs["probability_event"] = preferred_event
-            if skill in PRACTICE_FAMILIES and scope.get("generator_version"):
-                kwargs["generator_version"] = scope["generator_version"]
+            version = scope.get("practice_versions", {}).get(skill)
+            if skill in PRACTICE_FAMILIES:
+                version = scope.get("generator_version", version)
+            if version:
+                kwargs["generator_version"] = version
             candidate = await asyncio.to_thread(generate, skill, seen, **kwargs)
         except NoFreshScenarioVariant:
             exhausted_plan = skills
@@ -657,6 +663,9 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
         scope["practice_choice"] = list(choice)
     if enhanced:
         scope["generator_version"] = PRACTICE_GENERATOR_VERSION
+    versions = practice_versions(eligible)
+    if versions:
+        scope["practice_versions"] = versions
     return scope
 
 
@@ -708,6 +717,7 @@ async def _curriculum_picker(
     available = practice_catalog(catalog()) if scope.get("generator_version") else catalog()
     active = {adaptive_skill_id(family) for family, n in available.items() if n == number}
     rows: list[list[InlineKeyboardButton]] = []
+    visual_entries: list[VisualEntry] = []
     heading = _curriculum_title(scope) or f"№{number} · {BY_NUMBER[number].title}"
 
     def open_selection(topics: int, skills: int, difficulty: int = level) -> str:
@@ -722,8 +732,10 @@ async def _curriculum_picker(
                 continue
             confirmed = sum(state.get(item.id) is not None and
                             state[item.id].stage == Stage.CONFIRMED for item in entries)
-            rows.append([button(f"{topic.title} · закреплено {confirmed}/{len(entries)}",
+            progress_label = f"Закреплено {confirmed}/{len(entries)}"
+            rows.append([button(f"{topic.title} · {progress_label.lower()}",
                                 open_selection(1 << index, 0, 0))])
+            visual_entries.append(VisualEntry(topic.title, detail=progress_label))
         if len(topics) > 1:
             rows.append([button("Выбрать несколько тем", f"train:u:{number}:0")])
     else:
@@ -737,9 +749,16 @@ async def _curriculum_picker(
             )
             rows.append([button(f"{mark}{skill.title}{streak}",
                                 open_selection(topic_mask, skill_mask ^ (1 << index), 0))])
+            visual_entries.append(VisualEntry(f"{mark}{skill.title}", detail=streak.removeprefix(
+                " · ",
+            ).capitalize()))
     label = "Начать тренировку" if topic_mask or skill_mask else f"Весь №{number}"
     callback_prefix = f"train:g:{number}:{topic_mask}:{skill_mask}"
-    rows.insert(0, [button(label, f"{callback_prefix}:{BLOCK_SIZE}:{level}")])
+    start_action = (
+        f"{callback_prefix}:{BLOCK_SIZE}:{level}" if topic_mask or skill_mask or level
+        else f"train:number:{number}"
+    )
+    rows.insert(0, [button(label, start_action)])
     if scope.get("generator_version"):
         if topic_mask or skill_mask:
             sizes = [size for size in PRACTICE_BLOCK_SIZES if size != BLOCK_SIZE]
@@ -757,9 +776,16 @@ async def _curriculum_picker(
         if len(levels) > 1:
             rows.extend(levels[index:index + 2] for index in range(0, len(levels), 2))
     rows.append([button("↩ Назад", f"train:area:{number}" if topic_mask else "train:areas")])
+    visual = None
+    if visual_entries and visual_enabled("types", message, learner):
+        visual = build_visual("types", lambda: VisualCard(
+            screen="types", title="Выбери навыки" if topic_mask else "Выбери тему",
+            subtitle=heading, sections=(VisualSection("", tuple(visual_entries)),),
+            personalized=True,
+        ))
     await send_text(message, repository, heading, reply_markup=InlineKeyboardMarkup(
         inline_keyboard=rows,
-    ), user_id_override=learner)
+    ), user_id_override=learner, visual=visual)
 
 
 async def _topic_multiselect(

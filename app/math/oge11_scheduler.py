@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import random
 
-from app.math.oge11 import ENABLED_FAMILIES, FAMILIES, generate
+from app.math.oge11 import ENABLED_FAMILIES, FAMILIES, LINE_RELATION_FAMILY, generate
 
 MAX_CANDIDATES = 32
 SEEDS_PER_FAMILY = 6
@@ -24,6 +24,7 @@ def build_task11_candidate_batch(
     enabled_families: tuple[str, ...] = ENABLED_FAMILIES,
     allow_disabled_for_quality: bool = False,
     limit: int = MAX_CANDIDATES,
+    f06_version: str | None = None,
 ) -> list[dict[str, object]]:
     """Return snapshot candidates; learner sessions only use approved runtime families."""
     families = FAMILIES if allow_disabled_for_quality else enabled_families
@@ -47,7 +48,14 @@ def build_task11_candidate_batch(
     for index, family_id in enumerate(queue):
         for _ in range(SEEDS_PER_FAMILY):
             attempts += 1
-            problem = generate(family_id, rng.randrange(2**63))
+            task_seed = rng.randrange(2**63)
+            if family_id == LINE_RELATION_FAMILY and f06_version is not None:
+                try:
+                    problem = generate(family_id, task_seed, f06_version)
+                except RuntimeError:
+                    continue
+            else:
+                problem = generate(family_id, task_seed)
             if problem.fingerprint in seen:
                 continue
             seen.add(problem.fingerprint)

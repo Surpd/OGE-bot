@@ -31,6 +31,7 @@ const DeviceSettings = lazy(() =>
   })),
 );
 import { ProfileHeading, ProfileIdentity, StudyShortcuts } from "./ProfilePresentation";
+import { TrainingStatus } from "./TrainingStatus";
 import { BopBeat } from "./BopBeat";
 import { Action, LinkRow, Sheet } from "./controls";
 import { describeAward } from "./live-award-model";
@@ -118,10 +119,13 @@ export default function LiveApp() {
     device = useDevice();
   const [data, setData] = useState<Bootstrap | null>(null),
     [session, setSession] = useState<ServerSolveSession | null>(null);
-  const [error, setError] = useState(""),
+  const [failure, setFailure] = useState<{ reason: unknown } | null>(null),
     [busy, setBusy] = useState(false),
     [compose, setCompose] = useState(false),
     [authKey, keyInput] = useState("");
+  const error = failure ? errorLabel(failure.reason) : "";
+  const authFailed = failure?.reason instanceof ApiError &&
+    (failure.reason.status === 401 || failure.reason.status === 403);
   const [pending, setPending] = useState<Start | null>(null);
   const [leaveLeagueWeek, setLeaveLeagueWeek] = useState<string>();
   const [revealId, setRevealId] = useState<string>();
@@ -174,7 +178,7 @@ export default function LiveApp() {
         next.active_session ??
         (previous?.status === "completed" ? previous : null),
     );
-    setError("");
+    setFailure(null);
   }, []);
   const gamePending = session?.result?.game_pending;
   const pendingResultId = gamePending ? session?.id : undefined;
@@ -202,7 +206,7 @@ export default function LiveApp() {
     const update = () => {
       if (!document.hidden && !locked.current)
         void refresh(ctrl.signal).catch((e) => {
-          if (!ctrl.signal.aborted) setError(errorLabel(e));
+          if (!ctrl.signal.aborted) setFailure({ reason: e });
         });
     };
     telegram.ready();
@@ -225,11 +229,11 @@ export default function LiveApp() {
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
-    setError("");
+    setFailure(null);
     try {
       await task();
     } catch (e) {
-      setError(errorLabel(e));
+      setFailure({ reason: e });
       if (e instanceof ApiError && e.status === 409)
         await refresh().catch(() => {});
     } finally {
@@ -313,13 +317,13 @@ export default function LiveApp() {
       actionVersion.current++;
       ids.current.delete(key);
       setSession(next);
-      setError("");
+      setFailure(null);
       if (next.status !== "active") {
         location.hash = "result?session=" + encodeURIComponent(next.id);
         await refresh();
       }
     } catch (e) {
-      setError(errorLabel(e));
+      setFailure({ reason: e });
       throw e;
     }
   }
@@ -369,7 +373,7 @@ export default function LiveApp() {
       await api("/awards/seen", "POST", { ids: [id] });
       setData((current) => current && ({ ...current, awards: current.awards.map((award) =>
         award.id === id ? { ...award, seen_at: award.seen_at ?? new Date().toISOString() } : award) }));
-    } catch (reason) { setError(errorLabel(reason)); }
+    } catch (reason) { setFailure({ reason }); }
   }, []);
   const hybridHome = hybrid.enabled && screen === "home";
   return (
@@ -383,7 +387,7 @@ export default function LiveApp() {
           mode={hybridHome ? undefined : "Учётная запись"}
         />}
         <main className={"nx-main nx-screen-" + screen} aria-busy={busy}>
-          {error && (
+          {error && data && (
             <div className="club-error" role="alert">
               {error}{" "}
               <button onClick={() => void perform(() => refresh())}>
@@ -393,31 +397,43 @@ export default function LiveApp() {
           )}
           {!data &&
             (!error ? (
-              <p role="status">Загружаем твою практику…</p>
-            ) : supportsLocal ? (
-              <form
-                className="club-settings"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setLocalKey(authKey);
-                  keyInput("");
-                  void perform(() => refresh());
-                }}
-              >
-                <label>
-                  Ключ локального стенда
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    value={authKey}
-                    onChange={(e) => keyInput(e.target.value)}
-                  />
-                </label>
-                <Action type="submit">Подключиться</Action>
-              </form>
-            ) : null)}
+              <TrainingStatus title="Загружаем твою практику…" />
+            ) : <>
+              {authFailed ? (
+                <TrainingStatus kind="error" title={error} />
+              ) : (
+                <TrainingStatus
+                  kind="error"
+                  title="Не удалось загрузить практику"
+                  detail={error}
+                  onRetry={() => void perform(() => refresh())}
+                />
+              )}
+              {supportsLocal && (
+                <form
+                  className="club-settings"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setLocalKey(authKey);
+                    keyInput("");
+                    void perform(() => refresh());
+                  }}
+                >
+                  <label>
+                    Ключ локального стенда
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={authKey}
+                      onChange={(e) => keyInput(e.target.value)}
+                    />
+                  </label>
+                  <Action type="submit">Подключиться</Action>
+                </form>
+              )}
+            </>)}
           {data && game && progress && dailyGoal && (
-            <Suspense fallback={<p role="status">Открываем раздел…</p>}>
+            <Suspense fallback={<TrainingStatus title="Открываем раздел…" />}>
               {hybridHome && (
                 <HybridHome
                   data={liveHybridData(data, session, device.prefs.count, busy, [], recommendationChanged)}

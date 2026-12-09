@@ -8,6 +8,8 @@ from app.math.oge18 import (
     GENERATOR_VERSION,
     GENERATOR_VERSION_V2,
     NEW_FAMILIES,
+    OBLIQUE_FAMILY,
+    PRACTICE_GENERATOR_VERSION,
     _model_for_seed,
     fingerprint,
     generate,
@@ -38,9 +40,15 @@ def _shapes(family: str) -> frozenset[str]:
 
 
 def build_task18_candidate_batch(
-    state: dict[str, object], seed: int, *, enabled_families: tuple[str, ...] | None = None
+    state: dict[str, object], seed: int, *, enabled_families: tuple[str, ...] | None = None,
+    generator_version: str | None = None,
 ) -> list[dict[str, object]]:
-    families = ENABLED_FAMILIES if enabled_families is None else enabled_families
+    if generator_version not in {None, PRACTICE_GENERATOR_VERSION}:
+        raise ValueError("Unsupported practice version")
+    available = (OBLIQUE_FAMILY,) if generator_version else ENABLED_FAMILIES
+    families = available if enabled_families is None else enabled_families
+    if generator_version and not set(families) <= set(available):
+        raise ValueError("Family unsupported under requested practice version")
     stored = state.get("family_queue")
     queue = [f for f in stored if f in families] if isinstance(stored, list) else []
     rng = random.Random(seed)
@@ -75,7 +83,9 @@ def build_task18_candidate_batch(
                     eligible = frozenset([list(dict.fromkeys(history))[-1]])
         for _ in range(600 if eligible else 12):
             attempts += 1
-            version = GENERATOR_VERSION_V2 if family in NEW_FAMILIES else GENERATOR_VERSION
+            version = generator_version or (
+                GENERATOR_VERSION_V2 if family in NEW_FAMILIES else GENERATOR_VERSION
+            )
             candidate_seed = rng.randrange(2**63)
             points, _ = _model_for_seed(family, candidate_seed, version)
             fp = fingerprint(family, points)

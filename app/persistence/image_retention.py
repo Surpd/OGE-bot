@@ -129,11 +129,11 @@ def restore_graphic_snapshot(snapshot: dict[str, object]) -> dict[str, object] |
             return restored
 
         if family_id.startswith("OGE11-"):
-            from app.math.oge11 import GENERATOR_VERSION
             from app.math.oge11 import generate as generate_task11
+            from app.math.oge11 import supports_generator_version
 
             version = snapshot.get("generator_version")
-            if not isinstance(version, str) or version != GENERATOR_VERSION:
+            if not isinstance(version, str) or not supports_generator_version(family_id, version):
                 return None
             expected = generate_task11(family_id, seed, version).to_snapshot()
             if _generator_content(compacted) != _generator_content(expected):
@@ -181,8 +181,8 @@ def restore_graphic_snapshot(snapshot: dict[str, object]) -> dict[str, object] |
             restored["png_base64"] = expected["png_base64"]
             from app.math.oge15_triangles import from_snapshot as restore_task15
 
-            validated = restore_task15(restored).to_snapshot()
-            return validated
+            restore_task15(restored)
+            return restored
 
         if family_id.startswith("OGE17-"):
             from app.math.oge17_generator import from_snapshot as validate_task17
@@ -196,9 +196,12 @@ def restore_graphic_snapshot(snapshot: dict[str, object]) -> dict[str, object] |
                 return None
             restored = deepcopy(snapshot)
             restored["png_base64"] = expected["png_base64"]
-            return validate_task17(
-                restored, expected_problem_id=str(snapshot.get("problem_id"))
-            ).to_snapshot()
+            validate_task17(
+                {key: value for key, value in restored.items()
+                 if key not in _SCHEDULER_METADATA_KEYS},
+                expected_problem_id=str(snapshot.get("problem_id")),
+            )
+            return restored
 
         if family_id.startswith("OGE18-"):
             from app.math.oge18 import from_snapshot as validate_task18

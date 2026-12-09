@@ -42,6 +42,11 @@ from app.math.scenario_engine import (
     ScenarioSnapshot,
 )
 from app.math.scenarios.recent_questions import rotated_plan
+from app.persistence.image_retention import (
+    image_payload_keys,
+    is_graphic_snapshot,
+    restore_graphic_snapshot,
+)
 from app.persistence.mixed_training import MixedTrainingRepository
 from app.persistence.repository import Repository
 
@@ -178,6 +183,11 @@ def _string_list(value: object) -> list[str]:
 def _render_image(number: int, problem: dict[str, object]) -> bytes | None:
     if number == 10 and problem.get("family_id") in GRAPH_FAMILIES:
         return render_probability_diagram(problem)
+    if is_graphic_snapshot(problem) and not image_payload_keys(problem):
+        restored_snapshot = restore_graphic_snapshot(problem)
+        if restored_snapshot is None:
+            raise ValueError("Cannot restore verified task image")
+        problem = restored_snapshot
     raw = problem.get("graph_png_base64") if number == 7 else problem.get("png_base64")
     if isinstance(raw, str):
         try:

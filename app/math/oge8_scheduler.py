@@ -6,13 +6,16 @@ from app.math.oge8 import (
     ENABLED_FAMILIES,
     MAX_CANDIDATES,
     R05,
+    R08,
     SEEDS_PER_FAMILY,
     generate,
     verify_problem,
 )
 
 
-def build_task8_candidate_batch(state: dict[str, object], seed: int) -> list[dict[str, object]]:
+def build_task8_candidate_batch(
+    state: dict[str, object], seed: int, *, r08_version: str | None = None
+) -> list[dict[str, object]]:
     stored = state.get("family_queue")
     if isinstance(stored, list) and stored and all(
         isinstance(item, str) and item in ENABLED_FAMILIES for item in stored
@@ -38,7 +41,11 @@ def build_task8_candidate_batch(state: dict[str, object], seed: int) -> list[dic
         for _ in range(SEEDS_PER_FAMILY):
             attempts += 1
             try:
-                problem = generate(family_id, rng.randrange(2**63))
+                construction_seed = rng.randrange(2**63)
+                if family_id == R08 and r08_version is not None:
+                    problem = generate(family_id, construction_seed, r08_version)
+                else:
+                    problem = generate(family_id, construction_seed)
             except (ArithmeticError, RuntimeError, ValueError):
                 continue
             if family_id == R05:

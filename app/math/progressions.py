@@ -16,6 +16,7 @@ from uuid import NAMESPACE_URL, uuid5
 from app.math.answer_policy import AnswerFormat, AnswerPolicy, decimal_places, format_decimal
 
 GENERATOR_VERSION = "0.1.0"
+PRACTICE_GENERATOR_VERSION = "0.2.0"
 MAX_GENERATION_ATTEMPTS = 64
 MAX_CANDIDATES = 54
 SEEDS_PER_FAMILY = 6
@@ -187,7 +188,10 @@ class ProgressionProblem:
             "seed": self.seed,
             "generator_version": self.generator_version,
             "family_id": self.family_id,
-            "content_provenance": "generated_analogue",
+            "content_provenance": (
+                "authored_practice" if self.generator_version == PRACTICE_GENERATOR_VERSION
+                else "generated_analogue"
+            ),
             "reference_ids": list(self.reference_ids),
             "parameters": dict(self.parameters),
             "condition": self.condition,
@@ -203,7 +207,7 @@ class ProgressionProblem:
         }
 
 
-def _sample(family: str, rng: random.Random) -> dict[str, int]:
+def _sample(family: str, rng: random.Random, *, practice: bool = False) -> dict[str, int]:
     if family == A01:
         rows, a1, d = rng.randint(10, 20), rng.randint(12, 30), rng.randint(1, 5)
         k = rng.randint(2, rows)
@@ -235,7 +239,15 @@ def _sample(family: str, rng: random.Random) -> dict[str, int]:
         n, a1, d = rng.randint(3, 12), rng.randint(10, 30), rng.randint(2, 6)
         return {"n": n, "a1": a1, "d": d}
     if family == A10:
-        n, a1, d = rng.randint(7, 20), rng.randint(10, 40), rng.randint(2, 9)
+        if practice:
+            n, d = rng.randint(7, 14), rng.randint(2, 5)
+            if rng.choice((True, False)):
+                a1 = rng.randint(5, 14) + (n - 1) * d
+                d = -d
+            else:
+                a1 = rng.randint(10, 25)
+        else:
+            n, a1, d = rng.randint(7, 20), rng.randint(10, 40), rng.randint(2, 9)
         return {"n": n, "a1": a1, "d": d, "k": rng.randint(2, n - 1)}
     if family == G01:
         return {
@@ -324,7 +336,13 @@ def _render(family: str, p: dict[str, int]) -> str:
         return f"Бригада маляров красит забор длиной {_fmt(total)} м, ежедневно увеличивая норму покраски на одно и то же число метров. За первый и последний дни вместе покрасили {endpoint_sum} м забора. Сколько дней бригада красила весь забор?"
     if family == A10:
         total = _arithmetic_sum(p)
-        return f"Вика делает зарядку каждое утро. В первый день число приседаний составило {p['a1']}, а в каждый следующий день она делала на одно и то же количество приседаний больше. За {p['n']} дней общее число приседаний составило {_fmt(total)}. Сколько приседаний она сделала на {p['k']}-й день?"
+        direction = "больше" if p["d"] > 0 else "меньше"
+        return (
+            f"Вика делает зарядку каждое утро. В первый день число приседаний составило {p['a1']}, "
+            "а в каждый следующий день она делала на одно и то же количество приседаний "
+            f"{direction}. За {p['n']} дней общее число приседаний составило {_fmt(total)}. "
+            f"Сколько приседаний она сделала на {p['k']}-й день?"
+        )
     if family == G01:
         t = p["cycles"] * p["period"]
         return f"Масса радиоактивного вещества в начальный момент была {p['m0']} мг. Каждые {p['period']} минут распадается половина вещества. Какова масса вещества через {t} минут?"
@@ -361,7 +379,7 @@ def solve_condition(family: str, condition: str) -> Fraction | None:
         A07: r"При торможении за первую секунду автомобиль прошёл (\d+) м, а каждую следующую секунду тормозной путь уменьшался на (\d+) м\. Какой путь автомобиль прошёл за первые (\d+) (?:секунд|секунды)\?",
         A08: r"При разгоне поезд за первую секунду прошёл ([\d,]+) м, а за каждую следующую секунду проходил на ([\d,]+) м больше, чем за предыдущую\. Какой путь поезд прошёл за первые (\d+) (?:секунд|секунды)\?",
         A09: r"Бригада маляров красит забор длиной ([\d,]+) м, ежедневно увеличивая норму покраски на одно и то же число метров\. За первый и последний дни вместе покрасили (\d+) м забора\. Сколько дней бригада красила весь забор\?",
-        A10: r"Вика делает зарядку каждое утро\. В первый день число приседаний составило (\d+), а в каждый следующий день она делала на одно и то же количество приседаний больше\. За (\d+) дней общее число приседаний составило ([\d,]+)\. Сколько приседаний она сделала на (\d+)-й день\?",
+        A10: r"Вика делает зарядку каждое утро\. В первый день число приседаний составило (\d+), а в каждый следующий день она делала на одно и то же количество приседаний (больше|меньше)\. За (\d+) дней общее число приседаний составило (\d+)\. Сколько приседаний она сделала на (\d+)-й день\?",
         G01: r"Масса радиоактивного вещества в начальный момент была (\d+) мг\. Каждые (\d+) минут распадается половина вещества\. Какова масса вещества через (\d+) минут\?",
         G02: r"Масса колонии микроорганизмов в начальный момент составляла (\d+) мг и каждые (\d+) минут увеличивалась в (\d+) раза\. Какой станет масса через (\d+) минут\?",
         G03: r"В начальный момент масса радиоактивного вещества А составляла (\d+) мг\. Каждые (\d+) минут половина вещества А превращается в вещество Б\. Какова масса вещества Б через (\d+) минут\?",
@@ -370,6 +388,24 @@ def solve_condition(family: str, condition: str) -> Fraction | None:
     match = re.fullmatch(patterns.get(family, r"(?!)"), condition)
     if not match:
         return None
+    if family == A10:
+        first_value, direction, days, displayed_total, target_index = match.groups()
+        n, a1, k = int(days), int(first_value), int(target_index)
+        if not (2 <= k < n <= 20 and a1 > 0):
+            return None
+        total = int(displayed_total)
+        offset_sum = sum(range(n))
+        difference = Fraction(total - n * a1, offset_sum)
+        if difference.denominator != 1 or difference == 0:
+            return None
+        if (difference > 0) != (direction == "больше"):
+            return None
+        days_values = [a1]
+        for _ in range(1, n):
+            days_values.append(days_values[-1] + int(difference))
+        if min(days_values) <= 0 or sum(days_values) != total:
+            return None
+        return Fraction(days_values[k - 1])
     vals = [Fraction(value.replace(",", ".")) for value in match.groups()]
     try:
         if family == A01:
@@ -402,17 +438,6 @@ def solve_condition(family: str, condition: str) -> Fraction | None:
         elif family == A09:
             total_value, endpoint_sum = map(int, vals)
             p = {"total": total_value, "endpoint_sum": endpoint_sum}
-        elif family == A10:
-            first_value, days, displayed_total, target_index = vals
-            n, a1, k = int(days), int(first_value), int(target_index)
-            if n < 2:
-                return None
-            difference = (Fraction(2 * displayed_total, n) - 2 * a1) / (n - 1)
-            if difference.denominator != 1 or difference <= 0:
-                return None
-            p = {"n": n, "a1": a1, "d": int(difference), "k": k}
-            if _arithmetic_sum(p) != displayed_total:
-                return None
         elif family == G01:
             m0, period, t = map(int, vals)
             if t % period:
@@ -459,7 +484,8 @@ def _valid(family: str, p: dict[str, int]) -> bool:
             return p["total"] > 0 and p["endpoint_sum"] > 0
         return p["n"] >= 2 and p["d"] > 0 and p["a1"] > 0
     if family == A10:
-        return 2 <= p["k"] < p["n"] and p["d"] > 0
+        last = p["a1"] + (p["n"] - 1) * p["d"]
+        return 2 <= p["k"] < p["n"] <= 20 and p["d"] != 0 and min(p["a1"], last) > 0
     if family in {G01, G03}:
         return p["cycles"] >= (1 if family == G03 else 0) and p["m0"] > 0
     if family == G02:
@@ -627,13 +653,14 @@ def _explanation(
 def generate(
     family_id: str, seed: int, generator_version: str = GENERATOR_VERSION
 ) -> ProgressionProblem:
-    if generator_version != GENERATOR_VERSION:
-        raise ValueError("Unsupported generator version")
+    practice = generator_version == PRACTICE_GENERATOR_VERSION
+    if generator_version != GENERATOR_VERSION and not (practice and family_id == A10):
+        raise ValueError("Unsupported generator version for this family")
     if family_id not in ALL_FAMILIES or family_id in {A04, A11}:
         raise ValueError("Family is not implemented")
     rng = random.Random(f"oge14:{family_id}:{seed}:{generator_version}")
     for attempt in range(1, MAX_GENERATION_ATTEMPTS + 1):
-        p = _sample(family_id, rng)
+        p = _sample(family_id, rng, practice=practice)
         answer = _model(family_id, p)
         places = decimal_places(answer)
         if not _valid(family_id, p) or places is None or places > 2 or abs(answer) > 100_000:
@@ -652,7 +679,7 @@ def generate(
             seed,
             generator_version,
             family_id,
-            SOURCE_IDS[family_id],
+            () if practice else SOURCE_IDS[family_id],
             p,
             condition,
             answer,

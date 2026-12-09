@@ -546,7 +546,11 @@ def _number_card(
     )
     family_heading = "Навыки" if insights.get("grouped_skills") else "Типы задач"
     family_section = (
-        (VisualSection("" if families_only else family_heading, entries),) if entries else ()
+        (VisualSection(
+            "" if families_only else family_heading,
+            entries,
+            layout="compact" if insights.get("grouped_skills") else "list",
+        ),) if entries else ()
     )
     # A single visible gap/reopened row is the diagnosed target of this comment.
     repeated_gaps = [row for row in visible if row.get("diagnosis_key") in {"gap", "reopened"}]
@@ -562,12 +566,18 @@ def _number_card(
 
     values = insights["numbers"].get(number, {})
     answered = values.get("answered_tasks", 0)
-    metrics = [
-        VisualMetric(f"{values.get('correct', 0)}/{answered}", "Верно"),
-        VisualMetric(success_label(values), "Успешность"),
-    ]
-    if "independent_count" in insights:
-        metrics.append(VisualMetric(str(insights["independent_count"]), "Новых самостоятельно"))
+    metrics = [VisualMetric(f"{values.get('correct', 0)}/{answered}", "Верно")]
+    if insights.get("grouped_skills"):
+        metrics[0] = VisualMetric(
+            f"{values.get('correct', 0)}/{answered} · {success_label(values)}",
+            "Верно · успешность",
+        )
+    else:
+        metrics.append(VisualMetric(success_label(values), "Успешность"))
+        if "independent_count" in insights:
+            metrics.append(VisualMetric(
+                str(insights["independent_count"]), "Новых самостоятельно",
+            ))
     if "confirmed_skills" in insights:
         skills = f"{insights['confirmed_skills']}/{insights['available_skill_count']}"
         metrics.append(VisualMetric(skills, "Навыков закреплено"))
@@ -589,6 +599,8 @@ def _number_card(
             VisualEntry(attempt_line), VisualEntry(assistance_line),
         ), layout="compact"))
     activity = f"Выдано {values.get('issued', 0)} · Пропущено {values.get('skipped', 0)}"
+    if insights.get("grouped_skills") and "independent_count" in insights:
+        activity += f" · Самостоятельно {insights['independent_count']}"
     if values.get("hints_used") or values.get("solutions_viewed"):
         activity += (
             f" · Подсказки {values.get('hints_used', 0)} · "

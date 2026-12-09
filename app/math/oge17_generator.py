@@ -17,10 +17,12 @@ from app.math.oge17_models import (
     GENERATOR_VERSION,
     ORACLE_VERSION,
     POLICY,
+    PRACTICE_GENERATOR_VERSION,
     RENDERER_VERSION,
     SOURCES,
     QuadrilateralProblem,
 )
+from app.math.oge17_trapezoids import MIDLINE_FAMILY
 
 
 def _readable_aspect(points: dict[str, tuple[float, float]]) -> bool:
@@ -39,12 +41,16 @@ def _p07_parameters(ac: int, bd: int, ab: int) -> dict[str, int]:
     raise ValueError("No readable parallelogram for these diagonals")
 
 
-def parameters(family: str, seed: int) -> dict[str, int]:
-    rng = random.Random(f"{GENERATOR_VERSION}:{family}:{seed}")
+def parameters(
+    family: str, seed: int, generator_version: str = GENERATOR_VERSION,
+) -> dict[str, int]:
+    rng = random.Random(f"{generator_version}:{family}:{seed}")
     from app.math import oge17_additional, oge17_trapezoids
 
     if family in oge17_trapezoids.FAMILIES:
-        return oge17_trapezoids.parameters(family, rng)
+        return oge17_trapezoids.parameters(
+            family, rng, practice=generator_version == PRACTICE_GENERATOR_VERSION,
+        )
     if family in oge17_additional.FAMILIES:
         return oge17_additional.parameters(family, rng)
     if family in ("OGE17-R02", "OGE17-P06"):
@@ -242,14 +248,20 @@ def build(family: str, p: dict[str, int]) -> dict[str, Any]:
 def generate(
     family_id: str, seed: int, generator_version: str = GENERATOR_VERSION
 ) -> QuadrilateralProblem:
-    if family_id not in FAMILIES or generator_version != GENERATOR_VERSION:
+    practice = generator_version == PRACTICE_GENERATOR_VERSION
+    if family_id not in FAMILIES or (
+        generator_version != GENERATOR_VERSION and not (practice and family_id == MIDLINE_FAMILY)
+    ):
         raise ValueError("Unknown №17 generator contract")
     if type(seed) is not int or not 0 <= seed < 2**63:
         raise ValueError("Invalid seed")
-    return _pack(family_id, seed, parameters(family_id, seed))
+    params = parameters(family_id, seed, generator_version)
+    return _pack(family_id, seed, params, generator_version)
 
 
-def _pack(family: str, seed: int, p: dict[str, int]) -> QuadrilateralProblem:
+def _pack(
+    family: str, seed: int, p: dict[str, int], generator_version: str = GENERATOR_VERSION,
+) -> QuadrilateralProblem:
     from app.math.oge17_oracle import audit_math
     from app.math.oge17_render import audit_png, render
 
@@ -269,20 +281,23 @@ def _pack(family: str, seed: int, p: dict[str, int]) -> QuadrilateralProblem:
             for k in (("lower", "upper") if family == FAMILIES[4] else ("lower", "upper", "h"))
         }
     )
+    practice = generator_version == PRACTICE_GENERATOR_VERSION
+    if practice:
+        semantic = {key: p[key] for key in ("upper", "lower", "known")}
     data.update(
         family_id=family,
         seed=seed,
-        generator_version=GENERATOR_VERSION,
+        generator_version=generator_version,
         renderer_version=RENDERER_VERSION,
         oracle_version=ORACLE_VERSION,
-        problem_id=str(uuid5(NAMESPACE_URL, f"{family}:{seed}:{GENERATOR_VERSION}")),
+        problem_id=str(uuid5(NAMESPACE_URL, f"{family}:{seed}:{generator_version}")),
         answer_policy_id=POLICY.policy_id,
         answer_policy_version=POLICY.version,
-        sources=[
+        sources=[] if practice else [
             {"task_id": i, "url": f"https://math-oge.sdamgia.ru/problem?id={i}"}
             for i in SOURCES[family]
         ],
-        provenance="generated_analogue",
+        provenance="authored_practice" if practice else "generated_analogue",
         fingerprint=hashlib.sha256(
             json.dumps([family, semantic], sort_keys=True).encode()
         ).hexdigest(),

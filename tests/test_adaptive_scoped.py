@@ -62,6 +62,19 @@ def test_scoped_simulation_balances_skills_not_family_counts():
     assert len({skill_keys[family] for family in plan_scoped(confirmed, available).slots}) == 4
 
 
+def test_single_unconfirmed_construction_uses_review_to_avoid_adjacent_repeats():
+    available = dict.fromkeys(("OGE13-Q01", "OGE13-Q04", "OGE13-Q06", "OGE13-Q07"), 13)
+    known = {adaptive_skill_id(variant) for variant in available if variant != "OGE13-Q01"}
+    history = [(13, skill, State(stage=Stage.CONFIRMED), NOW) for skill in sorted(known)]
+    practice_count = 0
+    for seed in range(1200):
+        result = plan_scoped(history, available, seed=seed, as_of=NOW)
+        operations = [construction(family) for family in result.slots]
+        assert all(a != b for a, b in zip(operations, operations[1:], strict=False))
+        practice_count += result.slots.count("OGE13-Q01")
+    assert .5 < practice_count / 6000 <= .6
+
+
 def test_five_eventual_solves_can_leave_a_one_task_independent_streak():
     attempts = ((False, True), (True,), (True,), (False, True), (True,))
     state = State()

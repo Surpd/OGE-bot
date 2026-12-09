@@ -9,15 +9,17 @@ from app.math.numbers import (
     FAMILIES as TEXT_FAMILIES,
 )
 from app.math.numbers import (
-    GENERATOR_VERSION as TEXT_GENERATOR_VERSION,
-)
-from app.math.numbers import LEGACY_GENERATOR_VERSIONS as TEXT_LEGACY_GENERATOR_VERSIONS
-from app.math.numbers import (
+    FRAC_INTERVAL_FAMILY,
+    FRAC_INTERVAL_PRACTICE_VERSION,
     POLICY,
     audit_condition,
     audit_explanation,
     generate,
 )
+from app.math.numbers import (
+    GENERATOR_VERSION as TEXT_GENERATOR_VERSION,
+)
+from app.math.numbers import LEGACY_GENERATOR_VERSIONS as TEXT_LEGACY_GENERATOR_VERSIONS
 from app.math.oge07_graph import (
     GENERATOR_VERSION as GRAPH_GENERATOR_VERSION,
 )
@@ -55,8 +57,11 @@ def validate_task7_snapshot(value: object) -> bool:
     seed = snapshot.get("seed")
     if not isinstance(family, str) or type(seed) is not int:
         return False
+    version = snapshot.get("generator_version")
+    practice = family == FRAC_INTERVAL_FAMILY and version == FRAC_INTERVAL_PRACTICE_VERSION
+    provenance = "authored_practice" if practice else "generated_analogue"
     if (
-        snapshot.get("content_provenance") != "generated_analogue"
+        snapshot.get("content_provenance") != provenance
         or snapshot.get("answer_policy_id") != POLICY.policy_id
         or snapshot.get("answer_policy_version") != POLICY.version
     ):
@@ -76,7 +81,7 @@ def validate_task7_snapshot(value: object) -> bool:
     try:
         if family in TEXT_FAMILIES:
             generator_version = snapshot.get("generator_version")
-            if generator_version not in {
+            if not practice and generator_version not in {
                 TEXT_GENERATOR_VERSION,
                 *TEXT_LEGACY_GENERATOR_VERSIONS,
             }:

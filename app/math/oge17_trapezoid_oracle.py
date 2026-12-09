@@ -6,6 +6,53 @@ from fractions import Fraction
 from typing import Any
 
 from app.math.answer_policy import format_decimal
+from app.math.oge17_models import PRACTICE_GENERATOR_VERSION
+from app.math.oge17_trapezoids import MIDLINE_FAMILY
+
+
+def _inverse_midline(d: dict[str, Any], points: dict[str, tuple[float, float]]) -> Fraction:
+    from app.math.oge17_oracle import close, require
+
+    shown = re.fullmatch(
+        r"Средняя линия MN трапеции ABCD равна (\d+(?:,5)?), "
+        r"основание (AD|BC) равно (\d+)\. Найдите основание (AD|BC)\.",
+        d["condition"],
+    )
+    require(shown is not None, "Missing visible inverse midline data")
+    assert shown is not None
+    midline = Fraction(shown[1].replace(",", "."))
+    known_side, known, sought = shown[2], int(shown[3]), shown[4]
+    require(sought != known_side, "Requested base must be the unknown side")
+    result = midline * 2 - known
+    require(result > 0 and result.denominator == 1, "Invalid base from visible figures")
+    low, high = (known, int(result)) if known_side == "BC" else (int(result), known)
+
+    a, b, c, e, m, n = (points[k] for k in "ABCDMN")
+    p = d["exact_model"]["parameters"]
+    require(
+        p == {"upper": low, "lower": high, "height": p["height"], "known": known}
+        and 3 <= low <= 20 and 4 <= high - low <= 20 and 8 <= p["height"] <= 20,
+        "Wrong parameters for the inverse trapezoid",
+    )
+    require(
+        close(math.dist(b, c), low) and close(math.dist(a, e), high)
+        and close(abs(b[1] - a[1]), p["height"]),
+        "Wrong drawn bases or height",
+    )
+    require(
+        all(close(2 * m[i], a[i] + b[i]) and close(2 * n[i], c[i] + e[i]) for i in (0, 1))
+        and close(math.dist(m, n), float(midline)),
+        "Wrong drawn midline",
+    )
+    require(set(points) == set("ABCDMN") and d["segments"] == ["AB", "BC", "CD", "DA", "MN"],
+            "Unexpected inverse trapezoid geometry")
+    require(d["right_angles"] == [] and d["length_labels"] == {}, "Extraneous annotations")
+    require(
+        d["correct_answer"] == format_decimal(result)
+        and d["solution"] == [f"{sought} = 2 · {shown[1]} − {known} = {format_decimal(result)}."],
+        "Wrong inverse trapezoid answer/solution",
+    )
+    return result
 
 
 def audit(d: dict[str, Any], points: dict[str, tuple[float, float]]) -> Fraction:
@@ -16,7 +63,9 @@ def audit(d: dict[str, Any], points: dict[str, tuple[float, float]]) -> Fraction
     segments = ["AB", "BC", "CD", "DA"]
     expected_points = set("ABCD")
     marks: list[list[str]] = []
-    if family == "OGE17-T05":
+    if family == MIDLINE_FAMILY and d.get("generator_version") == PRACTICE_GENERATOR_VERSION:
+        return _inverse_midline(d, points)
+    if family == MIDLINE_FAMILY:
         m = re.fullmatch(
             r"Основания трапеции ABCD равны (\d+) и (\d+), а высота равна (\d+)\."
             r" Найдите среднюю линию MN этой трапеции\.",

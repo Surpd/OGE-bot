@@ -63,7 +63,9 @@ def _deck(
     raise RuntimeError("Unable to build a bounded task-9 schedule")
 
 
-def build_task9_candidate_batch(state: dict[str, object], seed: int) -> list[dict[str, object]]:
+def build_task9_candidate_batch(
+    state: dict[str, object], seed: int, *, k3_version: str | None = None
+) -> list[dict[str, object]]:
     stored = state.get("family_queue")
     queue = (
         cast(list[str], stored)
@@ -117,7 +119,11 @@ def build_task9_candidate_batch(state: dict[str, object], seed: int) -> list[dic
     for index, family_id in enumerate(queue):
         for _ in range(SEEDS_PER_FAMILY):
             attempts += 1
-            problem = generate_equation(family_id, rng.randrange(2**63))
+            variant_seed = rng.randrange(2**63)
+            if family_id == "OGE09-K3" and k3_version is not None:
+                problem = generate_equation(family_id, variant_seed, k3_version)
+            else:
+                problem = generate_equation(family_id, variant_seed)
             if problem.fingerprint in seen:
                 continue
             seen.add(problem.fingerprint)

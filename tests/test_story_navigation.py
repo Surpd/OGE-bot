@@ -55,7 +55,8 @@ async def exercise_story_navigation(
 
     await h.click("train:area:6")
     controls = buttons("train:number:6")
-    assert any(action.startswith("train:family:") for action in controls)
+    assert any(action.startswith("train:c:6:") for action in controls)
+    assert controls["train:number:6"] == "Весь №6"
     assert not any(action.startswith("train:story:") for action in controls)
     await mark("number-6-unchanged")
     await h.click("train:areas")

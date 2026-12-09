@@ -19,6 +19,7 @@ POLICY = AnswerPolicy(
 )
 
 GENERATOR_VERSION = "oge17-quadrilaterals-1"
+PRACTICE_GENERATOR_VERSION = "oge17-quadrilaterals-practice-2"
 ORACLE_VERSION = "oge17-coordinate-oracle-1"
 RENDERER_VERSION = "oge17-pillow-1"
 FAMILIES = tuple(

@@ -1,10 +1,17 @@
 from dataclasses import replace
 from fractions import Fraction
+from math import gcd
 
 import pytest
 
-from app.math.ast import Binary, Decimal, render
-from app.math.generator import GENERATOR_SPECS, generate
+from app.math.answer_policy import decimal_places
+from app.math.ast import Binary, Decimal, FractionLiteral, Group, render
+from app.math.generator import (
+    FRACTION_ADDITION_PRACTICE_VERSION,
+    GENERATOR_SPECS,
+    GENERATOR_VERSION,
+    generate,
+)
 from app.math.oracle import validate_rendered_problem
 from app.math.scheduler import build_candidate_batch, build_family_deck
 from scripts.oge6_quality_report import analyze_family
@@ -101,3 +108,72 @@ def test_finite_bank_is_exhaustive_and_scheduler_falls_through(family: str, capa
         {"family_queue": [family], "recent_fingerprints": list(fingerprints)}, 12
     )
     assert tail and all(p["family_id"] != family for p in tail)
+
+
+@pytest.mark.mass
+def test_fraction_addition_practice_covers_signs_and_denominator_relationships() -> None:
+    family = "OGE06-F001-ADD"
+    signs = set()
+    denominators = set()
+    fingerprints = set()
+    has_non_decimal_operand = False
+    has_unreduced_operand = False
+    for seed in range(300):
+        problem = generate(family, seed, FRACTION_ADDITION_PRACTICE_VERSION)
+        validate_rendered_problem(problem)
+        expr = problem.expression
+        assert isinstance(expr, Binary)
+        left = expr.left
+        right = expr.right.child if isinstance(expr.right, Group) else expr.right
+        assert isinstance(left, FractionLiteral) and isinstance(right, FractionLiteral)
+        signs.add((left.numerator < 0, right.numerator < 0))
+        a, b = sorted((left.denominator, right.denominator))
+        denominators.add("same" if a == b else "multiple" if b % a == 0 else "different")
+        has_non_decimal_operand |= any(
+            decimal_places(value.value) is None for value in (left, right)
+        )
+        has_unreduced_operand |= any(
+            gcd(value.numerator, value.denominator) > 1 for value in (left, right)
+        )
+        assert Fraction(problem.correct_answer.replace(",", ".")) == left.value + right.value > 0
+        assert problem.answer_policy.accepts(problem.correct_answer, problem.correct_answer)
+        assert not problem.reference_ids
+        fingerprints.add(problem.fingerprint)
+    assert signs == {(False, False), (True, False), (False, True)}
+    assert denominators == {"same", "multiple", "different"}
+    assert has_non_decimal_operand and has_unreduced_operand
+    assert len(fingerprints) >= 200
+
+
+def test_fraction_addition_opt_in_preserves_policy_and_checks_visible_operands() -> None:
+    family = "OGE06-F001-ADD"
+    standard = generate(family, 24)
+    practice = generate(family, 24, FRACTION_ADDITION_PRACTICE_VERSION)
+    assert standard.to_snapshot() == generate(family, 24, GENERATOR_VERSION).to_snapshot()
+    assert (
+        practice.to_snapshot()
+        == generate(family, 24, FRACTION_ADDITION_PRACTICE_VERSION).to_snapshot()
+    )
+    assert practice.answer_policy == standard.answer_policy
+    assert standard.reference_ids == ("314264",)
+
+    expr = practice.expression
+    assert isinstance(expr, Binary) and isinstance(expr.left, FractionLiteral)
+    left = expr.left
+    original = render(left)
+    changed = render(FractionLiteral(2 * left.numerator, 2 * left.denominator))
+    equal_value_different_tokens = practice.condition.replace(f": {original} ", f": {changed} ")
+    assert equal_value_different_tokens != practice.condition
+    with pytest.raises(AssertionError, match="operands differ"):
+        validate_rendered_problem(replace(practice, condition=equal_value_different_tokens))
+
+    state = {"selected_family_id": family}
+    assert {problem["generator_version"] for problem in build_candidate_batch(state, 24)} == {
+        GENERATOR_VERSION,
+    }
+    extended = build_candidate_batch(
+        state, 24, fraction_add_version=FRACTION_ADDITION_PRACTICE_VERSION
+    )
+    assert {problem["generator_version"] for problem in extended} == {
+        FRACTION_ADDITION_PRACTICE_VERSION
+    }

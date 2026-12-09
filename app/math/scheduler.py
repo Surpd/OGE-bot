@@ -29,10 +29,15 @@ def build_family_deck(seed: int, previous: object = None) -> list[str]:
     return deck
 
 
-def build_candidate_batch(state: dict[str, object], seed: int) -> list[dict[str, object]]:
+def build_candidate_batch(
+    state: dict[str, object], seed: int, *, fraction_add_version: str | None = None
+) -> list[dict[str, object]]:
     selected = state.get("selected_family_id")
     if isinstance(selected, str):
-        return _candidates_from_queue(state, seed, [selected]) if selected in SPEC_BY_ID else []
+        return (
+            _candidates_from_queue(state, seed, [selected], fraction_add_version)
+            if selected in SPEC_BY_ID else []
+        )
     stored_queue = state.get("family_queue")
     if (
         isinstance(stored_queue, list)
@@ -47,17 +52,18 @@ def build_candidate_batch(state: dict[str, object], seed: int) -> list[dict[str,
     else:
         family_queue = build_family_deck(seed, state.get("last_family_id"))
 
-    candidates = _candidates_from_queue(state, seed, family_queue)
+    candidates = _candidates_from_queue(state, seed, family_queue, fraction_add_version)
     if candidates:
         return candidates
     # The tail of an old deck can contain only an exhausted finite family.
     fresh = [family for family in build_family_deck(seed, state.get("last_family_id"))
              if family not in family_queue]
-    return _candidates_from_queue(state, seed, fresh)
+    return _candidates_from_queue(state, seed, fresh, fraction_add_version)
 
 
 def _candidates_from_queue(
     state: dict[str, object], seed: int, family_queue: list[str],
+    fraction_add_version: str | None,
 ) -> list[dict[str, object]]:
     stored_recent = state.get("recent_fingerprints", [])
     recent = (
@@ -73,7 +79,11 @@ def _candidates_from_queue(
         for _ in range(SEEDS_PER_FAMILY_SLOT):
             selection_attempts += 1
             try:
-                problem = generate(family_id, rng.randrange(2**63))
+                construction_seed = rng.randrange(2**63)
+                if fraction_add_version is not None and family_id == "OGE06-F001-ADD":
+                    problem = generate(family_id, construction_seed, fraction_add_version)
+                else:
+                    problem = generate(family_id, construction_seed)
             except RuntimeError:
                 # A family that exhausts its own bounded construction retries is
                 # skipped for this issuance; later families can still produce a task.

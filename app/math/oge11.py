@@ -21,6 +21,8 @@ from app.math.oge11_render import render_graphs
 
 LEGACY_GENERATOR_VERSION = "0.2.0"
 GENERATOR_VERSION = "0.2.1"
+LINE_RELATION_PRACTICE_VERSION = "0.3.0"
+LINE_RELATION_FAMILY = "OGE11-F06"
 RENDERER_VERSION = "0.3.0"
 POLICY_ID = "oge11.three-digit-bijection"
 POLICY_VERSION = "1"
@@ -161,7 +163,7 @@ class Oge11Problem:
     generation_attempts: int = 1
 
     def to_snapshot(self) -> dict[str, object]:
-        return {
+        snapshot: dict[str, object] = {
             "problem_id": self.problem_id,
             "seed": self.seed,
             "family_id": self.family_id,
@@ -187,6 +189,9 @@ class Oge11Problem:
             "fingerprint": self.fingerprint,
             "generation_attempts": self.generation_attempts,
         }
+        if self.generator_version == LINE_RELATION_PRACTICE_VERSION:
+            snapshot.update(reference_ids=[], content_provenance="authored_practice")
+        return snapshot
 
 
 def _fraction_text(value: Fraction) -> str:
@@ -385,6 +390,37 @@ def _expected_hints(family_id: str, answer_kind: str) -> tuple[str, str]:
     return hints
 
 
+def supports_generator_version(family_id: str, generator_version: str) -> bool:
+    return generator_version in {LEGACY_GENERATOR_VERSION, GENERATOR_VERSION} or (
+        family_id == LINE_RELATION_FAMILY and generator_version == LINE_RELATION_PRACTICE_VERSION
+    )
+
+
+def _practice_lines(rng: random.Random) -> tuple[Graph, Graph, Graph]:
+    slopes = rng.sample(
+        tuple(Fraction(value) for value in (-3, -2, -1, "-1/2", "1/2", 1, 2, 3)), 3
+    )
+    intercepts = rng.sample(range(-3, 4), 3)
+    k, other_k, third_k = slopes
+    b, other_b, third_b = intercepts
+    mode = rng.randrange(3)
+    if mode == 0:
+        return _linear(k, b), _linear(k, other_b), _linear(k, third_b)
+    if mode == 1:
+        return _linear(k, b), _linear(other_k, b), _linear(third_k, b)
+    return _linear(k, b), _linear(k, other_b), _linear(other_k, b)
+
+
+def _audit_practice_line_relations(graphs: tuple[Graph, Graph, Graph]) -> bool:
+    if any(graph.kind != "linear" or len(graph.coefficients) != 2 for graph in graphs):
+        return False
+    slopes, intercepts = zip(*(graph.coefficients for graph in graphs), strict=True)
+    cardinalities = (len(set(slopes)), len(set(intercepts)))
+    return cardinalities in {(1, 3), (3, 1), (2, 2)} and all(
+        k and abs(k) <= 3 and abs(b) <= 3 for k, b in zip(slopes, intercepts, strict=True)
+    )
+
+
 def _generate_candidate(
     family_id: str,
     seed: int,
@@ -393,27 +429,32 @@ def _generate_candidate(
 ) -> Oge11Problem:
     if family_id not in FAMILIES:
         raise ValueError(f"Unknown task-11 family: {family_id}")
-    if generator_version not in {LEGACY_GENERATOR_VERSION, GENERATOR_VERSION}:
+    if not supports_generator_version(family_id, generator_version):
         raise ValueError(f"Unsupported generator version: {generator_version}")
-    rng = random.Random(f"{family_id}|{seed}|{retry_seed}|{LEGACY_GENERATOR_VERSION}")
-    sign_pairs = (
-        cast(
-            tuple[tuple[int, int], ...],
-            tuple(rng.sample(((-1, -1), (-1, 1), (1, -1), (1, 1)), 3)),
+    practice = generator_version == LINE_RELATION_PRACTICE_VERSION
+    stream_version = generator_version if practice else LEGACY_GENERATOR_VERSION
+    rng = random.Random(f"{family_id}|{seed}|{retry_seed}|{stream_version}")
+    if practice:
+        graphs = _practice_lines(rng)
+    else:
+        sign_pairs = (
+            cast(
+                tuple[tuple[int, int], ...],
+                tuple(rng.sample(((-1, -1), (-1, 1), (1, -1), (1, 1)), 3)),
+            )
+            if family_id in {"OGE11-F03", "OGE11-F04"}
+            else None
         )
-        if family_id in {"OGE11-F03", "OGE11-F04"}
-        else None
-    )
-    generated: list[Graph] = []
-    for index in range(3):
-        for _ in range(96):
-            candidate = _random_graph(family_id, rng, index, sign_pairs)
-            if candidate not in generated:
-                generated.append(candidate)
-                break
-        else:
-            raise ValueError("bounded generation exhausted for task-11 family")
-    graphs = (generated[0], generated[1], generated[2])
+        generated: list[Graph] = []
+        for index in range(3):
+            for _ in range(96):
+                candidate = _random_graph(family_id, rng, index, sign_pairs)
+                if candidate not in generated:
+                    generated.append(candidate)
+                    break
+            else:
+                raise ValueError("bounded generation exhausted for task-11 family")
+        graphs = (generated[0], generated[1], generated[2])
     _validate_graphs(graphs)
     formula_order = list(range(3))
     graph_order = list(range(3))
@@ -586,6 +627,10 @@ def from_snapshot(value: dict[str, object], *, audit_raster: bool = True) -> Oge
         or value.get("answer_policy_version") != POLICY_VERSION
     ):
         raise ValueError("unsupported task-11 answer policy snapshot")
+    if result.generator_version == LINE_RELATION_PRACTICE_VERSION and (
+        value.get("content_provenance") != "authored_practice" or value.get("reference_ids") != []
+    ):
+        raise ValueError("invalid task-11 practice provenance")
     valid, reason = verify(result, audit_raster=audit_raster)
     if not valid:
         raise ValueError(f"invalid task-11 snapshot: {reason}")
@@ -699,7 +744,7 @@ def _audit_solution(problem: Oge11Problem) -> bool:
     """Check each written step from the graph models without using the builder."""
     if len(problem.solution) != 4:
         return False
-    if problem.generator_version == GENERATOR_VERSION:
+    if problem.generator_version != LEGACY_GENERATOR_VERSION:
         return problem.solution == graph_solution(
             problem.graphs, problem.letter_graph_ids, problem.digit_graph_ids, problem.answer_kind
         )
@@ -740,7 +785,7 @@ def verify(problem: Oge11Problem, *, audit_raster: bool = True) -> tuple[bool, s
     """Independent semantic and raster audit; returns a stable failure category."""
     if problem.family_id not in FAMILIES:
         return False, "unknown family"
-    if problem.generator_version not in {LEGACY_GENERATOR_VERSION, GENERATOR_VERSION}:
+    if not supports_generator_version(problem.family_id, problem.generator_version):
         return False, "unsupported generator version"
     if problem.renderer_version != RENDERER_VERSION:
         return False, "unsupported renderer version"
@@ -776,6 +821,9 @@ def verify(problem: Oge11Problem, *, audit_raster: bool = True) -> tuple[bool, s
         if problem.hints != _expected_hints(problem.family_id, problem.answer_kind):
             return False, "hints do not match family model"
         _validate_graphs(problem.graphs)
+        practice = problem.generator_version == LINE_RELATION_PRACTICE_VERSION
+        if practice and not _audit_practice_line_relations(problem.graphs):
+            return False, "line relations differ from practice contract"
         if (
             len(problem.letter_graph_ids) != 3
             or set(problem.letter_graph_ids) != {0, 1, 2}
@@ -868,6 +916,7 @@ def verify(problem: Oge11Problem, *, audit_raster: bool = True) -> tuple[bool, s
                 problem.viewport,
                 problem.family_id,
                 problem.graph_labels,
+                audit_line_landmarks=practice,
             )
         if problem.fingerprint != _semantic_fingerprint(
             problem.family_id,

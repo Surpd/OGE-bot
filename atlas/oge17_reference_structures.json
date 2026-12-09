@@ -1359,6 +1359,19 @@
         "runtime_bounds": "Bounded positive integer parameters, exact answer <=10000"
       },
       "generation_algorithm": "Local versioned RNG; constructive vectors; invariant check; PNG audit; no fallback",
+      "practice_variant_v2": {
+        "generator_version": "oge17-quadrilaterals-practice-2",
+        "status": "practice_only_opt_in",
+        "variation": "По средней линии и длине одного основания найти второе основание. Искомым может быть AD или BC.",
+        "source_status": "Обратная постановка — авторская учебная практика. Проверенный источник относится к прямой задаче.",
+        "quality": {
+          "seed_start": 0,
+          "samples": 300,
+          "target_ad": 154,
+          "target_bc": 146,
+          "unique_fingerprints": 233
+        }
+      },
       "answer_policy": {
         "id": "oge17.numeric-short",
         "version": "1",

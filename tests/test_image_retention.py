@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from uuid import uuid4
+
 import pytest
 
 from app.math.inequalities import generate as generate_task13
@@ -33,6 +36,23 @@ def test_task11_png_snapshot_compacts_and_restores_exact_payload() -> None:
     assert compacted["image_sha256"] == original["image_sha256"]
     assert can_compact_snapshot(original)
     assert restore_graphic_snapshot(compacted) == original
+
+
+@pytest.mark.parametrize("family", ["OGE11-F06", "OGE15-F20", "OGE17-T05", "OGE18-A03"])
+def test_authored_graphic_variants_restore_exact_payload(family):
+    from app.math.practice_variants import authored_snapshot, authored_versions
+    from app.mini_app_math import saved_materials
+
+    version = authored_versions([family])[family]
+    original = authored_snapshot(family, 360, version, [])
+    assert original and can_compact_snapshot(original)
+    compacted = compact_snapshot(original)
+    assert restore_graphic_snapshot(compacted) == original
+    number = int(family[3:5])
+    owner = uuid4()
+    _, original_images = saved_materials(number, json.dumps(original), owner)
+    _, restored_images = saved_materials(number, json.dumps(compacted), owner)
+    assert original_images and restored_images == original_images
 
 
 def test_task13_graph_svg_payload_compacts_and_restores_exact_content() -> None:

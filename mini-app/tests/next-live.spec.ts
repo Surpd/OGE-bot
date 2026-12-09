@@ -59,7 +59,7 @@ test("ученик открывает реальное задание, сохр�
   await page.reload();
   await page.getByRole("button", { name: "Продолжить", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: session.item!.title }),
+    page.getByRole("heading", { name: session.item!.number_title ?? session.item!.title }),
   ).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "Основная навигация" }),
@@ -121,7 +121,7 @@ test("ученик открывает реальное задание, сохр�
   expect(box!.y + box!.height).toBeLessThanOrEqual(label!.y + 1);
 });
 
-test("№13 открывает квадратные неравенства по выбранному уровню и продолжает план", async ({ page }) => {
+test("№13 открывает выбранную тему без фильтра сложности и продолжает план", async ({ page }) => {
   if (!origin || !["localhost", "127.0.0.1"].includes(new URL(origin).hostname))
     throw Error("Требуется локальный стенд");
   await page.addInitScript((auth) => {
@@ -129,10 +129,33 @@ test("№13 открывает квадратные неравенства по 
   }, signedLearner());
   await page.goto(origin + "/next.html?mode=server#practice?node=13");
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText("Квадратные неравенства", { exact: true })).toBeVisible();
-  await sheet.getByRole("button", { name: /Квадратные неравенства/ }).click();
-  await sheet.getByLabel("Уровень квадратных неравенств").selectOption("basic");
-  await sheet.getByLabel("Заданий", { exact: true }).selectOption("3");
+  const whole = sheet.getByRole("button", { name: /^Весь номер/ });
+  const quadratic = sheet.getByRole("button", { name: /^Квадратные неравенства/ });
+  const configure = sheet.getByRole("button", { name: /Настроить состав/ });
+  await expect(whole).toHaveAttribute("aria-pressed", "true");
+  await expect(configure).toHaveAttribute("aria-expanded", "false");
+  await quadratic.click();
+  await expect(quadratic).toHaveAttribute("aria-pressed", "true");
+  await expect(whole).toHaveAttribute("aria-pressed", "false");
+  await configure.click();
+  const quadraticSkills = sheet.locator(".pp-family-group").filter({ has: page.getByRole("heading", { name: "Квадратные неравенства", exact: true }) });
+  const firstSkill = quadraticSkills.locator(".pp-family").first();
+  await expect(firstSkill.getByRole("checkbox")).toBeChecked();
+  await firstSkill.click();
+  await expect(firstSkill.getByRole("checkbox")).not.toBeChecked();
+  await firstSkill.click();
+  await configure.click();
+  await expect(sheet.getByRole("checkbox")).toHaveCount(0);
+  await sheet.getByRole("group", { name: "Количество заданий" }).getByRole("button", { name: "3", exact: true }).click();
+  await page.reload();
+  await expect(quadratic).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("group", { name: "Количество заданий" }).getByRole("button", { name: "3", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await configure.click();
+  const enabledSkills = quadraticSkills.getByRole("checkbox", { disabled: false });
+  const skillCount = await enabledSkills.count();
+  expect(skillCount).toBeGreaterThan(0);
+  for (const skill of await enabledSkills.all()) await expect(skill).toBeChecked();
   const start = page.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/api/mini-app/v1/sessions"),
   );
@@ -141,8 +164,10 @@ test("№13 открывает квадратные неравенства по 
   expect(response.ok()).toBe(true);
   const first: ServerSolveSession = await response.json();
   expect(first.count).toBe(3);
-  expect(["OGE13-Q01", "OGE13-Q04", "OGE13-Q06", "OGE13-Q07"]).toContain(first.item?.family_id);
-  await expect(page.getByRole("heading", { name: first.item!.title })).toBeVisible();
+  expect(first.item?.family_id).toMatch(/^OGE13-Q/);
+  expect(response.request().postDataJSON()).not.toHaveProperty("level");
+  expect(response.request().postDataJSON().skill_ids).toHaveLength(skillCount);
+  await expect(page.getByRole("heading", { name: first.item!.number_title ?? first.item!.title })).toBeVisible();
   const resumed = page.waitForResponse((response) =>
     response.url().endsWith("/api/mini-app/v1/bootstrap"),
   );

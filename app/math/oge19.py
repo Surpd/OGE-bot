@@ -14,9 +14,11 @@ from typing import Any, cast
 
 LEGACY_GENERATOR_VERSION = "oge19-triples-1"
 GENERATOR_VERSION = "oge19-triples-5"
-SUPPORTED_GENERATOR_VERSIONS = frozenset(
-    {"oge19-triples-2", "oge19-triples-3", "oge19-triples-4", GENERATOR_VERSION}
-)
+PRACTICE_GENERATOR_VERSION = "oge19-triples-6"
+DIRECTIONAL_VERSIONS = frozenset({GENERATOR_VERSION, PRACTICE_GENERATOR_VERSION})
+SUPPORTED_GENERATOR_VERSIONS = DIRECTIONAL_VERSIONS | {
+    "oge19-triples-2", "oge19-triples-3", "oge19-triples-4",
+}
 LEGACY_ANSWER_POLICY_ID = "oge19.answer-single-true"
 LEGACY_ANSWER_POLICY_VERSION = "1"
 ANSWER_POLICY_ID = "oge19.answer-statement-set"
@@ -203,7 +205,7 @@ class Triple:
             "answer_mask": self.answer_mask,
             "statements": [statement.to_dict() for statement in self.statements],
         }
-        if self.generator_version == GENERATOR_VERSION:
+        if self.generator_version in DIRECTIONAL_VERSIONS:
             body["question_kind"] = "find_false" if self.find_false else "find_true"
         body["content_hash"] = _digest(body)
         return body
@@ -312,8 +314,8 @@ def generate(
     correct_position_counts: tuple[int, int, int] = (0, 0, 0),
 ) -> Triple:
     """Build a deterministic exam-format triple with bounded learner history."""
-    if generator_version not in {GENERATOR_VERSION, "oge19-triples-4"} or (
-        generator_version != GENERATOR_VERSION and (find_false or target_count is not None)
+    if generator_version not in DIRECTIONAL_VERSIONS | {"oge19-triples-4"} or (
+        generator_version not in DIRECTIONAL_VERSIONS and (find_false or target_count is not None)
     ):
         raise ValueError(f"Unsupported generator version: {generator_version}")
     rng = random.Random(seed)
@@ -369,7 +371,7 @@ def generate(
         (*true_group, *false_group) for true_group in true_groups for false_group in false_groups
     )
     incompatible = (
-        V5_INCOMPATIBLE_PAIRS if generator_version == GENERATOR_VERSION
+        V5_INCOMPATIBLE_PAIRS if generator_version in DIRECTIONAL_VERSIONS
         else INCOMPATIBLE_PROPOSITION_PAIRS
     )
     for selected in combinations_for_task:
@@ -397,7 +399,9 @@ def generate(
         # Mixed practice prefers topic variety, then similar statement lengths.
         topic_penalty = int(theme in {None, "mixed"} and not distinct_topics)
         grade_penalty = int(len(tiers) == 1)
-        score = (topic_penalty, grade_penalty, spread)
+        # Small differences in text length do not justify repeating one companion pair.
+        length_rank = spread // 12 if generator_version == PRACTICE_GENERATOR_VERSION else spread
+        score = (topic_penalty, grade_penalty, length_rank)
         if not candidate_sets or score < candidate_sets[0][0]:
             candidate_sets = [(score, selected)]
         elif score == candidate_sets[0][0]:
@@ -475,20 +479,20 @@ def validate_snapshot(snapshot: Mapping[str, Any]) -> None:
         raise ValueError("An OGE19 triple must contain three distinct propositions")
     if schema == 1 and len({item.topic for item in statements}) != 3:
         raise ValueError("An OGE19 legacy triple must mix three topics")
-    if version == GENERATOR_VERSION:
+    if version in DIRECTIONAL_VERSIONS:
         if (len({s.source_task_id for s in statements}) != 3 or any(
             frozenset((a.proposition_id, b.proposition_id)) in V5_INCOMPATIBLE_PAIRS
             for a, b in combinations(statements, 2)
         )):
             raise ValueError("Incompatible statements in the same OGE19 task")
-    kind = snapshot.get("question_kind", None if version == GENERATOR_VERSION else "find_true")
+    kind = snapshot.get("question_kind", None if version in DIRECTIONAL_VERSIONS else "find_true")
     if kind not in {"find_true", "find_false"} or (
-        version != GENERATOR_VERSION and kind != "find_true"
+        version not in DIRECTIONAL_VERSIONS and kind != "find_true"
     ):
         raise ValueError("Incompatible question kind")
     find_false = kind == "find_false"
     actual_mask = answer_mask(statements, find_false=find_false)
-    if version == GENERATOR_VERSION and "condition" in snapshot:
+    if version in DIRECTIONAL_VERSIONS and "condition" in snapshot:
         expected = (
             question_heading(find_false)
             + "\n\n"
