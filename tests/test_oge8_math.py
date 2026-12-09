@@ -27,6 +27,7 @@ from app.math.oge8 import (
     verify_problem,
 )
 from app.math.oge8_scheduler import build_task8_candidate_batch
+from app.mini_app_math import prompt_text
 
 
 def test_only_source_checked_numeric_families_are_enabled() -> None:
@@ -141,6 +142,15 @@ def test_literal_roots_use_bounded_factors_and_deduplicate_swapped_products() ->
         if task.subtype == "root_of_literal_product":
             key = tuple(sorted(((p, x), (q, y)))), scale
             assert task.fingerprint == product_keys.setdefault(key, task.fingerprint)
+
+
+def test_literal_root_preserves_nested_fraction_and_values_in_mini_app() -> None:
+    task = generate(R13, 1)
+    saved = task.to_snapshot()
+    visible = prompt_text(8, saved)
+    assert r"\sqrt{\left(\frac{16 \cdot {x}^{4}}{{y}^{6}}\right)}" in visible
+    assert r"\(x = 6\)" in visible and r"\(y = 2\)" in visible
+    assert saved["condition"] == task.condition
 
 
 @pytest.mark.mass

@@ -70,6 +70,8 @@ FIPI-DEMO-2027-11,11,https://pro-schools.ru/fipi/oge/demo/2027/ma-9-oge-2027-dem
 406280,8,https://math-oge.sdamgia.ru/problem?id=406280,частное корней,OGE08-R05,verified_source,Реализация и границы параметров: PR #78
 369495,8,https://math-oge.sdamgia.ru/problem?id=369495,сопряжённые множители,OGE08-R06,verified_source,Реализация и границы параметров: PR #78
 474136,8,https://math-oge.sdamgia.ru/problem?id=474136,квадрат радикала в знаменателе,OGE08-R09,verified_source,Реализация и границы параметров: PR #78
+412189,8,https://math-oge.sdamgia.ru/problem?id=412189,корень из произведения с подстановкой,OGE08-R13,enabled,"Каталожный образец: √(x⁶·y⁴/16) при x = 2 и y = 5, ответ 50"
+474151,8,https://math-oge.sdamgia.ru/problem?id=474151,корень из частного с подстановкой,OGE08-R13,enabled,"Каталожный образец: √(16·x⁴/y⁶) при x = 4 и y = 2, ответ 8"
 369496,9,https://math-oge.sdamgia.ru/problem?id=369496,меньший корень произведения,OGE09-K5,verified_source,Реализация и границы параметров: PR #83
 472222,10,https://math-oge.sdamgia.ru/problem?id=472222,равновозможные точки,OGE10-F005-EQUAL-POINTS,verified_source,Реализация и границы параметров: PR #80
 472238,10,https://math-oge.sdamgia.ru/problem?id=472238,равновозможные точки,OGE10-F005-EQUAL-POINTS,verified_source,Реализация и границы параметров: PR #80

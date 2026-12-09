@@ -236,6 +236,12 @@
     "unsafe_variants": 0,
     "variants": 32
   },
+  "OGE08-R13": {
+    "distinct_answers": 23,
+    "distinct_fingerprints": 30,
+    "unsafe_variants": 0,
+    "variants": 32
+  },
   "OGE09-K2": {
     "distinct_answers": 16,
     "distinct_fingerprints": 30,

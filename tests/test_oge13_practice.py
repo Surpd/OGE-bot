@@ -19,7 +19,7 @@ from app.math.inequalities import (
 )
 from app.math.oge13_practice import independent_solve
 from app.math.oge13_scheduler import build_task13_candidate_batch
-from app.mini_app_math import input_spec, prompt_text
+from app.mini_app_math import input_spec, practice_math_text, prompt_text
 from app.persistence.image_retention import compact_snapshot, restore_graphic_snapshot
 
 
@@ -176,6 +176,9 @@ def test_exam_practice_has_two_answer_layouts_and_excludes_author_only_families(
 
     task = generate("OGE13-Q01", 0, EXAM_PRACTICE_VERSION)
     snapshot = task.to_snapshot()
-    assert input_spec(13, snapshot)["choices"] == list(task.option_texts)
-    assert prompt_text(13, snapshot) == task.condition
+    assert input_spec(13, snapshot)["choices"] == [
+        practice_math_text(choice, snapshot) for choice in task.option_texts
+    ]
+    assert prompt_text(13, snapshot) == practice_math_text(task.condition, snapshot)
+    assert r"\(" in prompt_text(13, snapshot)
     assert all(choice in question_text(13, snapshot) for choice in task.option_texts)

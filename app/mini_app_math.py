@@ -10,11 +10,15 @@ from app.adaptive.skills import title, written
 from app.adaptive.sources import scenario_variant
 from app.adaptive.taxonomy import load_taxonomy, skill_for_family
 from app.bot.adaptive import catalog, generate
+from app.bot.family_display import typeset_family_text
+from app.bot.math_notation import math_spans
 from app.bot.mixed_training import _render_image, _scenario_question
 from app.bot.scenario_materials import prepare_scenario_materials
 from app.bot.scenario_training import STORY_NAMES, public_registry
 from app.bot.task_view import question_text, task13_choice_labels
 from app.bot.trainings import PART2_TRAININGS, TRAININGS
+from app.math.inequalities import EXAM_PRACTICE_VERSION
+from app.math.oge8 import R13 as LITERAL_ROOT
 from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
@@ -125,6 +129,18 @@ def saved_materials(number: int, serialized: str, owner: UUID) -> tuple[str, tup
     return "", (image,) if image else ()
 
 
+def practice_math_text(text: str, snapshot: dict[str, Any]) -> str:
+    family = str(snapshot.get("family_id", ""))
+    if family != LITERAL_ROOT and not (
+        family.startswith("OGE13-") and snapshot.get("generator_version") == EXAM_PRACTICE_VERSION
+    ):
+        return text
+    formatted = typeset_family_text(text, snapshot)
+    return "".join(
+        rf"\({span.latex}\)" if span.latex else span.source for span in math_spans(formatted)
+    )
+
+
 def prompt_text(number: int, snapshot: dict[str, Any]) -> str:
     value = (
         str(snapshot.get("condition", ""))
@@ -133,7 +149,7 @@ def prompt_text(number: int, snapshot: dict[str, Any]) -> str:
     )
     if not value.strip():
         raise ValueError("Invalid saved question text")
-    return value
+    return practice_math_text(value, snapshot)
 
 
 def input_spec(number: int, snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -142,7 +158,7 @@ def input_spec(number: int, snapshot: dict[str, Any]) -> dict[str, Any]:
     if number in {7, 13}:
         spec: dict[str, Any] = {"input": "choice", "allowed_digits": "1234"}
         if number == 13 and (choices := task13_choice_labels(snapshot)):
-            spec["choices"] = list(choices)
+            spec["choices"] = [practice_math_text(choice, snapshot) for choice in choices]
         return spec
     policy = snapshot.get("answer_policy_id", "")
     if number == 19:
