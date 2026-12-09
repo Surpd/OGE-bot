@@ -216,10 +216,14 @@ async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, mo
             "Линейные неравенства", "Квадратные неравенства", "Системы неравенств",
         ]
         assert "levels" not in number
-        assert {"OGE13-Q06", "OGE13-Q04"} <= {
-            family["id"] for family in number["families"]
-        }
-        assert "OGE13-Q05" not in {family["id"] for family in number["families"]}
+        families = {family["id"] for family in number["families"]}
+        assert {"OGE13-Q04", "OGE13-Q05", "OGE13-Q06", "OGE13-S04"} <= families
+        assert "OGE13-Q07" not in families
+        reverse = next(
+            item for topic in number["topics"] for item in topic["types"]
+            if item["id"] == "oge13_type_quadratic_reverse"
+        )
+        assert reverse["family_ids"] == ["OGE13-Q05"]
         scope = {"mode": "number", "number": 13, "count": 5,
                  "skill_ids": ["oge13_q_incomplete"]}
         start = await client.post("sessions", headers=headers,
