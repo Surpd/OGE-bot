@@ -265,9 +265,6 @@
   line-height: 1.35;
   font-size: .88rem;
 }
-.ln-result-summary .ln-result-missed {
-  color: var(--ln-muted);
-}
 .ln-server-result > .ln-result-exit:last-child {
   margin-bottom: 0;
 }
