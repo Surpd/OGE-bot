@@ -130,6 +130,11 @@ async def capture_routes(repository, scenario_repository=None, *, layered=False)
     capture("adaptive-number-picker")
     await click("train:area:18")
     capture("picker-plain")
+    picker_actions = {
+        action for row in captures["picker-plain"][1]["callback_data"] for action in row
+    }
+    assert "train:number:18" in picker_actions
+    assert any(action.startswith("train:c:18:") for action in picker_actions)
     await click("train:areas")
     await click("train:areas:1")
     capture("adaptive-written-picker")
