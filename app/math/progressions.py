@@ -677,7 +677,7 @@ def _explanation(
         index = int(answer)
         current = Fraction(p["h1"], p["factor"] ** (index - 1))
         previous = Fraction(p["h1"], p["factor"] ** (index - 2))
-        conversion = ()
+        conversion: tuple[str, ...] = ()
         if p.get("first_height_metres"):
             height_metres = _fmt(Fraction(p["h1"], 100))
             conversion = (f"Высота первого отскока: {height_metres} м = {p['h1']} см.",)
