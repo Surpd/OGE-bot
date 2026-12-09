@@ -517,7 +517,7 @@ test("серверная практика показывает реакции и
   await expect(page.locator('[data-bop-event="repair"]')).toBeVisible();
   await page.getByRole("button", { name: "К результату" }).click();
   await expect(page.getByRole("heading", { name: "Изменения по типам" })).toBeVisible();
-  await expect(page.getByText("2/3 → 0/3 → 1/3 → 2/3")).toBeVisible();
+  await expect(page.getByText("Самостоятельно подряд: 2 из 3 → 0 из 3 → 1 из 3 → 2 из 3")).toBeVisible();
   await expect(page.getByText("Серия прервана и восстановлена")).toBeVisible();
   await expect(page.getByText("Верно с подсказкой — 1 · без подсказки — 2")).toBeVisible();
   await capture(page, "09-live-learning-result-fixture");

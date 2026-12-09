@@ -101,6 +101,38 @@ test("public pilot displays only the Telegram entry even with demo/server inputs
   expect(apiCalls).toEqual([]);
 });
 
+test("production entry shows a Telegram prompt with no demo data", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) calls.push(request.url());
+  });
+  await page.goto("/public.html?demo=1&mode=server#home-final-studio");
+  await expect(page.getByRole("heading", { name: "Открой bop Math в Telegram" })).toBeVisible();
+  await expect(page.getByText("В главном меню бота подготовки к ОГЭ")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Перейти к тестовому боту" })).toHaveCount(0);
+  expect(calls).toEqual([]);
+});
+
+test("production entry forwards signed launch only to the production API", async ({ page, baseURL }) => {
+  const { auth, forbidden, headers } = await setup(page, baseURL!);
+  const productionRoot = "/api/mini-app/v1";
+  await page.route(apiOrigin + "/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path !== productionRoot + "/bootstrap") {
+      forbidden.push(path);
+      return route.abort();
+    }
+    expect(route.request().headers().authorization).toBe("tma " + auth);
+    const boot = snapshot(fixture(materialPath));
+    await route.fulfill({ json: { ...boot, active_session: null }, headers });
+  });
+  const bootstrap = page.waitForResponse(apiOrigin + productionRoot + "/bootstrap");
+  await page.goto("/public.html?companion=1#home-final-studio");
+  expect((await bootstrap).ok()).toBe(true);
+  await expect(page.getByRole("heading", { name: "Открой bop Math в Telegram" })).toHaveCount(0);
+  expect(forbidden).toEqual([]);
+});
+
 for (const theme of ["light", "dark"]) {
   test("pilot retries startup and saves and checks the answer with a private PNG in " + theme, async ({ page, baseURL }) => {
     const { auth, forbidden, headers } = await setup(page, baseURL!, theme);

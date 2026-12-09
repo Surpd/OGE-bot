@@ -523,9 +523,12 @@ function SkillProgress({ skill }: { skill: SkillResult }) {
       <strong>{skill.title}</strong>
       {stages.map((path, index) => <span key={index}>{path.map((stage) => stageLabel[stage] ?? stageLabel.unchecked).join(" → ")}</span>)}
       {notes.length > 0 && <span>{notes.join(" · ")}</span>}
-      {sequences.map((path, index) => <span key={index}>{path.map((value) => Math.min(value, skill.target) + "/" + skill.target).join(" → ")}</span>)}
-      {skill.with_hint > 0 && <small>Верно с подсказкой — {skill.with_hint} · без подсказки — {skill.without_hint}</small>}
-      {skill.retried > 0 && <small>Верно после ошибки в этой тренировке — {skill.retried}</small>}
+      {sequences.map((path, index) => (
+        <span key={index}>Самостоятельно подряд: {path.map((value) =>
+          Math.min(value, skill.target) + " из " + skill.target).join(" → ")}</span>
+      ))}
+      {skill.with_hint > 0 && <small>Решено с подсказкой — {skill.with_hint}</small>}
+      {skill.retried > 0 && <small>Решено со второй попытки — {skill.retried}. Для серии засчитывается только первая попытка.</small>}
     </li>
   );
 }
