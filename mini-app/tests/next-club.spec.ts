@@ -42,7 +42,7 @@ test("коллекционные ступени, навигационные ра
   await gallery.getByRole("button", { name: "5", exact: true }).click();
   await expect(gallery.locator(".club-medal[data-master=true]")).toHaveCount(8);
 });
-test("серверная ошибка не открывает локальную историю", async ({ page }) => {
+test("ошибка авторизации не открывает локальную историю", async ({ page }) => {
   await page.route("**/api/mini-app/v1/bootstrap", (route) =>
     route.fulfill({
       status: 401,
@@ -52,6 +52,7 @@ test("серверная ошибка не открывает локальную
   );
   await page.goto("/next.html?mode=server#home");
   await expect(page.getByRole("alert")).toContainText("Telegram");
+  await expect(page.getByRole("button", { name: "Повторить", exact: true })).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Начать тренировку" }),
   ).toHaveCount(0);

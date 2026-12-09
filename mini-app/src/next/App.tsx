@@ -67,28 +67,31 @@ import { CandidateHeader } from "./CandidateHeader";
 import { hybridFixture, hybridOptions, offlineHybridData } from "./hybrid-data";
 import { launchPersonalPractice } from "./practice-model";
 import { artOptions, sceneState } from "./art-scenes";
-const hybrid = hybridOptions(location.search);
-const art = artOptions(hybrid.enabled ? "" : location.search);
-const preview = !!(art.direction || hybrid.fixture);
-const seeded = new URLSearchParams(location.search).get("demo") === "1";
-const storageKey = art.direction
-  ? "bop.home-art." + art.scene
-  : seeded
-    ? "bop.next.training.v1"
-    : "bop.club.local.v1";
-const repo = mockRepository(
-  {
-    getItem: () => localStorage.getItem(storageKey),
-    setItem: (_key, value) => localStorage.setItem(storageKey, value),
-  },
-  () => {
-    const initial = initialState();
-    return seeded
-      ? initial
-      : derive({ ...initial, history: [], lastAwards: [], active: null });
-  },
-);
-function readPins() {
+function readLocalOptions() {
+  const hybrid = hybridOptions(location.search);
+  const art = artOptions(hybrid.enabled ? "" : location.search);
+  const preview = !!(art.direction || hybrid.fixture);
+  const seeded = new URLSearchParams(location.search).get("demo") === "1";
+  const storageKey = art.direction
+    ? "bop.home-art." + art.scene
+    : seeded
+      ? "bop.next.training.v1"
+      : "bop.club.local.v1";
+  const repo = mockRepository(
+    {
+      getItem: () => localStorage.getItem(storageKey),
+      setItem: (_key, value) => localStorage.setItem(storageKey, value),
+    },
+    () => {
+      const initial = initialState();
+      return seeded
+        ? initial
+        : derive({ ...initial, history: [], lastAwards: [], active: null });
+    },
+  );
+  return { hybrid, art, preview, seeded, storageKey, repo };
+}
+function readPins(storageKey: string) {
   try {
     const ids: unknown = JSON.parse(
       localStorage.getItem(storageKey + ".favorites") ?? "[]",
@@ -101,11 +104,12 @@ function readPins() {
   }
 }
 export default function App() {
+  const [{ hybrid, art, preview, seeded, storageKey, repo }] = useState(readLocalOptions);
   const [state, setState] = useState<AppState>(() =>
       hybrid.fixture ? hybridFixture(hybrid.fixture) : art.direction ? sceneState(art.scene) : repo.load(),
     ),
     screen = useNavigation(),
-    [favorites, setFavorites] = useState<string[]>(readPins);
+    [favorites, setFavorites] = useState<string[]>(() => readPins(storageKey));
   const [pending, setPending] = useState<SessionData | null>(null),
     [unlocks, setUnlocks] = useState<string[]>([]),
     [storageWarning, setStorageWarning] = useState(false);

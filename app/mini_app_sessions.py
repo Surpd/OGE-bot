@@ -30,9 +30,11 @@ from app.mini_app_math import (
     input_spec,
     make_scene,
     materials_meta,
+    math_text,
     ordinary_question,
     prompt_text,
     saved_materials,
+    solve_presentation,
     story_question,
 )
 from app.mini_app_written import present_written, read_written
@@ -222,15 +224,25 @@ def present_item(
         outcome = "submitted"
         attempts = 1
     item_id = item["id"]
+    material_url = f"{prefix}/sessions/{row['id']}/items/{item_id}/materials"
+    presentation = solve_presentation(number, snapshot, material_url)
+    if feedback:
+        if feedback.get("solution"):
+            feedback["display_solution"] = [
+                math_text(step, snapshot) for step in feedback["solution"]
+            ]
+        if feedback.get("answer"):
+            feedback["display_answer"] = math_text(feedback["answer"], snapshot)
     materials = [
         {"kind": "image", "id": material_id, "title": label,
-         "url": f"{prefix}/sessions/{row['id']}/items/{item_id}/materials/{index}"}
+         "url": f"{material_url}/{index}"}
         for index, (material_id, label) in enumerate(
             state.get("materials") or materials_meta(number, snapshot, state["material_count"])
         )
     ]
     hints = snapshot.get("hints") or []
     hint_count = item["hints_used"]
+    hint = hints[hint_count - 1] if hint_count and not scored else None
     instruction = (
         "Введите ответ." if number not in {7, 11, 13, 19}
         else answer_instruction(number, snapshot)
@@ -238,11 +250,11 @@ def present_item(
     return {
         "id": item_id, "number": number, "family_id": item["family_id"],
         "title": title(adaptive_skill_id(item["family_id"])),
-        "prompt": prompt_text(number, snapshot),
+        "prompt": prompt_text(number, snapshot), **presentation,
         "context": state.get("context", ""), "materials": materials,
         "instruction": instruction, **input_spec(number, snapshot), "attempts": attempts,
         "hints_used": hint_count, "has_hint": not scored and hint_count < len(hints),
-        "hint": hints[hint_count - 1] if hint_count and not scored else None,
+        "hint": hint, "display_hint": math_text(hint, snapshot) if hint else None,
         "outcome": outcome, "draft": state.get("draft", ""),
         "draft_revision": state.get("draft_revision", 0), "feedback": feedback,
     }

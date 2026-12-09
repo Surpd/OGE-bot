@@ -38,6 +38,7 @@ test("route keeps its scroll, searches all territories and opens tasks without g
   await page.getByRole("searchbox", { name: "Номер, сюжет или тема" }).fill("многочлен и разложение");
   await page.getByRole("button", { name: "№20 Уравнения и неравенства" }).click();
   const details = page.getByRole("dialog");
+  await details.getByRole("button", { name: /Настроить состав/ }).click();
   await expect(details.getByText("Многочлен и разложение", { exact: true })).toBeVisible();
   await expect(details.getByRole("checkbox").first()).toBeVisible();
 });
@@ -110,11 +111,16 @@ test("the route follows its stations at narrow widths, in both themes and with e
       }
     }
 
-    await page.setViewportSize({ width: 360, height: 565 });
+    await page.setViewportSize({ width: 346, height: 565 });
     await page.getByRole("button", { name: "Перейти к разделу или номеру" }).click();
     await page.getByLabel("К номеру").selectOption("21");
     await page.locator("#practice-node-21 .pp-node").click();
-    await expect(page.getByRole("dialog").getByRole("checkbox").first()).toBeInViewport();
+    const picker = page.getByRole("dialog");
+    await expect(picker.getByRole("button", { name: "Начать", exact: true })).toBeInViewport();
+    await picker.getByRole("button", { name: /Настроить состав/ }).click();
+    await expect(picker.locator(".pp-family").first()).toBeInViewport();
+    await expect(picker.getByRole("button", { name: "Начать", exact: true })).toBeInViewport();
+    expect(await picker.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(346);
   }
 });
 
@@ -127,11 +133,18 @@ test("personal launch and custom type selection reach the shared solver", async 
   await expect(options.first()).not.toBeChecked();
   const start = dialog.getByRole("button", { name: "Начать", exact: true });
   await expect(start).toBeDisabled();
-  await options.first().check();
-  await dialog.getByLabel("Заданий").selectOption("1");
+  await dialog.locator(".pp-family").filter({ has: page.getByRole("checkbox", { disabled: false }) }).first().click();
+  await expect(options.first()).toBeChecked();
+  await dialog.getByRole("group", { name: "Количество заданий" }).getByRole("button", { name: "1", exact: true }).click();
   await expect(start).toBeEnabled();
   if (captures) await page.screenshot({ path: join(captures, "practice-selection.png") });
   await dialog.getByRole("button", { name: "Закрыть" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: /Своя подборка/ }).click();
+  await expect(dialog.getByLabel("Номер или сюжет")).toHaveValue("6");
+  await expect(options.first()).toBeChecked();
+  const count = dialog.getByRole("group", { name: "Количество заданий" });
+  await expect(count.getByRole("button", { name: "1", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Начать", exact: true }).click();
   await expect(page).toHaveURL(/#solve$/);
 });

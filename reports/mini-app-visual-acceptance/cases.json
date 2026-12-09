@@ -1,0 +1,86 @@
+{
+  "06-fractions": {
+    "family": "OGE06-F003-UNIT-SUM",
+    "fingerprint": "d8a9bf01de456799ae3cebdabd84ae7f9b2719a7e1fa4cf0d9bc643ba6a3e1ec"
+  },
+  "07-number-line": {
+    "family": "OGE07-N01",
+    "fingerprint": "0ef990cf825a0c6c67eeee9f58f99e7fddad48238a828eef6119fa42f16ce5cf"
+  },
+  "08-powers": {
+    "family": "OGE08-R01",
+    "fingerprint": "cda746eca5624b5630538066ced17d79442e6f444d9083ea05aaf752e6dcecdd"
+  },
+  "08-roots": {
+    "family": "OGE08-R05",
+    "fingerprint": "4eeeba692140b7a16c7bcf7fd9fcf2b53e41e31fefe6132245bf819021e657f0"
+  },
+  "09-equation": {
+    "family": "OGE09-L2",
+    "fingerprint": "724795c28bccf844068525ede2a6d8d2ef08ef3320642f641538f846584e48b0"
+  },
+  "10-probability": {
+    "family": "OGE10-F005-EULER-COUNTS",
+    "fingerprint": "OGE10-F005-EULER-COUNTS:8:8198830b2ec18ee721a6db020a8e01ae67edacf67d77f2583b9b9de8df07e802"
+  },
+  "11-matching": {
+    "family": "OGE11-F01",
+    "fingerprint": "34b5fd5ac92dccff3d19ad1b88e3163caed5804331bdcb51729f6bcb04a4413d"
+  },
+  "13-text-options": {
+    "family": "OGE13-Q01",
+    "fingerprint": "8407c2560120704bb8febb758b932a4441ccbdb2e7ec51b5a78830142d0c2e5d"
+  },
+  "13-graph-options": {
+    "family": "OGE13-Q04",
+    "fingerprint": "92face764873a77453ef9c56a625e8dfadb0f08e6f37b639078c72943cd73e9c"
+  },
+  "15-geometry": {
+    "family": "OGE15-F11",
+    "fingerprint": "f979f7b7fa4c1745ad0eb34ce09ebd0e2f6c23b7be55c26349ea72e70c08c89b"
+  },
+  "16-geometry": {
+    "family": "OGE16-A01",
+    "fingerprint": "47f6b46f705fefd2cc08c8776cb52850f080519577279487ba7b077c598640be"
+  },
+  "17-geometry": {
+    "family": "OGE17-R03",
+    "fingerprint": "17a900664a832d50cd5deaf576d55d4bcdbd5e31370180e13d60100917303e99"
+  },
+  "18-geometry": {
+    "family": "OGE18-M01",
+    "fingerprint": "94eb9aabce3a6f003721a5258bccb5db946f8bd6f5ef4853e2e924c6082d309f"
+  },
+  "19-statements": {
+    "family": "OGE19-MIXED",
+    "fingerprint": "circle.tangent_two_points:trapezoid.midline_half_sum:triangle.angle_sum_acute"
+  },
+  "01-05-story": {
+    "family": "TYRES-TABLE-EXTREME",
+    "fingerprint": "33971de2d3606b899d6aa935f6de3042cf6b24b9dfb8c4b6a2eaf74e44968e7c"
+  },
+  "20-written": {
+    "family": "OGE20-poly-factor",
+    "written_task": "oge-part2-reshu-438301"
+  },
+  "21-written": {
+    "family": "OGE21-mix-ratio",
+    "written_task": "oge-part2-reshu-314457"
+  },
+  "22-written": {
+    "family": "OGE22-hole-parabola-level",
+    "written_task": "oge-part2-reshu-338295"
+  },
+  "23-written": {
+    "family": "OGE23-angle-height-bisector",
+    "written_task": "oge-part2-reshu-315053"
+  },
+  "24-written": {
+    "family": "OGE24-cyclic-external",
+    "written_task": "oge-part2-fipi-demo-2027-24"
+  },
+  "25-written": {
+    "family": "OGE25-trapezoid-bisector-area",
+    "written_task": "oge-part2-fipi-demo-2027-25"
+  }
+}

@@ -272,6 +272,99 @@ const navigationItem: NonNullable<ServerSolveSession["item"]> = {
   draft: "",
 };
 
+test("проверка ждёт числовой ответ и отправляет ноль один раз", async ({ page }) => {
+  const item = navigationItem;
+  const session: ServerSolveSession = {
+    id: "fixture-session", mode: "personal", status: "active", position: 1, count: 1, item,
+  };
+  let release!: () => void;
+  const response = new Promise<void>((resolve) => { release = resolve; });
+  let submissions = 0;
+  await page.route("**/api/mini-app/v1/sessions/*/answer", async (route) => {
+    submissions++;
+    expect(route.request().postDataJSON()).toMatchObject({ answer: "0", attempt: 0 });
+    await response;
+    await route.fulfill({ json: { ...session, item: { ...item, outcome: "solved", attempts: 1 } } });
+  });
+  await page.route("**/api/mini-app/v1/sessions/*/draft", (route) =>
+    route.fulfill({ json: { ...session, item: { ...item, draft: route.request().postDataJSON().answer } } }));
+  await openLive(page, liveBootstrap(session));
+  const check = page.getByRole("button", { name: "Проверить" });
+  const field = page.getByRole("textbox", { name: "Ответ" });
+  const form = page.locator("#next-server-answer");
+  await expect(check).toBeDisabled({ timeout: 15_000 });
+  await field.fill("−,");
+  await expect(check).toBeDisabled();
+  await form.dispatchEvent("submit");
+  await field.fill("0");
+  await expect(check).toBeEnabled();
+  try {
+    await form.evaluate((element) => {
+      for (let attempt = 0; attempt < 2; attempt++)
+        element.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await expect(page.getByRole("button", { name: "Подожди…" })).toBeDisabled();
+    await expect.poll(() => submissions).toBe(1);
+  } finally {
+    release();
+  }
+  const next = page.getByRole("button", { name: "К результату" });
+  await expect(next).toBeEnabled();
+  await expect(next).toBeFocused();
+  expect(submissions).toBe(1);
+});
+
+test("математический вариант сохраняет свой ключ при повторной попытке", async ({ page }) => {
+  const item: NonNullable<ServerSolveSession["item"]> = {
+    ...navigationItem,
+    number: 13,
+    number_title: "Неравенства",
+    title: "Техническое название",
+    prompt: "Условие и исходный список вариантов",
+    display_prompt: "Решите неравенство.\n\\[x^2\\geq4\\]",
+    answer_options: [
+      { value: "1", text: "\\((−2;2)\\)" },
+      { value: "2", text: "\\((−\\infty;−2]\\cup[2;+\\infty)\\)" },
+    ],
+    input: "choice",
+  };
+  const session: ServerSolveSession = {
+    id: "fixture-session", mode: "personal", status: "active", position: 1, count: 1, item,
+  };
+  await page.route("**/api/mini-app/v1/sessions/*/answer", async (route) => {
+    const body = route.request().postDataJSON() as { answer: string; attempt: number };
+    expect(body.answer).toBe(String(body.attempt + 1));
+    const correct = body.attempt === 1;
+    await route.fulfill({ json: {
+      ...session,
+      item: {
+        ...item, attempts: body.attempt + 1,
+        outcome: correct ? "solved" : "issued",
+        feedback: correct ? { correct, answer: "2" } : { correct },
+      },
+    } });
+  });
+  await page.route("**/api/mini-app/v1/sessions/*/draft", (route) =>
+    route.fulfill({ json: { ...session, item: { ...item, draft: route.request().postDataJSON().answer } } }));
+  await openLive(page, liveBootstrap(session), "home");
+  await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Неравенства" })).toBeVisible();
+  await expect(page.getByText("Условие и исходный список вариантов")).toHaveCount(0);
+  await expect(page.locator(".ln-choice .katex")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Проверить" })).toBeDisabled();
+  const options = page.locator(".ln-choice-label");
+  await options.nth(0).click();
+  await expect(page.getByRole("radio").nth(0)).toBeChecked();
+  await page.getByRole("button", { name: "Проверить" }).click();
+  await expect(page.getByText("Пока неверно. Осталась одна попытка.")).toBeVisible();
+  await expect(page.locator(".ln-choice[data-missed]")).toHaveCount(1);
+  await expect(page.locator(".ln-choice[data-correct]")).toHaveCount(0);
+  await options.nth(1).click();
+  await page.getByRole("button", { name: "Проверить" }).click();
+  await expect(page.getByText("Верный вариант", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "К результату" })).toBeVisible();
+});
+
 test("запоздавший ответ сервера не подменяет свежий черновик", async ({ page }) => {
   const item = navigationItem;
   const session: ServerSolveSession = {
@@ -415,6 +508,16 @@ test("серверная письменная работа показывает 
   await expect(title).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("img", { name: "Чертёж к условию" })).toHaveAttribute("src", /^blob:/);
   await expect(page.getByText("0 из 2 баллов")).toHaveCount(0);
+  const submitPhoto = page.getByRole("button", { name: "Отправить на проверку" });
+  await expect(submitPhoto).toBeDisabled();
+  await page.getByRole("textbox", { name: "Твои записи" }).fill("Черновик решения");
+  await expect(submitPhoto).toBeDisabled();
+  await page.getByLabel("Выбрать фотографию", { exact: true }).setInputFiles({
+    name: "empty.png", buffer: Buffer.alloc(0), mimeType: "image/png",
+  });
+  await expect(submitPhoto).toBeDisabled();
+  await expect(page.getByText("Этот снимок пуст.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Удалить фотографию" }).click();
   await page.getByLabel("Выбрать фотографию", { exact: true }).setInputFiles({ name: "written.png", buffer: condition, mimeType: "image/png" });
   await expect(page.getByRole("img", { name: "Предпросмотр фотографии решения" })).toBeVisible();
   await page.getByRole("img", { name: "Предпросмотр фотографии решения" }).scrollIntoViewIfNeeded();

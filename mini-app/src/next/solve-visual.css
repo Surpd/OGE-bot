@@ -1,0 +1,217 @@
+/* The same answer treatment for intervals, statements and verified diagrams. */
+[data-theme="dark"] .ln-server-solve {
+  --ln-card: color-mix(in srgb, white 8%, var(--ln-paper));
+}
+
+.ln-server-solve .ln-problem {
+  min-width: 0;
+}
+
+.ln-server-solve .session-math-text {
+  white-space: pre-line;
+}
+
+.ln-server-solve .session-formula {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  padding-block: 0.1rem;
+}
+
+.ln-server-solve .ln-problem .katex-display {
+  margin: 0.4em 0;
+}
+
+.ln-server-solve .ln-server-options {
+  min-inline-size: 0;
+  gap: 0.45rem;
+}
+
+.ln-choice {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--ln-line);
+  border-radius: 0.8rem;
+  background: var(--ln-card);
+}
+
+.ln-choice-label {
+  display: flex;
+  min-height: 48px;
+  min-width: 0;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.4rem 0.65rem;
+  cursor: pointer;
+}
+
+.ln-choice-label::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.ln-choice-label input {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.ln-choice-index {
+  display: grid;
+  place-items: center;
+  flex: 0 0 1.65rem;
+  aspect-ratio: 1;
+  border-radius: 0.45rem;
+  background: var(--ln-soft);
+  color: var(--ln-ink);
+  font-weight: 750;
+}
+
+.ln-choice-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-block: 0.15rem;
+}
+
+.ln-choice-text .katex {
+  white-space: normal;
+}
+
+.ln-choice-text .katex .base {
+  white-space: nowrap;
+}
+
+.ln-choice[data-checked] {
+  border-color: var(--ln-accent);
+  background: var(--ln-warm);
+}
+
+.ln-choice[data-checked] .ln-choice-index {
+  background: var(--ln-accent);
+  color: #24201d;
+}
+
+.ln-choice:focus-within {
+  outline: 2px solid var(--ln-accent);
+  outline-offset: 2px;
+}
+
+.ln-choice[data-correct] {
+  border-color: #3b8f57;
+  background: color-mix(in srgb, #3b8f57 14%, var(--ln-card));
+}
+
+.ln-choice[data-missed] {
+  border-color: #d3554d;
+  background: color-mix(in srgb, #d3554d 14%, var(--ln-card));
+}
+
+.ln-choice-verdict {
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+.ln-server-solve .ln-server-options[data-graphs] {
+  gap: 0.3rem;
+}
+
+.ln-server-options[data-graphs] .ln-choice {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  align-items: center;
+  min-height: 46px;
+  padding-inline-end: 0.25rem;
+  scroll-margin-block-end: 7rem;
+}
+
+.ln-server-options[data-graphs] .ln-choice img {
+  display: block;
+  width: 100%;
+  margin-block: 0.2rem;
+  border-radius: 0.45rem;
+}
+
+.ln-server-options[data-graphs] .ln-choice-label {
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+}
+
+.ln-server-options[data-graphs] .ln-material-trigger-only {
+  justify-self: end;
+}
+
+.ln-material-trigger-only .ln-material-expand {
+  padding: 0 0.6rem;
+  border: 1px solid var(--ln-line);
+  border-radius: 0.45rem;
+}
+
+.ln-server-options[data-graphs] .ln-material-status button {
+  position: relative;
+}
+
+.ln-solution li + li {
+  margin-top: 0.4rem;
+}
+
+.ln-server-solve .ln-answer-matching label {
+  border-radius: 0.65rem;
+}
+
+.ln-server-solve .ln-answer-matching select {
+  appearance: none;
+  padding-inline: 0.3rem 1.15rem;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) right 0.7rem center / 4px 4px,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) right 0.45rem center / 4px 4px;
+  background-repeat: no-repeat;
+  border-radius: 0.65rem;
+}
+
+.ln-server-options[data-graphs] .ln-choice-verdict {
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  inset-block-start: 0.35rem;
+  padding: 0.15rem 0.3rem;
+  border-radius: 0.3rem;
+  background: var(--ln-card);
+}
+
+.ln-server-solve .ln-solve-dock {
+  bottom: 0;
+  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+}
+
+@media (max-height: 700px) {
+  .ln-server-solve:has(.ln-server-options[data-graphs]) .ln-solve-dock {
+    position: static;
+    padding-bottom: calc(0.5rem + max(10px, env(safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px)));
+  }
+
+  .ln-server-solve:has(.ln-server-options[data-graphs]) .ln-problem:not(.ln-problem-compact) {
+    padding-block-end: 0.4rem;
+    margin-block-end: 0;
+  }
+
+  .ln-server-solve .ln-answer:has(.ln-server-options[data-graphs]) {
+    margin-block-start: 0.45rem;
+  }
+
+  .ln-server-solve:has(.ln-server-options[data-graphs]) .ln-problem .session-formula {
+    margin-block: 0.25rem 0;
+  }
+
+  .ln-server-solve:has(.ln-server-options[data-graphs]) .ln-problem .katex-display {
+    margin-block: 0;
+  }
+
+  .ln-server-solve .ln-answer:has(.ln-server-options[data-graphs]) + .ln-help-actions {
+    margin-bottom: 0;
+  }
+}

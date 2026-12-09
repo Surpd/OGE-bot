@@ -142,19 +142,21 @@ export function MaterialPreview({
   label,
   children,
   enlarged,
+  triggerText = "На весь экран",
 }: {
   label: string;
-  children: ReactNode;
+  children?: ReactNode;
   enlarged?: ReactNode;
+  triggerText?: string;
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <div className="ln-material-preview">
+      <div className={children ? "ln-material-preview" : "ln-material-trigger-only"}>
         {children}
         <Dialog.Trigger className="ln-material-expand" ref={trigger}>
-          <span aria-hidden="true">⤢</span> <span>На весь экран</span>
+          <span aria-hidden="true">⤢</span> <span>{triggerText}</span>
           <span className="ln-visually-hidden"> · {label}</span>
         </Dialog.Trigger>
       </div>
@@ -181,10 +183,14 @@ export function MaterialImage({
   src,
   label,
   load,
+  inline = false,
+  previewAction,
 }: {
   src: string | undefined;
   label: string;
   load?: MaterialLoader;
+  inline?: boolean;
+  previewAction?: string;
 }) {
   const [loaded, setLoaded] = useState<ImageLoad>();
   const [visibleSource, setVisibleSource] = useState<string>();
@@ -222,8 +228,10 @@ export function MaterialImage({
   const image = <img src={url} alt={label} draggable={false} onError={() => setFailedSource(url)} onLoad={() => setVisibleSource(url)} />;
   return (
     <>
-      {visibleSource !== url && <p className="ln-material-status" role="status">Загружаем материал…</p>}
-      <MaterialPreview label={label}>{image}</MaterialPreview>
+      {visibleSource !== url && !previewAction && <p className="ln-material-status" role="status">Загружаем материал…</p>}
+      {previewAction
+        ? <MaterialPreview label={label} enlarged={image} triggerText={previewAction} />
+        : inline ? image : <MaterialPreview label={label}>{image}</MaterialPreview>}
     </>
   );
 }

@@ -973,7 +973,7 @@ def validate_snapshot(snapshot: Mapping[str, object]) -> bool:
 
 
 def render_option_sheet_snapshot_png(
-    snapshot: Mapping[str, object], *, mobile: bool = False
+    snapshot: Mapping[str, object], *, mobile: bool = False, legible_labels: bool = False
 ) -> bytes:
     """Render saved options or the reverse problem’s graph without regenerating the task."""
     options = _snapshot_options(snapshot)
@@ -983,6 +983,7 @@ def render_option_sheet_snapshot_png(
     return _render_option_sets_png(
         options,
         adaptive=mobile or snapshot["generator_version"] != LEGACY_GENERATOR_VERSION,
+        legible_labels=legible_labels,
     )
 
 
@@ -1007,7 +1008,8 @@ def _axis_window(bounds: list[Fraction]) -> tuple[Fraction, Fraction]:
 
 
 def _render_option_sets_png(
-    options: tuple[IntervalSet, ...], *, adaptive: bool = True, reverse: bool = False
+    options: tuple[IntervalSet, ...], *, adaptive: bool = True, reverse: bool = False,
+    legible_labels: bool = False,
 ) -> bytes:
     """Render validated interval sets to a deterministic PNG."""
     if len(options) != (1 if reverse else 4) or any(
@@ -1044,20 +1046,24 @@ def _render_option_sets_png(
                 for dy in range(-thick, thick + 1):
                     dot(x + dx, y + dy, color)
 
+    radius = 20 if legible_labels else 12
+    radius_squared = radius * radius
+
     def ring(cx: int, cy: int, filled: bool) -> None:
-        for dy in range(-12, 13):
-            for dx in range(-12, 13):
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
                 d = dx * dx + dy * dy
-                if d <= 144 and (filled or d >= 72):
+                if d <= radius_squared and (filled or d >= radius_squared // 2):
                     dot(cx + dx, cy + dy, blue)
-                elif d <= 144 and not filled:
+                elif d <= radius_squared and not filled:
                     dot(cx + dx, cy + dy, (255, 255, 255))
 
     face = diagram_font(40)
-    labels: list[tuple[str, int, int]] = []
+    endpoint_face = diagram_font(58) if legible_labels else face
+    labels: list[tuple[str, int, int, bool]] = []
 
-    def label(value: str, x: int, top: int) -> None:
-        labels.append((value, x, top))
+    def label(value: str, x: int, top: int, *, endpoint: bool = False) -> None:
+        labels.append((value, x, top, endpoint))
 
     def boundaries(option: IntervalSet) -> set[Fraction]:
         return {x for interval in option for x in (interval.left, interval.right) if x is not None}
@@ -1086,10 +1092,11 @@ def _render_option_sets_png(
         for tick in () if zoom else range(-12, 13, 4):
             x = 640 + tick * 36
             line(x, cy - 7, x, cy + 7, gray, 1)
-            label(str(tick), x, cy + 16)
+            label(str(tick), x, cy + (24 if legible_labels else 16))
         if not option:
             ring(640, cy, False)
-            line(632, cy - 8, 648, cy + 8, blue, 2)
+            slash = radius * 2 // 3
+            line(640 - slash, cy - slash, 640 + slash, cy + slash, blue, 2)
         endpoints: list[tuple[int, str, bool]] = []
         for interval in option:
             leftx = (
@@ -1120,7 +1127,7 @@ def _render_option_sets_png(
         # separate lanes above the same number line.
         lane_right_edges: list[int] = []
         for endpoint_x, endpoint_label, _ in sorted(endpoints):
-            label_width = round(face.getlength(endpoint_label)) + 2
+            label_width = round(endpoint_face.getlength(endpoint_label)) + 2
             left_edge = endpoint_x - label_width // 2
             lane = next(
                 (
@@ -1134,11 +1141,12 @@ def _render_option_sets_png(
                 lane_right_edges.append(endpoint_x + label_width // 2)
             else:
                 lane_right_edges[lane] = endpoint_x + label_width // 2
-            label(endpoint_label, endpoint_x, cy - 62 - lane * 48)
+            top = cy - 84 - lane * 61 if legible_labels else cy - 62 - lane * 48
+            label(endpoint_label, endpoint_x, top, endpoint=True)
     image = Image.frombytes("RGB", (width, height), bytes(pixels))
     draw = ImageDraw.Draw(image)
-    for value, x, top in labels:
-        draw.text((x, top), value, font=face, fill=ink, anchor="mt")
+    for value, x, top, endpoint in labels:
+        draw.text((x, top), value, font=endpoint_face if endpoint else face, fill=ink, anchor="mt")
     rgb = image.tobytes()
     raw = b"".join(b"\0" + rgb[row * width * 3 : (row + 1) * width * 3] for row in range(height))
 
