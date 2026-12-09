@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from app.adaptive.engine import CURRENT
 from app.adaptive.mixed_rotation import preview_plan
 from app.adaptive.planner import PlanResult, plan_scoped, recent_families
-from app.adaptive.practice import practice_catalog, select_families
+from app.adaptive.practice import practice_catalog, practice_versions, select_families
 from app.adaptive.skills import adaptive_skill_id, title
 from app.adaptive.store import restore, sync
 from app.adaptive.taxonomy import skill_for_family
@@ -320,6 +320,8 @@ async def build_plan(
             {"family_id": part.family, "reason": part.reason} for part in selection.reasons
         ]
         scope["plan_seed"] = str(seed)
+        if versions := practice_versions(eligible):
+            scope["practice_versions"] = versions
     elif mode == "mixed":
         rotation = {"seed": str(seed)}
         selected = preview_plan({f: available[f] for f in eligible}, rotation, count)
@@ -398,8 +400,12 @@ async def issue(
                 snapshot = state["replay"]
                 number = state["replay_number"]
             else:
-                version = state.get("oge13_version") if family in PRACTICE_FAMILIES else None
-                number = 13 if version else catalog()[family]
+                version = state.get("practice_versions", {}).get(family)
+                if family in PRACTICE_FAMILIES:
+                    version = state.get("oge13_version", version)
+                    number = 13
+                else:
+                    number = catalog()[family]
                 skill = skill_for_family(family)
                 candidates_for_skill = (
                     [f for f in (*catalog(), *PRACTICE_FAMILIES)

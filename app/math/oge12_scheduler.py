@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import random
 
-from app.math.formulas import ENABLED_FAMILIES, MAX_CANDIDATES, SEEDS_PER_FAMILY, generate
+from app.math.formulas import ENABLED_FAMILIES, MAX_CANDIDATES, R010, SEEDS_PER_FAMILY, generate
 
 
 def _deck(seed: int, last_family: str | None = None) -> list[str]:
@@ -14,7 +14,9 @@ def _deck(seed: int, last_family: str | None = None) -> list[str]:
     return deck
 
 
-def build_task12_candidate_batch(state: dict[str, object], seed: int) -> list[dict[str, object]]:
+def build_task12_candidate_batch(
+    state: dict[str, object], seed: int, *, r010_version: str | None = None,
+) -> list[dict[str, object]]:
     stored = state.get("family_queue")
     if (
         isinstance(stored, list)
@@ -40,7 +42,9 @@ def build_task12_candidate_batch(state: dict[str, object], seed: int) -> list[di
         for _ in range(SEEDS_PER_FAMILY):
             attempts += 1
             try:
-                problem = generate(family_id, rng.randrange(2**63))
+                problem = generate(
+                    family_id, rng.randrange(2**63), r010_version if family_id == R010 else None,
+                )
             except RuntimeError:
                 continue
             if problem.fingerprint in seen:

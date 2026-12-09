@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 from dataclasses import replace
 from fractions import Fraction
+from hashlib import sha256
 from math import gcd, lcm
 from uuid import NAMESPACE_URL, uuid5
 
@@ -26,6 +27,8 @@ from app.math.problem import Problem, create_problem
 from app.math.registry import GENERATOR_SPECS, SPEC_BY_ID, GeneratorSpec
 
 GENERATOR_VERSION = "0.2.1"
+FRACTION_ADDITION_PRACTICE_VERSION = "0.3.0"
+_FRACTION_ADDITION_FAMILY = "OGE06-F001-ADD"
 MAX_CONSTRUCTION_ATTEMPTS = 8
 SUPPORTED_FAMILIES = tuple(spec.family_id for spec in GENERATOR_SPECS)
 _FRACTION_DENOMINATORS = (2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 15, 20, 25, 30, 42, 50)
@@ -130,19 +133,20 @@ def _make_problem(
     answer_value: Fraction | None = None,
     answer_suffix: str = "",
     condition_prefix: str = "Найдите значение выражения: ",
+    generator_version: str = GENERATOR_VERSION,
 ) -> Problem:
     problem = create_problem(
         problem_id=str(
             uuid5(
                 NAMESPACE_URL,
-                f"oge-trainer:{spec.family_id}:{seed}:{GENERATOR_VERSION}",
+                f"oge-trainer:{spec.family_id}:{seed}:{generator_version}",
             )
         ),
         seed=seed,
-        generator_version=GENERATOR_VERSION,
+        generator_version=generator_version,
         family_id=spec.family_id,
         reference_structure_id=spec.reference_structure_id,
-        reference_ids=spec.source_ids,
+        reference_ids=spec.source_ids if generator_version == GENERATOR_VERSION else (),
         subtype=subtype,
         expression=expression,
         answer_policy=spec.policy,
@@ -179,6 +183,69 @@ def _fraction_add(seed: int, rng: random.Random, spec: GeneratorSpec) -> Problem
         subtype="ordinary_fraction_addition",
         condition_prefix="Вычислите: ",
     )
+
+
+def _practice_fraction_add(seed: int, rng: random.Random, spec: GeneratorSpec) -> Problem:
+    # Each common denominator allows a terminating result even when an addend does not.
+    scale = rng.choice((4, 8, 10, 12, 15, 20, 24, 25, 30, 40, 50, 60, 75, 100))
+    step = scale // gcd(scale, 100)
+    total = rng.choice(range(step, min(4 * scale, 301), step))
+    cancellation = rng.choice((True, False))
+    options = [
+        n
+        for n in (range(-min(2 * scale, 60) + 1, 0) if cancellation else range(1, total))
+        if n % scale and (total - n) % scale and total - n <= 300
+    ]
+    if not options:
+        raise RuntimeError("No compatible fractional summands")
+    left = Fraction(rng.choice(options), scale)
+    right = Fraction(total, scale) - left
+    if rng.choice((True, False)):
+        left, right = right, left
+
+    def displayed(value: Fraction) -> FractionLiteral:
+        multipliers = [
+            factor for factor in (1, 2, 3, 4)
+            if scale % (factor * value.denominator) == 0
+            and abs(factor * value.numerator) <= 300
+        ]
+        factor = rng.choice(multipliers)
+        return FractionLiteral(factor * value.numerator, factor * value.denominator)
+
+    first, second = displayed(left), displayed(right)
+    expression = Binary("+", first, Group(second) if second.numerator < 0 else second)
+    common = lcm(first.denominator, second.denominator)
+    converted_left = first.numerator * (common // first.denominator)
+    converted_right = second.numerator * (common // second.denominator)
+    numerator = converted_left + converted_right
+    value = Fraction(numerator, common)
+    right_text = f"{converted_right}/{common}"
+    if converted_right < 0:
+        right_text = f"({right_text})"
+    problem = _make_problem(
+        spec,
+        seed,
+        expression,
+        hints=(
+            "Найди общий знаменатель или сначала сократи одну из дробей.",
+            "Сложи числители со знаками, затем сократи результат.",
+        ),
+        solution=(
+            f"Общий знаменатель: {common}.",
+            f"После приведения: {converted_left}/{common} + {right_text}.",
+            f"Сумма числителей равна {numerator}.",
+            f"Получаем {numerator}/{common} = {spec.policy.format(value)}.",
+        ),
+        subtype="ordinary_fraction_addition_practice",
+        condition_prefix="Вычислите: ",
+        generator_version=FRACTION_ADDITION_PRACTICE_VERSION,
+    )
+    # Reordering and rescaling equivalent fractions do not create a fresh condition.
+    low, high = sorted((left, right))
+    canonical = Binary("+", _fraction_atom(low), _fraction_atom(high))
+    text = f"Вычислите: {render(canonical)}"
+    identity = f"{spec.family_id}|{spec.policy.policy_id}|{text}|{problem.correct_answer}"
+    return replace(problem, fingerprint=sha256(identity.encode()).hexdigest())
 
 
 def _fraction_subtract(seed: int, rng: random.Random, spec: GeneratorSpec) -> Problem:
@@ -557,7 +624,11 @@ _BUILDERS = {
 def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSION) -> Problem:
     if family_id not in SPEC_BY_ID:
         raise ValueError(f"Unknown or disabled OGE task-6 family: {family_id}")
-    if generator_version != GENERATOR_VERSION:
+    practice = (
+        generator_version == FRACTION_ADDITION_PRACTICE_VERSION
+        and family_id == _FRACTION_ADDITION_FAMILY
+    )
+    if generator_version != GENERATOR_VERSION and not practice:
         raise ValueError(f"Unsupported generator version: {generator_version}")
     if type(seed) is not int or seed < 0 or seed >= 2**63:
         raise ValueError("seed must be an integer in [0, 2**63)")
@@ -568,9 +639,13 @@ def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSI
     last_diagnostics: dict[str, int] = {}
     for attempt, construction_seed in enumerate(attempted_seeds, start=1):
         try:
-            problem = _BUILDERS[family_id](
-                construction_seed, _rng(family_id, construction_seed), spec
-            )
+            if practice:
+                rng = random.Random(f"{generator_version}:{family_id}:{construction_seed}")
+                problem = _practice_fraction_add(construction_seed, rng, spec)
+            else:
+                problem = _BUILDERS[family_id](
+                    construction_seed, _rng(family_id, construction_seed), spec
+                )
         except RuntimeError:
             continue
         if problem.exact_value != evaluate(problem.expression):

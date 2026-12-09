@@ -44,6 +44,8 @@ NEW_FAMILIES = (
     *ORIGINAL_V2_FAMILIES, "OGE18-L01", "OGE18-H01", *POLYGON_FAMILIES, oge18_disks.FAMILY,
 )
 GENERATOR_VERSION_V2 = "oge18-grid-2"
+PRACTICE_GENERATOR_VERSION = "oge18-grid-practice-3"
+OBLIQUE_FAMILY = "OGE18-A03"
 LEARNER_CONTENT_VERSION = 2
 ENABLED_FAMILIES: tuple[str, ...] = (*FAMILIES, *NEW_FAMILIES)
 SOURCES = {FAMILIES[0]: "348480", FAMILIES[1]: "348638"}
@@ -211,6 +213,33 @@ def _polygon_teaching(
                 f"S = {spine} · {height} + {bottom} · {low} + {top} · {high} = {value}.",
             ],
         )
+
+
+def _oblique_triangle_parts(points: tuple[Point, ...]) -> tuple[int, int, tuple[int, ...]]:
+    a, b, c = points
+    width, height = c[0] - a[0], b[1] - a[1]
+    left, rise = b[0] - a[0], c[1] - a[1]
+    return width, height, (left * height, (width - left) * (height - rise), width * rise)
+
+
+def _oblique_teaching(points: tuple[Point, ...], value: Fraction) -> tuple[list[str], list[str]]:
+    width, height, parts = _oblique_triangle_parts(points)
+    left, upper, bottom = parts
+    left_width = points[1][0] - points[0][0]
+    rise = points[2][1] - points[0][1]
+    return (
+        [
+            "Достройте треугольник до прямоугольника по линиям сетки.",
+            "Вычтите площади трёх прямоугольных треугольников вне фигуры.",
+        ],
+        [
+            f"У охватывающего прямоугольника стороны {width} и {height}.",
+            f"У внешних треугольников катеты {left_width} и {height}, "
+            f"{width - left_width} и {height - rise}, {width} и {rise}.",
+            f"S = {width} · {height} − ({left} + {upper} + {bottom}) / 2 = "
+            f"{decimal(value).replace('.', ',')}.",
+        ],
+    )
 
 
 def teaching(family: str, points: tuple[Point, ...]) -> tuple[list[str], list[str]]:
@@ -469,6 +498,14 @@ def _model_for_seed(
             (x + lower, y),
         )
         return points, Fraction(lower + upper, 2)
+    if version == PRACTICE_GENERATOR_VERSION and family_id == OBLIQUE_FAMILY:
+        width, height = rng.randint(6, 14), rng.randint(5, 12)
+        left = rng.randint((width + 2) // 3, 2 * width // 3)
+        rise = rng.randint(1, height // 3)
+        x, y = rng.randint(2, 17 - width), rng.randint(2, 17 - height)
+        points = ((x, y), (x + left, y + height), (x + width, y + rise))
+        _, _, parts = _oblique_triangle_parts(points)
+        return points, Fraction(width * height) - Fraction(sum(parts), 2)
     if version == GENERATOR_VERSION_V2 and family_id in NEW_FAMILIES:
         if family_id == oge18_disks.FAMILY:
             r, k = rng.choice(((1, 1), (1, 2), (2, 2), (2, 3), (3, 3)))
@@ -563,20 +600,24 @@ def generate(
     *,
     renderer_version: str | None = None,
 ) -> Oge18Problem:
-    if generator_version not in {GENERATOR_VERSION, GENERATOR_VERSION_V2}:
+    practice = generator_version == PRACTICE_GENERATOR_VERSION and family_id == OBLIQUE_FAMILY
+    if not practice and generator_version not in {GENERATOR_VERSION, GENERATOR_VERSION_V2}:
         raise ValueError("Unknown generator version")
-    if family_id in NEW_FAMILIES and generator_version != GENERATOR_VERSION_V2:
+    if family_id in NEW_FAMILIES and generator_version != GENERATOR_VERSION_V2 and not practice:
         raise ValueError("New families require generator version 2")
     if family_id in FAMILIES and generator_version != GENERATOR_VERSION:
         raise ValueError("Legacy families require their original generator version")
     if type(seed) is not int or not 0 <= seed < 2**63:
         raise ValueError("Seed must be an unsigned signed-bigint-compatible integer")
     points, result = _model_for_seed(family_id, seed, generator_version)
-    oracle = answer(points) if family_id in FAMILIES else answer_family(family_id, points)
+    oracle = (
+        answer(points) if family_id in FAMILIES
+        else answer_family(family_id, points, oblique=practice)
+    )
     if oracle != result:
         raise ValueError("Coordinate oracle mismatch")
     legacy_renderer = RENDERER_VERSION if family_id in FAMILIES else VERSION_V2
-    if family_id in (*POLYGON_FAMILIES, oge18_disks.FAMILY):
+    if practice or family_id in (*POLYGON_FAMILIES, oge18_disks.FAMILY):
         legacy_renderer = VERSION_V3
     supported_renderers = {legacy_renderer, VERSION_V3}
     selected_renderer = renderer_version or legacy_renderer
@@ -590,7 +631,7 @@ def generate(
             if family_id in FAMILIES
             else render_family(family_id, points)
         )
-    hints, solution = teaching(family_id, points)
+    hints, solution = _oblique_teaching(points, result) if practice else teaching(family_id, points)
     source = SOURCES[family_id]
     snapshot = {
         "problem_id": str(uuid5(NAMESPACE_URL, f"{family_id}:{seed}:{generator_version}")),
@@ -604,7 +645,7 @@ def generate(
         "correct_answer": decimal(result),
         "answer_policy_id": POLICY.policy_id,
         "answer_policy_version": POLICY.version,
-        "provenance": {
+        "provenance": {"kind": "authored_practice"} if practice else {
             "task_id": source,
             "url": source_url(source),
             "kind": "generated_analogue",
@@ -630,13 +671,20 @@ def from_snapshot(snapshot: dict[str, Any], *, audit_pixels: bool = True) -> Oge
             raise ValueError("Snapshot too large")
         family = snapshot["family_id"]
         is_legacy = family in FAMILIES
+        practice = (
+            family == OBLIQUE_FAMILY and snapshot["generator_version"] == PRACTICE_GENERATOR_VERSION
+        )
         expected_gv = GENERATOR_VERSION if is_legacy else GENERATOR_VERSION_V2
+        if practice:
+            expected_gv = PRACTICE_GENERATOR_VERSION
         legacy_renderer = RENDERER_VERSION if is_legacy else VERSION_V2
-        if family in (*POLYGON_FAMILIES, oge18_disks.FAMILY):
+        if practice or family in (*POLYGON_FAMILIES, oge18_disks.FAMILY):
             legacy_renderer = VERSION_V3
         content_version = 1 if is_legacy else snapshot.get("learner_content_version", 1)
-        if (family in {"OGE18-L01", "OGE18-H01", *POLYGON_FAMILIES, oge18_disks.FAMILY}
-                and content_version != LEARNER_CONTENT_VERSION):
+        needs_current_content = (
+            practice or family in {"OGE18-L01", "OGE18-H01", *POLYGON_FAMILIES, oge18_disks.FAMILY}
+        )
+        if needs_current_content and content_version != LEARNER_CONTENT_VERSION:
             raise ValueError("Unknown learner content version")
         if content_version not in (1, LEARNER_CONTENT_VERSION):
             raise ValueError("Unknown learner content version")
@@ -673,11 +721,15 @@ def from_snapshot(snapshot: dict[str, Any], *, audit_pixels: bool = True) -> Oge
         expected_points, expected_result = _model_for_seed(family, seed, expected_gv)
         if points != expected_points:
             raise ValueError("Coordinates do not match family seed and generator version")
-        result = answer(points) if is_legacy else answer_family(family, points)
+        result = (
+            answer(points) if is_legacy else answer_family(family, points, oblique=practice)
+        )
         if result != expected_result:
             raise ValueError("Seed-derived answer mismatch")
         hints, solution = (
-            _teaching_v1(family, points) if content_version == 1 else teaching(family, points)
+            _oblique_teaching(points, result) if practice
+            else _teaching_v1(family, points) if content_version == 1
+            else teaching(family, points)
         )
         conditions = CONDITIONS if content_version == LEARNER_CONTENT_VERSION else CONDITIONS_V1
         if (
@@ -696,11 +748,12 @@ def from_snapshot(snapshot: dict[str, Any], *, audit_pixels: bool = True) -> Oge
         source = (
             SOURCES[family] if content_version == LEARNER_CONTENT_VERSION else SOURCES_V1[family]
         )
-        if snapshot["provenance"] != {
+        provenance = {"kind": "authored_practice"} if practice else {
             "task_id": source,
             "url": source_url(source),
             "kind": "generated_analogue",
-        }:
+        }
+        if snapshot["provenance"] != provenance:
             raise ValueError("Invalid provenance")
         png = base64.b64decode(snapshot["png_base64"], validate=True)
         if len(png) > 150_000 or hashlib.sha256(png).hexdigest() != snapshot["image_sha256"]:

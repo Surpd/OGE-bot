@@ -123,6 +123,29 @@ def _rendered_number_tokens(condition: str) -> list[tuple[str, str]]:
 
 def _validate_reference_visible_shape(problem: Problem) -> None:
     family_id = problem.family_id
+    if problem.subtype == "ordinary_fraction_addition_practice":
+        from app.math.ast import Binary, FractionLiteral, Group
+
+        visible = re.fullmatch(
+            r"Вычислите: (-?\d+)/(\d+) \+ (?:(\d+)/(\d+)|\((-\d+)/(\d+)\))",
+            problem.condition,
+        )
+        expr = problem.expression
+        if not visible or not isinstance(expr, Binary) or expr.operator != "+":
+            raise AssertionError("Practice must visibly add two ordinary fractions")
+        right = expr.right.child if isinstance(expr.right, Group) else expr.right
+        if not isinstance(expr.left, FractionLiteral) or not isinstance(right, FractionLiteral):
+            raise AssertionError("Practice operands must be ordinary fractions")
+        left_n, left_d, positive_n, positive_d, negative_n, negative_d = visible.groups()
+        visible_operands = (
+            (int(left_n), int(left_d)),
+            (int(positive_n or negative_n), int(positive_d or negative_d)),
+        )
+        if visible_operands != (
+            (expr.left.numerator, expr.left.denominator), (right.numerator, right.denominator)
+        ):
+            raise AssertionError("Visible signed fraction operands differ from the model")
+        return
     if family_id not in {
         "OGE06-F004-DEC-ADD",
         "OGE06-F004-DEC-SUB",

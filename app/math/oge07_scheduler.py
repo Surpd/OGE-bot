@@ -6,7 +6,7 @@ import random
 
 from app.math.numbers import ENABLED_FAMILIES as TEXT_ENABLED
 from app.math.numbers import FAMILIES as TEXT_FAMILIES
-from app.math.numbers import generate
+from app.math.numbers import FRAC_INTERVAL_FAMILY, generate
 from app.math.oge07_graph import GRAPH_SOURCES, generate_graph_problem
 
 ALL_FAMILIES = (*TEXT_FAMILIES, *GRAPH_SOURCES)
@@ -25,6 +25,7 @@ def build_task7_candidate_batch(
     *,
     family_ids: tuple[str, ...] | None = None,
     limit: int = MAX_CANDIDATES,
+    c04_version: str | None = None,
 ) -> list[dict[str, object]]:
     """Build candidates in stable shuffled order; no fallback to held families."""
     requested = family_ids if family_ids is not None else ENABLED_FAMILIES
@@ -51,7 +52,9 @@ def build_task7_candidate_batch(
         for index, family in enumerate(deck):
             for _ in range(SEEDS_PER_FAMILY):
                 task_seed = rng.randrange(2**63)
-                if family in TEXT_FAMILIES:
+                if family == FRAC_INTERVAL_FAMILY and c04_version is not None:
+                    snapshot = generate(family, task_seed, c04_version).to_snapshot()
+                elif family in TEXT_FAMILIES:
                     snapshot = generate(family, task_seed).to_snapshot()
                 else:
                     snapshot = generate_graph_problem(family, task_seed).to_snapshot()

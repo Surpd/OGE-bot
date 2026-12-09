@@ -315,6 +315,20 @@
           19
         ]
       },
+      "practice_variant_v020": {
+        "generator_version": "0.2.0",
+        "status": "practice_only_opt_in",
+        "variation": "Возрастающая или убывающая арифметическая прогрессия. По общей сумме и первому члену восстановить скрытую разность и член с заданным номером.",
+        "source_status": "Убывающая версия — авторская учебная практика. Исходный образец подтверждает возрастающую конструкцию.",
+        "quality": {
+          "seed_start": 0,
+          "samples": 300,
+          "increasing": 163,
+          "decreasing": 137,
+          "unique_fingerprints": 291,
+          "max_generation_attempts": 1
+        }
+      },
       "priority": "P1",
       "implementation_status": "disabled_pending_oracle_and_tests",
       "admission_note": "Семейство по существующему источнику; новые числа допустимы только при сохранении сюжета/матмодели/типа вопроса",

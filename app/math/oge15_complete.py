@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import random
+import re
 from fractions import Fraction
 from math import isqrt
 
 VERSION = "oge15-triangles-2"
+AREA_REARRANGEMENT_PRACTICE_VERSION = "oge15-triangles-3"
+AREA_REARRANGEMENT_FAMILY = "OGE15-F20"
 ALL_FAMILIES = tuple(f"OGE15-F{n:02}" for n in range(1, 23))
 SOURCE_IDS = (
     "348885",
@@ -121,6 +124,61 @@ def parameters(n: int, seed: int) -> tuple[int, ...]:
         nu, de = rng.choice(((2, 5), (1, 2), (3, 5), (4, 5)))
         return rng.randint(2, 12), nu, de
     raise ValueError("Unknown family")
+
+
+def area_rearrangement_content(
+    seed: int, p: tuple[int, ...]
+) -> tuple[str, list[str], list[str], Fraction, str]:
+    base, height = p
+    area = Fraction(base * height, 2)
+    rng = random.Random(f"{AREA_REARRANGEMENT_PRACTICE_VERSION}:{seed}")
+    find_height = rng.choice((True, False))
+    hints = ["Площадь равна половине произведения стороны на проведённую к ней высоту."]
+    if find_height:
+        text = (
+            f"Площадь треугольника равна {display(area)}, а его сторона равна {base}. "
+            "Найдите высоту, проведённую к этой стороне."
+        )
+        answer = Fraction(height)
+        steps = [f"h = 2S / a = 2 · {display(area)} / {base} = {height}."]
+        target = "height"
+    else:
+        text = (
+            f"Площадь треугольника равна {display(area)}, а его высота равна {height}. "
+            "Найдите сторону, к которой проведена эта высота."
+        )
+        answer = Fraction(base)
+        steps = [f"a = 2S / h = 2 · {display(area)} / {height} = {base}."]
+        target = "side"
+    solution = ["Из формулы S = a · h / 2 выражаем искомую величину.", *steps]
+    return text, hints, solution, answer, target
+
+
+def audit_area_rearrangement(
+    text: str, p: tuple[int, ...], answer: Fraction
+) -> tuple[Fraction, str]:
+    """Recover the independent area/known segment model from the visible problem."""
+    match = re.fullmatch(
+        r"Площадь треугольника равна (\d+(?:,5)?), а его (сторона|высота) равна (\d+)\. (.+)",
+        text,
+    )
+    if match is None:
+        raise ValueError("Invalid visible inverse triangle area prompt")
+    raw_area, known_kind, raw_length, question = match.groups()
+    area = Fraction(raw_area.replace(",", "."))
+    known_length = int(raw_length)
+    base, height = p
+    if known_kind == "сторона":
+        if known_length != base or question != "Найдите высоту, проведённую к этой стороне.":
+            raise ValueError("Visible side does not match the triangle or question")
+        target = "height"
+    else:
+        if known_length != height or question != "Найдите сторону, к которой проведена эта высота.":
+            raise ValueError("Visible height does not match the triangle or question")
+        target = "side"
+    if known_length <= 0 or answer <= 0 or area <= 0 or 2 * area != known_length * answer:
+        raise ValueError("Visible inverse area answer is inconsistent")
+    return area, target
 
 
 def content(n: int, p: tuple[int, ...]) -> tuple[str, list[str], list[str], Fraction]:

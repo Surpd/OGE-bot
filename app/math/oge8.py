@@ -15,6 +15,7 @@ from uuid import NAMESPACE_URL, uuid5
 from app.math.answer_policy import AnswerFormat, AnswerPolicy
 
 GENERATOR_VERSION = "0.1.0"
+BINOMIAL_SQUARE_PRACTICE_VERSION = "0.2.0"
 MAX_CANDIDATES = 32
 SEEDS_PER_FAMILY = 4
 MAX_GENERATION_ATTEMPTS = 64
@@ -214,7 +215,10 @@ class Oge8Problem:
                 ),
                 include_attributes=False,
             ),
-            "content_provenance": "generated_analogue",
+            "content_provenance": (
+                "authored_practice" if self.generator_version == BINOMIAL_SQUARE_PRACTICE_VERSION
+                else "generated_analogue"
+            ),
             "condition": self.condition,
             "answer_policy_id": self.answer_policy.policy_id,
             "answer_policy_version": self.answer_policy.version,
@@ -232,6 +236,7 @@ def _build(
     family_id: str, seed: int, expression: str, parameters: tuple[int, ...],
     hints: tuple[str, ...], solution: tuple[str, ...], subtype: str,
     expected_value: Fraction,
+    *, generator_version: str = GENERATOR_VERSION,
 ) -> Oge8Problem:
     expression = _pretty(expression)
     condition = f"Вычислите: {expression}"
@@ -243,14 +248,63 @@ def _build(
         f"{family_id}|{POLICY.policy_id}|{condition}|{answer}".encode()
     ).hexdigest()
     return Oge8Problem(
-        str(uuid5(NAMESPACE_URL, f"oge8:{GENERATOR_VERSION}:{family_id}:{seed}")),
-        seed, GENERATOR_VERSION, family_id, family_id, REFERENCE_IDS[family_id],
+        str(uuid5(NAMESPACE_URL, f"oge8:{generator_version}:{family_id}:{seed}")),
+        seed, generator_version, family_id, family_id,
+        REFERENCE_IDS[family_id] if generator_version == GENERATOR_VERSION else (),
         subtype, expression, condition, POLICY, exact, answer, hints, solution,
         fingerprint, parameters,
     )
 
 
+def _practice_binomial_square(seed: int) -> Oge8Problem:
+    rng = random.Random(f"oge8:{BINOMIAL_SQUARE_PRACTICE_VERSION}:{R08}:{seed}")
+    radicand = rng.choice([n for n in range(2, 61) if isqrt(n)**2 != n])
+    coefficient = rng.randint(1, 7)
+    outside = rng.randint(1, 3)
+    radical = f"{outside}*sqrt({radicand})" if outside > 1 else f"sqrt({radicand})"
+    radical_text = _pretty(radical)
+    square = outside**2 * radicand
+    rational = square + coefficient**2
+    cross = 2 * outside * coefficient
+    mode = rng.randrange(3)
+    if mode == 2:
+        expression = f"({radical}+{coefficient})**2+({radical}-{coefficient})**2"
+        answer = 2 * rational
+        subtype = "sum_of_conjugate_squares"
+        hints = (
+            "Раскройте оба квадрата по формулам квадрата суммы и квадрата разности.",
+            "Сложите разложения и упростите два противоположных смешанных члена.",
+        )
+        solution = (
+            f"Квадрат суммы: {square} + {cross}·√({radicand}) + {coefficient**2}.",
+            f"Квадрат разности: {square} − {cross}·√({radicand}) + {coefficient**2}.",
+            f"Смешанные члены сокращаются. Получаем 2·({square} + {coefficient**2}) = {answer}.",
+        )
+    else:
+        inner_sign, outer_sign = ("+", "-") if mode == 0 else ("-", "+")
+        expression = f"({radical}{inner_sign}{coefficient})**2{outer_sign}{cross}*sqrt({radicand})"
+        answer = rational
+        subtype = "square_sum_cancel_radical" if mode == 0 else "square_difference_cancel_radical"
+        name = "суммы" if mode == 0 else "разности"
+        hints = (
+            f"Раскройте квадрат {name} по формуле сокращённого умножения.",
+            "Сравните смешанный член после раскрытия скобок с отдельным слагаемым.",
+        )
+        solution = (
+            f"Квадрат первого слагаемого ({radical_text})² = {square}.",
+            f"Раскрываем квадрат: {square} {inner_sign} {cross}·√({radicand}) + {coefficient**2}.",
+            f"Смешанные члены сокращаются. Получаем {square} + {coefficient**2} = {answer}.",
+        )
+    return _build(
+        R08, seed, expression, (radicand, coefficient, outside, mode),
+        hints, solution, subtype, Fraction(answer),
+        generator_version=BINOMIAL_SQUARE_PRACTICE_VERSION,
+    )
+
+
 def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSION) -> Oge8Problem:
+    if family_id == R08 and generator_version == BINOMIAL_SQUARE_PRACTICE_VERSION:
+        return _practice_binomial_square(seed)
     if generator_version != GENERATOR_VERSION:
         raise ValueError(f"Unsupported OGE-8 generator version: {generator_version}")
     rng = random.Random(f"oge8:{family_id}:{seed}")

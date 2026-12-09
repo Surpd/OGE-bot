@@ -702,6 +702,7 @@
     },
     {
       "family_id": "OGE11-F06",
+      "practice_version": "0.3.0",
       "exam_number": 11,
       "name": "Линейные функции со сдвигом, равные/противоположные наклоны",
       "status": "enabled_candidate",

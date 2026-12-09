@@ -6,6 +6,7 @@ import uuid
 from app.math.oge19 import (
     GENERATOR_VERSION,
     POLICY,
+    PRACTICE_GENERATOR_VERSION,
     NoCompatibleTriple,
     generate,
     question_heading,
@@ -24,7 +25,8 @@ ENABLED_FAMILIES: tuple[str, ...] = tuple(FAMILY_THEMES)  # Public release of OG
 
 
 def build_task19_candidate_batch(
-    state: dict[str, object], seed: int, *, enabled_families: tuple[str, ...] | None = None
+    state: dict[str, object], seed: int, *,
+    enabled_families: tuple[str, ...] | None = None, generator_version: str = GENERATOR_VERSION,
 ) -> list[dict[str, object]]:
     families = ENABLED_FAMILIES if enabled_families is None else enabled_families
     stored = state.get("family_queue")
@@ -53,7 +55,8 @@ def build_task19_candidate_batch(
         if isinstance(fingerprints, list)
         else set()
     )
-    phase = state.get("question_phase", seed % 4 if recent_ids else 0)
+    default_phase = seed % 4 if recent_ids or generator_version == PRACTICE_GENERATOR_VERSION else 0
+    phase = state.get("question_phase", default_phase)
     phase = phase % 4 if isinstance(phase, int) else 0
     find_false = phase >= 2
     for attempt in range(12):
@@ -61,6 +64,7 @@ def build_task19_candidate_batch(
         try:
             triple = generate(
                 candidate_seed,
+                generator_version=generator_version,
                 theme=theme,
                 find_false=find_false,
                 target_count=1 + phase % 2,
@@ -103,7 +107,7 @@ def build_task19_candidate_batch(
         {
             "problem_id": str(uuid.uuid4()),
             "family_id": family,
-            "generator_version": GENERATOR_VERSION,
+            "generator_version": generator_version,
             "seed": candidate_seed,
             "correct_answer": answer,
             "answer_policy_id": POLICY.policy_id,
@@ -123,5 +127,7 @@ def build_task19_candidate_batch(
             "_last_family_after": family,
         }
     )
+    if generator_version == PRACTICE_GENERATOR_VERSION:
+        snapshot["content_provenance"] = "authored_practice"
     refresh_snapshot_digest(snapshot)
     return [snapshot]

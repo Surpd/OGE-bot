@@ -16,6 +16,7 @@ from app.math.answer_policy import AnswerFormat, AnswerPolicy, decimal_places, f
 
 GENERATOR_VERSION = "0.3.0"
 WELL_VERSION = "oge12-well-1"
+R010_PRACTICE_VERSION = "oge12-kinetic-units-1"
 WELL_RING_COUNTS = range(5, 21)
 MAX_GENERATION_ATTEMPTS = 64
 MAX_CANDIDATES = 54
@@ -104,7 +105,10 @@ class FormulaProblem:
             "seed": self.seed,
             "generator_version": self.generator_version,
             "family_id": self.family_id,
-            "content_provenance": "generated_analogue",
+            "content_provenance": (
+                "authored_practice" if self.generator_version == R010_PRACTICE_VERSION
+                else "generated_analogue"
+            ),
             "reference_ids": list(self.reference_ids),
             "variables": self.variables,
             "formula": self.formula,
@@ -490,21 +494,28 @@ def _sample(
     raise ValueError(f"Unknown OGE-12 family: {family}")
 
 
+def _kinetic_units(condition: str) -> tuple[Fraction, str, Fraction, str] | None:
+    mass = re.search(r"массой\s+([\d,.]+)\s*(кг|г)\b", condition)
+    energy = re.search(
+        r"(?:если\s+E\s*=|энергией)\s*([\d,.]+)\s*(тысяч\s*Дж|кДж|Дж)\b",
+        condition, re.IGNORECASE,
+    )
+    if mass is None or energy is None:
+        return None
+    return (
+        Fraction(mass.group(1).replace(",", ".")), mass.group(2),
+        Fraction(energy.group(1).replace(",", ".")), energy.group(2).lower(),
+    )
+
+
 def _displayed_parameters(family: str, condition: str) -> dict[str, Fraction] | None:
     """Extract numeric givens from the student-facing condition, not model state."""
-    if family == R010:
-        mass = re.search(r"массой\s+([\d,.]+)\s*кг", condition)
-        energy = re.search(
-            r"(?:если\s+E\s*=|энергией)\s*([\d,.]+)(\s*тысяч\s*Дж|\s*Дж)",
-            condition,
-            re.IGNORECASE,
-        )
-        if mass is not None and energy is not None:
-            mass_value = Fraction(mass.group(1).replace(",", "."))
-            energy_value = Fraction(energy.group(1).replace(",", "."))
-            if "тысяч" in energy.group(2).lower():
-                energy_value *= 1000
-            return {"m_kg": mass_value, "E_J": energy_value}
+    if family == R010 and (units := _kinetic_units(condition)) is not None:
+        mass, mass_unit, energy, energy_unit = units
+        return {
+            "m_kg": mass if mass_unit == "кг" else mass / 1000,
+            "E_J": energy if energy_unit == "дж" else energy * 1000,
+        }
     if family == R011:
         gravity = re.search(r"\bg\s*=\s*([\d,.]+)\s*м/с²", condition)
         energy_and_height = re.search(
@@ -831,7 +842,12 @@ def _expected_solution_steps(family: str, condition: str) -> tuple[str, ...] | N
         )
     if family == R010:
         mass, energy = values["m_kg"], values["E_J"]
+        unit_step = (
+            (f"Переведём в СИ: m = {_f(mass)} кг, E = {_f(energy)} Дж.",)
+            if "движущегося тела" in condition else ()
+        )
         return (
+            *unit_step,
             "Формула: E = m·v²/2.",
             "Выразим скорость: v = √(2E/m).",
             f"Подставим: v = √(2·{_f(energy)} / {_f(mass)}) = {_f(result)} м/с.",
@@ -956,20 +972,47 @@ def _make_generator(family_id: str) -> Generator:
 _GENERATORS: dict[str, Generator] = {family: _make_generator(family) for family in ALL_FAMILIES}
 
 
+def _sample_kinetic_units(rng: random.Random) -> Sample:
+    mass = Fraction(rng.randrange(2, 45) * 5)
+    speed = rng.randrange(2, 33)
+    energy = mass * speed**2 / 2
+    mass_unit, energy_unit = rng.choice((("г", "Дж"), ("кг", "кДж"), ("г", "кДж")))
+    mass_text = _f(mass * 1000 if mass_unit == "г" else mass)
+    energy_text = _f(energy / 1000 if energy_unit == "кДж" else energy)
+    formula = "E = m·v²/2"
+    condition = (
+        f"Кинетическая энергия E движущегося тела вычисляется по формуле {formula}, "
+        "где m — масса (кг), v — скорость (м/с), E — энергия в джоулях. "
+        f"Найдите скорость тела массой {mass_text} {mass_unit}, "
+        f"если E = {energy_text} {energy_unit}. Ответ дайте в метрах в секунду."
+    )
+    return (
+        {"E_J": energy, "m_kg": mass}, formula, "v_nonnegative", condition,
+        ("Переведите массу в килограммы, а энергию в джоули.",
+         "Выразите v как неотрицательный квадратный корень из 2E/m."),
+        (f"Переведём в СИ: m = {_f(mass)} кг, E = {_f(energy)} Дж.",
+         "Формула: E = m·v²/2.",
+         "Выразим скорость: v = √(2E/m).",
+         f"Подставим: v = √(2·{_f(energy)} / {_f(mass)}) = {_f(speed)} м/с."),
+    )
+
+
 def generate(
     family_id: str, seed: int, generator_version: str | None = None
 ) -> FormulaProblem:
     if generator_version is None:
         generator_version = WELL_VERSION if family_id == R014 else GENERATOR_VERSION
-    if generator_version != GENERATOR_VERSION and (
-        family_id != R014 or generator_version != WELL_VERSION
-    ):
+    allowed = {R010: R010_PRACTICE_VERSION, R014: WELL_VERSION}
+    if generator_version not in {GENERATOR_VERSION, allowed.get(family_id)}:
         raise ValueError(f"Unsupported OGE-12 generator version: {generator_version}")
     if family_id not in _GENERATORS:
         raise ValueError(f"Unknown OGE-12 family: {family_id}")
     if type(seed) is not int or seed < 0:
         raise ValueError("seed must be a non-negative integer")
-    generator = _GENERATORS[family_id]
+    generator = (
+        _sample_kinetic_units if generator_version == R010_PRACTICE_VERSION
+        else _GENERATORS[family_id]
+    )
     for attempt in range(MAX_GENERATION_ATTEMPTS):
         rng = random.Random(f"oge12:{generator_version}:{family_id}:{seed + attempt}")
         sample = (
@@ -1005,7 +1048,9 @@ def generate(
             seed=seed,
             generator_version=generator_version,
             family_id=family_id,
-            reference_ids=SOURCE_IDS[family_id],
+            reference_ids=(
+                () if generator_version == R010_PRACTICE_VERSION else SOURCE_IDS[family_id]
+            ),
             variables={key: _f(value) for key, value in variables.items()},
             formula=formula,
             target=target,

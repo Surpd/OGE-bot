@@ -23,7 +23,7 @@ from app.adaptive.planner import (
     plan_with_trace,
     recent_families,
 )
-from app.adaptive.practice import practice_catalog, select_families
+from app.adaptive.practice import practice_catalog, practice_versions, select_families
 from app.adaptive.session import (
     BLOCK_SIZE,
     OPEN_PRACTICE,
@@ -62,6 +62,7 @@ from app.math.inequalities import (
     SUPPORTED_GENERATOR_VERSIONS,
 )
 from app.math.oge13_scheduler import build_task13_candidate_batch
+from app.math.practice_variants import authored_snapshot
 from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
@@ -167,6 +168,8 @@ def generate(
             generator_version=generator_version,
         )
         return candidates[0] if candidates else None
+    if generator_version is not None:
+        return authored_snapshot(skill, secrets.randbits(63), generator_version, seen)
     number = catalog().get(skill)
     if number is None:
         return None
@@ -544,8 +547,11 @@ async def _issue_task(
             preferred_event = scope.get("probability_event")
             if type(preferred_event) is int:
                 kwargs["probability_event"] = preferred_event
-            if skill in PRACTICE_FAMILIES and scope.get("generator_version"):
-                kwargs["generator_version"] = scope["generator_version"]
+            version = scope.get("practice_versions", {}).get(skill)
+            if skill in PRACTICE_FAMILIES:
+                version = scope.get("generator_version", version)
+            if version:
+                kwargs["generator_version"] = version
             candidate = await asyncio.to_thread(generate, skill, seen, **kwargs)
         except NoFreshScenarioVariant:
             exhausted_plan = skills
@@ -657,6 +663,9 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
         scope["practice_choice"] = list(choice)
     if enhanced:
         scope["generator_version"] = PRACTICE_GENERATOR_VERSION
+    versions = practice_versions(eligible)
+    if versions:
+        scope["practice_versions"] = versions
     return scope
 
 

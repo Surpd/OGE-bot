@@ -2,29 +2,44 @@ from __future__ import annotations
 
 import random
 
-from app.math.progressions import ENABLED_FAMILIES, MAX_CANDIDATES, SEEDS_PER_FAMILY, generate
+from app.math.progressions import (
+    A10,
+    ENABLED_FAMILIES,
+    GENERATOR_VERSION,
+    MAX_CANDIDATES,
+    PRACTICE_GENERATOR_VERSION,
+    SEEDS_PER_FAMILY,
+    generate,
+)
 
 
-def _deck(seed: int, last_family: str | None = None) -> list[str]:
+def _deck(
+    seed: int, last_family: str | None = None, families: tuple[str, ...] = ENABLED_FAMILIES,
+) -> list[str]:
     rng = random.Random(f"oge14-deck:{seed}")
-    deck = list(ENABLED_FAMILIES)
+    deck = list(families)
     rng.shuffle(deck)
     if len(deck) > 1 and deck[0] == last_family:
         deck[0], deck[1] = deck[1], deck[0]
     return deck
 
 
-def build_task14_candidate_batch(state: dict[str, object], seed: int) -> list[dict[str, object]]:
+def build_task14_candidate_batch(
+    state: dict[str, object], seed: int, *, generator_version: str = GENERATOR_VERSION,
+) -> list[dict[str, object]]:
+    if generator_version not in {GENERATOR_VERSION, PRACTICE_GENERATOR_VERSION}:
+        raise ValueError("Unsupported generator version")
+    families = (A10,) if generator_version == PRACTICE_GENERATOR_VERSION else ENABLED_FAMILIES
     stored = state.get("family_queue")
     if (
         isinstance(stored, list)
         and stored
-        and all(isinstance(item, str) and item in ENABLED_FAMILIES for item in stored)
+        and all(isinstance(item, str) and item in families for item in stored)
     ):
         queue = list(stored)
     else:
         last = state.get("last_family_id")
-        queue = _deck(seed, last if isinstance(last, str) else None)
+        queue = _deck(seed, last if isinstance(last, str) else None, families)
 
     recent_value = state.get("recent_fingerprints", [])
     seen = (
@@ -37,7 +52,7 @@ def build_task14_candidate_batch(state: dict[str, object], seed: int) -> list[di
     for index, family_id in enumerate(queue):
         for _ in range(SEEDS_PER_FAMILY):
             try:
-                problem = generate(family_id, rng.randrange(2**63))
+                problem = generate(family_id, rng.randrange(2**63), generator_version)
             except RuntimeError:
                 continue
             if problem.fingerprint in seen:
