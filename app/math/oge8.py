@@ -335,7 +335,7 @@ def _literal_products() -> tuple[tuple[int, int, int, int, int], ...]:
 
 
 def _literal_quotients() -> tuple[tuple[int, int, int], ...]:
-    variants = []
+    variants: list[tuple[int, int, int]] = []
     for x in range(2, 9):
         for y in range(2, 5):
             step = y**3 // gcd(x**2, y**3)
