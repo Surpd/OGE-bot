@@ -385,6 +385,7 @@
       "source_status": "18 portal task pages individually opened and compared with the source-case summaries; original SVGs visually checked for pilot graph families. Portal attribution is not an independent FIPI KIM match.",
       "atlas_status": "Research design complete; 9 pilot families under implementation and quality gates; all remain disabled for student delivery. Q05/Q06/S04 excluded with reasons in specs/research/OGE13_IMPLEMENTATION_REVIEW.md.",
       "research_reference": "specs/research/OGE13_IMPLEMENTATION_REVIEW.md",
+      "practice_reference": "specs/OGE13_EXTENDED_PRACTICE.md",
       "reference_structures": "atlas/oge13_reference_structures.json",
       "wording_patterns": "atlas/oge13_wording_patterns.json",
       "pilot_families": [

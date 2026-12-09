@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     oge_companion_adaptive_capture_only: bool = False
     oge_companion_adaptive_enabled: bool = False
     oge_part2_enabled: bool = False
+    oge13_practice_enabled: bool = False
     oge_visual_learner_enabled: bool = False
     oge_visual_welcome_enabled: bool = False
     oge_visual_numbers_enabled: bool = False

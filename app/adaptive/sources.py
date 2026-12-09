@@ -39,6 +39,7 @@ class Item:
     mode: str | None = None
     channel: str = "bot"
     game_facts: tuple[Fact, ...] | None = None
+    learning_variant: str | None = None
 
 
 def _replay_attempts(raw: str) -> tuple[Fact, ...]:
@@ -118,6 +119,9 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
                    substring(s.mode from '^task([0-9]+)$')::int,
                    substring(p.snapshot->>'number' from '^([1-5])$')::int,0) number,
                    CASE WHEN p.family_id !~ '^OGE' THEN p.snapshot->'scenario_snapshot' END scene,
+                   CASE WHEN p.family_id LIKE 'OGE13-%' THEN p.snapshot->>'condition' END
+                     AS inequality_condition,
+                   p.generator_version,
                    EXISTS(SELECT FROM adaptive_slots a WHERE a.problem=p.id) personal,
                    s.mode='mini_app' AS mini_app,
                    CASE WHEN s.mode='mini_app' THEN s.state->>'mode'
@@ -132,7 +136,10 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
         else:
             row = await conn.fetchrow(
                 """SELECT p.family_id,p.fingerprint,p.outcome,p.solution_viewed_at,p.issued_at,
-                   p.number,CASE WHEN p.number<=5 THEN
+                   p.number,
+                   CASE WHEN p.number=13 THEN p.snapshot->>'condition' END AS inequality_condition,
+                   p.snapshot->>'generator_version' AS generator_version,
+                   CASE WHEN p.number<=5 THEN
                    (SELECT first.snapshot->'_original_scenario_snapshot'
                     FROM mixed_training_problems first
                     WHERE first.session_id=p.session_id AND first.number=1
@@ -159,6 +166,16 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
             variant = ""
     elif variant == task:
         variant = ""
+    learning_variant = None
+    if row["number"] == 13 and row.get("inequality_condition"):
+        from app.math.inequalities import GENERATOR_VERSION, LEGACY_GENERATOR_VERSION
+        from app.math.oge13_practice import condition_fingerprint
+
+        if row.get("generator_version") in {GENERATOR_VERSION, LEGACY_GENERATOR_VERSION}:
+            try:
+                learning_variant = condition_fingerprint(row["inequality_condition"])
+            except (ValueError, ZeroDivisionError):
+                pass
     facts = [Fact(row["issued_at"], "issued", 0)]
     for a in await conn.fetch(attempt_sql + " ORDER BY attempt_no", *args):
         at = a["created_at"]
@@ -186,6 +203,7 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
         row["number"], family, variant, "personal" if row.get("personal") else source, task, facts,
         mode=row.get("game_mode"),
         channel="mini_app" if row.get("mini_app") else "bot",
+        learning_variant=learning_variant,
     )
 
 

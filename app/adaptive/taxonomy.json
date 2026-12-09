@@ -1,0 +1,923 @@
+{
+  "version": 1,
+  "scope": "active_oge6_19",
+  "topics": [
+    {
+      "id": "oge06_topic_fractions",
+      "number": 6,
+      "title": "Обыкновенные дроби"
+    },
+    {
+      "id": "oge06_topic_decimals",
+      "number": 6,
+      "title": "Десятичные дроби"
+    },
+    {
+      "id": "oge06_topic_mixed_numbers",
+      "number": 6,
+      "title": "Смешанные числа"
+    },
+    {
+      "id": "oge07_number_line",
+      "number": 7,
+      "title": "Числа и координатная прямая"
+    },
+    {
+      "id": "oge08_powers_and_roots",
+      "number": 8,
+      "title": "Степени и корни"
+    },
+    {
+      "id": "oge09_topic_linear_equations",
+      "number": 9,
+      "title": "Линейные уравнения"
+    },
+    {
+      "id": "oge09_topic_quadratic_equations",
+      "number": 9,
+      "title": "Квадратные уравнения"
+    },
+    {
+      "id": "oge10_topic_single_events",
+      "number": 10,
+      "title": "Вероятность одного события"
+    },
+    {
+      "id": "oge10_topic_event_relations",
+      "number": 10,
+      "title": "Объединение и пересечение событий"
+    },
+    {
+      "id": "oge10_topic_multi_step",
+      "number": 10,
+      "title": "Вероятность в несколько этапов"
+    },
+    {
+      "id": "oge11_functions",
+      "number": 11,
+      "title": "Функции и графики"
+    },
+    {
+      "id": "oge12_topic_formula_substitution",
+      "number": 12,
+      "title": "Вычисление по формуле"
+    },
+    {
+      "id": "oge12_topic_formula_rearrangement",
+      "number": 12,
+      "title": "Выражение неизвестной величины"
+    },
+    {
+      "id": "oge13_topic_linear_inequalities",
+      "number": 13,
+      "title": "Линейные неравенства"
+    },
+    {
+      "id": "oge13_topic_quadratic_inequalities",
+      "number": 13,
+      "title": "Квадратные неравенства"
+    },
+    {
+      "id": "oge13_topic_inequality_systems",
+      "number": 13,
+      "title": "Системы неравенств"
+    },
+    {
+      "id": "oge14_topic_arithmetic_progression",
+      "number": 14,
+      "title": "Арифметическая прогрессия"
+    },
+    {
+      "id": "oge14_topic_geometric_progression",
+      "number": 14,
+      "title": "Геометрическая прогрессия"
+    },
+    {
+      "id": "oge15_triangles",
+      "number": 15,
+      "title": "Треугольники"
+    },
+    {
+      "id": "oge16_circles",
+      "number": 16,
+      "title": "Окружность"
+    },
+    {
+      "id": "oge17_quadrilaterals",
+      "number": 17,
+      "title": "Четырёхугольники"
+    },
+    {
+      "id": "oge18_topic_lengths",
+      "number": 18,
+      "title": "Длины и отрезки"
+    },
+    {
+      "id": "oge18_topic_areas",
+      "number": 18,
+      "title": "Площади фигур"
+    },
+    {
+      "id": "oge19_geometry_statements",
+      "number": 19,
+      "title": "Геометрические утверждения"
+    }
+  ],
+  "skills": [
+    {
+      "id": "oge06_fraction_operations",
+      "topic_id": "oge06_topic_fractions",
+      "title": "Действия с дробями",
+      "family_ids": [
+        "OGE06-F001-ADD",
+        "OGE06-F001-SUB",
+        "OGE06-F002-MUL",
+        "OGE06-F002-DIV",
+        "OGE06-F003-UNIT-SUM",
+        "OGE06-F008-REDUCED-NUMERATOR",
+        "OGE06-F009-PRESCRIBED-NUMERATOR"
+      ],
+      "summary": "Выполнять действия с обыкновенными дробями, включая составные выражения и извлечение числителя результата."
+    },
+    {
+      "id": "oge06_decimal_operations",
+      "topic_id": "oge06_topic_decimals",
+      "title": "Действия с десятичными дробями",
+      "family_ids": [
+        "OGE06-F004-DEC-ADD",
+        "OGE06-F004-DEC-SUB",
+        "OGE06-F004-DEC-MUL",
+        "OGE06-F004-DEC-DIV"
+      ],
+      "summary": "Выполнять арифметические действия с десятичными дробями."
+    },
+    {
+      "id": "oge06_mixed_number_operations",
+      "topic_id": "oge06_topic_mixed_numbers",
+      "title": "Смешанные числа",
+      "family_ids": [
+        "OGE06-F006-MIXED-MINUS-DECIMAL"
+      ],
+      "summary": "Преобразовывать смешанное число и выполнять вычитание."
+    },
+    {
+      "id": "oge07_compare_rational_numbers",
+      "topic_id": "oge07_number_line",
+      "title": "Сравнение чисел",
+      "family_ids": [
+        "OGE07-C01",
+        "OGE07-C04",
+        "OGE07-C06"
+      ],
+      "summary": "Сравнивать рациональные числа и определять их положение относительно границ."
+    },
+    {
+      "id": "oge07_estimate_square_roots",
+      "topic_id": "oge07_number_line",
+      "title": "Оценка квадратных корней",
+      "family_ids": [
+        "OGE07-C02",
+        "OGE07-C03",
+        "OGE07-N01",
+        "OGE07-N04"
+      ],
+      "summary": "Оценивать корень по соседним квадратам и располагать результат на числовой шкале."
+    },
+    {
+      "id": "oge08_exponent_laws",
+      "topic_id": "oge08_powers_and_roots",
+      "title": "Свойства степеней",
+      "family_ids": [
+        "OGE08-R01",
+        "OGE08-R02",
+        "OGE08-R03"
+      ],
+      "summary": "Применять свойства степени при преобразовании выражений."
+    },
+    {
+      "id": "oge08_radical_operations",
+      "topic_id": "oge08_powers_and_roots",
+      "title": "Преобразование корней",
+      "family_ids": [
+        "OGE08-R04",
+        "OGE08-R05",
+        "OGE08-R09"
+      ],
+      "summary": "Упрощать корни и выражения с радикалами."
+    },
+    {
+      "id": "oge08_short_multiplication",
+      "topic_id": "oge08_powers_and_roots",
+      "title": "Формулы сокращённого умножения",
+      "family_ids": [
+        "OGE08-R06",
+        "OGE08-R08"
+      ],
+      "summary": "Распознавать и применять формулы квадратов и разности квадратов."
+    },
+    {
+      "id": "oge09_linear_equations",
+      "topic_id": "oge09_topic_linear_equations",
+      "title": "Линейные уравнения",
+      "family_ids": [
+        "OGE09-L1",
+        "OGE09-L2",
+        "OGE09-L3",
+        "OGE09-L4A",
+        "OGE09-L4B"
+      ],
+      "summary": "Решать линейные уравнения с разным расположением слагаемых и скобками."
+    },
+    {
+      "id": "oge09_quadratic_equations",
+      "topic_id": "oge09_topic_quadratic_equations",
+      "title": "Квадратные уравнения",
+      "family_ids": [
+        "OGE09-K2",
+        "OGE09-K3",
+        "OGE09-K6"
+      ],
+      "summary": "Решать квадратные уравнения, в том числе через дискриминант и извлечение корня."
+    },
+    {
+      "id": "oge09_zero_product",
+      "topic_id": "oge09_topic_quadratic_equations",
+      "title": "Нулевое произведение",
+      "family_ids": [
+        "OGE09-K5"
+      ],
+      "summary": "Использовать свойство нулевого произведения."
+    },
+    {
+      "id": "oge10_count_outcomes",
+      "topic_id": "oge10_topic_single_events",
+      "title": "Подсчёт исходов",
+      "family_ids": [
+        "OGE10-F001-DRAW-CATEGORY"
+      ],
+      "summary": "Определять число равновозможных исходов и благоприятных исходов."
+    },
+    {
+      "id": "oge10_probability_rules",
+      "topic_id": "oge10_topic_event_relations",
+      "title": "Вероятность событий",
+      "family_ids": [
+        "OGE10-F005-EQUAL-POINTS",
+        "OGE10-F005-EULER-COUNTS",
+        "OGE10-F007-DISJOINT-UNION-RESIDUAL",
+        "OGE10-F009-OVERLAPPING-GROUPS"
+      ],
+      "summary": "Определять подходящие области на диаграмме, включая объединения, пересечения и перекрывающиеся группы."
+    },
+    {
+      "id": "oge10_relative_frequency",
+      "topic_id": "oge10_topic_single_events",
+      "title": "Относительная частота",
+      "family_ids": [
+        "OGE10-F006-EMPIRICAL-FREQUENCY"
+      ],
+      "summary": "Оценивать вероятность по наблюдаемой частоте события."
+    },
+    {
+      "id": "oge11_function_recognition",
+      "topic_id": "oge11_functions",
+      "title": "Виды функций и графики",
+      "family_ids": [
+        "OGE11-F01",
+        "OGE11-F02",
+        "OGE11-F07"
+      ],
+      "summary": "Соотносить вид функции, её формулу и график."
+    },
+    {
+      "id": "oge11_linear_function_parameters",
+      "topic_id": "oge11_functions",
+      "title": "Линейная функция",
+      "family_ids": [
+        "OGE11-F03",
+        "OGE11-F05",
+        "OGE11-F06"
+      ],
+      "summary": "Определять параметры прямой и их влияние на график."
+    },
+    {
+      "id": "oge11_parabola_parameters",
+      "topic_id": "oge11_functions",
+      "title": "Парабола",
+      "family_ids": [
+        "OGE11-F04"
+      ],
+      "summary": "Читать параметры параболы по графику или формуле."
+    },
+    {
+      "id": "oge11_inverse_proportion",
+      "topic_id": "oge11_functions",
+      "title": "Обратная пропорциональность",
+      "family_ids": [
+        "OGE11-F08"
+      ],
+      "summary": "Распознавать график и коэффициент обратной пропорциональности."
+    },
+    {
+      "id": "oge13_linear_inequalities",
+      "topic_id": "oge13_topic_linear_inequalities",
+      "title": "Линейные неравенства",
+      "family_ids": [
+        "OGE13-L01",
+        "OGE13-L02"
+      ],
+      "summary": "Преобразовывать линейное неравенство, включая смену знака при делении на отрицательное число."
+    },
+    {
+      "id": "oge13_inequality_systems",
+      "topic_id": "oge13_topic_inequality_systems",
+      "title": "Системы неравенств",
+      "family_ids": [
+        "OGE13-S01",
+        "OGE13-S02",
+        "OGE13-S03"
+      ],
+      "summary": "Находить пересечение множеств решений неравенств, включая пустое и одноточечное."
+    },
+    {
+      "id": "oge14_arithmetic_progression_term",
+      "topic_id": "oge14_topic_arithmetic_progression",
+      "title": "Член арифметической прогрессии",
+      "family_ids": [
+        "OGE14-A01",
+        "OGE14-A02",
+        "OGE14-A05"
+      ],
+      "summary": "Находить член арифметической прогрессии по номеру и другим данным."
+    },
+    {
+      "id": "oge14_arithmetic_progression_sum",
+      "topic_id": "oge14_topic_arithmetic_progression",
+      "title": "Сумма арифметической прогрессии",
+      "family_ids": [
+        "OGE14-A03",
+        "OGE14-A06",
+        "OGE14-A07",
+        "OGE14-A08"
+      ],
+      "summary": "Находить сумму членов арифметической прогрессии."
+    },
+    {
+      "id": "oge14_arithmetic_progression_parameters",
+      "topic_id": "oge14_topic_arithmetic_progression",
+      "title": "Параметры арифметической прогрессии",
+      "family_ids": [
+        "OGE14-A09",
+        "OGE14-A10"
+      ],
+      "summary": "Восстанавливать разность и начальный член прогрессии."
+    },
+    {
+      "id": "oge14_geometric_progression_term",
+      "topic_id": "oge14_topic_geometric_progression",
+      "title": "Член геометрической прогрессии",
+      "family_ids": [
+        "OGE14-G01",
+        "OGE14-G02",
+        "OGE14-G03"
+      ],
+      "summary": "Находить неизвестный член геометрической прогрессии."
+    },
+    {
+      "id": "oge14_progression_threshold",
+      "topic_id": "oge14_topic_geometric_progression",
+      "title": "Достижение порога",
+      "family_ids": [
+        "OGE14-G04"
+      ],
+      "summary": "Определять номер члена, при котором достигается заданный порог."
+    },
+    {
+      "id": "oge15_triangle_angles",
+      "topic_id": "oge15_triangles",
+      "title": "Углы треугольника",
+      "family_ids": [
+        "OGE15-F01",
+        "OGE15-F02",
+        "OGE15-F03",
+        "OGE15-F04",
+        "OGE15-F05",
+        "OGE15-F09",
+        "OGE15-F10",
+        "OGE15-F18"
+      ],
+      "summary": "Использовать сумму углов, смежные и связанные углы треугольника."
+    },
+    {
+      "id": "oge15_triangle_medians",
+      "topic_id": "oge15_triangles",
+      "title": "Медианы треугольника",
+      "family_ids": [
+        "OGE15-F06",
+        "OGE15-F07",
+        "OGE15-F08"
+      ],
+      "summary": "Применять свойства медианы и медианы прямоугольного треугольника."
+    },
+    {
+      "id": "oge15_midline_similarity",
+      "topic_id": "oge15_triangles",
+      "title": "Средняя линия и подобие",
+      "family_ids": [
+        "OGE15-F11",
+        "OGE15-F12",
+        "OGE15-F13"
+      ],
+      "summary": "Использовать среднюю линию, подобие и пропорциональные стороны."
+    },
+    {
+      "id": "oge15_pythagorean_theorem",
+      "topic_id": "oge15_triangles",
+      "title": "Теорема Пифагора",
+      "family_ids": [
+        "OGE15-F14"
+      ],
+      "summary": "Находить стороны прямоугольного треугольника по теореме Пифагора."
+    },
+    {
+      "id": "oge15_trigonometry",
+      "topic_id": "oge15_triangles",
+      "title": "Тригонометрические отношения",
+      "family_ids": [
+        "OGE15-F15",
+        "OGE15-F16",
+        "OGE15-F17",
+        "OGE15-F22"
+      ],
+      "summary": "Использовать синус, косинус и тангенс острого угла прямоугольного треугольника."
+    },
+    {
+      "id": "oge15_triangle_area",
+      "topic_id": "oge15_triangles",
+      "title": "Площадь треугольника",
+      "family_ids": [
+        "OGE15-F19",
+        "OGE15-F20",
+        "OGE15-F21"
+      ],
+      "summary": "Находить площадь треугольника по основанию, высоте или другим заданным элементам."
+    },
+    {
+      "id": "oge16_circle_angles_radii",
+      "topic_id": "oge16_circles",
+      "title": "Углы и радиусы",
+      "family_ids": [
+        "OGE16-A01",
+        "OGE16-A02",
+        "OGE16-A03",
+        "OGE16-A04",
+        "OGE16-A05",
+        "OGE16-A06"
+      ],
+      "summary": "Связывать дуги, центральные и вписанные углы с радиусами окружности."
+    },
+    {
+      "id": "oge16_tangent_chord_power",
+      "topic_id": "oge16_circles",
+      "title": "Касательные, хорды и степень точки",
+      "family_ids": [
+        "OGE16-B01",
+        "OGE16-B02",
+        "OGE16-B03",
+        "OGE16-B04",
+        "OGE16-B05"
+      ],
+      "summary": "Применять свойства касательной, хорды и произведений отрезков секущих."
+    },
+    {
+      "id": "oge16_inscribed_circle",
+      "topic_id": "oge16_circles",
+      "title": "Вписанная окружность",
+      "family_ids": [
+        "OGE16-C01",
+        "OGE16-C02",
+        "OGE16-C03",
+        "OGE16-C04",
+        "OGE16-C05",
+        "OGE16-C06"
+      ],
+      "summary": "Использовать свойства вписанной окружности и касательных к ней."
+    },
+    {
+      "id": "oge16_cyclic_quadrilaterals",
+      "topic_id": "oge16_circles",
+      "title": "Четырёхугольник и окружность",
+      "family_ids": [
+        "OGE16-D01",
+        "OGE16-D02",
+        "OGE16-D03",
+        "OGE16-D04",
+        "OGE16-D05",
+        "OGE16-D06"
+      ],
+      "summary": "Применять свойства вписанных и описанных четырёхугольников."
+    },
+    {
+      "id": "oge17_quadrilateral_angles",
+      "topic_id": "oge17_quadrilaterals",
+      "title": "Углы четырёхугольников",
+      "family_ids": [
+        "OGE17-E01",
+        "OGE17-P06",
+        "OGE17-R02",
+        "OGE17-R03",
+        "OGE17-T02",
+        "OGE17-T07",
+        "OGE17-T08"
+      ],
+      "summary": "Находить углы по сумме углов и свойствам параллельных сторон и четырёхугольников."
+    },
+    {
+      "id": "oge17_quadrilateral_diagonals",
+      "topic_id": "oge17_quadrilaterals",
+      "title": "Диагонали четырёхугольников",
+      "family_ids": [
+        "OGE17-E02",
+        "OGE17-E03",
+        "OGE17-P07"
+      ],
+      "summary": "Использовать свойства диагоналей и вычислять их длины."
+    },
+    {
+      "id": "oge17_quadrilateral_area",
+      "topic_id": "oge17_quadrilaterals",
+      "title": "Площадь и высота",
+      "family_ids": [
+        "OGE17-P01",
+        "OGE17-P03",
+        "OGE17-R04",
+        "OGE17-T06"
+      ],
+      "summary": "Связывать площадь, основание и высоту четырёхугольника."
+    },
+    {
+      "id": "oge17_trapezoid_midline",
+      "topic_id": "oge17_quadrilaterals",
+      "title": "Средняя линия трапеции",
+      "family_ids": [
+        "OGE17-T04",
+        "OGE17-T05"
+      ],
+      "summary": "Находить среднюю линию трапеции по основаниям и связанным отрезкам."
+    },
+    {
+      "id": "oge18_grid_lengths",
+      "topic_id": "oge18_topic_lengths",
+      "title": "Длины на клетчатой сетке",
+      "family_ids": [
+        "OGE18-D05",
+        "OGE18-L01",
+        "OGE18-L02"
+      ],
+      "summary": "Находить длины отрезков и фигуры по координатам или клетчатой сетке."
+    },
+    {
+      "id": "oge18_polygon_areas",
+      "topic_id": "oge18_topic_areas",
+      "title": "Площади многоугольников",
+      "family_ids": [
+        "OGE18-A01",
+        "OGE18-A03",
+        "OGE18-A04",
+        "OGE18-A05",
+        "OGE18-A06",
+        "OGE18-A07"
+      ],
+      "summary": "Вычислять площадь по основанию и высоте, диагоналям или разбиению фигуры."
+    },
+    {
+      "id": "oge18_circle_area",
+      "topic_id": "oge18_topic_areas",
+      "title": "Площади кругов",
+      "family_ids": [
+        "OGE18-C01"
+      ],
+      "summary": "Сравнивать площади кругов через отношение радиусов."
+    },
+    {
+      "id": "oge18_triangle_median",
+      "topic_id": "oge18_topic_lengths",
+      "title": "Медиана прямоугольного треугольника",
+      "family_ids": [
+        "OGE18-H01"
+      ],
+      "summary": "Использовать свойство медианы к гипотенузе."
+    },
+    {
+      "id": "oge18_midline",
+      "topic_id": "oge18_topic_lengths",
+      "title": "Средняя линия",
+      "family_ids": [
+        "OGE18-M01",
+        "OGE18-M02"
+      ],
+      "summary": "Использовать отношение средней линии и стороны фигуры."
+    },
+    {
+      "id": "oge19_triangle_statements",
+      "topic_id": "oge19_geometry_statements",
+      "title": "Треугольники",
+      "family_ids": [
+        "OGE19-TRIANGLES"
+      ],
+      "summary": "Проверять геометрические утверждения о треугольниках."
+    },
+    {
+      "id": "oge19_quadrilateral_statements",
+      "topic_id": "oge19_geometry_statements",
+      "title": "Четырёхугольники",
+      "family_ids": [
+        "OGE19-QUADRILATERALS"
+      ],
+      "summary": "Проверять свойства четырёхугольников."
+    },
+    {
+      "id": "oge19_circle_statements",
+      "topic_id": "oge19_geometry_statements",
+      "title": "Окружности",
+      "family_ids": [
+        "OGE19-CIRCLES"
+      ],
+      "summary": "Проверять утверждения об окружностях и вписанных фигурах."
+    },
+    {
+      "id": "oge19_angles_statements",
+      "topic_id": "oge19_geometry_statements",
+      "title": "Прямые и углы",
+      "family_ids": [
+        "OGE19-LINES-ANGLES"
+      ],
+      "summary": "Проверять свойства углов и параллельных прямых."
+    },
+    {
+      "id": "oge19_metric_statements",
+      "topic_id": "oge19_geometry_statements",
+      "title": "Площади и длины",
+      "family_ids": [
+        "OGE19-AREAS-METRICS"
+      ],
+      "summary": "Проверять утверждения о длинах и площадях."
+    },
+    {
+      "id": "oge19_mixed_statements",
+      "topic_id": "oge19_geometry_statements",
+      "title": "Утверждения по разным темам",
+      "family_ids": [
+        "OGE19-MIXED"
+      ],
+      "summary": "Проверять набор утверждений из нескольких тем геометрии."
+    },
+    {
+      "id": "oge13_q_incomplete",
+      "topic_id": "oge13_topic_quadratic_inequalities",
+      "title": "Неполные квадратные неравенства",
+      "family_ids": [
+        "OGE13-Q01",
+        "OGE13-Q02",
+        "OGE13-Q03"
+      ],
+      "summary": "Выносить общий множитель, находить нули неполного трёхчлена и выбирать интервалы с учётом знака и границ."
+    },
+    {
+      "id": "oge13_q_factored",
+      "topic_id": "oge13_topic_quadratic_inequalities",
+      "title": "Разложение на множители и анализ знаков",
+      "family_ids": [
+        "OGE13-Q04"
+      ],
+      "summary": "Определять знаки произведения линейных множителей; включает обратный выбор неравенства по множеству решений и разность квадратов."
+    },
+    {
+      "id": "oge13_q_full",
+      "topic_id": "oge13_topic_quadratic_inequalities",
+      "title": "Полный квадратный трёхчлен",
+      "family_ids": [],
+      "summary": "Находить корни полного трёхчлена, учитывать ведущий коэффициент и разбирать случаи дискриминанта D = 0 и D < 0.",
+      "status": "practice_only"
+    },
+    {
+      "id": "oge13_q_transform",
+      "topic_id": "oge13_topic_quadratic_inequalities",
+      "title": "Приведение к стандартному виду",
+      "family_ids": [],
+      "summary": "Сначала преобразовывать исходное неравенство к квадратному трёхчлену, затем анализировать его знак.",
+      "status": "practice_only"
+    },
+    {
+      "id": "oge13_q_discriminant",
+      "topic_id": "oge13_topic_quadratic_inequalities",
+      "title": "Дискриминант и случаи без смены знака",
+      "family_ids": [],
+      "summary": "Разбирать D = 0 и D < 0: двойной корень или отсутствие действительных корней меняют множество решений.",
+      "status": "practice_only"
+    },
+    {
+      "id": "oge10_complement_probability",
+      "topic_id": "oge10_topic_single_events",
+      "title": "Дополнение до общего числа",
+      "family_ids": [
+        "OGE10-F002-COMPLEMENT",
+        "OGE10-F008-REMAINDER-CATEGORY"
+      ],
+      "summary": "Находить вероятность события через дополнение и вычисление остатка."
+    },
+    {
+      "id": "oge10_weighted_events",
+      "topic_id": "oge10_topic_event_relations",
+      "title": "Сложение вероятностей областей",
+      "family_ids": [
+        "OGE10-F005-EULER-MASSES",
+        "OGE10-F005-WEIGHTED-POINTS"
+      ],
+      "summary": "Складывать веса благоприятных точек или вероятности непересекающихся областей."
+    },
+    {
+      "id": "oge10_tree_paths",
+      "topic_id": "oge10_topic_multi_step",
+      "title": "Пути в дереве событий",
+      "family_ids": [
+        "OGE10-F005-TREE"
+      ],
+      "summary": "Перемножать вероятности ветвей пути и складывать вероятности несовместных путей."
+    },
+    {
+      "id": "oge12_direct_substitution",
+      "topic_id": "oge12_topic_formula_substitution",
+      "title": "Подстановка и вычисление",
+      "family_ids": [
+        "OGE12-R003",
+        "OGE12-R012",
+        "OGE12-R014"
+      ],
+      "summary": "Подставлять данные и вычислять значение искомой величины напрямую по формуле."
+    },
+    {
+      "id": "oge12_formula_division",
+      "topic_id": "oge12_topic_formula_rearrangement",
+      "title": "Выразить величину делением",
+      "family_ids": [
+        "OGE12-R001",
+        "OGE12-R002",
+        "OGE12-R005",
+        "OGE12-R011"
+      ],
+      "summary": "Выражать неизвестный множитель делением на остальные известные множители формулы."
+    },
+    {
+      "id": "oge12_temperature_inverse",
+      "topic_id": "oge12_topic_formula_rearrangement",
+      "title": "Обратный перевод температуры",
+      "family_ids": [
+        "OGE12-R004"
+      ],
+      "summary": "Вычесть постоянную, разделить на коэффициент и округлить результат до десятых."
+    },
+    {
+      "id": "oge12_formula_square_root",
+      "topic_id": "oge12_topic_formula_rearrangement",
+      "title": "Выразить величину через корень",
+      "family_ids": [
+        "OGE12-R010"
+      ],
+      "summary": "Извлечь неотрицательный квадратный корень после преобразования формулы энергии."
+    }
+  ],
+  "practice_families": [
+    {
+      "id": "OGE13-Q05",
+      "skill_id": "oge13_q_factored",
+      "status": "practice_only",
+      "generator_version": "0.3.0",
+      "identity": "reverse solution-set recognition"
+    },
+    {
+      "id": "OGE13-Q06",
+      "skill_id": "oge13_q_factored",
+      "status": "practice_only",
+      "generator_version": "0.3.0",
+      "identity": "difference of squares"
+    },
+    {
+      "id": "OGE13-Q07",
+      "skill_id": "oge13_q_full",
+      "status": "practice_only",
+      "generator_version": "0.3.0",
+      "identity": "complete reduced quadratic trinomial"
+    },
+    {
+      "id": "OGE13-Q08",
+      "skill_id": "oge13_q_full",
+      "status": "practice_only",
+      "generator_version": "0.3.0",
+      "identity": "complete non-reduced quadratic trinomial"
+    },
+    {
+      "id": "OGE13-Q09",
+      "skill_id": "oge13_q_discriminant",
+      "status": "practice_only",
+      "generator_version": "0.3.0",
+      "identity": "discriminant cases"
+    },
+    {
+      "id": "OGE13-Q10",
+      "skill_id": "oge13_q_transform",
+      "status": "practice_only",
+      "generator_version": "0.3.0",
+      "identity": "transform to standard form"
+    }
+  ],
+  "audit": {
+    "evidence_policy": "Inspect generator parameters and rendered condition, not family labels alone. Number changes and story nouns are not counted as construction variety.",
+    "dimensions_by_number": {
+      "6": {
+        "evidence": "app/math/generator.py; app/math/registry.py",
+        "varies": "operation, fraction/decimal representation, mixed-number input, composite expression and answer policy",
+        "gap": "Fraction, decimal and mixed-number operations are distinct topic blocks. Within each family the operation and answer format are mostly fixed; vary operand signs, denominators and order only within the tested construction. Equivalent numerator-answer forms remain one fraction skill."
+      },
+      "7": {
+        "evidence": "app/math/numbers.py; app/math/oge07_graph.py",
+        "varies": "rational comparisons and root estimation; text and graph forms",
+        "gap": "Families have narrow fixed target per template; vary signs/bound orientation and values within each verified structure. Several C/N families share equivalent comparison reasoning."
+      },
+      "8": {
+        "evidence": "app/math/oge8.py",
+        "varies": "exponent laws, radical manipulation and identities",
+        "gap": "Each family has a fixed expression law/shape; changing bases alone is weak diversity. Rotate compatible laws and signs only where the verified structure allows; do not merge exponent rules with radical simplification."
+      },
+      "9": {
+        "evidence": "app/math/equations.py",
+        "varies": "linear equations with terms/brackets, quadratic roots, zero product and square-root extraction",
+        "gap": "Linear and quadratic equations are separate topics; zero-product and square-root extraction remain quadratic skills only where the corresponding equation model warrants them. Coefficient changes alone do not add skills."
+      },
+      "10": {
+        "evidence": "app/math/probability.py; app/math/probability_events.py",
+        "varies": "F001 direct favorable/total counts; F002 and F008 complement/remainder; F006 relative frequency; F005 Euler/equal-point families encode union/intersection; F007 disjoint union; F009 overlap; F005 masses/weighted-points sum explicit weights; F005 tree multiplies path branches and sums incompatible paths.",
+        "gap": "Tree paths, event-region selection, direct counts, and weighted sums are distinct operations; family IDs otherwise fix the model. Audit event masks and diagrams, not changed colors, nouns, or counts alone."
+      },
+      "11": {
+        "evidence": "app/math/oge11.py",
+        "varies": "linear, quadratic, inverse-proportion and formula/graph matching; parameter sign/shape",
+        "gap": "The two matching directions are equivalent within one recognition skill. Check whether line/parabola direction, intercepts and reflected branches vary; do not count graph styling as math diversity."
+      },
+      "12": {
+        "evidence": "app/math/formulas.py; atlas/oge12_reference_structures.json",
+        "varies": "R003/R012/R014 direct substitution; R001/R002/R005/R011 inverse isolation by division; R004 subtract/divide with rounding; R010 solve for a nonnegative square root.",
+        "gap": "Each enabled family fixes its formula and target operation. R005 is a sine factor isolated by division, not a separate skill; context/name variation is not algebraic variety. Extend only through enabled/researched structures."
+      },
+      "13": {
+        "evidence": "app/math/inequalities.py; practice interface 0.3.0",
+        "varies": "linear, quadratic sign analysis, systems; practice-only candidates extend reverse recognition, factorization, full trinomials and standard-form transforms",
+        "gap": "Exam-enabled Q01–Q04 are still concentrated on incomplete/factored forms; signs, leading coefficient, boundary inclusion, D=0/D<0 and solution-set shape need structured audit. Practice families must not silently enter confirmed catalog."
+      },
+      "14": {
+        "evidence": "app/math/progressions.py",
+        "varies": "arithmetic/geometric term, arithmetic sum, parameter recovery, threshold; increasing/decreasing sequences",
+        "gap": "Arithmetic and geometric progressions are separate topics. Within a topic, term, sum, parameter recovery and threshold have distinct skills; sign/direction changes are construction parameters, not new topics."
+      },
+      "15": {
+        "evidence": "app/math/oge15_complete.py; app/math/oge15_triangles.py",
+        "varies": "triangle angles, medians, midline/similarity, Pythagoras, trig ratios and area",
+        "gap": "Many families differ in theorem and target; numerical rescaling within one theorem is not a new construction. Coverage remains limited to explicit registered constructions."
+      },
+      "16": {
+        "evidence": "app/math/oge16_circles.py; app/math/oge16_model.py",
+        "varies": "angle/radius, tangent/chord/power, incircle and cyclic/circumscribed quadrilateral relations",
+        "gap": "Family-level theorem is usually fixed. Vary known/unknown segment positions and angle orientation only within oracle-tested configurations; chart image diversity is not sufficient."
+      },
+      "17": {
+        "evidence": "app/math/oge17_models.py; app/math/oge17_generator.py",
+        "varies": "quadrilateral angles/diagonals, area-height and trapezoid midline across registered shapes",
+        "gap": "Several shape-specific families share the same theorem and should map to one skill. Confirm all figure layouts/known elements vary materially, not just labels."
+      },
+      "18": {
+        "evidence": "app/math/oge18.py; app/math/oge18_disks.py",
+        "varies": "grid lengths, polygon areas by decomposition, circle-area ratios, median and midline",
+        "gap": "Lengths and areas are separate topics. Median and midline are length relations; do not merge them with area formulas merely because the same diagrams contain both. Numerically scaled copies are not new constructions."
+      },
+      "19": {
+        "evidence": "app/math/oge19.py; app/math/oge19_scheduler.py",
+        "varies": "six topic pools; true/false propositions, selected count and proposition combinations",
+        "gap": "Statement pool and answer-position balancing are distinct from mathematical coverage. Audit proposition IDs for repeated claims and plausible false statements; mixed pool is not a seventh geometry skill."
+      }
+    },
+    "skill_rationale": {
+      "10": {
+        "oge10_complement_probability": "F002/F008 infer the unlisted complement/remainder count before forming a ratio.",
+        "oge10_probability_rules": "F005 equal points/Euler counts, F007 and F009 select or combine event regions using union/intersection and overlap logic.",
+        "oge10_weighted_events": "F005 Euler masses and weighted points sum non-uniform outcome weights instead of counting outcomes.",
+        "oge10_tree_paths": "F005 tree explicitly multiplies along each path and adds probabilities of disjoint paths."
+      },
+      "12": {
+        "oge12_direct_substitution": "R003/R012/R014 ask for the formula output after substituting known inputs.",
+        "oge12_formula_division": "R001/R002/R005/R011 isolate one multiplicative factor by division; R005 remains grouped because it uses the same algebraic action.",
+        "oge12_temperature_inverse": "R004 subtracts 32, divides by 1.8, then rounds to tenths.",
+        "oge12_formula_square_root": "R010 isolates v² then selects the nonnegative square root."
+      }
+    }
+  }
+}

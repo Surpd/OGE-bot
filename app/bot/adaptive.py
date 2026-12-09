@@ -19,12 +19,23 @@ from app.adaptive.planner import (
     NumberPerformance,
     PlanResult,
     SelectionReason,
+    plan_scoped,
     plan_with_trace,
+    recent_families,
 )
-from app.adaptive.session import BLOCK_SIZE, OPEN_PRACTICE, Session, at_checkpoint
-from app.adaptive.skills import title
+from app.adaptive.practice import practice_catalog, select_families
+from app.adaptive.session import (
+    BLOCK_SIZE,
+    OPEN_PRACTICE,
+    PRACTICE_BLOCK_SIZES,
+    Session,
+    at_checkpoint,
+    block_size,
+)
+from app.adaptive.skills import adaptive_skill_id, title
 from app.adaptive.sources import scenario_variant
 from app.adaptive.store import overview
+from app.adaptive.taxonomy import load_taxonomy, skills_for_number, topics_for_number
 from app.bot.bop_copy import LABELS, reply
 from app.bot.callbacks import answer_callback
 from app.bot.math_layout import Role, TrainingMessage, solution_message
@@ -45,6 +56,12 @@ from app.bot.trainings import BY_NUMBER, PART2_TRAININGS, TRAININGS
 from app.bot.visual_delivery import build_visual, visual_enabled
 from app.bot.visual_models import VisualCard, VisualEntry, VisualPractice, VisualSection
 from app.config import get_settings
+from app.math.inequalities import (
+    PRACTICE_FAMILIES,
+    PRACTICE_GENERATOR_VERSION,
+    SUPPORTED_GENERATOR_VERSIONS,
+)
+from app.math.oge13_scheduler import build_task13_candidate_batch
 from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
@@ -56,7 +73,6 @@ from app.persistence.rotation_history import enabled, story_family_recency
 from app.persistence.scenario_repository import ScenarioPostgresRepository
 
 logger = logging.getLogger(__name__)
-_MORE_TASKS = "Ещё 5 заданий →"
 _CONTINUE_PROMPT = "Хочешь продолжить?"
 
 
@@ -135,8 +151,22 @@ def _story_slots(
 
 
 def generate(
-    skill: str, seen: list[str], *, probability_event: int | None = None,
+    skill: str,
+    seen: list[str],
+    *,
+    probability_event: int | None = None,
+    generator_version: str | None = None,
 ) -> dict[str, Any] | None:
+    if skill in PRACTICE_FAMILIES and generator_version in SUPPORTED_GENERATOR_VERSIONS:
+        assert generator_version is not None
+        candidates = build_task13_candidate_batch(
+            {"recent_fingerprints": seen},
+            secrets.randbits(63),
+            limit=1,
+            family_ids=(skill,),
+            generator_version=generator_version,
+        )
+        return candidates[0] if candidates else None
     number = catalog().get(skill)
     if number is None:
         return None
@@ -272,16 +302,27 @@ def _select(
     )
 
 
+def skill_training_callback(number: int, skill_id: str) -> str | None:
+    for index, skill in enumerate(skills_for_number(number, include_practice=True)):
+        if skill.id == skill_id:
+            return f"train:g:{number}:0:{1 << index}:{BLOCK_SIZE}:0"
+    return None
+
+
 def _recommendation_action(item: SelectionReason) -> tuple[str, str]:
     if item.by_number:
         return f"Тренировать №{item.number}", f"train:number:{item.number}"
+    if item.learning_skill is not None:
+        action = skill_training_callback(item.number, item.learning_skill)
+        if action:
+            return title(item.learning_skill), action
     return title(item.family), f"train:family:{item.family}"
 
 
 def _recommendation_text(item: SelectionReason) -> str:
     if item.by_number:
         return f"{item.reason.capitalize()}. Стоит потренироваться."
-    return f"{title(item.family)} · {item.reason}."
+    return f"{title(item.learning_skill or item.family)} · {item.reason}."
 
 
 def personal_choice_card(item: SelectionReason) -> VisualCard:
@@ -289,7 +330,8 @@ def personal_choice_card(item: SelectionReason) -> VisualCard:
         screen="personal_choice", title="Персональная тренировка",
         subtitle="Первое задание",
         sections=(VisualSection("", (VisualEntry(
-            title(item.family), key=str(item.number), detail=item.reason.capitalize(),
+            title(item.learning_skill or item.family), key=str(item.number),
+            detail=item.reason.capitalize(),
         ),)),),
         personalized=True,
         voice_event="personal_review" if item.reason == "актуальное затруднение" else "",
@@ -366,7 +408,7 @@ async def present(
     strategy = str(row.get("strategy", "personal"))
     if not row["problem"]:
         row = await _issue_task(message, repository, store, row, skills, repeat=repeat)
-    elif strategy == "personal":
+    elif strategy == "personal" and not _scope(row).get("persisted_plan"):
         history, insights = await _learner_inputs(repository, learner)
         scope = _scope(row)
         updated = list(_select(
@@ -386,8 +428,9 @@ async def present(
         "number": "Тренировка по номеру",
         "family": title(json.loads(row["plan"])[row["position"]]),
     }.get(strategy, "Тренировка")
-    if strategy == "number" and (story_label := STORY_NAMES.get(_scope(row).get("story", ""))):
-        mode_name = story_label
+    if strategy == "number":
+        scope = _scope(row)
+        mode_name = _curriculum_title(scope) or STORY_NAMES.get(scope.get("story", ""), mode_name)
     position = f"№{data['number']} — задание {row['position'] + 1}"
     if strategy not in OPEN_PRACTICE:
         position += f" из {len(skills)}"
@@ -428,15 +471,17 @@ async def _issue_task(
         await story_family_recency(repository, store.learner, story_number)
         if story_number and not exact and not repeat else []
     )
+    curriculum = scope.get("eligible_families")
+    legacy_personal = strategy == "personal" and not scope.get("persisted_plan")
     history, insights = (
         await _learner_inputs(repository, store.learner)
-        if not exact and not repeat and (
-            strategy == "personal" or strategy == "number" and not story_number
-        ) else ([], {})
+        if not exact and not repeat and curriculum is None and not story_number
+        and (bool(excluded) or legacy_personal or strategy == "personal" and position == 0)
+        else ([], {})
     )
     exhausted_plan = None
     technical_failure = bool(excluded)
-    attempts = 8
+    attempts = len(curriculum) + 1 if curriculum else 8
     if mixed_options is not None and not repeat:
         attempts = len(mixed_options)
     elif story_number:
@@ -444,6 +489,13 @@ async def _issue_task(
     for _ in range(attempts):  # Search the selected number's available families on mixed retries.
         updated = skills
         reasons: tuple[SelectionReason, ...] = ()
+        if strategy == "personal" and position == 0:
+            reasons = _select(
+                "personal", store.learner, history, insights, size=1,
+                excluded=excluded, seed=str(scope.get("plan_seed", store.learner)),
+            ).reasons
+            if reasons and reasons[0].family != skills[0]:
+                reasons = ()
         if mixed_options is not None:
             if repeat:
                 if skills[position] not in mixed_options:
@@ -458,7 +510,21 @@ async def _issue_task(
                 size=len(skills) - position, seed=str(scope.get("plan_seed", store.learner)),
             )
             updated = [*skills[:position], *rotated]
-        elif not exact and not repeat and (strategy == "personal" or skills[position] in excluded):
+        elif curriculum is not None and not exact and not repeat and skills[position] in excluded:
+            alternatives = {
+                family: scope["number"] for family in curriculum if family not in excluded
+            }
+            key = adaptive_skill_id(skills[position])
+            preferred = {family: number for family, number in alternatives.items()
+                         if adaptive_skill_id(family) == key}
+            selection = plan_scoped(
+                [], preferred or alternatives, size=1, seed=scope["plan_seed"],
+                recent_families=tuple(reversed(skills[:position])),
+            )
+            if not selection.slots:
+                break
+            updated = [*skills[:position], selection.slots[0], *skills[position + 1:]]
+        elif not exact and not repeat and (legacy_personal or skills[position] in excluded):
             selection = _select(
                 strategy, store.learner, history, insights, prefix=skills[:position],
                 excluded=excluded, number=scope.get("number"), size=len(skills),
@@ -474,13 +540,13 @@ async def _issue_task(
         skill = skills[position]
         seen = await store.seen(row["owner"], skill)
         try:
-            preferred = scope.get("probability_event")
-            if type(preferred) is int:
-                candidate = await asyncio.to_thread(
-                    generate, skill, seen, probability_event=preferred,
-                )
-            else:
-                candidate = await asyncio.to_thread(generate, skill, seen)
+            kwargs: dict[str, Any] = {}
+            preferred_event = scope.get("probability_event")
+            if type(preferred_event) is int:
+                kwargs["probability_event"] = preferred_event
+            if skill in PRACTICE_FAMILIES and scope.get("generator_version"):
+                kwargs["generator_version"] = scope["generator_version"]
+            candidate = await asyncio.to_thread(generate, skill, seen, **kwargs)
         except NoFreshScenarioVariant:
             exhausted_plan = skills
             try:
@@ -555,6 +621,170 @@ def _same_pending(current: Any, row: Any, plan: list[str]) -> bool:
     )
 
 
+_PRACTICE_LEVELS = (None, "basic", "intermediate", "advanced")
+_LEVEL_LABELS = ("Все уровни", "Базовый", "Средний", "Продвинутый")
+
+
+def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> dict[str, Any]:
+    topics = topics_for_number(number)
+    skills = skills_for_number(number, include_practice=True)
+    topic_mask, skill_mask, size, level = choice or (0, 0, BLOCK_SIZE, 0)
+    enhanced = number == 13 and get_settings().oge13_practice_enabled
+    if not (0 <= topic_mask < 1 << len(topics) and 0 <= skill_mask < 1 << len(skills)):
+        raise ValueError("invalid curriculum scope")
+    if size not in PRACTICE_BLOCK_SIZES or not 0 <= level < len(_PRACTICE_LEVELS):
+        raise ValueError("invalid practice options")
+    if not enhanced and (size != BLOCK_SIZE or level):
+        raise ValueError("advanced practice options unavailable")
+    topic_ids = [topic.id for index, topic in enumerate(topics) if topic_mask & (1 << index)]
+    skill_ids = [skill.id for index, skill in enumerate(skills) if skill_mask & (1 << index)]
+    if topic_ids and any(skill.topic_id not in topic_ids for skill in skills
+                         if skill.id in skill_ids):
+        raise ValueError("skill outside selected topics")
+    available = practice_catalog(catalog()) if enhanced else catalog()
+    eligible = select_families(
+        available, number=number, topic_ids=topic_ids if not skill_ids else [],
+        skill_ids=skill_ids,
+        level=_PRACTICE_LEVELS[level],
+    )
+    if not eligible:
+        raise ValueError("empty practice")
+    scope: dict[str, Any] = {
+        "number": number, "topic_ids": topic_ids, "skill_ids": skill_ids,
+        "eligible_families": list(eligible), "block_size": size,
+    }
+    if choice is not None and choice != (0, 0, BLOCK_SIZE, 0):
+        scope["practice_choice"] = list(choice)
+    if enhanced:
+        scope["generator_version"] = PRACTICE_GENERATOR_VERSION
+    return scope
+
+
+def _curriculum_title(scope: dict[str, Any]) -> str:
+    if skill_ids := scope.get("skill_ids"):
+        return title(skill_ids[0]) if len(skill_ids) == 1 else "Выбранные навыки"
+    if topic_ids := scope.get("topic_ids"):
+        topic = load_taxonomy().topic(topic_ids[0])
+        return topic.title if len(topic_ids) == 1 and topic else "Выбранные темы"
+    return ""
+
+
+async def _curriculum_plan(
+    store: Session, history: History, scope: dict[str, Any], excluded: list[str], seed: str,
+) -> PlanResult:
+    available = {family: scope["number"] for family in scope["eligible_families"]
+                 if family not in excluded}
+    async with store.pool.acquire() as conn:
+        owner = await conn.fetchval(
+            "SELECT id FROM users WHERE telegram_user_id=$1", store.learner,
+        )
+        recent = await recent_families(conn, owner) if owner else ()
+    return plan_scoped(
+        history, available, size=scope["block_size"], seed=seed, as_of=datetime.now(UTC),
+        recent_families=recent,
+    )
+
+
+def _practice_args(parts: list[str]) -> tuple[int, tuple[int, int, int, int]]:
+    if len(parts) != 5 or any(not part.isdecimal() or len(part) > 8 for part in parts):
+        raise ValueError("invalid practice selection")
+    number, topics, skills, size, level = map(int, parts)
+    if not 6 <= number <= 19:
+        raise ValueError("invalid practice number")
+    practice = topics, skills, size, level
+    _curriculum_scope(number, practice)
+    return number, practice
+
+
+async def _curriculum_picker(
+    message: Message, repository: Any, learner: int, number: int,
+    topic_mask: int = 0, skill_mask: int = 0, level: int = 0,
+) -> None:
+    scope = _curriculum_scope(number, (topic_mask, skill_mask, BLOCK_SIZE, level))
+    history = await overview(repository, learner)
+    state = {skill: value for _, skill, value, _ in history}
+    topics = topics_for_number(number)
+    skills = skills_for_number(number, include_practice=True)
+    available = practice_catalog(catalog()) if scope.get("generator_version") else catalog()
+    active = {adaptive_skill_id(family) for family, n in available.items() if n == number}
+    rows: list[list[InlineKeyboardButton]] = []
+    heading = _curriculum_title(scope) or f"№{number} · {BY_NUMBER[number].title}"
+
+    def open_selection(topics: int, skills: int, difficulty: int = level) -> str:
+        return f"train:c:{number}:{topics}:{skills}:{difficulty}"
+
+    if topic_mask == 0:
+        for index, topic in enumerate(topics):
+            entries = [
+                skill for skill in skills if skill.topic_id == topic.id and skill.id in active
+            ]
+            if not entries:
+                continue
+            confirmed = sum(state.get(item.id) is not None and
+                            state[item.id].stage == Stage.CONFIRMED for item in entries)
+            rows.append([button(f"{topic.title} · закреплено {confirmed}/{len(entries)}",
+                                open_selection(1 << index, 0, 0))])
+        if len(topics) > 1:
+            rows.append([button("Выбрать несколько тем", f"train:u:{number}:0")])
+    else:
+        for index, skill in enumerate(skills):
+            if skill.topic_id not in scope["topic_ids"] or skill.id not in active:
+                continue
+            progress = state.get(skill.id)
+            mark = "✓ " if skill_mask & (1 << index) else ""
+            streak = (
+                f" · серия {progress.practice}/{CURRENT.practice_count}" if progress else ""
+            )
+            rows.append([button(f"{mark}{skill.title}{streak}",
+                                open_selection(topic_mask, skill_mask ^ (1 << index), 0))])
+    label = "Начать тренировку" if topic_mask or skill_mask else f"Весь №{number}"
+    callback_prefix = f"train:g:{number}:{topic_mask}:{skill_mask}"
+    rows.insert(0, [button(label, f"{callback_prefix}:{BLOCK_SIZE}:{level}")])
+    if scope.get("generator_version"):
+        if topic_mask or skill_mask:
+            sizes = [size for size in PRACTICE_BLOCK_SIZES if size != BLOCK_SIZE]
+            rows.append([button(f"{size} задания" if size < 5 else f"{size} заданий",
+                                f"{callback_prefix}:{size}:{level}")
+                         for size in sizes])
+        levels = []
+        for candidate, name in enumerate(_LEVEL_LABELS):
+            try:
+                _curriculum_scope(number, (topic_mask, skill_mask, BLOCK_SIZE, candidate))
+            except ValueError:
+                continue
+            active_label = f"✓ {name}" if candidate == level else name
+            levels.append(button(active_label, open_selection(topic_mask, skill_mask, candidate)))
+        if len(levels) > 1:
+            rows.extend(levels[index:index + 2] for index in range(0, len(levels), 2))
+    rows.append([button("↩ Назад", f"train:area:{number}" if topic_mask else "train:areas")])
+    await send_text(message, repository, heading, reply_markup=InlineKeyboardMarkup(
+        inline_keyboard=rows,
+    ), user_id_override=learner)
+
+
+async def _topic_multiselect(
+    message: Message, repository: Any, learner: int, number: int, mask: int,
+) -> None:
+    topics = topics_for_number(number)
+    if not topics or not 0 <= mask < 1 << len(topics):
+        raise ValueError("invalid topic selection")
+    rows = []
+    for index, topic in enumerate(topics):
+        bit = 1 << index
+        try:
+            _curriculum_scope(number, (bit, 0, BLOCK_SIZE, 0))
+        except ValueError:
+            continue
+        label = f"✓ {topic.title}" if mask & bit else topic.title
+        rows.append([button(label, f"train:u:{number}:{mask ^ bit}")])
+    if mask:
+        rows.append([button("Продолжить", f"train:c:{number}:{mask}:0:0")])
+    rows.append([button("↩ Назад", f"train:area:{number}")])
+    await send_text(message, repository, "Выбери темы", reply_markup=InlineKeyboardMarkup(
+        inline_keyboard=rows,
+    ), user_id_override=learner)
+
+
 def _mode_plan(
     strategy: str,
     learner: int,
@@ -582,18 +812,28 @@ def _mode_plan(
 
 def _requested_mode(
     row: Any, strategy: str, number: int | None, family: str | None, story: str | None = None,
+    practice: tuple[int, int, int, int] | None = None,
 ) -> bool:
     if str(row["strategy"]) != strategy:
         return False
     scope = _scope(row)
     if strategy == "number":
-        return scope.get("number") == number and scope.get("story") == story
+        return (
+            scope.get("number") == number and scope.get("story") == story
+            and scope.get("practice_choice") == (
+                list(practice) if practice is not None and practice != (0, 0, BLOCK_SIZE, 0)
+                else None
+            )
+        )
     return strategy != "family" or scope.get("family") == family
 
 
 def _switch_callback(
     strategy: str, number: int | None, family: str | None, story: str | None = None,
+    practice: tuple[int, int, int, int] | None = None,
 ) -> str:
+    if practice is not None:
+        return "train:x:g:" + ":".join(map(str, (number, *practice)))
     if strategy == "number" and story is not None:
         return f"train:x:s:{number}:{story}"
     codes = {"personal": "p", "mixed": "m", "number": "n", "family": "f"}
@@ -609,10 +849,19 @@ async def start(
     number: int | None = None,
     family: str | None = None,
     story: str | None = None,
+    practice: tuple[int, int, int, int] | None = None,
 ) -> None:
     if not get_settings().oge_adaptive_enabled or not message.from_user:
         return
     learner = message.from_user.id
+    curriculum: dict[str, Any] = {}
+    if strategy == "number" and number is not None and 6 <= number <= 19:
+        try:
+            curriculum = _curriculum_scope(number, practice)
+        except ValueError:
+            await send_text(message, repository, "Для этого выбора пока нет доступных задач.",
+                            reply_markup=family_area_keyboard(number), user_id_override=learner)
+            return
     if strategy == "personal" and not await repository.personal_enabled(learner):
         await send_text(
             message,
@@ -625,7 +874,9 @@ async def start(
     pool = getattr(repository, "_pool", None)
     store = Session(repository, learner) if pool is not None else None
     current = await store.current() if store else None
-    if current is not None and not _requested_mode(current, strategy, number, family, story):
+    if current is not None and not _requested_mode(
+        current, strategy, number, family, story, practice,
+    ):
         personal_available = await repository.personal_enabled(learner)
         current_name = {
             "personal": "персональная",
@@ -635,7 +886,7 @@ async def start(
         }.get(str(current["strategy"]), "короткая")
         rows = [
             [button("Завершить и переключиться", _switch_callback(
-                strategy, number, family, story,
+                strategy, number, family, story, practice,
             ))],
             [button("↩ К тренировкам", "train:hub")],
         ]
@@ -662,13 +913,18 @@ async def start(
             await story_family_recency(repository, learner, number)
             if story_number and number is not None else []
         )
-        plan_seed = str(learner) if strategy == "personal" else secrets.token_hex(8)
+        plan_seed = secrets.token_hex(8)
         mixed_catalog = catalog() if strategy == "mixed" else None
-        skills = [] if mixed_catalog else _mode_plan(
-            strategy, learner, history, insights, number=number, family=family,
-            excluded=await store.excluded_for_learner(), seed=plan_seed,
-            story=story, recent_story=recent_story,
-        )
+        excluded = await store.excluded_for_learner()
+        if curriculum:
+            selection = await _curriculum_plan(store, history, curriculum, excluded, plan_seed)
+            skills = list(selection.slots)
+            curriculum["selection_reasons"] = [reason.reason for reason in selection.reasons]
+        else:
+            skills = [] if mixed_catalog else _mode_plan(
+                strategy, learner, history, insights, number=number, family=family,
+                excluded=excluded, seed=plan_seed, story=story, recent_story=recent_story,
+            )
         if not skills and not mixed_catalog:
             await send_text(
                 message,
@@ -683,7 +939,10 @@ async def start(
         )
         if story is not None:
             scope["story"] = story
+        scope.update(curriculum)
         scope["plan_seed"] = plan_seed
+        if strategy == "personal":
+            scope["persisted_plan"] = True
         if mixed_catalog:
             await store.start(skills, strategy=strategy, scope=scope, mixed_catalog=mixed_catalog)
         else:
@@ -1126,7 +1385,7 @@ def _result_training_name(row: Any) -> str:
         return title(family)
     if strategy == "number" and (number := scope.get("number")):
         registered = BY_NUMBER.get(number)
-        name = STORY_NAMES.get(scope.get("story", "")) or (
+        name = _curriculum_title(scope) or STORY_NAMES.get(scope.get("story", "")) or (
             registered.title if registered else "Практические задания"
         )
         return f"№{number} · {name}"
@@ -1171,14 +1430,15 @@ def _checkpoint_button(message: Message, problem_id: Any) -> InlineKeyboardButto
 
 async def checkpoint(message: Message, repository: Any, store: Session, row: Any) -> None:
     completed = row["position"] + 1
-    start_position = completed - BLOCK_SIZE
+    start_position = completed - block_size(row)
     deltas = await store.summary_deltas(row["id"], from_position=start_position)
     totals = await store.totals(row["id"], from_position=start_position)
     positions = f"Задания {start_position + 1}–{completed}"
     visual_active = visual_enabled("training_result", message, store.learner)
     pid = row["problem"]
     rows = [
-        [button(_MORE_TASKS if visual_active else "➡ Продолжить", f"ad:continue:{pid}"),
+        [button(f"Ещё {block_size(row)} заданий →" if visual_active else "➡ Продолжить",
+                f"ad:continue:{pid}"),
          button("Завершить", f"ad:finish:{pid}")],
     ]
     card = None
@@ -1403,6 +1663,10 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
             if number not in catalog().values():
                 await answer_callback(cb, "Этот номер пока недоступен.")
                 return
+            if number >= 6:
+                await _curriculum_picker(actor_message, repository, learner, number)
+                await answer_callback(cb)
+                return
             choice = "сюжет" if number <= 5 else "конкретный тип"
             visual_screen = "stories" if number <= 5 else "types"
             keyboard = family_area_keyboard(number, page)
@@ -1453,11 +1717,41 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                 return
             await store.start([])
             await present(actor_message, repository, learner)
+        elif action in {"c", "u"}:
+            try:
+                args = parts[2:]
+                if (action == "c" and len(args) != 4 or action == "u" and len(args) != 2
+                        or any(not arg.isdecimal() or len(arg) > 8 for arg in args)):
+                    raise ValueError("invalid practice selection")
+                selected, *options = map(int, args)
+                if not 6 <= selected <= 19:
+                    raise ValueError("invalid practice number")
+                picker = _curriculum_picker if action == "c" else _topic_multiselect
+                await picker(actor_message, repository, learner, selected, *options)
+            except ValueError:
+                await answer_callback(cb, "Для этого выбора пока нет доступных задач.")
+                return
+        elif action == "g":
+            try:
+                selected, practice_choice = _practice_args(parts[2:])
+            except ValueError:
+                await answer_callback(cb, "Для этого выбора пока нет доступных задач.")
+                return
+            await start(actor_message, repository, strategy="number", number=selected,
+                        practice=practice_choice)
         elif action == "number" and len(parts) == 3 and parts[2].isdigit():
             await start(actor_message, repository, strategy="number", number=int(parts[2]))
         elif action == "family" and len(parts) == 3:
             await start(actor_message, repository, strategy="family", family=parts[2])
-        elif action == "x" and len(parts) in {3, 4, 5}:
+        elif action == "x" and (len(parts) in {3, 4, 5} or parts[2:3] == ["g"]):
+            requested_practice = None
+            if parts[2] == "g":
+                try:
+                    selected, requested_practice = _practice_args(parts[3:])
+                except ValueError:
+                    await answer_callback(cb, "Для этого выбора пока нет доступных задач.")
+                    return
+                parts = ["train", "x", "n", str(selected)]
             requested_strategy = {
                 "p": "personal", "m": "mixed", "n": "number", "f": "family", "s": "number",
             }.get(
@@ -1511,6 +1805,7 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
             await start(
                 actor_message, repository, strategy=requested_strategy,
                 number=requested_number, family=requested_family, story=requested_story,
+                practice=requested_practice,
             )
         else:
             await answer_callback(cb, "Это направление недоступно.")
@@ -1566,18 +1861,35 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
             await story_family_recency(repository, learner, practice_number)
             if story_number and practice_number is not None else []
         )
-        next_block = _mode_plan(
-            strategy, learner, history, insights, number=practice_number,
-            family=scope.get("family"), seed=secrets.token_hex(8),
-            story=scope.get("story"), recent_story=recent_story,
+        next_seed = secrets.token_hex(8)
+        next_reasons = None
+        if scope.get("eligible_families"):
+            selection = await _curriculum_plan(
+                store, history, scope, await store.excluded_for_learner(), next_seed,
+            )
+            next_block = list(selection.slots)
+            next_reasons = [reason.reason for reason in selection.reasons]
+        else:
+            next_block = _mode_plan(
+                strategy, learner, history, insights, number=practice_number,
+                family=scope.get("family"), seed=next_seed,
+                story=scope.get("story"), recent_story=recent_story,
+            )
+        if not next_block:
+            await answer_callback(cb, "Нет свежих задач для продолжения тренировки.")
+            return
+        planning: dict[str, Any] = (
+            {"next_reasons": next_reasons, "next_seed": next_seed} if next_reasons else {}
         )
         result = await store.act(
             row["problem"], row["prompt"], action, session_id=row["id"],
             position=row["position"], revision=row["revision"], next_block=next_block,
+            **planning,
         )
         if result == "next":
             old_button = _checkpoint_button(cb.message, row["problem"])
-            if (old_button and old_button.text == _MORE_TASKS) or visual_enabled(
+            checkpoint_label = f"Ещё {block_size(row)} заданий →"
+            if (old_button and old_button.text == checkpoint_label) or visual_enabled(
                 "training_result", cb.message, learner,
             ):
                 try:
@@ -1585,11 +1897,6 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                 except (TelegramAPIError, OSError) as error:
                     logger.info("checkpoint_markup_edit_failed type=%s", type(error).__name__)
             await present(cb.message, repository, learner)
-        elif not next_block:
-            await answer_callback(
-                cb, "Сейчас это направление недоступно. Можно завершить тренировку.",
-            )
-            return
     elif action == "menu":
         result = await store.act(
             row["problem"], row["prompt"], "menu", session_id=row["id"],
@@ -1646,7 +1953,7 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                 if action == "finish" and at_checkpoint(row) else None
             )
             edit_existing = old_button is not None and (
-                old_button.text == _MORE_TASKS
+                old_button.text == f"Ещё {block_size(row)} заданий →"
                 or visual_enabled("training_result", cb.message, learner)
             )
             await completion(

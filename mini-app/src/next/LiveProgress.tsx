@@ -3,7 +3,7 @@ import { MetricRail } from "./ArenaPresentation";
 import type { Bootstrap } from "./api";
 import { ArrowRight, ProductIcon } from "./icons";
 import {
-  practiceContext, practiceHash, practiceNodes, summarizeNode,
+  evidenceFor, practiceContext, practiceHash, practiceNodes, summarizeNode,
   type PracticeNode,
 } from "./practice-model";
 import {
@@ -97,7 +97,7 @@ function Mastery({ territories, progress, nodes, selected, clear }: {
 }) {
   const priority = { reopened: 3, gap: 3, check: 1 } as Record<string, number>;
   const needsWork = nodes.flatMap((node) => node.families
-    .map((family) => ({ node, family, state: progress.families[family.id] }))
+    .map((family) => ({ node, family, state: evidenceFor(progress, family.id) ?? { stage: "unchecked", attempts: 0 } }))
     .filter(({ family, state }) => family.available && state && priority[state.stage]))
     .sort((a, b) => priority[b.state.stage] - priority[a.state.stage] || b.state.attempts - a.state.attempts)
     .slice(0, 5);
@@ -122,7 +122,7 @@ function Mastery({ territories, progress, nodes, selected, clear }: {
     </section>}
     <section className="lp-card" aria-labelledby="lp-types-title">
       <header className="lp-section-head">
-        <h2 id="lp-types-title">{selected ? selected.title : "Номера и типы"}</h2>
+        <h2 id="lp-types-title">{selected ? selected.title : "Номера и навыки"}</h2>
         {selected && <button className="lp-link" onClick={clear} type="button">Все номера</button>}
       </header>
       <div className="lp-types">
@@ -131,7 +131,7 @@ function Mastery({ territories, progress, nodes, selected, clear }: {
           const isWritten = (node.number ?? 0) >= 20;
           const subtypes = progress.written?.[node.id]?.subtypes;
           const families = node.families.filter(({ available, id, title }) => available
-            || !!progress.families[id]
+            || !!evidenceFor(progress, id)
             || (isWritten && subtypes?.some((row) => (row.subtype_id ?? row.id) === id || row.title === title)));
           return <details key={node.id} open={selected ? true : undefined}>
             <summary data-status={summarizeNode(node, progress).status}><span className="sport-topic-no">{node.number ?? "1–5"}</span><span><strong>{node.title}</strong>
@@ -139,9 +139,21 @@ function Mastery({ territories, progress, nodes, selected, clear }: {
             {metrics && metrics.answered_tasks > 0 && <p className="lp-detail-metric">
               Верно: {metrics.correct}/{metrics.answered_tasks} · с первой попытки: {metrics.first_correct}
             </p>}
-            {families.length ? <ul>
+            {node.topics ? node.topics.map((topic) => {
+              const members = families.filter((family) => topic.skills.some(({ id }) => id === family.id));
+              const confirmed = members.filter(({ id }) => evidenceFor(progress, id)?.stage === "confirmed").length;
+              return <details key={topic.id}>
+                <summary><span><strong>{topic.title}</strong><small>Закреплено {confirmed} из {members.length}</small></span></summary>
+                <ul>{members.map((family) => {
+                  const state = evidenceFor(progress, family.id);
+                  return <li key={family.id}><span>{family.title}</span>
+                    <small>{stageLabels[state?.stage ?? "unchecked"]}{!!state?.practice && ` · ${state.practice} из ${state.target} подряд`}</small>
+                  </li>;
+                })}</ul>
+              </details>;
+            }) : families.length ? <ul>
               {families.map((family) => {
-                const state = progress.families[family.id];
+                const state = evidenceFor(progress, family.id);
                 const grade = subtypes?.find((row) => (row.subtype_id ?? row.id) === family.id || row.title === family.title);
                 const status = isWritten
                   ? grade?.first_graded ? `${grade.first_full}/${grade.first_graded} первых работ на 2 балла` : "Нет оценённых работ"

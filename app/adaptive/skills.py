@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
+from app.adaptive.taxonomy import get_skill, load_taxonomy, skill_for_family
 from app.math.first_rotation import topics
 from app.persistence.part2_bank import ATLAS
 from app.persistence.training_insights import family_name
@@ -78,7 +79,26 @@ def written() -> dict[str, dict[str, object]]:
 
 
 @lru_cache(maxsize=512)
+def adaptive_skill_id(family: str) -> str:
+    skill = skill_for_family(family)
+    return skill.id if skill else family
+
+
+@lru_cache(maxsize=512)
+def related_families(family: str) -> tuple[str, ...]:
+    skill = skill_for_family(family)
+    if not skill:
+        return (family,)
+    practice = tuple(item.id for item in load_taxonomy().practice_families
+                     if item.skill_id == skill.id)
+    return skill.family_ids + practice
+
+
+@lru_cache(maxsize=512)
 def title(skill: str) -> str:
+    learning_skill = get_skill(skill)
+    if learning_skill:
+        return learning_skill.title
     if skill in _STUDENT_OVERRIDES:
         return _STUDENT_OVERRIDES[skill]
     if skill in _STORIES:
