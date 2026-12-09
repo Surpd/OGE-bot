@@ -276,7 +276,10 @@ def progress_keyboard(
         )
         available = insights.get("available_families", {})
         practice = [
-            _button(f"Тренировать тип {index}", available[row["family_id"]])
+            _button(
+                f"Тренировать {'навык' if insights.get('grouped_skills') else 'тип'} {index}",
+                available[row["family_id"]],
+            )
             for index, row in enumerate(families, start=start + 1)
             if row["family_id"] in available
         ]
@@ -541,8 +544,13 @@ def _number_card(
         )
         for index, row in enumerate(visible, start=offset + 1)
     )
+    family_heading = "Навыки" if insights.get("grouped_skills") else "Типы задач"
     family_section = (
-        (VisualSection("" if families_only else "Типы задач", entries),) if entries else ()
+        (VisualSection(
+            "" if families_only else family_heading,
+            entries,
+            layout="compact" if insights.get("grouped_skills") else "list",
+        ),) if entries else ()
     )
     # A single visible gap/reopened row is the diagnosed target of this comment.
     repeated_gaps = [row for row in visible if row.get("diagnosis_key") in {"gap", "reopened"}]
@@ -550,7 +558,7 @@ def _number_card(
     if families_only:
         total = len(_number_families(insights, number))
         return VisualCard(
-            "number_progress", f"№{number} · Типы задач", _number_title(number),
+            "number_progress", f"№{number} · {family_heading}", _number_title(number),
             sections=family_section,
             note=f"Типы {offset + 1}–{offset + len(visible)} из {total}" if visible else "",
             voice_event=voice_event,
@@ -558,12 +566,21 @@ def _number_card(
 
     values = insights["numbers"].get(number, {})
     answered = values.get("answered_tasks", 0)
-    metrics = [
-        VisualMetric(f"{values.get('correct', 0)}/{answered}", "Верно"),
-        VisualMetric(success_label(values), "Успешность"),
-    ]
-    if "independent_count" in insights:
-        metrics.append(VisualMetric(str(insights["independent_count"]), "Новых самостоятельно"))
+    metrics = [VisualMetric(f"{values.get('correct', 0)}/{answered}", "Верно")]
+    if insights.get("grouped_skills"):
+        metrics[0] = VisualMetric(
+            f"{values.get('correct', 0)}/{answered} · {success_label(values)}",
+            "Верно · успешность",
+        )
+    else:
+        metrics.append(VisualMetric(success_label(values), "Успешность"))
+        if "independent_count" in insights:
+            metrics.append(VisualMetric(
+                str(insights["independent_count"]), "Новых самостоятельно",
+            ))
+    if "confirmed_skills" in insights:
+        skills = f"{insights['confirmed_skills']}/{insights['available_skill_count']}"
+        metrics.append(VisualMetric(skills, "Навыков закреплено"))
     sections = []
     if answered:
         attempt_line = (
@@ -582,6 +599,8 @@ def _number_card(
             VisualEntry(attempt_line), VisualEntry(assistance_line),
         ), layout="compact"))
     activity = f"Выдано {values.get('issued', 0)} · Пропущено {values.get('skipped', 0)}"
+    if insights.get("grouped_skills") and "independent_count" in insights:
+        activity += f" · Самостоятельно {insights['independent_count']}"
     if values.get("hints_used") or values.get("solutions_viewed"):
         activity += (
             f" · Подсказки {values.get('hints_used', 0)} · "
@@ -612,10 +631,12 @@ async def _include_family_states(
     insights: dict[str, Any], repository: Any, user_id: int, number: int,
 ) -> None:
     from app.adaptive.engine import State, family_status
-    from app.adaptive.skills import title
+    from app.adaptive.practice import practice_catalog
+    from app.adaptive.skills import adaptive_skill_id, title
     from app.adaptive.store import overview
-    from app.bot.adaptive import catalog
+    from app.bot.adaptive import catalog, skill_training_callback
     from app.config import get_settings
+    from app.persistence.training_insights import METRICS
 
     adaptive_enabled = get_settings().oge_adaptive_enabled
     states = (
@@ -624,6 +645,32 @@ async def _include_family_states(
     )
     rows = {r["family_id"]: r for r in insights["families"] if r["number"] == number}
     available = {family for family, position in catalog().items() if position == number}
+    actions: dict[str, str] = {}
+    if adaptive_enabled and 6 <= number <= 19:
+        states = {adaptive_skill_id(family): state for family, state in states.items()}
+        available = {
+            adaptive_skill_id(family) for family, position in practice_catalog(catalog()).items()
+            if position == number
+        }
+        merged: dict[str, dict[str, Any]] = {}
+        for family, row in rows.items():
+            skill = adaptive_skill_id(family)
+            target = merged.setdefault(skill, {
+                "family_id": skill, "number": number, **dict.fromkeys(METRICS, 0),
+            })
+            for metric in METRICS:
+                target[metric] += row.get(metric, 0)
+        insights["families"] = [
+            row for row in insights["families"] if row["number"] != number
+        ] + list(merged.values())
+        rows = merged
+        insights["grouped_skills"] = True
+        insights["confirmed_skills"] = sum(
+            skill in states and states[skill].stage == "confirmed" for skill in available
+        )
+        insights["available_skill_count"] = len(available)
+        actions = {skill: action for skill in available
+                   if (action := skill_training_callback(number, skill))}
     if adaptive_enabled:
         insights["independent_count"] = sum(state.independent_count for state in states.values())
         insights["open_gaps"] = sum(state.opened > state.closed for state in states.values())
@@ -631,7 +678,7 @@ async def _include_family_states(
         insights["closed_gaps"] = sum(
             state.closed > 0 and state.opened == state.closed for state in states.values()
         )
-        insights["available_families"] = {
+        insights["available_families"] = actions if insights.get("grouped_skills") else {
             family: f"train:family:{family}" for family in available
         }
     elif number > 5:
@@ -698,6 +745,11 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
                     f"На закреплении: {insights.get('in_practice', 0)} · "
                     f"Закрыто: {insights.get('closed_gaps', 0)}"
                 )
+        if "confirmed_skills" in insights:
+            lines.append(
+                f"Закреплено навыков: {insights['confirmed_skills']} "
+                f"из {insights['available_skill_count']}"
+            )
         if int(answered) < MIN_ANSWERED_SAMPLE:
             lines.append(
                 f"Данных недостаточно для оценки: нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
@@ -718,7 +770,7 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
                 f"Открыто разборов: {values.get('solutions_viewed', 0)}"
             )
         if families:
-            lines.extend(("", "Типы задач"))
+            lines.extend(("", "Навыки" if insights.get("grouped_skills") else "Типы задач"))
             lines.extend(_family_line(i, row) for i, row in enumerate(families, start=1))
         return "\n".join(lines)
     if section == "family" and len(parts) >= 2:
@@ -727,7 +779,8 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
         families = _number_families(insights, number)
         page_size = int(insights.get("family_page_size", PAGE_SIZE))
         visible = _visible_families(insights, number, full=True, offset=offset, limit=page_size)
-        lines = [f"№{number} · Типы задач", ""]
+        label = "Навыки" if insights.get("grouped_skills") else "Типы задач"
+        lines = [f"№{number} · {label}", ""]
         lines.extend(_family_line(i, row) for i, row in enumerate(visible, start=offset + 1))
         if len(families) > page_size:
             lines.append(f"\nТипы {offset + 1}–{offset + len(visible)} из {len(families)}")

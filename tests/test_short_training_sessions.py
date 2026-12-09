@@ -137,6 +137,7 @@ async def test_exhausted_similar_does_not_consume_a_position(bank_pool):
 async def test_summary_keeps_position_delta_when_same_family_changes_elsewhere(bank_pool):
     """A later ordinary event must not become the personal session's reported change."""
     from app.adaptive.session import Session
+    from app.adaptive.skills import adaptive_skill_id
     from app.adaptive.store import sync
     from app.persistence.repository import PostgresRepository
 
@@ -164,9 +165,12 @@ async def test_summary_keeps_position_delta_when_same_family_changes_elsewhere(b
         await sync(conn, row["owner"], rebuild=True)
     deltas = await session.summary_deltas(row["id"])
     assert deltas
+    skill = adaptive_skill_id(family)
+    assert deltas[-1]["skill"] == skill
     current = await bank_pool.fetchval(
-        "SELECT state FROM adaptive_skills WHERE owner=$1 AND skill=$2", row["owner"], family
+        "SELECT state FROM adaptive_skills WHERE owner=$1 AND skill=$2", row["owner"], skill
     )
+    assert current is not None
     current = json.loads(current) if isinstance(current, str) else current
     personal_after = deltas[-1]["after_state"]
     if isinstance(personal_after, str):

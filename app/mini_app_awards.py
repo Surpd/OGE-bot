@@ -7,6 +7,8 @@ from uuid import UUID
 
 import asyncpg
 
+from app.adaptive.practice import practice_catalog
+from app.adaptive.skills import adaptive_skill_id
 from app.mini_app_league import MOSCOW, TIERS
 
 TARGETS = {
@@ -156,10 +158,12 @@ async def territory_awards(
     )
     dates = {row["skill"]: (row["at"], row["session_id"]) for row in confirmed}
     awards = {}
+    families = practice_catalog(catalog())
     for area, numbers in TERRITORIES.items():
-        families = {skill for skill, number in catalog().items() if number in numbers}
-        if families and families.issubset(dates):
-            last = max(families, key=lambda skill: (dates[skill][0], skill))
+        skills = {adaptive_skill_id(family) for family, number in families.items()
+                  if number in numbers}
+        if skills and skills.issubset(dates):
+            last = max(skills, key=lambda skill: (dates[skill][0], skill))
             awards[f"territory-{area}"] = dates[last]
     return awards
 

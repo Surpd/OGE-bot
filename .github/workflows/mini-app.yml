@@ -73,7 +73,7 @@ jobs:
         working-directory: mini-app
       - name: Browser to isolated PostgreSQL
         run: |
-          uv run python -m scripts.run_mini_app_local --database-url postgresql://postgres:postgres@localhost:5432/mini_app_test --port 8019 > /tmp/mini-app-test.log 2>&1 &
+          OGE13_PRACTICE_ENABLED=true uv run python -m scripts.run_mini_app_local --database-url postgresql://postgres:postgres@localhost:5432/mini_app_test --port 8019 > /tmp/mini-app-test.log 2>&1 &
           trap 'kill $!' EXIT
           for i in {1..120}; do
             if curl -fsS http://127.0.0.1:8019/next.html > /dev/null; then break; fi

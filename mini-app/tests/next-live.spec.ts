@@ -5,12 +5,7 @@ import type { ServerSolveSession } from "../src/next/server-solve";
 
 const origin = process.env.MINI_APP_LIVE_URL;
 test.skip(!origin, "Требуется изолированный локальный сервер с PostgreSQL");
-test("ученик открывает реальное задание, сохраняет черновик и завершает занятие", async ({
-  page,
-  request,
-}) => {
-  if (!origin || !["localhost", "127.0.0.1"].includes(new URL(origin).hostname))
-    throw Error("Требуется локальный стенд");
+function signedLearner() {
   const user = randomInt(1, 2 ** 40);
   const fields = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000)),
@@ -27,7 +22,16 @@ test("ученик открывает реальное задание, сохр�
     "hash",
     createHmac("sha256", secret).update(message).digest("hex"),
   );
-  const auth = fields.toString();
+  return fields.toString();
+}
+
+test("ученик открывает реальное задание, сохраняет черновик и завершает занятие", async ({
+  page,
+  request,
+}) => {
+  if (!origin || !["localhost", "127.0.0.1"].includes(new URL(origin).hostname))
+    throw Error("Требуется локальный стенд");
+  const auth = signedLearner();
   await page.addInitScript((value) => {
     let back: (() => void) | undefined;
     window.Telegram = { WebApp: {
@@ -115,4 +119,35 @@ test("ученик открывает реальное задание, сохр�
   const box = await medal.locator("img").boundingBox(),
     label = await medal.locator("b").boundingBox();
   expect(box!.y + box!.height).toBeLessThanOrEqual(label!.y + 1);
+});
+
+test("№13 открывает квадратные неравенства по выбранному уровню и продолжает план", async ({ page }) => {
+  if (!origin || !["localhost", "127.0.0.1"].includes(new URL(origin).hostname))
+    throw Error("Требуется локальный стенд");
+  await page.addInitScript((auth) => {
+    window.Telegram = { WebApp: { initData: auth } };
+  }, signedLearner());
+  await page.goto(origin + "/next.html?mode=server#practice?node=13");
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByText("Квадратные неравенства", { exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: /Квадратные неравенства/ }).click();
+  await sheet.getByLabel("Уровень квадратных неравенств").selectOption("basic");
+  await sheet.getByLabel("Заданий", { exact: true }).selectOption("3");
+  const start = page.waitForResponse((response) =>
+    response.request().method() === "POST" && response.url().endsWith("/api/mini-app/v1/sessions"),
+  );
+  await sheet.getByRole("button", { name: "Начать", exact: true }).click();
+  const response = await start;
+  expect(response.ok()).toBe(true);
+  const first: ServerSolveSession = await response.json();
+  expect(first.count).toBe(3);
+  expect(["OGE13-Q01", "OGE13-Q04", "OGE13-Q06", "OGE13-Q07"]).toContain(first.item?.family_id);
+  await expect(page.getByRole("heading", { name: first.item!.title })).toBeVisible();
+  const resumed = page.waitForResponse((response) =>
+    response.url().endsWith("/api/mini-app/v1/bootstrap"),
+  );
+  await page.reload();
+  const restored = await (await resumed).json();
+  expect(restored.active_session?.item?.id).toBe(first.item?.id);
+  expect(restored.active_session?.count).toBe(first.count);
 });

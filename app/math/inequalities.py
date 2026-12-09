@@ -13,13 +13,21 @@ from fractions import Fraction
 from typing import cast
 from uuid import NAMESPACE_URL, uuid5
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from app.math.answer_policy import AnswerFormat, AnswerPolicy
+from app.math.diagram_font import diagram_font
 
 LEGACY_GENERATOR_VERSION = "0.2.0"
 GENERATOR_VERSION = "0.2.1"
-SUPPORTED_GENERATOR_VERSIONS = frozenset({LEGACY_GENERATOR_VERSION, GENERATOR_VERSION})
+PRACTICE_GENERATOR_VERSION = "0.3.0"
+SUPPORTED_GENERATOR_VERSIONS = frozenset(
+    {
+        LEGACY_GENERATOR_VERSION,
+        GENERATOR_VERSION,
+        PRACTICE_GENERATOR_VERSION,
+    }
+)
 ENABLED_FAMILIES: tuple[str, ...] = (
     "OGE13-L01",
     "OGE13-L02",
@@ -42,7 +50,13 @@ FAMILIES = (
     "OGE13-S02",
     "OGE13-S03",
 )
-ALL_FAMILIES = FAMILIES
+PRACTICE_FAMILIES = (*FAMILIES, *(f"OGE13-Q{i:02d}" for i in range(5, 11)))
+PRACTICE_LEVELS = {
+    "basic": ("OGE13-Q01", "OGE13-Q04", "OGE13-Q06", "OGE13-Q07"),
+    "intermediate": ("OGE13-Q02", "OGE13-Q03", "OGE13-Q04", "OGE13-Q05", "OGE13-Q07", "OGE13-Q08"),
+    "advanced": ("OGE13-Q05", "OGE13-Q08", "OGE13-Q09", "OGE13-Q10"),
+}
+ALL_FAMILIES = PRACTICE_FAMILIES
 REFERENCE_IDS = {
     "OGE13-L01": ("311409", "338590"),
     "OGE13-L02": ("314612", "107"),
@@ -123,7 +137,7 @@ class InequalityProblem:
         return parse_answer(self, answer) == self.correct_option_number
 
     def to_snapshot(self) -> dict[str, object]:
-        return {
+        snapshot: dict[str, object] = {
             "problem_id": self.problem_id,
             "seed": self.seed,
             "generator_version": self.generator_version,
@@ -147,6 +161,13 @@ class InequalityProblem:
             "content_provenance": "generated_analogue",
             "rendering_version": "svg-line-2",
         }
+        if self.generator_version == PRACTICE_GENERATOR_VERSION:
+            snapshot.update(
+                content_provenance="authored_practice",
+                content_mode="extended_practice",
+                choice_layout="reverse_graph" if self.family_id == "OGE13-Q05" else "text",
+            )
+        return snapshot
 
 
 def _interval_snapshot(item: Interval) -> dict[str, object]:
@@ -215,18 +236,12 @@ def _solution_steps(condition: str, family_id: str, solution: IntervalSet) -> tu
         division_relation = relation
         sign_note = "знак сохраняется"
         if coefficient < 0:
-            division_relation = {"<": ">", "<=": ">=", ">": "<", ">=": "<="}[
-                relation
-            ]
+            division_relation = {"<": ">", "<=": ">=", ">": "<", ">=": "<="}[relation]
             sign_note = "знак меняется"
         if independent_solve(condition, family_id) != solution:
             raise ValueError("Linear solution steps do not match the visible inequality")
         coefficient_text = (
-            "x"
-            if coefficient == 1
-            else "-x"
-            if coefficient == -1
-            else f"{_display(coefficient)}x"
+            "x" if coefficient == 1 else "-x" if coefficient == -1 else f"{_display(coefficient)}x"
         )
         divisor_note = "<0" if coefficient < 0 else ">0"
         return (
@@ -257,8 +272,7 @@ def _solution_steps(condition: str, family_id: str, solution: IntervalSet) -> tu
             raise ValueError("Quadratic explanation does not match visible condition")
         sign_regions = (
             f"(−∞;{_display(left_root)}): {'+' if outside_sign > 0 else '−'}",
-            f"({_display(left_root)};{_display(right_root)}): "
-            f"{'+' if inside_sign > 0 else '−'}",
+            f"({_display(left_root)};{_display(right_root)}): {'+' if inside_sign > 0 else '−'}",
             f"({_display(right_root)};+∞): {'+' if outside_sign > 0 else '−'}",
         )
         root_inclusion = (
@@ -296,8 +310,7 @@ def _quadratic_explanation_data(
             (Fraction(0), coefficient),
             1,
             match.group(2),
-            f"Раскладываем: x² - {_display(coefficient)}x "
-            f"= x(x - {_display(coefficient)})",
+            f"Раскладываем: x² - {_display(coefficient)}x = x(x - {_display(coefficient)})",
         )
     if family_id.endswith("Q02"):
         match = re.fullmatch(rf"x² \+ ({number})x (>=) 0", condition)
@@ -308,8 +321,7 @@ def _quadratic_explanation_data(
             (-coefficient, Fraction(0)),
             1,
             match.group(2),
-            f"Раскладываем: x² + {_display(coefficient)}x "
-            f"= x(x + {_display(coefficient)})",
+            f"Раскладываем: x² + {_display(coefficient)}x = x(x + {_display(coefficient)})",
         )
     if family_id.endswith("Q03"):
         match = re.fullmatch(rf"-x² - ({number})x (<=) 0", condition)
@@ -320,8 +332,7 @@ def _quadratic_explanation_data(
             (-coefficient, Fraction(0)),
             -1,
             match.group(2),
-            f"Раскладываем: −x² − {_display(coefficient)}x "
-            f"= −x(x + {_display(coefficient)})",
+            f"Раскладываем: −x² − {_display(coefficient)}x = −x(x + {_display(coefficient)})",
         )
     match = re.fullmatch(
         rf"(-?)\(x ([+-]) ({number})\)\(x ([+-]) ({number})\) ([<>]=?) 0",
@@ -339,8 +350,7 @@ def _quadratic_explanation_data(
     if relation_start is None:
         raise ValueError("Condition audit could not locate Q04 comparison")
     factorization = (
-        "Выражение уже разложено на множители: "
-        + condition[: relation_start.start()].rstrip()
+        "Выражение уже разложено на множители: " + condition[: relation_start.start()].rstrip()
     )
     return cast(tuple[Fraction, Fraction], roots), (-1 if leading else 1), relation, factorization
 
@@ -757,6 +767,10 @@ def _distractors(solution: IntervalSet, rng: random.Random) -> tuple[IntervalSet
 def generate(
     family_id: str, seed: int, generator_version: str = GENERATOR_VERSION
 ) -> InequalityProblem:
+    if generator_version == PRACTICE_GENERATOR_VERSION and family_id in PRACTICE_FAMILIES:
+        from app.math.oge13_practice import generate_practice
+
+        return generate_practice(family_id, seed)
     if family_id not in FAMILIES:
         raise ValueError(f"Unsupported OGE13 family: {family_id}")
     if generator_version not in SUPPORTED_GENERATOR_VERSIONS:
@@ -823,6 +837,8 @@ def generate(
 
 def validate(problem: InequalityProblem) -> bool:
     """Run the independent visible-condition and option uniqueness audit."""
+    if problem.generator_version == PRACTICE_GENERATOR_VERSION:
+        return validate_snapshot(problem.to_snapshot())
     try:
         solved = independent_solve(problem.condition, problem.family_id)
         expected_solution_steps = _solution_steps(problem.condition, problem.family_id, solved)
@@ -898,6 +914,10 @@ def _snapshot_options(snapshot: Mapping[str, object]) -> tuple[IntervalSet, ...]
     version = snapshot.get("generator_version")
     if not isinstance(version, str) or version not in SUPPORTED_GENERATOR_VERSIONS:
         raise ValueError(f"Unsupported OGE13 generator version in snapshot: {version}")
+    if version == PRACTICE_GENERATOR_VERSION:
+        from app.math.oge13_practice import audit_practice_snapshot
+
+        return audit_practice_snapshot(snapshot)
     family_id = snapshot.get("family_id")
     if not isinstance(family_id, str) or family_id not in FAMILIES:
         raise ValueError("Unsupported OGE13 family in snapshot")
@@ -955,17 +975,23 @@ def validate_snapshot(snapshot: Mapping[str, object]) -> bool:
 def render_option_sheet_snapshot_png(
     snapshot: Mapping[str, object], *, mobile: bool = False
 ) -> bytes:
-    """Render the four saved options without regenerating a persisted task."""
+    """Render saved options or the reverse problem’s graph without regenerating the task."""
+    options = _snapshot_options(snapshot)
+    if snapshot.get("choice_layout") == "reverse_graph":
+        correct = cast(int, snapshot["correct_option_number"])
+        return _render_option_sets_png((options[correct - 1],), reverse=True)
     return _render_option_sets_png(
-        _snapshot_options(snapshot),
+        options,
         adaptive=mobile or snapshot["generator_version"] != LEGACY_GENERATOR_VERSION,
     )
 
 
 def render_option_sheet_png(problem: InequalityProblem) -> bytes:
-    """Render four verified number-line options to a deterministic 1280×1120 RGB PNG."""
+    """Render a verified number-line sheet or the target graph of a reverse problem."""
     if not validate(problem):
         raise ValueError("Cannot render an invalid OGE13 problem")
+    if problem.generator_version == PRACTICE_GENERATOR_VERSION and problem.family_id == "OGE13-Q05":
+        return _render_option_sets_png((problem.solution_set,), reverse=True)
     return _render_option_sets_png(
         problem.options, adaptive=problem.generator_version != LEGACY_GENERATOR_VERSION
     )
@@ -980,11 +1006,15 @@ def _axis_window(bounds: list[Fraction]) -> tuple[Fraction, Fraction]:
     return middle, scale
 
 
-def _render_option_sets_png(options: tuple[IntervalSet, ...], *, adaptive: bool = True) -> bytes:
-    """Render already validated four interval sets to a deterministic PNG."""
-    if len(options) != 4 or any(not _is_canonical_interval_set(option) for option in options):
-        raise ValueError("PNG renderer needs four canonical interval sets")
-    width, height = 1280, 1120
+def _render_option_sets_png(
+    options: tuple[IntervalSet, ...], *, adaptive: bool = True, reverse: bool = False
+) -> bytes:
+    """Render validated interval sets to a deterministic PNG."""
+    if len(options) != (1 if reverse else 4) or any(
+        not _is_canonical_interval_set(option) for option in options
+    ):
+        raise ValueError("PNG renderer needs canonical interval sets")
+    width, height = 1280, 230 if reverse else 1120
     pixels = bytearray(b"\xff" * (3 * width * height))
     ink, blue, gray = (34, 34, 34), (23, 105, 170), (110, 110, 110)
 
@@ -1023,7 +1053,7 @@ def _render_option_sets_png(options: tuple[IntervalSet, ...], *, adaptive: bool 
                 elif d <= 144 and not filled:
                     dot(cx + dx, cy + dy, (255, 255, 255))
 
-    face = ImageFont.truetype("DejaVuSans.ttf", 40)
+    face = diagram_font(40)
     labels: list[tuple[str, int, int]] = []
 
     def label(value: str, x: int, top: int) -> None:
@@ -1044,15 +1074,16 @@ def _render_option_sets_png(options: tuple[IntervalSet, ...], *, adaptive: bool 
             bounds = sorted(boundaries(option))
             if any((b - a) * scale < 90 for a, b in zip(bounds, bounds[1:], strict=False)):
                 center, scale = _axis_window(bounds)
-        cy = 185 + index * 250
+        cy = 135 if reverse else 185 + index * 250
         # Each panel uses a linear axis; a shared scale is preferred.
         line(100, cy, 1180, cy, ink, 1)
         line(100, cy, 115, cy - 8, ink, 1)
         line(100, cy, 115, cy + 8, ink, 1)
         line(1180, cy, 1165, cy - 8, ink, 1)
         line(1180, cy, 1165, cy + 8, ink, 1)
-        label(str(index + 1), 44, cy - 12)
-        for tick in (() if zoom else range(-12, 13, 4)):
+        if not reverse:
+            label(str(index + 1), 44, cy - 12)
+        for tick in () if zoom else range(-12, 13, 4):
             x = 640 + tick * 36
             line(x, cy - 7, x, cy + 7, gray, 1)
             label(str(tick), x, cy + 16)
@@ -1109,9 +1140,7 @@ def _render_option_sets_png(options: tuple[IntervalSet, ...], *, adaptive: bool 
     for value, x, top in labels:
         draw.text((x, top), value, font=face, fill=ink, anchor="mt")
     rgb = image.tobytes()
-    raw = b"".join(
-        b"\0" + rgb[row * width * 3 : (row + 1) * width * 3] for row in range(height)
-    )
+    raw = b"".join(b"\0" + rgb[row * width * 3 : (row + 1) * width * 3] for row in range(height))
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         body = kind + data

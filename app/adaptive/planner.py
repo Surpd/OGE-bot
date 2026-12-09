@@ -1,12 +1,17 @@
-"""Transparent deterministic selection for five-position personal sessions."""
+"""Deterministic practice selection with a trace of learning priorities."""
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
+from random import Random
+from uuid import UUID
+
+import asyncpg
 
 from app.adaptive.engine import CURRENT, Stage, State
+from app.adaptive.skills import adaptive_skill_id
 from app.math.first_rotation import construction
 
 History = Sequence[tuple[int, str, State, datetime]]
@@ -38,6 +43,7 @@ class SelectionReason:
     reason: str
     score: float
     by_number: bool = False
+    learning_skill: str | None = None
 
 
 @dataclass(frozen=True)
@@ -87,7 +93,12 @@ def plan_with_trace(
     """Keep issued positions and explain every newly selected family."""
     states = {family: state for _, family, state, _ in history}
     latest = {family: at.timestamp() for _, family, _, at in history}
-    ambiguous_19 = states.get("OGE19-MIXED", State()).stage == Stage.CHECK
+    skill_keys = {family: adaptive_skill_id(family) for family in available}
+    state_keys = {
+        family: skill if skill in states else family for family, skill in skill_keys.items()
+    }
+    mixed_19 = adaptive_skill_id("OGE19-MIXED")
+    ambiguous_19 = states.get(mixed_19, states.get("OGE19-MIXED", State())).stage == Stage.CHECK
     excluded_set = set(excluded)
     number_bonus = {
         number: 5 * performance.weakness
@@ -99,7 +110,7 @@ def plan_with_trace(
             continue
         if ambiguous_19 and family == "OGE19-MIXED":
             continue
-        state = states.get(family, State())
+        state = states.get(state_keys[family], State())
         base, reason = _stage_weight(state)
         if ambiguous_19 and number == 19:
             base, reason = max(base, 7.0), "тематическая проверка №19"
@@ -130,19 +141,20 @@ def plan_with_trace(
     seeded_ties = {family: _tie(seed, family) for family in candidates}
     if as_of is not None:
         now = as_of.timestamp()
-        for family, state in states.items():
+        for family in candidates:
+            key = state_keys[family]
+            state = states.get(key, State())
             if (
-                family in candidates
-                and not recommendations_only
+                not recommendations_only
                 and state.stage == Stage.CONFIRMED
-                and now - latest.get(family, now) >= 7 * 86400
+                and now - latest.get(key, now) >= 7 * 86400
                 and seeded_ties[family] % 4 == 0
             ):
                 raw, _, by_number = candidates[family]
                 # Optional and individually bounded: it can beat an unchecked
                 # family, but never a check, active gap or practice streak.
                 candidates[family] = (raw + 3.5, "можно повторить после перерыва", by_number)
-    counts = Counter(slots)
+    counts = Counter(adaptive_skill_id(family) for family in slots)
     construction_counts = Counter(construction(family) for family in slots)
     load_group = {family: number if number > 5 else 1 for family, number in available.items()}
     group_counts = Counter(load_group[f] for f in slots if f in load_group)
@@ -153,10 +165,11 @@ def plan_with_trace(
         def rank(family: str) -> tuple[float, float, int]:
             raw, _, _ = candidates[family]
             operation = operations[family]
-            diversity = 6 * counts[family] + 3 * construction_counts[operation]
+            diversity = 6 * counts[skill_keys[family]] + 3 * construction_counts[operation]
             score = raw - diversity - group_counts[load_group[family]]
-            recency = latest.get(family, 0)
-            state = states.get(family)
+            key = state_keys[family]
+            recency = latest.get(key, 0)
+            state = states.get(key)
             recent_error = state and (state.opened > state.closed or state.stage == Stage.CHECK)
             return score, recency if recent_error else -recency, seeded_ties[family]
 
@@ -169,16 +182,20 @@ def plan_with_trace(
             accuracy = f"по №{number} верно {performance.correct} из {performance.answered}"
             reason = accuracy if by_number else f"{reason} · {accuracy}"
         slots.append(choice)
-        reasons.append(SelectionReason(len(slots) - 1, choice, number, reason, score, by_number))
-        counts[choice] += 1
+        key = state_keys[choice]
+        reasons.append(SelectionReason(
+            len(slots) - 1, choice, number, reason, score, by_number,
+            learning_skill=key if key != choice else None,
+        ))
+        counts[skill_keys[choice]] += 1
         construction_counts[operations[choice]] += 1
         group_counts[load_group[choice]] += 1
         if recommendations_only:
-            del candidates[choice]
-            if by_number:
-                for family in tuple(candidates):
-                    if available[family] == number and candidates[family][2]:
-                        del candidates[family]
+            for family in tuple(candidates):
+                if skill_keys[family] == skill_keys[choice] or (
+                    by_number and available[family] == number and candidates[family][2]
+                ):
+                    del candidates[family]
 
     return PlanResult(tuple(slots), tuple(reasons))
 
@@ -206,3 +223,116 @@ def plan(
         seed=seed,
         as_of=as_of,
     ).slots)
+
+
+async def recent_families(
+    conn: asyncpg.Connection, owner: UUID, *, limit: int = 20,
+) -> tuple[str, ...]:
+    rows = await conn.fetch(
+        """SELECT family_id FROM issued_problems WHERE user_id=$1
+           ORDER BY issued_at DESC,id DESC LIMIT $2""",
+        owner, limit,
+    )
+    return tuple(row["family_id"] for row in rows)
+
+
+def plan_scoped(
+    history: History,
+    available: Mapping[str, int],
+    *,
+    size: int = 5,
+    seed: int | str = 0,
+    as_of: datetime | None = None,
+    recent_families: Sequence[str] = (),
+) -> PlanResult:
+    """Choose content by learning skill, then order it using family diversity."""
+    rng = Random(seed)
+    families: dict[str, list[str]] = {}
+    for family in sorted(available):
+        families.setdefault(adaptive_skill_id(family), []).append(family)
+    if not families or size <= 0:
+        return PlanResult((), ())
+
+    states = {skill: state for _, skill, state, _ in history}
+    latest = {skill: at for _, skill, _, at in history}
+    practice: list[str] = []
+    review: list[str] = []
+    priorities: dict[str, tuple[float, str]] = {}
+    for skill in families:
+        state = states.get(skill, State())
+        score, reason = _stage_weight(state)
+        if state.stage == Stage.CONFIRMED and state.opened <= state.closed:
+            review.append(skill)
+            if as_of is not None and skill in latest:
+                reviewed = state.last_independent
+                if reviewed is None:
+                    reviewed = latest[skill].timestamp()
+                days = (as_of.timestamp() - reviewed) / 86400
+                if days >= 7:
+                    score += min(days / 7, 3.5)
+                    reason = "можно повторить после перерыва"
+        else:
+            practice.append(skill)
+        priorities[skill] = score, reason
+
+    counts: Counter[str] = Counter()
+    for _ in range(size):
+        group = review or practice
+        if review and practice and rng.random() >= 0.3:
+            group = practice
+        fewest = min(counts[skill] for skill in group)
+        choices = [skill for skill in group if counts[skill] == fewest]
+        selected = rng.choices(choices, weights=[priorities[skill][0] for skill in choices])[0]
+        counts[selected] += 1
+
+    operations = {family: construction(family) for family in available}
+    recent = list(recent_families[:5])
+    family_counts: Counter[str] = Counter()
+    operation_counts: Counter[str] = Counter()
+    queue: list[str] = []
+    skills = list(counts.elements())
+    rng.shuffle(skills)
+    for skill in skills:
+        choices = families[skill]
+        fewest = min(operation_counts[operations[family]] for family in choices)
+        eligible = [family for family in choices
+                    if operation_counts[operations[family]] == fewest]
+        used = min(family_counts[family] for family in eligible)
+        eligible = [family for family in eligible if family_counts[family] == used]
+        weights = [1 + (recent.index(family) if family in recent else 5) for family in eligible]
+        family = rng.choices(eligible, weights=weights)[0]
+        queue.append(family)
+        family_counts[family] += 1
+        operation_counts[operations[family]] += 1
+
+    def minimum_repeats(remaining: int, previous: str | None) -> int:
+        return max(0, *(2 * count - remaining - int(op != previous)
+                        for op, count in operation_counts.items()))
+
+    # Shuffle among orders with the minimum number of adjacent repetitions.
+    recent_operation = construction(recent[0]) if recent else None
+    previous = None
+    slots: list[str] = []
+    reasons: list[SelectionReason] = []
+    while queue:
+        best = minimum_repeats(len(queue), previous)
+        eligible_positions = []
+        for position, family in enumerate(queue):
+            operation = operations[family]
+            operation_counts[operation] -= 1
+            if int(operation == previous) + minimum_repeats(len(queue) - 1, operation) == best:
+                eligible_positions.append(position)
+            operation_counts[operation] += 1
+        if not slots and recent_operation:
+            preferred = [
+                position for position in eligible_positions
+                if operations[queue[position]] != recent_operation
+            ]
+            eligible_positions = preferred or eligible_positions
+        family = queue.pop(rng.choice(eligible_positions))
+        previous = operations[family]
+        operation_counts[previous] -= 1
+        score, reason = priorities[adaptive_skill_id(family)]
+        reasons.append(SelectionReason(len(slots), family, available[family], reason, score))
+        slots.append(family)
+    return PlanResult(tuple(slots), tuple(reasons))

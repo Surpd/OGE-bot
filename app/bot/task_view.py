@@ -11,12 +11,16 @@ from app.math.probability_diagram import render_snapshot as render_probability_d
 
 def task13_choice_text(snapshot: Mapping[str, object]) -> str:
     choices = snapshot.get("option_texts")
-    if task13_is_graph_choice(snapshot) or not isinstance(choices, list):
+    if not isinstance(choices, list) or (
+        task13_is_graph_choice(snapshot) and snapshot.get("choice_layout") != "reverse_graph"
+    ):
         return ""
     return "\n".join(f"{n}. {choice}" for n, choice in enumerate(choices, 1))
 
 
 def task13_is_graph_choice(snapshot: Mapping[str, object]) -> bool:
+    if snapshot.get("choice_layout") in ("text", "reverse_graph"):
+        return snapshot.get("choice_layout") == "reverse_graph"
     return snapshot.get("family_id") not in ("OGE13-L01", "OGE13-Q01", "OGE13-Q02", "OGE13-Q03")
 
 

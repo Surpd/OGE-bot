@@ -5,6 +5,9 @@ import random
 from app.math.inequalities import (
     ENABLED_FAMILIES,
     GENERATOR_VERSION,
+    PRACTICE_FAMILIES,
+    PRACTICE_GENERATOR_VERSION,
+    SUPPORTED_GENERATOR_VERSIONS,
     generate,
 )
 
@@ -12,9 +15,9 @@ MAX_CANDIDATES = 54
 SEEDS_PER_FAMILY = 6
 
 
-def _deck(seed: int, last_family: str | None = None) -> list[str]:
+def _deck(seed: int, enabled: tuple[str, ...], last_family: str | None = None) -> list[str]:
     rng = random.Random(f"oge13-deck:{seed}")
-    deck = list(ENABLED_FAMILIES)
+    deck = list(enabled)
     rng.shuffle(deck)
     if len(deck) > 1 and deck[0] == last_family:
         deck[0], deck[1] = deck[1], deck[0]
@@ -22,9 +25,25 @@ def _deck(seed: int, last_family: str | None = None) -> list[str]:
 
 
 def build_task13_candidate_batch(
-    state: dict[str, object], seed: int, *, limit: int = MAX_CANDIDATES
+    state: dict[str, object],
+    seed: int,
+    *,
+    limit: int = MAX_CANDIDATES,
+    generator_version: str = GENERATOR_VERSION,
+    family_ids: tuple[str, ...] | None = None,
 ) -> list[dict[str, object]]:
-    enabled = tuple(ENABLED_FAMILIES)
+    if generator_version not in SUPPORTED_GENERATOR_VERSIONS:
+        raise ValueError(f"Unsupported OGE13 generator version: {generator_version}")
+    available = (
+        PRACTICE_FAMILIES if generator_version == PRACTICE_GENERATOR_VERSION else ENABLED_FAMILIES
+    )
+    enabled = (
+        available
+        if family_ids is None
+        else tuple(family for family in dict.fromkeys(family_ids) if family in available)
+    )
+    if limit <= 0 or not enabled:
+        return []
     stored = state.get("family_queue")
     if (
         isinstance(stored, list)
@@ -34,7 +53,7 @@ def build_task13_candidate_batch(
         queue = list(stored)
     else:
         last = state.get("last_family_id")
-        queue = _deck(seed, last if isinstance(last, str) else None)
+        queue = _deck(seed, enabled, last if isinstance(last, str) else None)
 
     recent_value = state.get("recent_fingerprints", [])
     seen = (
@@ -48,7 +67,7 @@ def build_task13_candidate_batch(
         for _ in range(SEEDS_PER_FAMILY):
             try:
                 problem = generate(
-                    family_id, rng.randrange(2**63), generator_version=GENERATOR_VERSION
+                    family_id, rng.randrange(2**63), generator_version=generator_version
                 )
             except RuntimeError:
                 continue

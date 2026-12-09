@@ -6,6 +6,7 @@ import pytest
 
 from app.adaptive.engine import CURRENT, Evidence, Stage, State, apply
 from app.adaptive.planner import plan, unlocked
+from app.adaptive.skills import adaptive_skill_id
 
 DAY = 86400
 
@@ -490,7 +491,8 @@ async def test_explicit_repeat_slot_cannot_supply_independent_adaptive_evidence(
         )
         await sync(conn, owner)
     state = await bank_pool.fetchval(
-        "SELECT state FROM adaptive_skills WHERE owner=$1 AND skill='OGE09-L1'", owner
+        "SELECT state FROM adaptive_skills WHERE owner=$1 AND skill=$2",
+        owner, adaptive_skill_id("OGE09-L1"),
     )
     assert json.loads(state)["independent_count"] == 0
     # The archived answer remains available to ordinary number statistics.
@@ -754,7 +756,7 @@ async def test_upgrade_queues_existing_archive_and_pool_reset_keeps_triggers(ban
     ) == source_counts
 
     history = await overview(PostgresRepository(bank_pool), 1)
-    assert history and history[0][0:2] == (9, "OGE09-L1")
+    assert history and history[0][0:2] == (9, adaptive_skill_id("OGE09-L1"))
     assert history[0][2].practice == 1
 
     # Transaction-pool backends need not keep custom startup GUCs. Capture must

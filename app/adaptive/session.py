@@ -10,9 +10,21 @@ from uuid import UUID
 import asyncpg
 
 from app.adaptive.mixed_rotation import preview_plan, reserve_number
+from app.adaptive.skills import adaptive_skill_id, related_families
 
 OPEN_PRACTICE = {"number", "family"}
 BLOCK_SIZE = 5
+PRACTICE_BLOCK_SIZES = (3, BLOCK_SIZE, 10)
+
+
+def block_size(row: Any) -> int:
+    scope = row.get("scope") or {}
+    if isinstance(scope, str):
+        scope = json.loads(scope)
+    value = scope.get("block_size", BLOCK_SIZE)
+    if type(value) is not int:
+        raise ValueError("invalid training block size")
+    return value
 
 
 def at_checkpoint(row: Any) -> bool:
@@ -40,9 +52,12 @@ class Session:
     ) -> None:
         if strategy not in {"personal", "mixed", "number", "family"}:
             raise ValueError("unknown short-training strategy")
-        if skills and len(skills) != BLOCK_SIZE:
-            raise ValueError("a training block must contain exactly five positions")
         scope = scope or {}
+        size = block_size({"scope": scope})
+        if size not in PRACTICE_BLOCK_SIZES or size != BLOCK_SIZE and strategy != "number":
+            raise ValueError("invalid training block size")
+        if skills and len(skills) != size:
+            raise ValueError("plan must match training block size")
         if strategy == "number" and not isinstance(scope.get("number"), int):
             raise ValueError("number strategy requires scope.number")
         if strategy == "family" and not isinstance(scope.get("family"), str):
@@ -193,7 +208,7 @@ class Session:
             """WITH problems AS (
               SELECT p.*,s.selection<>'repeat'
               AND NOT EXISTS(SELECT FROM issued_problems old WHERE old.user_id=p.user_id
-              AND old.id<>p.id AND old.fingerprint=p.fingerprint AND old.issued_at<=p.issued_at
+              AND old.fingerprint=p.fingerprint AND old.id<>p.id AND old.issued_at<=p.issued_at
               AND (old.family_id=p.family_id OR p.family_id LIKE 'OGE19-%'
                 AND old.family_id LIKE 'OGE19-%'))
               AND NOT EXISTS(SELECT FROM adaptive_evidence e
@@ -216,13 +231,7 @@ class Session:
             count(*) FILTER(WHERE p.solution_viewed_at IS NOT NULL) reviewed,
             count(*) FILTER(WHERE p.fresh AND EXISTS(SELECT FROM attempts t WHERE t.problem_id=p.id
               AND t.attempt_no=1 AND t.is_correct AND t.used_hint IS FALSE
-              AND (p.solution_viewed_at IS NULL OR p.solution_viewed_at>t.created_at))
-              AND NOT EXISTS(SELECT FROM adaptive_evidence e
-                JOIN adaptive_evidence old ON old.owner=e.owner
-                  AND old.skill=e.skill AND old.variant=e.variant AND old.outcome='issued'
-                  AND old.occurred<=e.occurred AND (old.source,old.task)<>(e.source,e.task)
-                WHERE e.owner=p.user_id AND e.source='personal' AND e.task=p.id::text
-                  AND e.outcome='correct' AND e.ordinal=1 AND e.variant<>'')) independent,
+              AND (p.solution_viewed_at IS NULL OR p.solution_viewed_at>t.created_at))) independent,
             count(*) FILTER(WHERE p.fresh) fresh FROM problems p""",
             session_id,
             self.learner,
@@ -232,6 +241,7 @@ class Session:
     async def seen(self, owner: UUID, family: str) -> list[str]:
         from app.adaptive.store import sync
 
+        families = related_families(family)
         async with self.pool.acquire() as conn, conn.transaction():
             if await conn.fetchval(
                 "SELECT EXISTS(SELECT FROM adaptive_dirty WHERE owner=$1)", owner,
@@ -245,20 +255,20 @@ class Session:
                         WHERE user_id=$1 AND family_id=$2
                         UNION ALL
                         SELECT variant, occurred FROM adaptive_evidence
-                        WHERE owner=$1 AND skill=$2 AND outcome='issued'
+                        WHERE owner=$1 AND skill=$3 AND outcome='issued'
                     ) seen GROUP BY variant ORDER BY max(occurred), variant""",
-                    owner, family,
+                    owner, family, adaptive_skill_id(family),
                 )
                 return [row["variant"] for row in rows if row["variant"]]
             rows = await conn.fetch(
                 """SELECT DISTINCT fingerprint variant FROM issued_problems
-                WHERE user_id=$1 AND (family_id=$2 OR $2 LIKE 'OGE19-%'
+                WHERE user_id=$1 AND (family_id=ANY($4::text[]) OR $2 LIKE 'OGE19-%'
                 AND family_id LIKE 'OGE19-%')
                 UNION SELECT DISTINCT e.variant FROM adaptive_evidence e
-                WHERE e.owner=$1 AND (e.skill=$2 OR e.number=19 AND $2 LIKE 'OGE19-%')
+                WHERE e.owner=$1 AND (e.skill=$3 OR e.number=19 AND $2 LIKE 'OGE19-%')
                 AND e.outcome='issued'""",
                 owner,
-                family,
+                family, adaptive_skill_id(family), families,
             )
         return [row["variant"] for row in rows if row["variant"]]
 
@@ -324,18 +334,21 @@ class Session:
                 from app.adaptive.store import sync
 
                 await sync(conn, row["owner"])
+            families = related_families(family)
             duplicate = await conn.fetchval(
                 """SELECT EXISTS(
                   SELECT FROM issued_problems p WHERE p.user_id=$1 AND p.fingerprint=$3
-                  AND (p.family_id=$2 OR $2 LIKE 'OGE19-%' AND p.family_id LIKE 'OGE19-%')
+                  AND (p.family_id=ANY($5::text[]) OR $2 LIKE 'OGE19-%'
+                    AND p.family_id LIKE 'OGE19-%')
                   UNION ALL SELECT FROM mixed_training_problems p
                   JOIN mixed_training_sessions s ON s.id=p.session_id
                   WHERE s.user_id=$1 AND p.fingerprint=$3
-                  AND (p.family_id=$2 OR $2 LIKE 'OGE19-%' AND p.family_id LIKE 'OGE19-%')
+                  AND (p.family_id=ANY($5::text[]) OR $2 LIKE 'OGE19-%'
+                    AND p.family_id LIKE 'OGE19-%')
                   UNION ALL SELECT FROM adaptive_evidence e WHERE e.owner=$1 AND e.variant=$3
-                  AND (e.skill=$2 OR e.number=19 AND $2 LIKE 'OGE19-%')
+                  AND (e.skill=$4 OR e.number=19 AND $2 LIKE 'OGE19-%')
                 )""",
-                row["owner"], family, candidate["fingerprint"],
+                row["owner"], family, candidate["fingerprint"], adaptive_skill_id(family), families,
             )
             if duplicate != repeat:
                 return False
@@ -646,6 +659,8 @@ class Session:
         position: int | None = None,
         revision: int | None = None,
         next_block: list[str] | None = None,
+        next_reasons: list[str] | None = None,
+        next_seed: str | None = None,
     ) -> str:
         async with self.pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(
@@ -707,12 +722,17 @@ class Session:
                 )
                 return "finished"
             if at_checkpoint(row):
-                if action != "continue" or not next_block or len(next_block) != BLOCK_SIZE:
+                if action != "continue" or not next_block or len(next_block) != block_size(row):
                     return "stale"
                 await conn.execute(
                     """UPDATE adaptive_sessions SET position=position+1,problem=NULL,prompt=NULL,
-                    plan=plan || $2::jsonb,revision=revision+1 WHERE id=$1""",
+                    plan=plan || $2::jsonb,revision=revision+1,
+                    scope=CASE WHEN $3::jsonb IS NULL THEN scope ELSE jsonb_set(scope,
+                    '{selection_reasons}', COALESCE(scope->'selection_reasons','[]'::jsonb)
+                    || $3::jsonb) END || CASE WHEN $4::text IS NULL THEN '{}'::jsonb
+                    ELSE jsonb_build_object('plan_seed',$4::text) END WHERE id=$1""",
                     row["id"], json.dumps(next_block),
+                    json.dumps(next_reasons) if next_reasons is not None else None, next_seed,
                 )
                 return "next"
             advance = action == "next" and problem and row["outcome"] != "issued"

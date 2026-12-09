@@ -5,14 +5,18 @@ from functools import lru_cache
 from typing import Any
 from uuid import UUID, uuid4
 
+from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import title, written
 from app.adaptive.sources import scenario_variant
+from app.adaptive.taxonomy import load_taxonomy, skill_for_family
 from app.bot.adaptive import catalog, generate
 from app.bot.mixed_training import _render_image, _scenario_question
 from app.bot.scenario_materials import prepare_scenario_materials
 from app.bot.scenario_training import STORY_NAMES, public_registry
 from app.bot.task_view import question_text
 from app.bot.trainings import PART2_TRAININGS, TRAININGS
+from app.config import get_settings
+from app.math.inequalities import PRACTICE_LEVELS
 from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
@@ -35,7 +39,7 @@ STORY_MATERIALS = {
 
 def public_catalog(written_available: set[str]) -> dict[str, Any]:
     registry = public_registry()
-    families = catalog()
+    families = practice_catalog(catalog())
     stories: list[dict[str, Any]] = []
     for story, name in STORIES.items():
         items = [
@@ -48,12 +52,34 @@ def public_catalog(written_available: set[str]) -> dict[str, Any]:
             "available": story in registry.available_stories(PracticeMode.FULL),
             "families": items,
         })
-    numbers = [
+    numbers: list[dict[str, Any]] = [
         {"number": entry.number, "title": entry.title, "available": entry.available,
          "families": [{"id": f, "title": title(f), "available": True}
                       for f, n in families.items() if n == entry.number]}
         for entry in TRAININGS
     ]
+    taxonomy = load_taxonomy()
+    for number_entry in numbers:
+        topics = []
+        for topic in taxonomy.topics:
+            if topic.number != number_entry["number"]:
+                continue
+            skill_groups: dict[str, list[str]] = {}
+            for family, number in families.items():
+                if number == topic.number and (skill := skill_for_family(family)):
+                    if skill.topic_id == topic.id:
+                        skill_groups.setdefault(skill.id, []).append(family)
+            if skill_groups:
+                topics.append({
+                    "id": topic.id, "title": topic.title,
+                    "skills": [{"id": skill_id, "title": title(skill_id), "family_ids": ids}
+                               for skill_id, ids in skill_groups.items()],
+                })
+        if topics:
+            number_entry["topics"] = topics
+        if number_entry["number"] == 13 and get_settings().oge13_practice_enabled:
+            number_entry["levels"] = PRACTICE_LEVELS
+
     for entry in PART2_TRAININGS:
         subtypes = [
             {"id": f, "title": title(f), "available": f in written_available}
@@ -81,8 +107,10 @@ def story_question(scene_data: dict[str, Any], number: int) -> dict[str, Any]:
     }
 
 
-def ordinary_question(family: str, seen: list[str]) -> dict[str, Any] | None:
-    snapshot = generate(family, seen)
+def ordinary_question(
+    family: str, seen: list[str], *, generator_version: str | None = None,
+) -> dict[str, Any] | None:
+    snapshot = generate(family, seen, generator_version=generator_version)
     if snapshot is None or snapshot["fingerprint"] in seen:
         return None
     return snapshot
@@ -144,5 +172,7 @@ def materials_meta(
         if len(names) == count:
             return names
     title_by_number = {10: "Диаграмма", 11: "Графики функций", 13: "Графики ответов"}
+    if snapshot.get("family_id") == "OGE13-Q05":
+        title_by_number[13] = "Множество решений"
     return [(str(index), title_by_number.get(number, "Чертёж"))
             for index in range(count)]

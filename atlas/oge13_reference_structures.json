@@ -35,7 +35,8 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0"
     },
     {
       "family_id": "OGE13-L02",
@@ -64,7 +65,8 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0"
     },
     {
       "family_id": "OGE13-Q01",
@@ -91,7 +93,8 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0"
     },
     {
       "family_id": "OGE13-Q02",
@@ -118,7 +121,8 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0"
     },
     {
       "family_id": "OGE13-Q03",
@@ -145,7 +149,8 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0"
     },
     {
       "family_id": "OGE13-Q04",
@@ -174,7 +179,8 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0"
     },
     {
       "family_id": "OGE13-Q05",
@@ -201,7 +207,9 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0",
+      "practice_answer_layout": "graph_plus_four_equations"
     },
     {
       "family_id": "OGE13-Q06",
@@ -228,7 +236,9 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0",
+      "practice_answer_layout": "four_interval_expressions"
     },
     {
       "family_id": "OGE13-S01",
@@ -257,7 +267,8 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0"
     },
     {
       "family_id": "OGE13-S02",
@@ -286,7 +297,8 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0"
     },
     {
       "family_id": "OGE13-S03",
@@ -315,7 +327,8 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "practice_version": "0.3.0"
     },
     {
       "family_id": "OGE13-S04",
@@ -343,6 +356,54 @@
         "UX_contract_tests"
       ],
       "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production."
+    },
+    {
+      "family_id": "OGE13-Q07",
+      "topic": "quadratic",
+      "title": "Полные трёхчлены со старшим коэффициентом ±1",
+      "reference_ids": [],
+      "source_urls": [],
+      "mathematical_shape": "monic_up_to_sign",
+      "answer_layout": "four_interval_expressions",
+      "research_state": "authored_practice",
+      "production_enabled": false,
+      "practice_version": "0.3.0"
+    },
+    {
+      "family_id": "OGE13-Q08",
+      "topic": "quadratic",
+      "title": "Неприведённые полные трёхчлены",
+      "reference_ids": [],
+      "source_urls": [],
+      "mathematical_shape": "nonmonic",
+      "answer_layout": "four_interval_expressions",
+      "research_state": "authored_practice",
+      "production_enabled": false,
+      "practice_version": "0.3.0"
+    },
+    {
+      "family_id": "OGE13-Q09",
+      "topic": "quadratic",
+      "title": "Нулевой и отрицательный дискриминант",
+      "reference_ids": [],
+      "source_urls": [],
+      "mathematical_shape": "nonpositive_discriminant",
+      "answer_layout": "four_interval_expressions",
+      "research_state": "authored_practice",
+      "production_enabled": false,
+      "practice_version": "0.3.0"
+    },
+    {
+      "family_id": "OGE13-Q10",
+      "topic": "quadratic",
+      "title": "Квадратные неравенства с переносом слагаемых",
+      "reference_ids": [],
+      "source_urls": [],
+      "mathematical_shape": "move_terms",
+      "answer_layout": "four_interval_expressions",
+      "research_state": "authored_practice",
+      "production_enabled": false,
+      "practice_version": "0.3.0"
     }
   ]
 }
