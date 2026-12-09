@@ -90,4 +90,5 @@ FIPI-DEMO-2027-11,11,https://pro-schools.ru/fipi/oge/demo/2027/ma-9-oge-2027-dem
 311958,18,https://math-oge.sdamgia.ru/problem?id=311958,медиана к гипотенузе,OGE18-H01,verified_source,#88
 348446,18,https://math-oge.sdamgia.ru/problem?id=348446,большая диагональ ромба,OGE18-L01,verified_source,#88
 323750,18,https://math-oge.sdamgia.ru/problem?id=323750,площадь составного многоугольника,,confirmed_missing,"Площадь 20,5 проверена"
-356077,13,https://math-oge.sdamgia.ru/problem?id=356077,ограниченный квадрат,OGE13-Q06,confirmed_missing,"Закрытый отрезок [-8;8], вариант 4"
+356077,13,https://math-oge.sdamgia.ru/problem?id=356077,квадрат и константа с целыми границами,OGE13-Q06,enabled,"Каталожный образец: закрытый отрезок [-8;8], вариант 4. Обычная практика по номеру или теме 0.4.0"
+338497,13,https://math-oge.sdamgia.ru/problem?id=338497,квадрат и константа с дробными границами,OGE13-Q06,enabled,"Каталожный образец: 81x² < 16, открытый интервал (-4/9;4/9), вариант 4. Обычная практика по номеру или теме 0.4.0"

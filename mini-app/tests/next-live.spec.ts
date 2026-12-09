@@ -121,7 +121,7 @@ test("ученик открывает реальное задание, сохр�
   expect(box!.y + box!.height).toBeLessThanOrEqual(label!.y + 1);
 });
 
-test("№13 открывает квадратные неравенства по выбранному уровню и продолжает план", async ({ page }) => {
+test("№13 открывает выбранную тему без уровня и продолжает план", async ({ page }) => {
   if (!origin || !["localhost", "127.0.0.1"].includes(new URL(origin).hostname))
     throw Error("Требуется локальный стенд");
   await page.addInitScript((auth) => {
@@ -131,8 +131,8 @@ test("№13 открывает квадратные неравенства по 
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByText("Квадратные неравенства", { exact: true })).toBeVisible();
   await sheet.getByRole("button", { name: /Квадратные неравенства/ }).click();
-  await sheet.getByLabel("Уровень квадратных неравенств").selectOption("basic");
-  await sheet.getByLabel("Заданий", { exact: true }).selectOption("3");
+  await expect(sheet.getByText("Уровень квадратных неравенств")).toHaveCount(0);
+  await sheet.getByRole("radio", { name: "3", exact: true }).check();
   const start = page.waitForResponse((response) =>
     response.request().method() === "POST" && response.url().endsWith("/api/mini-app/v1/sessions"),
   );
@@ -141,7 +141,7 @@ test("№13 открывает квадратные неравенства по 
   expect(response.ok()).toBe(true);
   const first: ServerSolveSession = await response.json();
   expect(first.count).toBe(3);
-  expect(["OGE13-Q01", "OGE13-Q04", "OGE13-Q06", "OGE13-Q07"]).toContain(first.item?.family_id);
+  expect(["OGE13-Q01", "OGE13-Q02", "OGE13-Q03", "OGE13-Q04", "OGE13-Q06"]).toContain(first.item?.family_id);
   await expect(page.getByRole("heading", { name: first.item!.title })).toBeVisible();
   const resumed = page.waitForResponse((response) =>
     response.url().endsWith("/api/mini-app/v1/bootstrap"),

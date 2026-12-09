@@ -80,6 +80,34 @@ def test_mixed_plan_ignores_personal_inputs_on_start_and_reselection(profile):
     )
 
 
+async def test_number_13_picker_uses_confirmed_pool_without_level_choices(monkeypatch):
+    settings = SimpleNamespace(
+        oge13_practice_enabled=False, oge_practice_variants_enabled=False,
+    )
+    monkeypatch.setattr(adaptive, "get_settings", lambda: settings)
+    monkeypatch.setattr(adaptive, "overview", AsyncMock(return_value=[]))
+    monkeypatch.setattr(adaptive, "visual_enabled", lambda *_: False)
+    sent = AsyncMock()
+    monkeypatch.setattr(adaptive, "send_text", sent)
+
+    scope = adaptive._curriculum_scope(13, (0, 0, 3, 0))
+    assert scope["block_size"] == 3
+    assert "generator_version" not in scope
+    assert set(scope["eligible_families"]) - set(adaptive.catalog()) == {"OGE13-Q06"}
+    # A stale callback from the former level picker remains accepted and falls
+    # back to the confirmed pool while the old feature gate is disabled.
+    assert adaptive._practice_args(["13", "0", "0", "5", "2"]) == (
+        13, (0, 0, 5, 2),
+    )
+
+    await adaptive._curriculum_picker(object(), object(), 42, 13)
+    markup = sent.await_args.kwargs["reply_markup"]
+    actions = [button.callback_data for row in markup.inline_keyboard for button in row]
+    assert any(action.startswith("train:g:13:") for action in actions)
+    assert all(not action.endswith((":1", ":2", ":3")) for action in actions)
+    assert any(":3:0" in action or action.endswith(":3:0") for action in actions)
+
+
 async def test_all_independent_answers_do_not_invent_a_problem(monkeypatch, profile):
     history, _ = profile
     repository = SimpleNamespace(personal_enabled=AsyncMock(return_value=True),

@@ -215,7 +215,10 @@ async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, mo
         assert [t["title"] for t in number["topics"]] == [
             "Линейные неравенства", "Квадратные неравенства", "Системы неравенств",
         ]
-        assert set(number["levels"]) == {"basic", "intermediate", "advanced"}
+        assert "levels" not in number
+        assert {f["id"] for f in number["families"]} & {
+            "OGE13-Q05", "OGE13-Q06", "OGE13-Q07", "OGE13-Q08", "OGE13-Q09", "OGE13-Q10",
+        } == {"OGE13-Q06"}
         scope = {"mode": "number", "number": 13, "count": 5,
                  "skill_ids": ["oge13_q_incomplete"]}
         start = await client.post("sessions", headers=headers,
@@ -236,7 +239,10 @@ async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, mo
             snap = json.loads(await pool.fetchval(
                 "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
             ))
-            assert snap["generator_version"] == "0.3.0"
+            assert snap["generator_version"] == "0.4.0"
+            if snap["choice_layout"] == "text":
+                assert item["choices"] == snap["option_texts"]
+                assert item["prompt"] == snap["condition"]
             seen.add(snap["fingerprint"])
             resolved = await client.post(f"{path}/answer", headers=headers,
                                          json=action(item["id"], answer=snap["correct_answer"],

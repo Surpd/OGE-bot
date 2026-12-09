@@ -383,6 +383,11 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
           )}
         </div>
       )}
+      {terminal && item.input === "choice" && item.choices && (
+        <ol className="ln-note" aria-label="Варианты ответа">
+          {item.choices.map((choice, index) => <li key={index}><MathText text={choice} /></li>)}
+        </ol>
+      )}
       {item.feedback?.answer && <p className="ln-note">Ответ <MathText text={item.feedback.answer} /></p>}
       {item.feedback?.solution?.length ? (
         <div className="ln-note"><strong>{written ? "Эталонный разбор" : "Разбор"}</strong><ol>{item.feedback.solution.map((step, index) => <li key={index}><MathText text={step} /></li>)}</ol></div>

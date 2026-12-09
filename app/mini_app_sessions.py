@@ -22,8 +22,7 @@ from app.adaptive.taxonomy import skill_for_family
 from app.bot.adaptive import _select, catalog
 from app.bot.mixed_training import _is_correct
 from app.bot.task_view import answer_instruction
-from app.config import get_settings
-from app.math.inequalities import PRACTICE_FAMILIES, PRACTICE_GENERATOR_VERSION
+from app.math.inequalities import PRACTICE_FAMILIES
 from app.mini_app_economy import XP_MODES, game_lock, periods, try_sync_game
 from app.mini_app_math import (
     STORIES,
@@ -290,8 +289,6 @@ async def build_plan(
     level = data.get("level")
     if mode in {"number", "custom"}:
         available = practice_catalog(available)
-        if get_settings().oge13_practice_enabled:
-            scope["oge13_version"] = PRACTICE_GENERATOR_VERSION
     number = data["number"]
     story = data["scenario_id"]
     if mode == "number" and number not in range(1, 20):

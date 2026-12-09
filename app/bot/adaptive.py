@@ -58,7 +58,6 @@ from app.bot.visual_models import VisualCard, VisualEntry, VisualPractice, Visua
 from app.config import get_settings
 from app.math.inequalities import (
     PRACTICE_FAMILIES,
-    PRACTICE_GENERATOR_VERSION,
     SUPPORTED_GENERATOR_VERSIONS,
 )
 from app.math.oge13_scheduler import build_task13_candidate_batch
@@ -628,30 +627,34 @@ def _same_pending(current: Any, row: Any, plan: list[str]) -> bool:
 
 
 _PRACTICE_LEVELS = (None, "basic", "intermediate", "advanced")
-_LEVEL_LABELS = ("Все уровни", "Базовый", "Средний", "Продвинутый")
 
 
 def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> dict[str, Any]:
     topics = topics_for_number(number)
     skills = skills_for_number(number, include_practice=True)
     topic_mask, skill_mask, size, level = choice or (0, 0, BLOCK_SIZE, 0)
-    enhanced = number == 13 and get_settings().oge13_practice_enabled
     if not (0 <= topic_mask < 1 << len(topics) and 0 <= skill_mask < 1 << len(skills)):
         raise ValueError("invalid curriculum scope")
     if size not in PRACTICE_BLOCK_SIZES or not 0 <= level < len(_PRACTICE_LEVELS):
         raise ValueError("invalid practice options")
-    if not enhanced and (size != BLOCK_SIZE or level):
-        raise ValueError("advanced practice options unavailable")
     topic_ids = [topic.id for index, topic in enumerate(topics) if topic_mask & (1 << index)]
     skill_ids = [skill.id for index, skill in enumerate(skills) if skill_mask & (1 << index)]
     if topic_ids and any(skill.topic_id not in topic_ids for skill in skills
                          if skill.id in skill_ids):
         raise ValueError("skill outside selected topics")
-    available = practice_catalog(catalog()) if enhanced else catalog()
+    # New ordinary training uses the current confirmed pool. Older snapshots keep
+    # their saved generator_version and are issued from that saved version below.
+    available = practice_catalog(catalog())
+    # Keep accepting legacy level-bearing callbacks. New picker buttons always
+    # send level 0; where the old gate is off, interpret stale level callbacks
+    # against the ordinary confirmed pool.
+    level_filter = _PRACTICE_LEVELS[level]
+    if number == 13 and not get_settings().oge13_practice_enabled:
+        level_filter = None
     eligible = select_families(
         available, number=number, topic_ids=topic_ids if not skill_ids else [],
         skill_ids=skill_ids,
-        level=_PRACTICE_LEVELS[level],
+        level=level_filter,
     )
     if not eligible:
         raise ValueError("empty practice")
@@ -661,8 +664,6 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
     }
     if choice is not None and choice != (0, 0, BLOCK_SIZE, 0):
         scope["practice_choice"] = list(choice)
-    if enhanced:
-        scope["generator_version"] = PRACTICE_GENERATOR_VERSION
     versions = practice_versions(eligible)
     if versions:
         scope["practice_versions"] = versions
@@ -714,7 +715,7 @@ async def _curriculum_picker(
     state = {skill: value for _, skill, value, _ in history}
     topics = topics_for_number(number)
     skills = skills_for_number(number, include_practice=True)
-    available = practice_catalog(catalog()) if scope.get("generator_version") else catalog()
+    available = practice_catalog(catalog())
     active = {adaptive_skill_id(family) for family, n in available.items() if n == number}
     rows: list[list[InlineKeyboardButton]] = []
     visual_entries: list[VisualEntry] = []
@@ -759,22 +760,10 @@ async def _curriculum_picker(
         else f"train:number:{number}"
     )
     rows.insert(0, [button(label, start_action)])
-    if scope.get("generator_version"):
-        if topic_mask or skill_mask:
-            sizes = [size for size in PRACTICE_BLOCK_SIZES if size != BLOCK_SIZE]
-            rows.append([button(f"{size} задания" if size < 5 else f"{size} заданий",
-                                f"{callback_prefix}:{size}:{level}")
-                         for size in sizes])
-        levels = []
-        for candidate, name in enumerate(_LEVEL_LABELS):
-            try:
-                _curriculum_scope(number, (topic_mask, skill_mask, BLOCK_SIZE, candidate))
-            except ValueError:
-                continue
-            active_label = f"✓ {name}" if candidate == level else name
-            levels.append(button(active_label, open_selection(topic_mask, skill_mask, candidate)))
-        if len(levels) > 1:
-            rows.extend(levels[index:index + 2] for index in range(0, len(levels), 2))
+    sizes = [size for size in PRACTICE_BLOCK_SIZES if size != BLOCK_SIZE]
+    rows.append([button(f"{size} задания" if size < 5 else f"{size} заданий",
+                        f"{callback_prefix}:{size}:{level}")
+                 for size in sizes])
     rows.append([button("↩ Назад", f"train:area:{number}" if topic_mask else "train:areas")])
     visual = None
     if visual_entries and visual_enabled("types", message, learner):
