@@ -10,6 +10,8 @@ from math import isqrt
 VERSION = "oge15-triangles-2"
 AREA_REARRANGEMENT_PRACTICE_VERSION = "oge15-triangles-3"
 AREA_REARRANGEMENT_FAMILY = "OGE15-F20"
+EXAM_VARIANTS_VERSION = "oge15-triangles-4"
+EXAM_VARIANT_FAMILIES = ("OGE15-F06", "OGE15-F12")
 ALL_FAMILIES = tuple(f"OGE15-F{n:02}" for n in range(1, 23))
 SOURCE_IDS = (
     "348885",
@@ -231,13 +233,25 @@ def content(n: int, p: tuple[int, ...]) -> tuple[str, list[str], list[str], Frac
             f"∠B = 180° − 2 · {180 - a}° = {display(value)}°.",
         ]
     elif n == 6:
-        value = Fraction(2 * a)
-        text = f"Медиана равностороннего треугольника равна {a}√3. Найдите сторону треугольника."
-        hint = "Медиана равностороннего треугольника является также высотой."
-        solution = [
-            "Высота равностороннего треугольника равна a√3 / 2.",
-            f"a = 2 · {a}√3 / √3 = {display(value)}.",
-        ]
+        if len(p) > 1:
+            value = Fraction(3 * a)
+            text = f"Сторона равностороннего треугольника равна {2 * a}√3. Найдите его высоту."
+            hint = "Высота равностороннего треугольника делит противоположную сторону пополам."
+            solution = [
+                "Высота равностороннего треугольника равна a√3 / 2.",
+                f"h = {2 * a}√3 · √3 / 2 = {display(value)}.",
+            ]
+        else:
+            value = Fraction(2 * a)
+            text = (
+                f"Медиана равностороннего треугольника равна {a}√3. "
+                "Найдите сторону треугольника."
+            )
+            hint = "Медиана равностороннего треугольника является также высотой."
+            solution = [
+                "Высота равностороннего треугольника равна a√3 / 2.",
+                f"a = 2 · {a}√3 / √3 = {display(value)}.",
+            ]
     elif n == 7:
         value = Fraction(90 - a)
         text = (
@@ -296,16 +310,25 @@ def content(n: int, p: tuple[int, ...]) -> tuple[str, list[str], list[str], Frac
         hint = "Отрезок, соединяющий середины двух сторон, — средняя линия треугольника."
         solution = [f"MN = AC / 2 = {c} / 2 = {display(value)}."]
     elif n == 12:
-        value = Fraction(4 * a)
-        text = (
-            f"В треугольнике ABC отрезок DE — средняя линия. Площадь "
-            f"треугольника CDE равна {a}. Найдите площадь треугольника ABC."
-        )
         hint = "Площади подобных треугольников относятся как квадраты соответствующих сторон."
-        solution = [
-            "DE = AB / 2. Отношение площадей ABC и CDE равно 2² = 4.",
-            f"S = 4 · {a} = {display(value)}.",
-        ]
+        solution = ["DE = AB / 2. Отношение площадей ABC и CDE равно 2² = 4."]
+        if len(p) > 1:
+            value = Fraction(3 * a)
+            text = (
+                f"В треугольнике ABC точки D и E — середины сторон AC и BC соответственно. "
+                f"Площадь треугольника CDE равна {a}. Найдите площадь четырёхугольника ABED."
+            )
+            solution.extend([
+                f"Площадь треугольника ABC равна 4 · {a} = {4 * a}.",
+                f"Площадь четырёхугольника ABED равна {4 * a} − {a} = {display(value)}.",
+            ])
+        else:
+            value = Fraction(4 * a)
+            text = (
+                f"В треугольнике ABC отрезок DE — средняя линия. Площадь "
+                f"треугольника CDE равна {a}. Найдите площадь треугольника ABC."
+            )
+            solution.append(f"S = 4 · {a} = {display(value)}.")
     elif n == 13:
         area = p[2]
         value = Fraction(area * b * b, a * a)

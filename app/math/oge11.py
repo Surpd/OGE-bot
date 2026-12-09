@@ -22,6 +22,7 @@ from app.math.oge11_render import render_graphs
 LEGACY_GENERATOR_VERSION = "0.2.0"
 GENERATOR_VERSION = "0.2.1"
 LINE_RELATION_PRACTICE_VERSION = "0.3.0"
+LINE_MATCH_EXAM_VERSION = "0.4.0"
 LINE_RELATION_FAMILY = "OGE11-F06"
 RENDERER_VERSION = "0.3.0"
 POLICY_ID = "oge11.three-digit-bijection"
@@ -41,6 +42,7 @@ REFERENCE_IDS = {
 MAX_CANDIDATES = 1200
 _LETTERS = ("А", "Б", "В")
 _DIGITS = ("1", "2", "3")
+_LINE_MATCH_SOURCES = {"formula_options": "350104", "formula_letters": "350202"}
 
 # Independent visible-condition contract: (answer kind, exact first line).
 _VISIBLE_TASK_CONTRACTS = {
@@ -119,10 +121,11 @@ class Graph:
             return c
         raise ValueError(f"Unsupported graph kind: {self.kind}")
 
-    def formula(self) -> str:
+    def formula(self, *, omit_zero_offset: bool = False) -> str:
         if self.kind == "linear":
             k, b = self.coefficients
-            return f"y={_term(k, 'x')}{_signed(b)}"
+            offset = "" if omit_zero_offset and not b else _signed(b)
+            return f"y={_term(k, 'x')}{offset}"
         if self.kind == "quadratic":
             a, b, c = self.coefficients
             return f"y={_term(a, 'x²')}{_signed(b, 'x')}{_signed(c)}"
@@ -191,6 +194,11 @@ class Oge11Problem:
         }
         if self.generator_version == LINE_RELATION_PRACTICE_VERSION:
             snapshot.update(reference_ids=[], content_provenance="authored_practice")
+        elif self.generator_version == LINE_MATCH_EXAM_VERSION:
+            snapshot.update(
+                reference_ids=[_LINE_MATCH_SOURCES[self.answer_kind]],
+                content_provenance="source_analogue",
+            )
         return snapshot
 
 
@@ -229,7 +237,7 @@ def _inverse(q: int | Fraction) -> Graph:
 def _parse_formula(text: str) -> Graph:
     """Independent parser for the exact short formula language shown in captions."""
     source = text.replace(" ", "").replace("−", "-")
-    match = re.fullmatch(r"y=([+-]?(?:\d+(?:/\d+)?)?)x([+-]\d+(?:/\d+)?)", source)
+    match = re.fullmatch(r"y=([+-]?(?:\d+(?:/\d+)?)?)x([+-]\d+(?:/\d+)?)?", source)
     if match:
         coefficient = match[1]
         k = (
@@ -237,7 +245,7 @@ def _parse_formula(text: str) -> Graph:
             if coefficient in {"", "+", "-"}
             else Fraction(coefficient)
         )
-        return _linear(k, Fraction(match[2]))
+        return _linear(k, Fraction(match[2] or 0))
     match = re.fullmatch(
         r"y=([+-]?(?:\d+(?:/\d+)?)?)x²([+-]?(?:\d+(?:/\d+)?)?)x([+-]\d+(?:/\d+)?)", source
     )
@@ -338,6 +346,8 @@ def _format_condition(
     graphs: tuple[Graph, Graph, Graph],
     order: tuple[int, int, int],
     answer_kind: str | None = None,
+    *,
+    omit_zero_offset: bool = False,
 ) -> tuple[str, str, tuple[str, str, str]]:
     if family == "OGE11-F03":
         ordered = tuple(graphs[index] for index in order)
@@ -360,7 +370,10 @@ def _format_condition(
             f"{_LETTERS[i]}) {option}" for i, option in enumerate(options)
         )
         return text, "signs_letters", cast(tuple[str, str, str], options)
-    formula_map = {index: graphs[index].formula() for index in range(3)}
+    formula_map = {
+        index: graph.formula(omit_zero_offset=omit_zero_offset)
+        for index, graph in enumerate(graphs)
+    }
     if answer_kind == "formula_options" or family in {"OGE11-F02", "OGE11-F07"}:
         numbered = tuple(formula_map[index] for index in order)
         return (
@@ -392,7 +405,8 @@ def _expected_hints(family_id: str, answer_kind: str) -> tuple[str, str]:
 
 def supports_generator_version(family_id: str, generator_version: str) -> bool:
     return generator_version in {LEGACY_GENERATOR_VERSION, GENERATOR_VERSION} or (
-        family_id == LINE_RELATION_FAMILY and generator_version == LINE_RELATION_PRACTICE_VERSION
+        family_id == LINE_RELATION_FAMILY
+        and generator_version in {LINE_RELATION_PRACTICE_VERSION, LINE_MATCH_EXAM_VERSION}
     )
 
 
@@ -421,6 +435,41 @@ def _audit_practice_line_relations(graphs: tuple[Graph, Graph, Graph]) -> bool:
     )
 
 
+def _exam_line_orientation(seed: int) -> str:
+    return "formula_options" if seed % 2 else "formula_letters"
+
+
+def _exam_line_graphs(rng: random.Random, orientation: str) -> tuple[Graph, Graph, Graph]:
+    k = rng.choice((Fraction(1, 2), Fraction(1), Fraction(2), Fraction(3)))
+    top, bottom = rng.randint(1, 3), -rng.randint(1, 3)
+    k *= rng.choice((-1, 1))
+    direction = rng.choice((-1, 1))
+    top, bottom = top * direction, bottom * direction
+    parallel_offset = 0 if orientation == "formula_options" else top
+    return _linear(k, parallel_offset), _linear(-k, top), _linear(k, bottom)
+
+
+def _audit_exam_line_graphs(graphs: tuple[Graph, Graph, Graph], orientation: str) -> bool:
+    if any(graph.kind != "linear" or len(graph.coefficients) != 2 for graph in graphs):
+        return False
+    pairs = [graph.coefficients for graph in graphs]
+    positive = [(k, b) for k, b in pairs if k > 0]
+    negative = [(k, b) for k, b in pairs if k < 0]
+    repeated, single = (positive, negative) if len(positive) == 2 else (negative, positive)
+    if len(repeated) != 2 or len(single) != 1:
+        return False
+    (k, first), (other_k, second) = repeated
+    ((opposite_k, shared),) = single
+    if k != other_k or k != -opposite_k or abs(k) not in (Fraction(1, 2), 1, 2, 3):
+        return False
+    direction = 1 if shared > 0 else -1
+    low, high = sorted((direction * first, direction * second))
+    return (
+        -3 <= low < 0 < abs(shared) <= 3
+        and high == (0 if orientation == "formula_options" else abs(shared))
+    )
+
+
 def _generate_candidate(
     family_id: str,
     seed: int,
@@ -432,9 +481,13 @@ def _generate_candidate(
     if not supports_generator_version(family_id, generator_version):
         raise ValueError(f"Unsupported generator version: {generator_version}")
     practice = generator_version == LINE_RELATION_PRACTICE_VERSION
-    stream_version = generator_version if practice else LEGACY_GENERATOR_VERSION
+    exam_lines = generator_version == LINE_MATCH_EXAM_VERSION
+    stream_version = generator_version if practice or exam_lines else LEGACY_GENERATOR_VERSION
     rng = random.Random(f"{family_id}|{seed}|{retry_seed}|{stream_version}")
-    if practice:
+    orientation = _exam_line_orientation(seed) if exam_lines else None
+    if orientation is not None:
+        graphs = _exam_line_graphs(rng, orientation)
+    elif practice:
         graphs = _practice_lines(rng)
     else:
         sign_pairs = (
@@ -460,13 +513,14 @@ def _generate_candidate(
     graph_order = list(range(3))
     rng.shuffle(formula_order)
     rng.shuffle(graph_order)
-    orientation = (
-        rng.choice(("formula_letters", "formula_options"))
-        if family_id == "OGE11-F06"
-        else None
-    )
+    if family_id == LINE_RELATION_FAMILY and orientation is None:
+        orientation = rng.choice(("formula_letters", "formula_options"))
     condition, answer_kind, options = _format_condition(
-        family_id, graphs, cast(tuple[int, int, int], tuple(formula_order)), orientation
+        family_id,
+        graphs,
+        cast(tuple[int, int, int], tuple(formula_order)),
+        orientation,
+        omit_zero_offset=exam_lines,
     )
     graph_side_ids = cast(tuple[int, int, int], tuple(graph_order))
     if family_id == "OGE11-F04":
@@ -631,6 +685,11 @@ def from_snapshot(value: dict[str, object], *, audit_raster: bool = True) -> Oge
         value.get("content_provenance") != "authored_practice" or value.get("reference_ids") != []
     ):
         raise ValueError("invalid task-11 practice provenance")
+    if result.generator_version == LINE_MATCH_EXAM_VERSION and (
+        value.get("content_provenance") != "source_analogue"
+        or value.get("reference_ids") != [_LINE_MATCH_SOURCES[_exam_line_orientation(result.seed)]]
+    ):
+        raise ValueError("invalid task-11 source provenance")
     valid, reason = verify(result, audit_raster=audit_raster)
     if not valid:
         raise ValueError(f"invalid task-11 snapshot: {reason}")
@@ -824,6 +883,12 @@ def verify(problem: Oge11Problem, *, audit_raster: bool = True) -> tuple[bool, s
         practice = problem.generator_version == LINE_RELATION_PRACTICE_VERSION
         if practice and not _audit_practice_line_relations(problem.graphs):
             return False, "line relations differ from practice contract"
+        exam_lines = problem.generator_version == LINE_MATCH_EXAM_VERSION
+        if exam_lines and (
+            problem.answer_kind != _exam_line_orientation(problem.seed)
+            or not _audit_exam_line_graphs(problem.graphs, problem.answer_kind)
+        ):
+            return False, "line relations differ from the documented source"
         if (
             len(problem.letter_graph_ids) != 3
             or set(problem.letter_graph_ids) != {0, 1, 2}
@@ -857,7 +922,9 @@ def verify(problem: Oge11Problem, *, audit_raster: bool = True) -> tuple[bool, s
                 problem.graphs[i] for i in problem.digit_graph_ids
             ):
                 return False, "visible formula differs from model"
-            if tuple(parsed_formula.formula() for parsed_formula in parsed) != problem.options:
+            if tuple(
+                formula.formula(omit_zero_offset=exam_lines) for formula in parsed
+            ) != problem.options:
                 return False, "visible formula options differ from stored options"
         elif problem.answer_kind == "signs":
             visible = re.findall(r"\d\)\s*([ka]) ([+−-]), ([bc]) ([+−-])", problem.condition)
@@ -916,7 +983,7 @@ def verify(problem: Oge11Problem, *, audit_raster: bool = True) -> tuple[bool, s
                 problem.viewport,
                 problem.family_id,
                 problem.graph_labels,
-                audit_line_landmarks=practice,
+                audit_line_landmarks=practice or exam_lines,
             )
         if problem.fingerprint != _semantic_fingerprint(
             problem.family_id,

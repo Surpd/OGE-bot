@@ -43,7 +43,21 @@
           "url": "https://oge.sdamgia.ru/problem?id=132730"
         }
       ],
-      "structure": "Uniform single selection; target event is the complement of a described subset.",
+      "practice_variants_version": "0.3.0",
+      "verified_probability_input": [
+        {
+          "task_id": "325457",
+          "url": "https://math-oge.sdamgia.ru/problem?id=325457",
+          "answer": "0.81"
+        },
+        {
+          "task_id": "325502",
+          "url": "https://math-oge.sdamgia.ru/problem?id=325502",
+          "answer": "0.79"
+        }
+      ],
+      "structure": "Find a complement from a count of excluded outcomes or a given probability.",
+      "practice_variants": "In version 0.3.0 an even seed uses the original count-based question. An odd seed gives the probability of the excluded outcome as a decimal, so the learner subtracts it from 1.",
       "generator": "Subtract the count of the excluded property from the population, then divide by total.",
       "ranges": "source populations 20 and 25; generated counts 15..100",
       "complexity": "one complement subtraction followed by a probability ratio",

@@ -17,6 +17,7 @@ from app.math.answer_policy import AnswerFormat, AnswerPolicy, decimal_places, f
 
 GENERATOR_VERSION = "0.1.0"
 PRACTICE_GENERATOR_VERSION = "0.2.0"
+EXAM_VARIANTS_VERSION = "0.3.0"
 MAX_GENERATION_ATTEMPTS = 64
 MAX_CANDIDATES = 54
 SEEDS_PER_FAMILY = 6
@@ -42,6 +43,7 @@ A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, G01, G02, G03, G04 = (
     )
 )
 ALL_FAMILIES = (A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, G01, G02, G03, G04)
+EXAM_VARIANT_FAMILIES = (G01, G04)
 # A06 uses the 42 valid stopping-distance pairs checked against the source.
 ENABLED_FAMILIES: tuple[str, ...] = (
     A01,
@@ -207,7 +209,9 @@ class ProgressionProblem:
         }
 
 
-def _sample(family: str, rng: random.Random, *, practice: bool = False) -> dict[str, int]:
+def _sample(
+    family: str, rng: random.Random, *, practice: bool = False, exam_variants: bool = False,
+) -> dict[str, int]:
     if family == A01:
         rows, a1, d = rng.randint(10, 20), rng.randint(12, 30), rng.randint(1, 5)
         k = rng.randint(2, rows)
@@ -250,6 +254,14 @@ def _sample(family: str, rng: random.Random, *, practice: bool = False) -> dict[
             n, a1, d = rng.randint(7, 20), rng.randint(10, 40), rng.randint(2, 9)
         return {"n": n, "a1": a1, "d": d, "k": rng.randint(2, n - 1)}
     if family == G01:
+        if exam_variants:
+            cycles = rng.randint(2, 5)
+            # Fourths of a milligram permit whole values and short exact decimals.
+            return {
+                "m0": rng.randint(8, 99) * 2 ** (cycles - 2),
+                "cycles": cycles,
+                "period": rng.choice((5, 6, 8, 10, 12, 15)),
+            }
         return {
             "m0": rng.randint(4, 25) * 2 ** rng.randint(2, 5),
             "cycles": rng.randint(2, 5),
@@ -269,6 +281,16 @@ def _sample(family: str, rng: random.Random, *, practice: bool = False) -> dict[
             "period": rng.randint(5, 15),
         }
     if family == G04:
+        if exam_variants:
+            threshold, factor = rng.randint(3, 14), rng.choice((2, 3))
+            # The rebound before crossing can land exactly on the threshold.
+            previous = threshold + rng.randrange(threshold)
+            return {
+                "h1": previous * factor ** rng.randint(0, 3),
+                "factor": factor,
+                "threshold": threshold,
+                "first_height_metres": rng.randrange(2),
+            }
         return {
             "h1": rng.randint(40, 180) * 2,
             "factor": rng.choice((2, 3, 4)),
@@ -353,7 +375,10 @@ def _render(family: str, p: dict[str, int]) -> str:
         t = p["cycles"] * p["period"]
         return f"В начальный момент масса радиоактивного вещества А составляла {p['m0']} мг. Каждые {p['period']} минут половина вещества А превращается в вещество Б. Какова масса вещества Б через {t} минут?"
     if family == G04:
-        return f"Мяч после удара отскакивает на высоту, в {p['factor']} раза меньшую, чем высота предыдущего отскока. Высота первого отскока равна {p['h1']} см. После какого по счёту отскока высота впервые станет меньше {p['threshold']} см?"
+        metres = p.get("first_height_metres")
+        height = _fmt(Fraction(p["h1"], 100)) if metres else str(p["h1"])
+        unit = "м" if metres else "см"
+        return f"Мяч после удара отскакивает на высоту, в {p['factor']} раза меньшую, чем высота предыдущего отскока. Высота первого отскока равна {height} {unit}. После какого по счёту отскока высота впервые станет меньше {p['threshold']} см?"
     raise ValueError("Family has no renderer")
 
 
@@ -383,7 +408,7 @@ def solve_condition(family: str, condition: str) -> Fraction | None:
         G01: r"Масса радиоактивного вещества в начальный момент была (\d+) мг\. Каждые (\d+) минут распадается половина вещества\. Какова масса вещества через (\d+) минут\?",
         G02: r"Масса колонии микроорганизмов в начальный момент составляла (\d+) мг и каждые (\d+) минут увеличивалась в (\d+) раза\. Какой станет масса через (\d+) минут\?",
         G03: r"В начальный момент масса радиоактивного вещества А составляла (\d+) мг\. Каждые (\d+) минут половина вещества А превращается в вещество Б\. Какова масса вещества Б через (\d+) минут\?",
-        G04: r"Мяч после удара отскакивает на высоту, в (\d+) раза меньшую, чем высота предыдущего отскока\. Высота первого отскока равна (\d+) см\. После какого по счёту отскока высота впервые станет меньше (\d+) см\?",
+        G04: r"Мяч после удара отскакивает на высоту, в (\d+) раза меньшую, чем высота предыдущего отскока\. Высота первого отскока равна (\d+(?:,\d{1,2})?) (см|м)\. После какого по счёту отскока высота впервые станет меньше (\d+) см\?",
     }
     match = re.fullmatch(patterns.get(family, r"(?!)"), condition)
     if not match:
@@ -406,6 +431,18 @@ def solve_condition(family: str, condition: str) -> Fraction | None:
         if min(days_values) <= 0 or sum(days_values) != total:
             return None
         return Fraction(days_values[k - 1])
+    if family == G04:
+        factor, displayed_height, unit, threshold = match.groups()
+        height_cm = Fraction(displayed_height.replace(",", "."))
+        if unit == "м":
+            height_cm *= 100
+        elif "," in displayed_height:
+            return None
+        if height_cm.denominator != 1:
+            return None
+        p = {"factor": int(factor), "h1": int(height_cm), "threshold": int(threshold)}
+        return _enumerate(family, p) if _valid(family, p) else None
+
     vals = [Fraction(value.replace(",", ".")) for value in match.groups()]
     try:
         if family == A01:
@@ -454,8 +491,7 @@ def solve_condition(family: str, condition: str) -> Fraction | None:
                 return None
             p = {"m0": m0, "period": period, "cycles": t // period}
         else:
-            factor, h1, threshold = map(int, vals)
-            p = {"factor": factor, "h1": h1, "threshold": threshold}
+            return None
         if not _valid(family, p):
             return None
         # A03/A08/A09/A10 and geometric models are also independently checked by iteration.
@@ -525,7 +561,10 @@ def _enumerate(family: str, p: dict[str, int]) -> Fraction | None:
     if family == A10:
         return Fraction(p["a1"] + (p["k"] - 1) * p["d"])
     if family == G01:
-        return Fraction(p["m0"], 2 ** p["cycles"])
+        mass = Fraction(p["m0"])
+        for _ in range(p["cycles"]):
+            mass /= 2
+        return mass
     if family == G02:
         return Fraction(p["m0"] * p["factor"] ** p["cycles"])
     if family == G03:
@@ -638,10 +677,15 @@ def _explanation(
         index = int(answer)
         current = Fraction(p["h1"], p["factor"] ** (index - 1))
         previous = Fraction(p["h1"], p["factor"] ** (index - 2))
+        conversion = ()
+        if p.get("first_height_metres"):
+            height_metres = _fmt(Fraction(p["h1"], 100))
+            conversion = (f"Высота первого отскока: {height_metres} м = {p['h1']} см.",)
         return (
             "Высоты отскоков — геометрическая прогрессия, первый отскок имеет номер 1.",
             "Проверяйте каждый отскок по строгому условию hₖ < порога.",
         ), (
+            *conversion,
             f"hₖ = {p['h1']}/{p['factor']}ᵏ⁻¹ см, k=1,2,… .",
             f"Перед этим отскоком высота {_exact_fmt(previous)} см не меньше {p['threshold']} см.",
             f"После отскока {index} высота {_exact_fmt(current)} см меньше {p['threshold']} см.",
@@ -653,14 +697,15 @@ def _explanation(
 def generate(
     family_id: str, seed: int, generator_version: str = GENERATOR_VERSION
 ) -> ProgressionProblem:
-    practice = generator_version == PRACTICE_GENERATOR_VERSION
-    if generator_version != GENERATOR_VERSION and not (practice and family_id == A10):
+    practice = generator_version == PRACTICE_GENERATOR_VERSION and family_id == A10
+    exam_variants = generator_version == EXAM_VARIANTS_VERSION and family_id in EXAM_VARIANT_FAMILIES
+    if generator_version != GENERATOR_VERSION and not (practice or exam_variants):
         raise ValueError("Unsupported generator version for this family")
     if family_id not in ALL_FAMILIES or family_id in {A04, A11}:
         raise ValueError("Family is not implemented")
     rng = random.Random(f"oge14:{family_id}:{seed}:{generator_version}")
     for attempt in range(1, MAX_GENERATION_ATTEMPTS + 1):
-        p = _sample(family_id, rng, practice=practice)
+        p = _sample(family_id, rng, practice=practice, exam_variants=exam_variants)
         answer = _model(family_id, p)
         places = decimal_places(answer)
         if not _valid(family_id, p) or places is None or places > 2 or abs(answer) > 100_000:
@@ -673,13 +718,22 @@ def generate(
             continue
         text = _fmt(answer)
         hints, solution = _explanation(family_id, p, answer)
-        fp = hashlib.sha256(f"{family_id}|{condition}|{text}".encode()).hexdigest()
+        # Changing the display unit leaves the mathematical fingerprint unchanged.
+        canonical_condition = (
+            _render(family_id, {**p, "first_height_metres": 0})
+            if p.get("first_height_metres")
+            else condition
+        )
+        fp = hashlib.sha256(f"{family_id}|{canonical_condition}|{text}".encode()).hexdigest()
+        references = () if practice else SOURCE_IDS[family_id]
+        if exam_variants and family_id == G04:
+            references = ("459975",) if p.get("first_height_metres") else ("412224",)
         return ProgressionProblem(
             str(uuid5(NAMESPACE_URL, f"oge14:{family_id}:{seed}:{generator_version}")),
             seed,
             generator_version,
             family_id,
-            () if practice else SOURCE_IDS[family_id],
+            references,
             p,
             condition,
             answer,

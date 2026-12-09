@@ -30,12 +30,23 @@ def build_family_deck(seed: int, previous: object = None) -> list[str]:
 
 
 def build_candidate_batch(
-    state: dict[str, object], seed: int, *, fraction_add_version: str | None = None
+    state: dict[str, object],
+    seed: int,
+    *,
+    fraction_add_version: str | None = None,
+    unit_sum_version: str | None = None,
 ) -> list[dict[str, object]]:
+    versions = {
+        family: version
+        for family, version in (
+            ("OGE06-F001-ADD", fraction_add_version), ("OGE06-F003-UNIT-SUM", unit_sum_version)
+        )
+        if version is not None
+    }
     selected = state.get("selected_family_id")
     if isinstance(selected, str):
         return (
-            _candidates_from_queue(state, seed, [selected], fraction_add_version)
+            _candidates_from_queue(state, seed, [selected], versions)
             if selected in SPEC_BY_ID else []
         )
     stored_queue = state.get("family_queue")
@@ -52,18 +63,18 @@ def build_candidate_batch(
     else:
         family_queue = build_family_deck(seed, state.get("last_family_id"))
 
-    candidates = _candidates_from_queue(state, seed, family_queue, fraction_add_version)
+    candidates = _candidates_from_queue(state, seed, family_queue, versions)
     if candidates:
         return candidates
     # The tail of an old deck can contain only an exhausted finite family.
     fresh = [family for family in build_family_deck(seed, state.get("last_family_id"))
              if family not in family_queue]
-    return _candidates_from_queue(state, seed, fresh, fraction_add_version)
+    return _candidates_from_queue(state, seed, fresh, versions)
 
 
 def _candidates_from_queue(
     state: dict[str, object], seed: int, family_queue: list[str],
-    fraction_add_version: str | None,
+    versions: dict[str, str],
 ) -> list[dict[str, object]]:
     stored_recent = state.get("recent_fingerprints", [])
     recent = (
@@ -80,8 +91,8 @@ def _candidates_from_queue(
             selection_attempts += 1
             try:
                 construction_seed = rng.randrange(2**63)
-                if fraction_add_version is not None and family_id == "OGE06-F001-ADD":
-                    problem = generate(family_id, construction_seed, fraction_add_version)
+                if version := versions.get(family_id):
+                    problem = generate(family_id, construction_seed, version)
                 else:
                     problem = generate(family_id, construction_seed)
             except RuntimeError:

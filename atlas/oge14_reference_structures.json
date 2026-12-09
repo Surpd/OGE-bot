@@ -362,6 +362,19 @@
     },
     {
       "family_id": "OGE14-G01",
+      "regular_exam_variant": {
+        "generator_version": "0.3.0",
+        "source_id": "480730",
+        "source_url": "https://math-oge.sdamgia.ru/problem?id=480730",
+        "official_reference": "ФИПИ, демоверсия ОГЭ-2027 по математике, №14",
+        "control": {
+          "m0_mg": 200,
+          "period_min": 8,
+          "elapsed_min": 32,
+          "answer_mg": "12,5"
+        },
+        "variant": "После нескольких делений пополам масса может быть целой или точной десятичной дробью с 1–2 знаками."
+      },
       "title": "Остаток радиоактивного изотопа",
       "progression_kind": "geometric",
       "source_case_ids": [
@@ -455,6 +468,19 @@
     },
     {
       "family_id": "OGE14-G04",
+      "regular_exam_variant": {
+        "generator_version": "0.3.0",
+        "source_id": "459975",
+        "source_url": "https://math-oge.sdamgia.ru/problem?id=459975",
+        "same_unit_source_id": "412224",
+        "control": {
+          "first_height_m": "5,4",
+          "factor": 3,
+          "threshold_cm": 10,
+          "answer_rebound": 5
+        },
+        "variant": "Первая высота дана в метрах или сантиметрах. Порог указан в сантиметрах, равенство с порогом не завершает поиск."
+      },
       "title": "Первый отскок ниже строгого порога",
       "progression_kind": "geometric",
       "source_case_ids": [

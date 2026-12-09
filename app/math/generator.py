@@ -28,7 +28,9 @@ from app.math.registry import GENERATOR_SPECS, SPEC_BY_ID, GeneratorSpec
 
 GENERATOR_VERSION = "0.2.1"
 FRACTION_ADDITION_PRACTICE_VERSION = "0.3.0"
+UNIT_SUM_EXAM_VERSION = "0.4.0"
 _FRACTION_ADDITION_FAMILY = "OGE06-F001-ADD"
+_UNIT_SUM_FAMILY = "OGE06-F003-UNIT-SUM"
 MAX_CONSTRUCTION_ATTEMPTS = 8
 SUPPORTED_FAMILIES = tuple(spec.family_id for spec in GENERATOR_SPECS)
 _FRACTION_DENOMINATORS = (2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 15, 20, 25, 30, 42, 50)
@@ -92,6 +94,22 @@ UNIT_SUM_PAIRS = tuple(
 )
 
 
+# Source-shaped sums can yield either an integer or a half-integer. For the
+# difference, use smaller denominators than the catalogue specimen to keep the
+# reciprocal and the mental arithmetic manageable.
+_UNIT_FRACTION_CASES = {
+    operator: tuple(
+        (a, b)
+        for a in range(2, 31)
+        for b in range(a + 1, 41)
+        if lcm(a, b) <= 120
+        and (value := Fraction(a * b, b + (a if operator == "+" else -a))).denominator in {1, 2}
+        and Fraction(5, 2) <= value <= 30
+    )
+    for operator in ("+", "-")
+}
+
+
 def _rng(family_id: str, seed: int) -> random.Random:
     return random.Random(f"{GENERATOR_VERSION}:{family_id}:{seed}")
 
@@ -134,6 +152,7 @@ def _make_problem(
     answer_suffix: str = "",
     condition_prefix: str = "Найдите значение выражения: ",
     generator_version: str = GENERATOR_VERSION,
+    reference_ids: tuple[str, ...] | None = None,
 ) -> Problem:
     problem = create_problem(
         problem_id=str(
@@ -146,7 +165,10 @@ def _make_problem(
         generator_version=generator_version,
         family_id=spec.family_id,
         reference_structure_id=spec.reference_structure_id,
-        reference_ids=spec.source_ids if generator_version == GENERATOR_VERSION else (),
+        reference_ids=(
+            reference_ids if reference_ids is not None
+            else spec.source_ids if generator_version == GENERATOR_VERSION else ()
+        ),
         subtype=subtype,
         expression=expression,
         answer_policy=spec.policy,
@@ -382,6 +404,41 @@ def _reciprocal_sum(seed: int, rng: random.Random, spec: GeneratorSpec) -> Probl
             f"Обращаем дробь: {product}/{a + denominator_b} = {spec.policy.format(target)}.",
         ),
         subtype="reciprocal_of_sum_of_two_unit_fractions",
+    )
+
+
+def _exam_reciprocal_of_unit_fractions(
+    seed: int, rng: random.Random, spec: GeneratorSpec,
+) -> Problem:
+    operator = rng.choice(("+", "-"))
+    a, b = rng.choice(_UNIT_FRACTION_CASES[operator])
+    left, right = Fraction(1, a), Fraction(1, b)
+    denominator = left + right if operator == "+" else left - right
+    common = lcm(a, b)
+    numerator = (denominator * common).numerator
+    reciprocal = 1 / denominator
+    inner = Binary(operator, FractionLiteral(1, a), FractionLiteral(1, b))
+    operation = "сумму" if operator == "+" else "разность"
+    mark = "+" if operator == "+" else "−"
+    return _make_problem(
+        spec,
+        seed,
+        Binary("/", Integer(1), Group(inner)),
+        hints=(
+            f"Сначала вычисли {operation} дробей в знаменателе.",
+            "Разделить 1 на полученную дробь значит умножить на обратную дробь.",
+        ),
+        solution=(
+            f"Общий знаменатель {common}: 1/{a} {mark} 1/{b} = {numerator}/{common}.",
+            f"Обращаем дробь: {common}/{numerator} = {spec.policy.format(reciprocal)}.",
+        ),
+        subtype=(
+            "reciprocal_of_sum_of_two_unit_fractions"
+            if operator == "+"
+            else "reciprocal_of_difference_of_two_unit_fractions"
+        ),
+        generator_version=UNIT_SUM_EXAM_VERSION,
+        reference_ids=("463020",) if operator == "+" else ("341664", "316709"),
     )
 
 
@@ -628,7 +685,10 @@ def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSI
         generator_version == FRACTION_ADDITION_PRACTICE_VERSION
         and family_id == _FRACTION_ADDITION_FAMILY
     )
-    if generator_version != GENERATOR_VERSION and not practice:
+    varied_unit_fractions = (
+        generator_version == UNIT_SUM_EXAM_VERSION and family_id == _UNIT_SUM_FAMILY
+    )
+    if generator_version != GENERATOR_VERSION and not (practice or varied_unit_fractions):
         raise ValueError(f"Unsupported generator version: {generator_version}")
     if type(seed) is not int or seed < 0 or seed >= 2**63:
         raise ValueError("seed must be an integer in [0, 2**63)")
@@ -639,9 +699,10 @@ def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSI
     last_diagnostics: dict[str, int] = {}
     for attempt, construction_seed in enumerate(attempted_seeds, start=1):
         try:
-            if practice:
+            if practice or varied_unit_fractions:
                 rng = random.Random(f"{generator_version}:{family_id}:{construction_seed}")
-                problem = _practice_fraction_add(construction_seed, rng, spec)
+                builder = _practice_fraction_add if practice else _exam_reciprocal_of_unit_fractions
+                problem = builder(construction_seed, rng, spec)
             else:
                 problem = _BUILDERS[family_id](
                     construction_seed, _rng(family_id, construction_seed), spec

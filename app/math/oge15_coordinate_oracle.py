@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from fractions import Fraction
 from math import isclose, isfinite, sqrt
 from typing import Any
@@ -26,7 +27,11 @@ def exact_answer_contract(n: int, p: tuple[int, ...], result: Fraction) -> None:
     elif n == 5:
         valid = result + 2 * (180 - a) == 180
     elif n == 6:
-        valid = 3 * result**2 == 4 * (3 * a * a)
+        valid = (
+            4 * result**2 == 3 * (12 * a * a)
+            if p[1:] == (1,)
+            else p[1:] == () and 3 * result**2 == 4 * (3 * a * a)
+        )
     elif n == 8:
         valid = 4 * result == 3 * (4 * a)
     elif n == 9:
@@ -36,7 +41,11 @@ def exact_answer_contract(n: int, p: tuple[int, ...], result: Fraction) -> None:
     elif n == 11:
         valid = 2 * result == p[2]
     elif n == 12:
-        valid = result == 4 * a
+        valid = (
+            result + a == 4 * a
+            if p[1:] == (1,)
+            else p[1:] == () and result == 4 * a
+        )
     elif n == 13:
         valid = result * a * a == p[2] * b * b
     elif n == 14:
@@ -62,6 +71,27 @@ def exact_answer_contract(n: int, p: tuple[int, ...], result: Fraction) -> None:
         raise ValueError("Unknown exact answer contract")
     if not valid:
         raise ValueError("Exact triangle answer invariant failed")
+
+
+def audit_exam_variant_condition(n: int, p: tuple[int, ...], condition: str) -> None:
+    """Check the visible givens and requested quantity of the added constructions."""
+    if n == 6:
+        match = re.fullmatch(
+            r"Сторона равностороннего треугольника равна (\d+)√3\. Найдите его высоту\.",
+            condition,
+        )
+        expected = 2 * p[0]
+    elif n == 12:
+        match = re.fullmatch(
+            r"В треугольнике ABC точки D и E — середины сторон AC и BC соответственно\. "
+            r"Площадь треугольника CDE равна (\d+)\. Найдите площадь четырёхугольника ABED\.",
+            condition,
+        )
+        expected = p[0]
+    else:
+        raise ValueError("Unknown triangle exam variant")
+    if p[1:] != (1,) or match is None or int(match[1]) != expected:
+        raise ValueError("Visible triangle variant differs from the model")
 
 
 def validate(n: int, p: tuple[int, ...], scene: dict[str, Any], result: Fraction) -> None:
@@ -125,8 +155,13 @@ def validate(n: int, p: tuple[int, ...], scene: dict[str, Any], result: Fraction
         close(bc, ac)
         same(pts["H"], midpoint(a, c))
         close(dot(sub(b, pts["H"]), sub(c, a)), 0)
-        close(length(b, pts["H"]) ** 2, 3 * p[0] ** 2)
-        computed = ac
+        height = length(b, pts["H"])
+        if p[1:] == (1,):
+            close(ac ** 2, 12 * p[0] ** 2)
+            computed = height
+        else:
+            close(height ** 2, 3 * p[0] ** 2)
+            computed = ac
     elif n == 7:
         same(pts["M"], midpoint(a, c))
         close(length(b, pts["M"]), ac / 2)
@@ -163,7 +198,13 @@ def validate(n: int, p: tuple[int, ...], scene: dict[str, Any], result: Fraction
         same(pts["E"], midpoint(b, c))
         small = abs(cross(sub(pts["D"], c), sub(pts["E"], c))) / 2
         close(small, p[0])
-        computed = area
+        if p[1:] == (1,):
+            d, e = pts["D"], pts["E"]
+            computed = (
+                abs(cross(sub(b, a), sub(d, a))) + abs(cross(sub(e, b), sub(d, b)))
+            ) / 2
+        else:
+            computed = area
     elif n == 13:
         inside("M", "A", "B")
         inside("N", "B", "C")

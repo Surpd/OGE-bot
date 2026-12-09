@@ -24,6 +24,7 @@ from app.math.probability_events import (
 
 GENERATOR_VERSION = "0.1.0"
 DIAGRAM_GENERATOR_VERSION = "0.2.0"
+COMPLEMENT_PRACTICE_VERSION = "0.3.0"
 ANSWER_POLICY = AnswerPolicy(
     "oge10.probability-decimal",
     "1",
@@ -34,6 +35,13 @@ ANSWER_POLICY = AnswerPolicy(
 
 DRAW_CATEGORY = "OGE10-F001-DRAW-CATEGORY"
 COMPLEMENT = "OGE10-F002-COMPLEMENT"
+COMPLEMENT_PROBABILITY_FINGERPRINT_PREFIX = f"{COMPLEMENT}:probability:"
+_COMPLEMENT_PROBABILITY_SOURCES = ("325457", "325502")
+_COMPLEMENT_PROBABILITY_STATEMENT = re.compile(
+    r"Вероятность, что новая ручка пишет плохо или не пишет, равна (0,\d{2})\. "
+    r"Покупатель выбирает одну такую ручку\. "
+    r"Найдите вероятность того, что ручка пишет хорошо\."
+)
 EMPIRICAL = "OGE10-F006-EMPIRICAL-FREQUENCY"
 DISJOINT_UNION = "OGE10-F007-DISJOINT-UNION-RESIDUAL"
 REMAINDER_CATEGORY = "OGE10-F008-REMAINDER-CATEGORY"
@@ -290,6 +298,39 @@ def _complement(seed: int) -> ProbabilityProblem:
             f"Выучено {total} − {unknown} = {counted_phrase(prepared, _TICKETS)}.",
             f"Вероятность равна {prepared}/{total} = {_exact_answer(value)}.",
         ),
+    )
+
+
+def _complement_from_probability(seed: int) -> ProbabilityProblem:
+    rng = random.Random(f"oge10:complement:{seed}")
+    poor = rng.randint(1, 99)
+    working = 100 - poor
+    known = f"0,{poor:02d}"
+    space = (frozenset({"poor"}),) * poor + (frozenset({"working"}),) * working
+    problem = _problem(
+        COMPLEMENT,
+        seed,
+        "Вероятность, что новая ручка пишет плохо или не пишет, равна "
+        f"{known}. Покупатель выбирает одну такую ручку. "
+        "Найдите вероятность того, что ручка пишет хорошо.",
+        space,
+        {"kind": "not", "event": {"kind": "has", "label": "poor"}},
+        (100, poor, -1),
+        (
+            "Хорошо пишущая ручка и ручка, которая пишет плохо или не пишет, — "
+            "два противоположных события.",
+            "Вычтите данную вероятность из единицы.",
+        ),
+        (
+            "Сумма вероятностей противоположных событий равна 1.",
+            f"Вероятность получить хорошо пишущую ручку: "
+            f"1 − {known} = {school_decimal(Fraction(working, 100))}.",
+        ),
+    )
+    return replace(
+        problem,
+        reference_ids=_COMPLEMENT_PROBABILITY_SOURCES,
+        fingerprint=COMPLEMENT_PROBABILITY_FINGERPRINT_PREFIX + problem.fingerprint,
     )
 
 
@@ -873,6 +914,24 @@ _GENERATORS = {
 
 
 def generate(family_id: str, seed: int, generator_version: str | None = None) -> ProbabilityProblem:
+    if seed < 0:
+        raise ValueError("seed must be non-negative")
+    if family_id == COMPLEMENT and generator_version == COMPLEMENT_PRACTICE_VERSION:
+        if seed % 2:
+            variant = _complement_from_probability(seed)
+        else:
+            # Consecutive seeds must not share the legacy retry stream.
+            count_seed = random.Random(f"oge10:complement-count:{seed}").randrange(2**63)
+            variant = generate(family_id, count_seed, GENERATOR_VERSION)
+        problem = replace(
+            variant,
+            seed=seed,
+            generator_version=generator_version,
+            problem_id=str(uuid5(NAMESPACE_URL, f"oge10:{generator_version}:{family_id}:{seed}")),
+        )
+        if not validate_rendered_problem(problem):
+            raise RuntimeError("Inconsistent complement probability")
+        return problem
     if generator_version is None:
         generator_version = (
             DIAGRAM_GENERATOR_VERSION if family_id in GRAPH_FAMILIES else GENERATOR_VERSION
@@ -881,8 +940,6 @@ def generate(family_id: str, seed: int, generator_version: str | None = None) ->
         generator_version == DIAGRAM_GENERATOR_VERSION and family_id in GRAPH_FAMILIES
     ):
         raise ValueError(f"Unsupported OGE-10 generator version: {generator_version}")
-    if seed < 0:
-        raise ValueError("seed must be non-negative")
     if family_id in GRAPH_FAMILIES:
         problem = (
             _diagram_v2(family_id, seed)
@@ -963,6 +1020,12 @@ def solve_rendered_condition(problem: ProbabilityProblem) -> Fraction | None:
         if problem.condition.endswith("события A."):
             return Fraction(only_a + both, total)
         return None
+    if problem.family_id == COMPLEMENT and (
+        problem.generator_version == COMPLEMENT_PRACTICE_VERSION
+        and (match := _COMPLEMENT_PROBABILITY_STATEMENT.fullmatch(problem.condition))
+    ):
+        known = Fraction(match[1].replace(",", "."))
+        return 1 - known if 0 < known < 1 else None
     visible = tuple(int(value) for value in re.findall(r"\d+", problem.condition))
     if problem.family_id == DRAW_CATEGORY:
         if len(visible) != 4 or sum(visible[1:]) != visible[0]:
@@ -1028,6 +1091,21 @@ def validate_rendered_problem(problem: ProbabilityProblem) -> bool:
         return False
     if problem.generator_version == DIAGRAM_GENERATOR_VERSION:
         return problem.correct_answer == _exact_answer(rendered)
+    if problem.family_id == COMPLEMENT and (
+        problem.generator_version == COMPLEMENT_PRACTICE_VERSION
+        and _COMPLEMENT_PROBABILITY_STATEMENT.fullmatch(problem.condition)
+    ):
+        poor = problem.sample_space.count(frozenset({"poor"}))
+        working = problem.sample_space.count(frozenset({"working"}))
+        return (
+            poor + working == len(problem.sample_space) == 100
+            and Fraction(working, 100) == rendered
+            and problem.event == {"kind": "not", "event": {"kind": "has", "label": "poor"}}
+            and problem.reference_ids == _COMPLEMENT_PROBABILITY_SOURCES
+            and problem.fingerprint == COMPLEMENT_PROBABILITY_FINGERPRINT_PREFIX
+            + _fingerprint(COMPLEMENT, (100, poor, -1))
+            and problem.correct_answer == _exact_answer(rendered)
+        )
     visible = tuple(int(value) for value in re.findall(r"\d+", problem.condition))
     if problem.family_id == DRAW_CATEGORY:
         color_forms = {

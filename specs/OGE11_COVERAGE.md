@@ -51,3 +51,17 @@ Quality numbers are in `reports/oge11-quality.json`. They cover generated
 mathematical analogues, independent mathematical and pixel oracles, and the
 renderer. They do not establish full exam-bank coverage. F09/F10 remain
 research-only and F11 remains blocked.
+
+
+## Ordinary practice · linear graphs
+
+The documented source-based F06 version 0.4.0 combines two different
+arrangements of lines. In [350104](https://math-oge.sdamgia.ru/problem?id=350104)
+the graph panels carry letters. A line through the origin is paired with its
+parallel shift, and the third line has the opposite slope. In
+[350202](https://math-oge.sdamgia.ru/problem?id=350202) the formula rows carry
+letters. Two lines share an intercept and have opposite slopes, and the third is
+parallel to one of them with an intercept of the opposite sign. The generator
+varies the common slope magnitude, signs, shifts and ordering, preserves the
+source orientation, and records the applicable reference in the snapshot.
+Previously issued F06 versions keep their original conditions and images.

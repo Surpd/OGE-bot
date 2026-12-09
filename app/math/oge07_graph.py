@@ -21,6 +21,9 @@ LEGACY_SPEC = "oge07-line-v2"
 SPEC_VERSION = "oge07-line-v3"
 LEGACY_VERSION = "1.1.0"
 GENERATOR_VERSION = "1.2.0"
+N02_EXAM_VERSION = "1.3.0"
+N02_FAMILY = "OGE07-N02"
+_N02_REFERENCES = ("474133",)
 _AXIS_Y = 145
 _AXIS_LEFT = 72
 _AXIS_RIGHT = WIDTH - 72
@@ -77,6 +80,7 @@ class GraphProblem:
     png_sha256: str
     hints: tuple[str, ...]
     solution: tuple[str, ...]
+    generator_version: str | None = None
 
     def to_snapshot(self) -> dict[str, object]:
         return {
@@ -84,8 +88,11 @@ class GraphProblem:
             "family_id": self.family_id,
             "seed": self.seed,
             "generator_version": (
-                LEGACY_VERSION if self.graph_model["render_spec_version"] == LEGACY_SPEC
-                else GENERATOR_VERSION
+                self.generator_version
+                or (
+                    LEGACY_VERSION if self.graph_model["render_spec_version"] == LEGACY_SPEC
+                    else GENERATOR_VERSION
+                )
             ),
             "reference_ids": list(self.reference_ids),
             "content_provenance": "generated_analogue",
@@ -101,7 +108,10 @@ class GraphProblem:
             "graph_png_base64": base64.b64encode(self.png).decode("ascii"),
             "graph_png_sha256": self.png_sha256,
             "fingerprint": hashlib.sha256(
-                (self.family_id + self.condition + "|".join(self.options)).encode()
+                (
+                    self.family_id + self.condition
+                    + ("" if self.generator_version == N02_EXAM_VERSION else "|".join(self.options))
+                ).encode()
             ).hexdigest(),
         }
 
@@ -524,17 +534,41 @@ def generate_graph_problem(
 def _build_graph_problem(
     family_id: str, seed: int, png: bytes | None = None, version: str = GENERATOR_VERSION,
 ) -> GraphProblem:
-    if version not in (LEGACY_VERSION, GENERATOR_VERSION):
+    varied_n02 = version == N02_EXAM_VERSION and family_id == N02_FAMILY
+    if version not in (LEGACY_VERSION, GENERATOR_VERSION) and not varied_n02:
         raise ValueError("Unknown graph generator version")
     if family_id not in GRAPH_SOURCES:
         raise ValueError("Unsupported OGE07 graph family")
-    rng = random.Random(f"oge07-graph:{family_id}:{seed}:1")
+    version_key = N02_EXAM_VERSION if varied_n02 else "1"
+    rng = random.Random(f"oge07-graph:{family_id}:{seed}:{version_key}")
+    references = _N02_REFERENCES if varied_n02 else GRAPH_SOURCES[family_id]
     points: list[dict[str, object]]
-    if family_id == "OGE07-N01":
-        radicand = rng.choice([v for v in range(12, 181) if math.isqrt(v) ** 2 != v])
-        target: Fraction | dict[str, int] = {"sqrt": radicand}
-        base = math.isqrt(radicand)
+    if varied_n02:
+        den = rng.choice((3, 4, 5, 6, 7, 8, 9))
+        # The source puts a positive improper fraction into one of four
+        # successive unit intervals. Each interval contains exactly one point.
+        lower = rng.randint(3, 13)
+        remainder = rng.choice([n for n in range(1, den) if math.gcd(n, den) == 1])
+        rational_target = Fraction(lower * den + remainder, den)
+        target: Fraction | dict[str, int] = rational_target
+        slot = rng.randrange(4)
+        offsets = (Fraction(1, 4), Fraction(1, 2), Fraction(3, 4))
         coords: list[Fraction | dict[str, int]] = [
+            target if i == slot else lower - slot + i + rng.choice(offsets)
+            for i in range(4)
+        ]
+        shown = _fmt_fraction(rational_target)
+        condition = f"Какой точке на координатной прямой соответствует число {shown}?"
+        hints = (
+            "Разделите числитель на знаменатель с остатком.",
+            f"Дробь {shown} лежит между {lower} и {lower + 1}.",
+        )
+        solution = (f"{lower} < {shown} < {lower + 1}; найдите точку в этом промежутке.",)
+    elif family_id == "OGE07-N01":
+        radicand = rng.choice([v for v in range(12, 181) if math.isqrt(v) ** 2 != v])
+        target = {"sqrt": radicand}
+        base = math.isqrt(radicand)
+        coords = [
             Fraction(base) - Fraction(3, 2),
             Fraction(base) - Fraction(3, 4),
             target,
@@ -623,17 +657,17 @@ def _build_graph_problem(
         points,
         options,
         correct_index,
-        list(GRAPH_SOURCES[family_id]),
+        list(references),
     )
     if version == LEGACY_VERSION:
         model["render_spec_version"] = LEGACY_SPEC
     if png is None:
         png, _ = render_png(model)
     return GraphProblem(
-        str(uuid5(NAMESPACE_URL, f"oge07:{family_id}:1:{seed}")),
+        str(uuid5(NAMESPACE_URL, f"oge07:{family_id}:{version_key}:{seed}")),
         family_id,
         seed,
-        GRAPH_SOURCES[family_id],
+        references,
         condition,
         cast(tuple[str, str, str, str], tuple(options)),
         correct_index,
@@ -642,6 +676,7 @@ def _build_graph_problem(
         png_sha256(png),
         hints,
         solution,
+        version if varied_n02 else None,
     )
 
 
@@ -766,6 +801,28 @@ def audit_graph_explanation(problem: GraphProblem) -> bool:
                 r"(−?-?\d+(?:,\d+)?(?:/\d+)?)\?",
                 problem.condition,
             )
+            if problem.generator_version == N02_EXAM_VERSION:
+                if family != N02_FAMILY or condition is None:
+                    return False
+                target_text = condition[1]
+                target = Fraction(target_text)
+                lower = math.floor(target)
+                if target <= 1 or target.denominator == 1 or len(model["points"]) != 4:
+                    return False
+                points_inside = [
+                    point for point in model["points"] if lower < _value(point) < lower + 1
+                ]
+                return (
+                    problem.reference_ids == _N02_REFERENCES
+                    and problem.hints[1]
+                    == f"Дробь {target_text} лежит между {lower} и {lower + 1}."
+                    and problem.solution
+                    == (f"{lower} < {target_text} < {lower + 1}; "
+                        "найдите точку в этом промежутке.",)
+                    and len(points_inside) == 1
+                    and _value(points_inside[0]) == target
+                    and points_inside[0]["label"] == answer
+                )
             solution = re.fullmatch(
                 "Число (−?-?\\d+(?:,\\d+)?(?:/\\d+)?) отмечено на прямой "
                 r"точкой с такой координатой\.",

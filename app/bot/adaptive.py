@@ -23,7 +23,13 @@ from app.adaptive.planner import (
     plan_with_trace,
     recent_families,
 )
-from app.adaptive.practice import practice_catalog, practice_versions, select_families
+from app.adaptive.practice import (
+    LEGACY_TOPIC_IDS,
+    practice_catalog,
+    practice_versions,
+    resolve_topic_ids,
+    select_families,
+)
 from app.adaptive.session import (
     BLOCK_SIZE,
     OPEN_PRACTICE,
@@ -62,7 +68,7 @@ from app.math.inequalities import (
     SUPPORTED_GENERATOR_VERSIONS,
 )
 from app.math.oge13_scheduler import build_task13_candidate_batch
-from app.math.practice_variants import authored_snapshot
+from app.math.practice_variants import scoped_snapshot
 from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
@@ -169,7 +175,7 @@ def generate(
         )
         return candidates[0] if candidates else None
     if generator_version is not None:
-        return authored_snapshot(skill, secrets.randbits(63), generator_version, seen)
+        return scoped_snapshot(skill, secrets.randbits(63), generator_version, seen)
     number = catalog().get(skill)
     if number is None:
         return None
@@ -231,7 +237,7 @@ def problem_data(row: Any) -> dict[str, Any]:
     skill = json.loads(row["plan"])[row["position"]]
     return {
         **saved,
-        "number": catalog().get(skill, saved.get("number")),
+        "number": practice_catalog(catalog()).get(skill, saved.get("number")),
         "outcome": row["outcome"],
         "hints_used": row["hints_used"],
         "prompt_message_id": row["prompt"],
@@ -642,12 +648,14 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
         raise ValueError("invalid practice options")
     if not enhanced and (size != BLOCK_SIZE or level):
         raise ValueError("advanced practice options unavailable")
-    topic_ids = [topic.id for index, topic in enumerate(topics) if topic_mask & (1 << index)]
+    topic_ids = list(resolve_topic_ids(
+        [topic.id for index, topic in enumerate(topics) if topic_mask & (1 << index)]
+    ))
     skill_ids = [skill.id for index, skill in enumerate(skills) if skill_mask & (1 << index)]
     if topic_ids and any(skill.topic_id not in topic_ids for skill in skills
                          if skill.id in skill_ids):
         raise ValueError("skill outside selected topics")
-    available = practice_catalog(catalog()) if enhanced else catalog()
+    available = practice_catalog(catalog(), include_authored_13=enhanced and bool(level))
     eligible = select_families(
         available, number=number, topic_ids=topic_ids if not skill_ids else [],
         skill_ids=skill_ids,
@@ -661,7 +669,7 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
     }
     if choice is not None and choice != (0, 0, BLOCK_SIZE, 0):
         scope["practice_choice"] = list(choice)
-    if enhanced:
+    if enhanced and level:
         scope["generator_version"] = PRACTICE_GENERATOR_VERSION
     versions = practice_versions(eligible)
     if versions:
@@ -714,8 +722,12 @@ async def _curriculum_picker(
     state = {skill: value for _, skill, value, _ in history}
     topics = topics_for_number(number)
     skills = skills_for_number(number, include_practice=True)
-    available = practice_catalog(catalog()) if scope.get("generator_version") else catalog()
-    active = {adaptive_skill_id(family) for family, n in available.items() if n == number}
+    # Show sibling types even after selection, so the learner can change the set.
+    visible = practice_catalog(catalog(), include_authored_13=bool(scope.get("generator_version")))
+    active = {
+        adaptive_skill_id(family) for family, n in visible.items()
+        if n == number
+    }
     rows: list[list[InlineKeyboardButton]] = []
     visual_entries: list[VisualEntry] = []
     heading = _curriculum_title(scope) or f"№{number} · {BY_NUMBER[number].title}"
@@ -796,6 +808,8 @@ async def _topic_multiselect(
         raise ValueError("invalid topic selection")
     rows = []
     for index, topic in enumerate(topics):
+        if topic.id in LEGACY_TOPIC_IDS:
+            continue
         bit = 1 << index
         try:
             _curriculum_scope(number, (bit, 0, BLOCK_SIZE, 0))

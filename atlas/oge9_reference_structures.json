@@ -103,22 +103,27 @@
     {
       "id": "OGE09-L4A",
       "group": "linear",
-      "name": "Одна группа и переменная снаружи (прототип 85)",
+      "name": "Линейное уравнение с раскрытием скобок в одной части",
       "reference_ids": [
-        "85"
+        "85",
+        "480035",
+        "480036"
       ],
       "urls": [
-        "https://oge.sdamgia.ru/problem?id=85"
+        "https://oge.sdamgia.ru/problem?id=85",
+        "https://math-oge.sdamgia.ru/problem?id=480035",
+        "https://math-oge.sdamgia.ru/problem?id=480036"
       ],
       "format": "single_numeric_root",
       "status": "enabled",
       "generator_id": "OGE09-L4A",
-      "notes": "Прототип отличается от №338495 числом групп и размещением переменных; ответ в образце −4,5.",
-      "construction_description": "a − b(cx+d) = e − fx; одна видимая группа с линейным выражением слева и линейный член справа.",
+      "practice_version": "0.4.0",
+      "notes": "В базе №85: −4,5. Обычная практика: №480035 2(x−2)−x=2 → 6; №480036 3(x+4)−2(x−4)=4 → −16. Решения сверены самостоятельно, поскольку карточки портала показывают разборы соседних прототипов.",
+      "construction_description": "Базовая a−b(cx+d)=e−fx. В 0.4.0 раскрываем одну или две скобки в левой части, справа число.",
       "characteristic_ranges": "№85: 2−3(2x+2)=5−4x. Генератор использует коэффициенты 2..8 и малые целые сдвиги.",
-      "manual_difficulty": "Средняя; раскрыть одну скобку, перенести линейные члены и решить.",
+      "manual_difficulty": "Средняя; раскрыть одну или две скобки, привести подобные и решить.",
       "answer_policy": "single_numeric_root; точный целый или конечная десятичная до 2 знаков.",
-      "difference_from_neighbors": "В отличие от L3 справа есть переменная; в отличие от L4B только одна группа.",
+      "difference_from_neighbors": "В L3 только один член со скобками, в L4B скобки по обе стороны равенства.",
       "status_reason": "Enabled after generator version 0.2.0 passed exact rendered-expression regressions, 250-sample family report, 200 unique variants, and GitHub CI run 17 with PostgreSQL 17.",
       "source_type": "FIPI-bank mirror/catalog"
     },

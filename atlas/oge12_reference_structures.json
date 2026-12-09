@@ -159,7 +159,19 @@
       "generated_sine_domain": "exact tenths 0.1..1.0 inclusive; derived from S = d1*d2*sin(alpha)/2 and 0 < sin(alpha) <= 1",
       "ship_eligible": false,
       "implementation_status": "enabled",
-      "implementation_reason": "Генератор, политика ответа, oracle отображённого условия и quality acceptance пройдены; структура включена в ограниченный планировщик №12."
+      "implementation_reason": "Генератор, политика ответа, oracle отображённого условия и quality acceptance пройдены; структура включена в ограниченный планировщик №12.",
+      "verified_practice_revision": {
+        "version": "oge12-quadrilateral-targets-1",
+        "source_ids": [
+          "311543",
+          "341054"
+        ],
+        "targets": [
+          "sin_alpha",
+          "d2"
+        ],
+        "scope": "ordinary_number_topic_or_type"
+      }
     },
     {
       "id": "OGE12-R006",

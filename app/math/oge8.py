@@ -9,14 +9,13 @@ import random
 import re
 from dataclasses import dataclass
 from fractions import Fraction
-from math import isqrt
+from math import gcd, isqrt
 from uuid import NAMESPACE_URL, uuid5
 
 from app.math.answer_policy import AnswerFormat, AnswerPolicy
 
 GENERATOR_VERSION = "0.1.0"
 BINOMIAL_SQUARE_PRACTICE_VERSION = "0.2.0"
-MAX_CANDIDATES = 32
 SEEDS_PER_FAMILY = 4
 MAX_GENERATION_ATTEMPTS = 64
 
@@ -28,12 +27,15 @@ R06 = "OGE08-R06"
 R04 = "OGE08-R04"
 R08 = "OGE08-R08"
 R09 = "OGE08-R09"
-ENABLED_FAMILIES = (R01, R02, R03, R04, R05, R06, R08, R09)
+R13 = "OGE08-R13"
+ENABLED_FAMILIES = (R01, R02, R03, R04, R05, R06, R08, R09, R13)
+MAX_CANDIDATES = len(ENABLED_FAMILIES) * SEEDS_PER_FAMILY
 ALL_FAMILIES = tuple(f"OGE08-R{i:02d}" for i in range(1, 18))
 REFERENCE_IDS = {
     R02: ("355406",), R03: ("FIPI-2027-8",),
     R01: ("460990",), R04: ("137285",), R05: ("406280",),
     R06: ("369495",), R08: ("400942",), R09: ("474136",),
+    R13: ("412189", "412252", "412362", "479719", "474151"),
 }
 
 POLICY = AnswerPolicy(
@@ -132,15 +134,18 @@ def _simplify_sqrt(value: int) -> tuple[int, int]:
 
 def _oracle_text(text: str) -> Fraction:
     """Parse and evaluate only the mathematical text shown to the learner."""
-    match = re.fullmatch(r"Вычислите: (.+)", text.strip())
+    match = re.fullmatch(r"Вычислите: (.+)(?:\nПри x = (-?\d+), y = (-?\d+)\.)?", text.strip())
     if match is None:
         raise ValueError("Unexpected task-8 condition format")
     expression = match.group(1).replace("√", "sqrt").replace("·", "*").replace("^", "**")
+    values = {"x": int(match[2]), "y": int(match[3])} if match[2] is not None else {}
     tree = ast.parse(expression, mode="eval")
 
     def visit(node: ast.AST) -> _Surd:
         if isinstance(node, ast.Constant) and type(node.value) is int:
             return _Surd.rational(node.value)
+        if isinstance(node, ast.Name) and node.id in values:
+            return _Surd.rational(values[node.id])
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
             return -visit(node.operand)
         if (
@@ -152,7 +157,13 @@ def _oracle_text(text: str) -> Fraction:
                 raise ValueError("Invalid square-root syntax")
             radicand = visit(node.args[0]).rational_value()
             if radicand.denominator != 1:
-                raise ValueError("Only integer radicands are supported")
+                if not values or radicand < 0:
+                    raise ValueError("Only integer radicands are supported without substitution")
+                numerator, denominator = isqrt(radicand.numerator), isqrt(radicand.denominator)
+                exact_root = Fraction(numerator, denominator)
+                if exact_root**2 != radicand:
+                    raise ValueError("Substituted radicand is not a rational square")
+                return _Surd.rational(exact_root)
             outside, inside = _simplify_sqrt(radicand.numerator)
             return _Surd.from_terms({inside: Fraction(outside)})
         if isinstance(node, ast.BinOp):
@@ -236,10 +247,13 @@ def _build(
     family_id: str, seed: int, expression: str, parameters: tuple[int, ...],
     hints: tuple[str, ...], solution: tuple[str, ...], subtype: str,
     expected_value: Fraction,
-    *, generator_version: str = GENERATOR_VERSION,
+    *, generator_version: str = GENERATOR_VERSION, values: tuple[int, int] | None = None,
 ) -> Oge8Problem:
     expression = _pretty(expression)
     condition = f"Вычислите: {expression}"
+    if values is not None:
+        x, y = values
+        condition += f"\nПри x = {x}, y = {y}."
     exact = _oracle_text(condition)
     if exact != expected_value:
         raise ArithmeticError("Visible-text oracle differs from the generator's independent model")
@@ -302,12 +316,87 @@ def _practice_binomial_square(seed: int) -> Oge8Problem:
     )
 
 
+def _literal_products() -> tuple[tuple[int, int, int, int, int], ...]:
+    unique: dict[
+        tuple[tuple[tuple[int, int], ...], int], tuple[int, int, int, int, int]
+    ] = {}
+    for p, q in ((3, 2), (5, 1), (1, 4), (4, 1)):
+        for x in range(2, 9):
+            for y in range(2, 10):
+                left, right = x**p, y**q
+                if max(left, right) > 81:
+                    continue
+                product = left * right
+                for divisor in range(2, 10):
+                    if product % divisor == 0 and product // divisor <= 400:
+                        terms = tuple(sorted(((p, x), (q, y))))
+                        unique.setdefault((terms, divisor), (x, y, p, q, divisor))
+    return tuple(unique.values())
+
+
+def _literal_quotients() -> tuple[tuple[int, int, int], ...]:
+    variants: list[tuple[int, int, int]] = []
+    for x in range(2, 9):
+        for y in range(2, 5):
+            step = y**3 // gcd(x**2, y**3)
+            variants.extend((x, y, coefficient) for coefficient in range(max(step, 2), 10, step))
+    return tuple(variants)
+
+
+_LITERAL_PRODUCTS = _literal_products()
+_LITERAL_QUOTIENTS = _literal_quotients()
+
+
+def _literal_root(seed: int, rng: random.Random) -> Oge8Problem:
+    if rng.randrange(5) == 0:
+        x, y, coefficient = rng.choice(_LITERAL_QUOTIENTS)
+        expression = f"sqrt({coefficient**2}*x**4/y**6)"
+        numerator, denominator = coefficient * x**2, y**3
+        parameters = (x, y, 2, 3, coefficient)
+        subtype = "root_of_literal_quotient"
+        simplification = f"Под корнем квадрат дроби, поэтому получаем {coefficient}·x²/y³."
+        split = gcd(coefficient, denominator)
+        reduced_left = coefficient // split
+        reduced_right = x**2 // (denominator // split)
+        substitution = (
+            f"После подстановки сокращаем {coefficient}·{x}²/{y}³. "
+            f"Остаётся {reduced_left}·{reduced_right}."
+        )
+    else:
+        x, y, p, q, divisor = rng.choice(_LITERAL_PRODUCTS)
+        expression = f"sqrt(x**{2*p}*y**{2*q}/{divisor**2})"
+        numerator, denominator = x**p * y**q, divisor
+        parameters = (x, y, p, q, divisor)
+        subtype = "root_of_literal_product"
+        quantity = "·".join(
+            f"{name}^{exp}" if exp > 1 else name for name, exp in (("x", p), ("y", q))
+        )
+        simplification = f"Под корнем квадрат положительной величины ({quantity})/{divisor}."
+        split = gcd(x**p, divisor)
+        reduced_left = x**p // split
+        reduced_right = y**q // (divisor // split)
+        substitution = (
+            f"При подстановке сокращаем знаменатель с множителями "
+            f"{x**p} и {y**q}. Остаётся {reduced_left}·{reduced_right}."
+        )
+    value = Fraction(numerator, denominator)
+    return _build(
+        R13, seed, expression, parameters,
+        ("Сначала извлеките корень из квадратов под ним.",
+         "Подставьте значения и сократите дробь перед умножением."),
+        (simplification, substitution, f"Ответ: {value}."),
+        subtype, value, values=(x, y),
+    )
+
+
 def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSION) -> Oge8Problem:
     if family_id == R08 and generator_version == BINOMIAL_SQUARE_PRACTICE_VERSION:
         return _practice_binomial_square(seed)
     if generator_version != GENERATOR_VERSION:
         raise ValueError(f"Unsupported OGE-8 generator version: {generator_version}")
     rng = random.Random(f"oge8:{family_id}:{seed}")
+    if family_id == R13:
+        return _literal_root(seed, rng)
     if family_id == R01:
         base = rng.randint(2, 9)
         negative = rng.randint(1, 5)
@@ -441,6 +530,8 @@ def verify_problem(problem: Oge8Problem) -> bool:
     if problem.family_id not in ENABLED_FAMILIES:
         return False
     try:
+        if problem.family_id == R13:
+            return problem == generate(R13, problem.seed, problem.generator_version)
         exact = _oracle_text(problem.condition)
         return (
             exact == problem.exact_value

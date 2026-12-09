@@ -2,7 +2,14 @@ from __future__ import annotations
 
 import random
 
-from app.math.formulas import ENABLED_FAMILIES, MAX_CANDIDATES, R010, SEEDS_PER_FAMILY, generate
+from app.math.formulas import (
+    ENABLED_FAMILIES,
+    MAX_CANDIDATES,
+    R005,
+    R010,
+    SEEDS_PER_FAMILY,
+    generate,
+)
 
 
 def _deck(seed: int, last_family: str | None = None) -> list[str]:
@@ -15,7 +22,11 @@ def _deck(seed: int, last_family: str | None = None) -> list[str]:
 
 
 def build_task12_candidate_batch(
-    state: dict[str, object], seed: int, *, r010_version: str | None = None,
+    state: dict[str, object],
+    seed: int,
+    *,
+    r005_version: str | None = None,
+    r010_version: str | None = None,
 ) -> list[dict[str, object]]:
     stored = state.get("family_queue")
     if (
@@ -36,6 +47,7 @@ def build_task12_candidate_batch(
     )
     seen = set(recent)
     rng = random.Random(f"oge12-candidates:{seed}")
+    versions = {R005: r005_version, R010: r010_version}
     candidates: list[dict[str, object]] = []
     attempts = 0
     for index, family_id in enumerate(queue):
@@ -43,7 +55,7 @@ def build_task12_candidate_batch(
             attempts += 1
             try:
                 problem = generate(
-                    family_id, rng.randrange(2**63), r010_version if family_id == R010 else None,
+                    family_id, rng.randrange(2**63), versions.get(family_id),
                 )
             except RuntimeError:
                 continue

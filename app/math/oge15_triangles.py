@@ -15,6 +15,8 @@ from app.math.oge15_complete import (
     ALL_FAMILIES,
     AREA_REARRANGEMENT_FAMILY,
     AREA_REARRANGEMENT_PRACTICE_VERSION,
+    EXAM_VARIANT_FAMILIES,
+    EXAM_VARIANTS_VERSION,
     area_rearrangement_content,
     audit_area_rearrangement,
 )
@@ -180,7 +182,7 @@ def generate(
         return _generate_v1(family_id, seed, generator_version)
     from app.math.oge15_complete import SOURCE_IDS, VERSION, content_key, number, parameters
     from app.math.oge15_complete import content as complete_content
-    from app.math.oge15_coordinate_oracle import validate
+    from app.math.oge15_coordinate_oracle import audit_exam_variant_condition, validate
     from app.math.oge15_geometry import construct
     from app.math.oge15_render import VERSION as RENDERER_VERSION
     from app.math.oge15_render import VERSION_V2, render
@@ -189,8 +191,11 @@ def generate(
         generator_version == AREA_REARRANGEMENT_PRACTICE_VERSION
         and family_id == AREA_REARRANGEMENT_FAMILY
     )
+    exam_variants = (
+        generator_version == EXAM_VARIANTS_VERSION and family_id in EXAM_VARIANT_FAMILIES
+    )
     if (
-        (generator_version != VERSION and not practice)
+        (generator_version != VERSION and not (practice or exam_variants))
         or type(seed) is not int
         or not 0 <= seed < 2**63
     ):
@@ -199,6 +204,12 @@ def generate(
     if n == 1 and renderer_version is not None:
         raise ValueError("Text-only triangle has no renderer")
     p = parameters(n, seed)
+    new_exam_shape = (
+        exam_variants
+        and random.Random(f"{generator_version}:{family_id}:{seed}").randrange(2) == 1
+    )
+    if new_exam_shape:
+        p = (*p, 1)
     if practice:
         text, hints, solution, value, target = area_rearrangement_content(seed, p)
         visible_area, visible_target = audit_area_rearrangement(text, p, value)
@@ -206,6 +217,8 @@ def generate(
             raise ValueError("Visible inverse area target differs from the generation model")
     else:
         text, hints, solution, value = complete_content(n, p)
+        if new_exam_shape:
+            audit_exam_variant_condition(n, p, text)
         target = "area"
         visible_area = value
     scene = construct(n, p)
@@ -218,6 +231,8 @@ def generate(
     if POLICY.parse(result) != value:
         raise ValueError("Answer does not have a finite short numeric representation")
     source = SOURCE_IDS[n - 1]
+    if new_exam_shape:
+        source = "350250" if n == 6 else "341409"
     if n == 14 and p[2] == 1:
         source = "348419"
     if n == 15:

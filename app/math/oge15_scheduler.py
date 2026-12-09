@@ -2,7 +2,7 @@
 
 import random
 
-from app.math.oge15_complete import AREA_REARRANGEMENT_FAMILY, VERSION
+from app.math.oge15_complete import AREA_REARRANGEMENT_FAMILY, EXAM_VARIANT_FAMILIES, VERSION
 from app.math.oge15_triangles import ENABLED_FAMILIES, generate
 
 
@@ -12,6 +12,7 @@ def build_task15_candidate_batch(
     *,
     enabled_families: tuple[str, ...] | None = None,
     f20_version: str | None = None,
+    exam_version: str | None = None,
 ) -> list[dict[str, object]]:
     families = ENABLED_FAMILIES if enabled_families is None else enabled_families
     stored = state.get("family_queue")
@@ -28,9 +29,11 @@ def build_task15_candidate_batch(
         for _ in range(12):
             attempts += 1
             task_seed = rng.randrange(2**63)
-            version = (
-                f20_version if family == AREA_REARRANGEMENT_FAMILY and f20_version else VERSION
-            )
+            version = VERSION
+            if family == AREA_REARRANGEMENT_FAMILY and f20_version:
+                version = f20_version
+            elif family in EXAM_VARIANT_FAMILIES and exam_version:
+                version = exam_version
             problem = generate(family, task_seed, version)
             if isinstance(recent, list) and problem.fingerprint in recent:
                 continue

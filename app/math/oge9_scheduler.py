@@ -64,7 +64,11 @@ def _deck(
 
 
 def build_task9_candidate_batch(
-    state: dict[str, object], seed: int, *, k3_version: str | None = None
+    state: dict[str, object],
+    seed: int,
+    *,
+    k3_version: str | None = None,
+    l4a_version: str | None = None,
 ) -> list[dict[str, object]]:
     stored = state.get("family_queue")
     queue = (
@@ -116,14 +120,12 @@ def build_task9_candidate_batch(
         previous_run = previous_run + 1 if current_group == previous_group else 1
         previous_group = current_group
         group_state_after.append((current_group, previous_run))
+    versions = {"OGE09-K3": k3_version, "OGE09-L4A": l4a_version}
     for index, family_id in enumerate(queue):
         for _ in range(SEEDS_PER_FAMILY):
             attempts += 1
             variant_seed = rng.randrange(2**63)
-            if family_id == "OGE09-K3" and k3_version is not None:
-                problem = generate_equation(family_id, variant_seed, k3_version)
-            else:
-                problem = generate_equation(family_id, variant_seed)
+            problem = generate_equation(family_id, variant_seed, versions.get(family_id))
             if problem.fingerprint in seen:
                 continue
             seen.add(problem.fingerprint)

@@ -21,9 +21,8 @@ from app.bot.scenario_materials import prepare_scenario_materials
 from app.bot.scenario_training import STORY_NAMES, public_registry
 from app.bot.task_view import question_text, system_rows, task13_is_graph_choice
 from app.bot.trainings import BY_NUMBER, PART2_TRAININGS, TRAININGS
-from app.config import get_settings
 from app.math.answer_policy import PRESCRIBED_NUMERATOR, REDUCED_NUMERATOR
-from app.math.inequalities import PRACTICE_LEVELS, render_option_sheet_snapshot_png
+from app.math.inequalities import render_option_sheet_snapshot_png
 from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
@@ -85,8 +84,6 @@ def public_catalog(written_available: set[str]) -> dict[str, Any]:
                 })
         if topics:
             number_entry["topics"] = topics
-        if number_entry["number"] == 13 and get_settings().oge13_practice_enabled:
-            number_entry["levels"] = PRACTICE_LEVELS
 
     for entry in PART2_TRAININGS:
         subtypes = [

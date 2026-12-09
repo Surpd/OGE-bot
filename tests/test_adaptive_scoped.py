@@ -194,7 +194,7 @@ async def test_telegram_quadratic_scope_resumes_pinned_version_and_checkpoints(
     from app.adaptive.taxonomy import skills_for_number, topics_for_number
     from app.bot import adaptive
     from app.config import get_settings
-    from app.math.inequalities import PRACTICE_GENERATOR_VERSION
+    from app.math.inequalities import EXAM_PRACTICE_VERSION, PRACTICE_GENERATOR_VERSION
     from app.persistence.repository import PostgresRepository
 
     monkeypatch.setenv("OGE_ADAPTIVE_ENABLED", "true")
@@ -208,9 +208,11 @@ async def test_telegram_quadratic_scope_resumes_pinned_version_and_checkpoints(
         choice = (1 << quadratic, 1 << incomplete, 3, 0)
         scope = adaptive._curriculum_scope(13, choice)
         assert set(scope["eligible_families"]) == set(INCOMPLETE)
-        assert scope["generator_version"] == PRACTICE_GENERATOR_VERSION
+        assert "generator_version" not in scope
+        assert set(scope["practice_versions"].values()) == {EXAM_PRACTICE_VERSION}
         basic = adaptive._curriculum_scope(13, (*choice[:3], 1))
         assert basic["eligible_families"] == ["OGE13-Q01"]
+        assert basic["generator_version"] == PRACTICE_GENERATOR_VERSION
 
         repo = PostgresRepository(bank_pool)
         present = AsyncMock()
@@ -230,7 +232,7 @@ async def test_telegram_quadratic_scope_resumes_pinned_version_and_checkpoints(
             current = await store.current()
             issued = await adaptive._issue_task(message, repo, store, current, plan, repeat=False)
             snapshot = json.loads(issued["snapshot"])
-            assert snapshot["generator_version"] == PRACTICE_GENERATOR_VERSION
+            assert snapshot["generator_version"] == EXAM_PRACTICE_VERSION
             assert snapshot["family_id"] == plan[position]
             assert await store.act(
                 issued["problem"], None, "answer", raw="1", correct=True, message_id=position + 1,

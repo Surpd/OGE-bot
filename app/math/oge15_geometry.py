@@ -89,9 +89,15 @@ def construct(number: int, p: tuple[int, ...]) -> dict[str, Any]:
             right.append(("B", "H", "C"))
     elif number == 6:
         k = p[0]
-        points = {"A": (0, 0), "B": (k, k * sqrt(3)), "C": (2 * k, 0), "H": (k, 0)}
+        half_base = k * sqrt(3) if len(p) > 1 else k
+        height = 3 * k if len(p) > 1 else k * sqrt(3)
+        points = {
+            "A": (0, 0), "B": (half_base, height), "C": (2 * half_base, 0), "H": (half_base, 0),
+        }
         segments.append(("B", "H"))
         equal = [[("A", "H"), ("H", "C")]]
+        if len(p) > 1:
+            right.append(("B", "H", "C"))
     elif number == 7:
         c = radians(p[0])
         points = {
@@ -128,6 +134,8 @@ def construct(number: int, p: tuple[int, ...]) -> dict[str, Any]:
         points["D"] = midpoint(points["A"], points["C"])
         points["E"] = midpoint(points["B"], points["C"])
         segments.append(("D", "E"))
+        if len(p) > 1:
+            equal = [[("A", "D"), ("D", "C")], [("B", "E"), ("E", "C")]]
     elif number == 13:
         base, inner, area = p
         points = {"A": (0, 0), "B": (base * 0.4, 2 * area / base), "C": (base, 0)}

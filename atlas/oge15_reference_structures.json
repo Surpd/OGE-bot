@@ -191,6 +191,17 @@
     },
     {
       "family_id": "OGE15-F06",
+      "regular_exam_variant": {
+        "generator_version": "oge15-triangles-4",
+        "source_id": "350250",
+        "source_url": "https://math-oge.sdamgia.ru/problem?id=350250",
+        "control_parameters": [
+          6,
+          1
+        ],
+        "control_answer": 18,
+        "variant": "Прямая постановка: известная сторона 12√3, требуется высота. Обратная постановка с исходной медианой сохраняется."
+      },
       "name": "Медиана равностороннего треугольника",
       "source_id": "350010",
       "url": "https://math-oge.sdamgia.ru/problem?id=350010",
@@ -309,6 +320,17 @@
     },
     {
       "family_id": "OGE15-F12",
+      "regular_exam_variant": {
+        "generator_version": "oge15-triangles-4",
+        "source_id": "341409",
+        "source_url": "https://math-oge.sdamgia.ru/problem?id=341409",
+        "control_parameters": [
+          20,
+          1
+        ],
+        "control_answer": 60,
+        "variant": "По площади малого треугольника требуется площадь оставшегося четырёхугольника. В исходной постановке спрашивается площадь всего треугольника."
+      },
       "name": "Средняя линия и площади",
       "source_id": "341524",
       "url": "https://math-oge.sdamgia.ru/problem?id=341524",

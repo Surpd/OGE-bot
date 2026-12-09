@@ -4,7 +4,15 @@ import random
 from collections import Counter
 from uuid import uuid4
 
-from app.math.probability import ENABLED_FAMILIES, GRAPH_FAMILIES, event_questions, generate
+from app.math.probability import (
+    COMPLEMENT,
+    COMPLEMENT_PRACTICE_VERSION,
+    COMPLEMENT_PROBABILITY_FINGERPRINT_PREFIX,
+    ENABLED_FAMILIES,
+    GRAPH_FAMILIES,
+    event_questions,
+    generate,
+)
 
 MAX_CANDIDATES = 36
 SEEDS_PER_FAMILY = 3
@@ -20,7 +28,12 @@ def _deck(seed: int, last_family: str | None) -> list[str]:
     return deck
 
 
-def build_task10_candidate_batch(state: dict[str, object], seed: int) -> list[dict[str, object]]:
+def build_task10_candidate_batch(
+    state: dict[str, object],
+    seed: int,
+    *,
+    complement_version: str | None = None,
+) -> list[dict[str, object]]:
     stored = state.get("family_queue")
     queue = (
         [item for item in stored if isinstance(item, str) and item in ENABLED_FAMILIES]
@@ -42,6 +55,11 @@ def build_task10_candidate_batch(state: dict[str, object], seed: int) -> list[di
     candidates: list[dict[str, object]] = []
     attempts = 0
     for index, family_id in enumerate(queue):
+        version = complement_version if family_id == COMPLEMENT else None
+        complement_practice = version == COMPLEMENT_PRACTICE_VERSION
+        first_variant = int(
+            not history or not history[-1].startswith(COMPLEMENT_PROBABILITY_FINGERPRINT_PREFIX)
+        )
         strata: list[int] = []
         if family_id in GRAPH_FAMILIES:
             masks = [question.mask for question in event_questions(family_id)]
@@ -66,10 +84,16 @@ def build_task10_candidate_batch(state: dict[str, object], seed: int) -> list[di
             if strata:
                 width = len(masks)
                 candidate_seed = rng.randrange(2**63 // width) * width + strata[trial % len(strata)]
+            elif complement_practice:
+                candidate_seed = rng.randrange(2**62) * 2 + (first_variant + accepted) % 2
             else:
                 candidate_seed = rng.randrange(2**63)
             try:
-                problem = generate(family_id, candidate_seed)
+                problem = (
+                    generate(family_id, candidate_seed, version)
+                    if version is not None
+                    else generate(family_id, candidate_seed)
+                )
             except RuntimeError:
                 continue
             if problem.fingerprint in recent or (

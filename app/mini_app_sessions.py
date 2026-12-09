@@ -301,8 +301,8 @@ async def build_plan(
     skills = data.get("skill_ids", ())
     level = data.get("level")
     if mode in {"number", "custom"}:
-        available = practice_catalog(available)
-        if get_settings().oge13_practice_enabled:
+        available = practice_catalog(available, include_authored_13=bool(level))
+        if level and get_settings().oge13_practice_enabled:
             scope["oge13_version"] = PRACTICE_GENERATOR_VERSION
     number = data["number"]
     story = data["scenario_id"]
@@ -417,10 +417,11 @@ async def issue(
                     version = state.get("oge13_version", version)
                     number = 13
                 else:
-                    number = catalog()[family]
+                    available = practice_catalog(catalog()) if version else catalog()
+                    number = available[family]
                 skill = skill_for_family(family)
                 candidates_for_skill = (
-                    [f for f in (*catalog(), *PRACTICE_FAMILIES)
+                    [f for f in dict.fromkeys((*practice_catalog(catalog()), *PRACTICE_FAMILIES))
                      if adaptive_skill_id(f) == skill.id] if skill else [family]
                 )
                 await project(conn, owner)

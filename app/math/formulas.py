@@ -17,6 +17,7 @@ from app.math.answer_policy import AnswerFormat, AnswerPolicy, decimal_places, f
 GENERATOR_VERSION = "0.3.0"
 WELL_VERSION = "oge12-well-1"
 R010_PRACTICE_VERSION = "oge12-kinetic-units-1"
+R005_EXAM_VERSION = "oge12-quadrilateral-targets-1"
 WELL_RING_COUNTS = range(5, 21)
 MAX_GENERATION_ATTEMPTS = 64
 MAX_CANDIDATES = 54
@@ -510,6 +511,15 @@ def _kinetic_units(condition: str) -> tuple[Fraction, str, Fraction, str] | None
 
 def _displayed_parameters(family: str, condition: str) -> dict[str, Fraction] | None:
     """Extract numeric givens from the student-facing condition, not model state."""
+    if family == R005 and (diagonal := re.search(
+        r"Найдите длину диагонали d₂, если d₁ = ([\d,.]+), "
+        r"sin\(α\) = (1/[1-9]\d*), а S = ([\d,.]+)\.",
+        condition,
+    )) is not None:
+        return {
+            key: Fraction(value.replace(",", "."))
+            for key, value in zip(("d1", "sin_alpha", "S"), diagonal.groups(), strict=True)
+        }
     if family == R010 and (units := _kinetic_units(condition)) is not None:
         mass, mass_unit, energy, energy_unit = units
         return {
@@ -625,9 +635,16 @@ def solve_rendered_condition(family_id: str, condition: str) -> Fraction | None:
                 return None
             result = _round_tenths((v["F"] - 32) * Fraction(5, 9))
         elif family_id == R005:
-            result = 2 * v["S"] / (v["d1"] * v["d2"])
-            if not 0 < result <= 1:
+            if v["S"] <= 0 or v["d1"] <= 0:
                 return None
+            if "sin_alpha" in v:
+                if not 0 < v["sin_alpha"] <= 1:
+                    return None
+                result = 2 * v["S"] / (v["d1"] * v["sin_alpha"])
+            else:
+                result = 2 * v["S"] / (v["d1"] * v["d2"])
+                if not 0 < result <= 1:
+                    return None
         elif family_id == R006:
             result = 2 * v["S"] / v["d2"]
         elif family_id == R007:
@@ -749,7 +766,7 @@ def _target_asked(family: str, condition: str) -> bool:
         R002: r"найдите\s*r",
         R003: r"(?:какая температура по фаренгейту|скольким градусам фаренгейта)",
         R004: r"(?:найдите\s*c|температуру по цельсию)",
-        R005: r"найдите\s*sin\s*\(?α\)?",
+        R005: r"найдите\s*(?:sin\s*\(?α\)?|длину диагонали d₂)",
         R006: r"(?:найдите|вычислите)\s*d₁",
         R007: r"(?:найдите|вычислите)\s*(?:сторону\s*)?a\b",
         R008: r"найдите\s*h\b",
@@ -804,8 +821,16 @@ def _expected_solution_steps(family: str, condition: str) -> tuple[str, ...] | N
             f"После округления до десятых: C = {_f(result)} °C.",
         )
     if family == R005:
-        area, d1, d2 = values["S"], values["d1"], values["d2"]
+        area, d1 = values["S"], values["d1"]
         formula = "S = d₁·d₂·sin(α)/2."
+        if "sin_alpha" in values:
+            sine = values["sin_alpha"]
+            return (
+                f"Формула: {formula}",
+                "Выразим диагональ: d₂ = 2S/(d₁·sin(α)).",
+                f"Подставим: d₂ = 2·{_f(area)}/({_f(d1)}·({sine})) = {_f(result)}.",
+            )
+        d2 = values["d2"]
         return (
             f"Формула: {formula}",
             "Выразим синус: sin(α) = 2S/(d₁·d₂).",
@@ -945,6 +970,10 @@ def validate_rendered_problem(problem: FormulaProblem) -> bool:
         R006: "d1", R007: "a", R008: "h", R009: "h", R010: "v_nonnegative",
         R011: "m", R012: "F", R013: "W", R014: "C", R015: "C", R016: "S", R017: "c",
     }[problem.family_id]
+    if problem.family_id == R005 and "sin_alpha" in values:
+        if problem.generator_version != R005_EXAM_VERSION:
+            return False
+        expected_target = "d2"
     expected_steps = _expected_solution_steps(problem.family_id, problem.condition)
     return (
         problem.exact_value == oracle_value
@@ -997,22 +1026,51 @@ def _sample_kinetic_units(rng: random.Random) -> Sample:
     )
 
 
+def _sample_quadrilateral(rng: random.Random) -> Sample:
+    if rng.randrange(2):
+        return _sample(R005, rng)
+
+    denominator = rng.choice((2, 4, 5, 6, 8, 10, 12))
+    sine = Fraction(1, denominator)
+    d1 = denominator * rng.choice((Fraction(1, 2), Fraction(1), Fraction(2)))
+    d2 = Fraction(rng.randrange(6, 33), 2)
+    area = d1 * d2 * sine / 2
+    formula = "S = d₁·d₂·sin(α)/2"
+    condition = (
+        f"Площадь выпуклого четырёхугольника вычисляют по формуле {formula}, "
+        "где d₁ и d₂ — диагонали, а α — угол между ними. "
+        f"Найдите длину диагонали d₂, если d₁ = {_f(d1)}, sin(α) = {sine}, а S = {_f(area)}."
+    )
+    return (
+        {"S": area, "d1": d1, "sin_alpha": sine},
+        formula,
+        "d2",
+        condition,
+        ("Выразите d₂ из формулы площади.", "Разделите 2S на произведение d₁ и sin(α)."),
+        (
+            f"Формула: {formula}.",
+            "Выразим диагональ: d₂ = 2S/(d₁·sin(α)).",
+            f"Подставим: d₂ = 2·{_f(area)}/({_f(d1)}·({sine})) = {_f(d2)}.",
+        ),
+    )
+
+
 def generate(
     family_id: str, seed: int, generator_version: str | None = None
 ) -> FormulaProblem:
     if generator_version is None:
         generator_version = WELL_VERSION if family_id == R014 else GENERATOR_VERSION
-    allowed = {R010: R010_PRACTICE_VERSION, R014: WELL_VERSION}
+    allowed = {R005: R005_EXAM_VERSION, R010: R010_PRACTICE_VERSION, R014: WELL_VERSION}
     if generator_version not in {GENERATOR_VERSION, allowed.get(family_id)}:
         raise ValueError(f"Unsupported OGE-12 generator version: {generator_version}")
     if family_id not in _GENERATORS:
         raise ValueError(f"Unknown OGE-12 family: {family_id}")
     if type(seed) is not int or seed < 0:
         raise ValueError("seed must be a non-negative integer")
-    generator = (
-        _sample_kinetic_units if generator_version == R010_PRACTICE_VERSION
-        else _GENERATORS[family_id]
-    )
+    generator = {
+        R005_EXAM_VERSION: _sample_quadrilateral,
+        R010_PRACTICE_VERSION: _sample_kinetic_units,
+    }.get(generator_version, _GENERATORS[family_id])
     for attempt in range(MAX_GENERATION_ATTEMPTS):
         rng = random.Random(f"oge12:{generator_version}:{family_id}:{seed + attempt}")
         sample = (
@@ -1036,22 +1094,25 @@ def generate(
         answer = _format_tenths(exact) if family_id == R004 else POLICY.format(exact)
         fingerprint_values = [
             family_id,
-            sorted((key, _f(value)) for key, value in displayed.items()),
+            sorted((key, _exact_text(value)) for key, value in displayed.items()),
             formula,
             target,
         ]
         fingerprint = hashlib.sha256(
             json.dumps(fingerprint_values, separators=(",", ":")).encode()
         ).hexdigest()
+        reference_ids = SOURCE_IDS[family_id]
+        if generator_version == R010_PRACTICE_VERSION:
+            reference_ids = ()
+        elif family_id == R005 and target == "d2":
+            reference_ids = ("341054",)
         problem = FormulaProblem(
             problem_id=str(uuid5(NAMESPACE_URL, f"oge12:{generator_version}:{family_id}:{seed}")),
             seed=seed,
             generator_version=generator_version,
             family_id=family_id,
-            reference_ids=(
-                () if generator_version == R010_PRACTICE_VERSION else SOURCE_IDS[family_id]
-            ),
-            variables={key: _f(value) for key, value in variables.items()},
+            reference_ids=reference_ids,
+            variables={key: _exact_text(value) for key, value in variables.items()},
             formula=formula,
             target=target,
             units={"answer": _answer_unit(family_id)},

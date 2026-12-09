@@ -215,7 +215,11 @@ async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, mo
         assert [t["title"] for t in number["topics"]] == [
             "Линейные неравенства", "Квадратные неравенства", "Системы неравенств",
         ]
-        assert set(number["levels"]) == {"basic", "intermediate", "advanced"}
+        assert "levels" not in number
+        assert {"OGE13-Q06", "OGE13-Q04"} <= {
+            family["id"] for family in number["families"]
+        }
+        assert "OGE13-Q05" not in {family["id"] for family in number["families"]}
         scope = {"mode": "number", "number": 13, "count": 5,
                  "skill_ids": ["oge13_q_incomplete"]}
         start = await client.post("sessions", headers=headers,
@@ -236,7 +240,7 @@ async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, mo
             snap = json.loads(await pool.fetchval(
                 "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
             ))
-            assert snap["generator_version"] == "0.3.0"
+            assert snap["generator_version"] == "0.4.0"
             seen.add(snap["fingerprint"])
             resolved = await client.post(f"{path}/answer", headers=headers,
                                          json=action(item["id"], answer=snap["correct_answer"],
@@ -837,3 +841,33 @@ async def test_confirmed_territory_award_is_earned_during_background_projection(
             assert row["earned_at"] == at and row["seen_at"] is None
         finally:
             await tx.rollback()
+
+@pytest.mark.asyncio
+async def test_verified_rational_graph_persists_in_number_practice(api):
+    client, pool, _ = api
+    headers = auth(learner())
+    start = await client.post("sessions", headers=headers, json={
+        "request_id": str(uuid4()), "mode": "number", "number": 7,
+        "count": 3, "family_ids": ["OGE07-N02"],
+    })
+    assert start.is_success, start.text
+    session = start.json()
+    item = session["item"]
+    assert item["family_id"] == "OGE07-N02"
+    graph_url = "http://localhost" + item["materials"][0]["url"]
+    graph = await client.get(graph_url, headers=headers)
+    assert graph.is_success and graph.content.startswith(b"\x89PNG")
+    snapshot = json.loads(await pool.fetchval(
+        "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
+    ))
+    assert snapshot["generator_version"] == "1.3.0"
+    route = f"sessions/{session['id']}"
+    answered = await client.post(
+        f"{route}/answer", headers=headers,
+        json=action(item["id"], answer=snapshot["correct_answer"], attempt=0),
+    )
+    assert answered.is_success, answered.text
+    resumed = await client.get(route, headers=headers)
+    assert resumed.is_success and resumed.json()["item"]["id"] == item["id"]
+    replayed_image = await client.get(graph_url, headers=headers)
+    assert replayed_image.content == graph.content
