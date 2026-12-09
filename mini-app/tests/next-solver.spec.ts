@@ -425,6 +425,7 @@ for (const { origin, mode, start, label } of launchOrigins) {
     await page.getByRole("button", { name: "Пропустить" }).click();
     await page.getByRole("button", { name: "К результату" }).click();
     const exam = mode === "exam";
+    if (exam) await expect(page.getByText("Получено XP")).toHaveCount(0);
     await page.getByRole("button", { name: exam ? "К пробникам" : "К практике" }).click();
     await expect(page).toHaveURL(exam ? /#exam$/ : /#practice$/);
     await expect(page.getByRole("heading", { name: exam ? "Пробники" : "Практика", exact: true })).toBeVisible();
@@ -532,6 +533,7 @@ test("серверная письменная работа показывает 
   await page.getByRole("button", { name: "К результату" }).click();
   await expect(page.locator(".ln-result-score")).toHaveText("0 из 2");
   await expect(page.getByText("Верных ответов")).toHaveCount(0);
+  await expect(page.getByText("Получено XP")).toHaveCount(0);
 });
 
 
@@ -581,6 +583,8 @@ test("серверная практика показывает реакции и
       { id: "runs-1", current: 1, target: 1, earned: true },
       { id: "independent-1", current: 1, target: 1, earned: true },
       { id: "streak-2", current: 2, target: 2, earned: true },
+      { id: "independent-5", current: 1, target: 5, earned: false },
+      { id: "daily:2026-12-09:independent_three", current: 3, target: 3, earned: true },
     ];
     await route.fulfill({
       json: {
@@ -588,7 +592,7 @@ test("серверная практика показывает реакции и
         status: "completed",
         result: {
           correct: 1, total: 1, independent: 0, xp: 0,
-          award_ids: ["runs-1", "independent-1"],
+          award_ids: ["runs-1", "independent-1", "daily:2026-12-09:independent_three"],
           learning_details: [{
             family_id: item.family_id, title: item.title, target: 3,
             with_hint: 1, without_hint: 2, retried: 1,
@@ -597,6 +601,17 @@ test("серверная практика показывает реакции и
               { before: { stage: "gap", practice: 0 }, after: { stage: "practice", practice: 1 } },
               { before: { stage: "practice", practice: 1 }, after: { stage: "practice", practice: 2 } },
             ],
+          }, {
+            family_id: "fixture-retained", title: "Линейное уравнение", target: 3,
+            with_hint: 0, without_hint: 1, retried: 0,
+            steps: [{ before: { stage: "practice", practice: 1 }, after: { stage: "practice", practice: 2 } }],
+          }, {
+            family_id: "fixture-confirmed", title: "Дробное уравнение", target: 3,
+            with_hint: 0, without_hint: 1, retried: 0,
+            steps: [{
+              before: { stage: "practice", practice: 2 }, after: { stage: "confirmed", practice: 3 },
+              reason: "skill_confirmed",
+            }],
           }],
         },
       },
@@ -619,13 +634,35 @@ test("серверная практика показывает реакции и
   await page.getByRole("button", { name: "Проверить" }).click();
   await expect(page.locator('[data-bop-event="repair"]')).toBeVisible();
   await page.getByRole("button", { name: "К результату" }).click();
-  await expect(page.getByRole("heading", { name: "Изменения по типам" })).toBeVisible();
-  await expect(page.getByText("Самостоятельно подряд: 2 из 3 → 0 из 3 → 1 из 3 → 2 из 3")).toBeVisible();
-  await expect(page.getByText("Серия прервана и восстановлена")).toBeVisible();
+  const details = page.locator(".ln-server-result-details");
+  const exit = page.getByRole("button", { name: "К практике" });
+  await page.setViewportSize({ width: 346, height: 530 });
+  await expect(exit).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("+0", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Закреплён 1 навык", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Продвижение в 1 навыке", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(details).toHaveJSProperty("open", false);
+  await expect(page.getByText(/Серия прервана и восстановлена/)).toBeHidden();
+  await expect(page.getByRole("button", { name: /Открыта награда/ })).toHaveCount(1);
+  await details.locator("summary").press("Enter");
+  await expect(details).toHaveJSProperty("open", true);
+  const repaired = details.getByRole("listitem").filter({ hasText: item.title });
+  await expect(repaired.getByText("Серия 2 из 3", { exact: true })).toBeVisible();
+  await expect(repaired.locator('[data-fill="previous"]')).toHaveCount(0);
+  await expect(repaired.locator('[data-fill="current"]')).toHaveCount(2);
+  await expect(repaired.getByText("2 за тренировку", { exact: true })).toBeVisible();
+  await expect(repaired.getByText(/Серия прервана и восстановлена.*2 из 3/)).toBeVisible();
+  const retained = details.getByRole("listitem").filter({ hasText: "Линейное уравнение" });
+  await expect(retained.locator('[data-fill="previous"]')).toHaveCount(1);
+  await expect(retained.locator('[data-fill="current"]')).toHaveCount(1);
+  await expect(retained.getByText("1 раньше · 1 за тренировку", { exact: true })).toBeVisible();
   await expect(page.getByText("Решено с подсказкой — 1")).toBeVisible();
   await capture(page, "09-live-learning-result-fixture");
   const resultAwards = page.getByRole("button", { name: /Открыта награда/ });
-  await expect(resultAwards).toHaveCount(2);
+  await expect(resultAwards).toHaveCount(3);
+  await expect(resultAwards.filter({ hasText: "Точный ход, уровень 1" })).toBeVisible();
+  await expect(resultAwards.filter({ hasText: "Три точных решения" })).toBeVisible();
+  await expect(details.getByText("2026-12-09", { exact: false })).toHaveCount(0);
   await resultAwards.first().click();
   const reveal = page.getByRole("dialog", { name: "Новая награда" });
   await expect(reveal).toBeVisible({ timeout: 15_000 });
@@ -633,7 +670,7 @@ test("серверная практика показывает реакции и
   await reveal.getByRole("button", { name: "Готово" }).click();
   await expect(reveal).toBeHidden();
   await expect(page.getByRole("heading", { name: "Тренировка завершена" })).toBeVisible();
-  await expect(resultAwards).toHaveCount(1);
+  await expect(resultAwards).toHaveCount(2);
 });
 
 test("итог обновляет запоздалый XP и сохраняет учебный результат", async ({ page }) => {

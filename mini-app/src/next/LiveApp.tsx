@@ -568,10 +568,10 @@ export default function LiveApp() {
                     loadMaterial={loadMaterial}
                     refresh={refresh}
                     exit={() => session.status === "active" ? leaveSolver("practice") : goScreen(session.mode === "exam" ? "exam" : "practice")}
-                    awardAction={resultAwards.map((award) => (
-                      <button key={award.id} className="nx-award-alert" type="button" onClick={() => setRevealId(award.id)}>
-                        <span>Открыта награда<strong>{describeAward(award, data.awards).title}</strong></span>
-                        <span>Посмотреть <ChevronRight size={16} aria-hidden="true" /></span>
+                    awardActions={resultAwards.map((award) => (
+                      <button key={award.id} className="nx-award-alert ln-result-award" type="button" onClick={() => setRevealId(award.id)}>
+                        <span>Открыта награда<strong>{describeAward(award, data.awards).resultTitle}</strong></span>
+                        <ChevronRight size={16} aria-hidden="true" />
                       </button>
                     ))}
                   />
