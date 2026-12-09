@@ -14,6 +14,8 @@ from typing import cast
 from uuid import NAMESPACE_URL, uuid5
 
 from app.math.inequalities import (
+    EXAM_PRACTICE_REFERENCES,
+    EXAM_PRACTICE_VERSION,
     POLICY,
     PRACTICE_GENERATOR_VERSION,
     InequalityProblem,
@@ -25,6 +27,7 @@ from app.math.inequalities import (
     _is_canonical_interval_set,
     _snapshot_interval_set,
     _svg,
+    exam_practice_layout,
     format_set,
 )
 
@@ -145,6 +148,74 @@ def _quadratic(family: str, rng: random.Random) -> Quadratic:
         tuple(sorted({Fraction(r), Fraction(s)})),
         structure,
     )
+
+
+def _exam_quadratic(family: str, rng: random.Random) -> Quadratic:
+    if family == "Q04":
+        return _quadratic(family, rng)
+
+    relation = rng.choice(RELATIONS)
+    roots: tuple[Fraction, ...]
+    if family == "Q06":
+        radius = rng.choice(_EXAM_RADII)
+        leading = radius.denominator**2
+        constant = radius.numerator**2
+        if rng.choice((False, True)):
+            left, right = _poly_text(leading, 0, -constant), "0"
+        else:
+            left, right = _poly_text(leading, 0, 0), str(constant)
+        roots = (-radius, radius)
+        structure = "exam_difference_of_squares"
+    else:
+        denominator = rng.choice((1, 1, 2, 3, 4))
+        numerator = rng.choice(tuple(n for n in range(1, 13) if gcd(n, denominator) == 1))
+        root = Fraction(rng.choice((-1, 1)) * numerator, denominator)
+        leading = rng.choice((-2, -1, 1, 2)) * denominator
+        linear = -int(leading * root)
+        left, right = _poly_text(leading, linear, 0), "0"
+        if rng.choice((False, True)):
+            left = _poly_text(0, linear, 0) + (" + " if leading > 0 else " - ")
+            left += _poly_text(abs(leading), 0, 0)
+        roots = tuple(sorted((Fraction(), root)))
+        structure = "common_factor"
+    if rng.choice((False, True)):
+        left, right = right, left
+        relation = REVERSED[relation]
+        leading = -leading
+    return Quadratic(left, right, relation, leading, roots, structure)
+
+
+_EXAM_RADII = tuple(
+    Fraction(numerator, denominator)
+    for denominator in (1, 2, 3, 4, 5, 6, 7, 8, 9)
+    for numerator in range(1, 13)
+    if gcd(numerator, denominator) == 1
+)
+
+
+def _audit_exam_complexity(condition: str, family: str, structure: str) -> None:
+    coefficients, _ = _parse_row(condition)
+    a, b, c = coefficients
+    roots = _real_roots(coefficients)
+    if family == "OGE13-Q06":
+        valid = (
+            structure == "exam_difference_of_squares" and not b and len(roots) == 2
+            and roots[1] in _EXAM_RADII and abs(a) == roots[1].denominator**2
+            and abs(c) == roots[1].numerator**2
+        )
+    elif family == "OGE13-Q04":
+        valid = (
+            structure == "linear_factors" and len(roots) == 2 and abs(a) <= 4
+            and all(abs(root.numerator) <= 10 and root.denominator <= 2 for root in roots)
+        )
+    else:
+        valid = (
+            structure == "common_factor" and not c and len(roots) == 2 and 0 in roots
+            and 0 < abs(a) <= 8 and 0 < abs(b) <= 24
+            and all(abs(root.numerator) <= 12 and root.denominator <= 4 for root in roots)
+        )
+    if not valid:
+        raise ValueError("OGE13 condition exceeds its exam practice bounds")
 
 
 def _quadratic_set(model: Quadratic) -> IntervalSet:
@@ -333,16 +404,17 @@ def _at(polynomial: Polynomial, x: Fraction) -> Fraction:
     return (a * x + b) * x + c
 
 
-def _oracle(condition: str) -> IntervalSet:
+def _oracle(condition: str, *, exam: bool = False) -> IntervalSet:
     """Evaluate every sign cell and boundary of the parsed visible condition."""
     rows = tuple(_parse_row(row) for row in condition.splitlines())
     if not 1 <= len(rows) <= 2:
         raise ValueError("Expected one inequality or a two-row system")
     roots = sorted({root for coefficients, _ in rows for root in _real_roots(coefficients)})
-    if any(abs(root) > 14 or root.denominator not in (1, 2, 4) for root in roots):
-        raise ValueError("Boundary outside manual practice bounds")
-    if any(max(map(abs, coefficients)) > 600 for coefficients, _ in rows):
-        raise ValueError("Coefficient outside manual practice bounds")
+    if not exam:
+        if any(abs(root) > 14 or root.denominator not in (1, 2, 4) for root in roots):
+            raise ValueError("Boundary outside manual practice bounds")
+        if any(max(map(abs, coefficients)) > 600 for coefficients, _ in rows):
+            raise ValueError("Coefficient outside manual practice bounds")
 
     def satisfies(x: Fraction) -> bool:
         return all(_holds(_at(coefficients, x), relation) for coefficients, relation in rows)
@@ -437,7 +509,7 @@ def _signed(value: Fraction) -> str:
     return "+" if value > 0 else "−" if value < 0 else "0"
 
 
-def _explain_row(row: str, structure: str) -> tuple[str, ...]:
+def _explain_row(row: str, structure: str, *, exam: bool = False) -> tuple[str, ...]:
     coefficients, relation = _parse_row(row)
     a, b, c = coefficients
     roots = _real_roots(coefficients)
@@ -461,6 +533,12 @@ def _explain_row(row: str, structure: str) -> tuple[str, ...]:
     if structure == "common_factor":
         factor = _poly_text(0, int(a), int(b))
         steps.append(f"Выносим общий множитель: {standard} = x({factor}).")
+    elif structure == "exam_difference_of_squares":
+        p, q = isqrt(int(abs(a))), isqrt(int(abs(c)))
+        sign = "-" if a < 0 else ""
+        first = _poly_text(0, q, -p)
+        second = _poly_text(0, q, p)
+        steps.append(f"Раскладываем разность квадратов: {standard} = {sign}({first})({second}).")
     elif structure == "difference_of_squares":
         r = _display(roots[1])
         factor = "" if a == 1 else "-" if a == -1 else str(a)
@@ -474,7 +552,9 @@ def _explain_row(row: str, structure: str) -> tuple[str, ...]:
                 f"Корни вычисляем по формуле x = (−({b}) ± √{discriminant}) / (2 · ({a}))."
             )
     if roots:
-        steps.append("Корни: " + ", ".join(f"x = {_display(root)}" for root in roots) + ".")
+        steps.append("Корни: " + ", ".join(
+            f"x = {_display(root, exact=exam)}" for root in roots
+        ) + ".")
     else:
         steps.append("D < 0, действительных корней нет.")
     steps.append("Ветви параболы направлены " + ("вверх." if a > 0 else "вниз."))
@@ -491,7 +571,8 @@ def _explain_row(row: str, structure: str) -> tuple[str, ...]:
             else Fraction()
         )
         signs.append(
-            f"{format_set((Interval(left, right),))}: {_signed(_at(coefficients, sample))}"
+            f"{format_set((Interval(left, right),), exact=exam)}: "
+            f"{_signed(_at(coefficients, sample))}"
         )
     steps.append("Знаки выражения на промежутках: " + ", ".join(signs) + ".")
     steps.append(
@@ -508,7 +589,8 @@ def _explain_row(row: str, structure: str) -> tuple[str, ...]:
 
 
 def _steps(
-    condition: str, structure: str, solution: IntervalSet, choice: str | None
+    condition: str, structure: str, solution: IntervalSet, choice: str | None, *,
+    exam: bool = False,
 ) -> tuple[str, ...]:
     if choice is not None:
         return (
@@ -526,7 +608,10 @@ def _steps(
             for step in (f"{n}) {row}.", *_explain_row(row, structure))
         )
         return (*steps, f"Пересекаем полученные множества. Ответ: {format_set(solution)}.")
-    return (*_explain_row(condition, structure), f"Ответ: {format_set(solution)}.")
+    return (
+        *_explain_row(condition, structure, exam=exam),
+        f"Ответ: {format_set(solution, exact=exam)}.",
+    )
 
 
 def _hints(family: str, structure: str) -> tuple[str, ...]:
@@ -580,11 +665,19 @@ def _fingerprint(family_id: str, condition: str, solution: IntervalSet) -> str:
     return hashlib.sha256(f"OGE13|{format_set(solution)}".encode()).hexdigest()
 
 
-def generate_practice(family_id: str, seed: int) -> InequalityProblem:
-    rng = random.Random(f"oge13:{family_id}:{seed}:{PRACTICE_GENERATOR_VERSION}")
+def generate_practice(
+    family_id: str, seed: int, generator_version: str = PRACTICE_GENERATOR_VERSION,
+) -> InequalityProblem:
+    exam = generator_version == EXAM_PRACTICE_VERSION
+    if exam and family_id not in EXAM_PRACTICE_REFERENCES:
+        raise ValueError(f"Unsupported OGE13 exam practice family: {family_id}")
+    rng = random.Random(f"oge13:{family_id}:{seed}:{generator_version}")
     family = family_id.rsplit("-", 1)[-1]
     if family.startswith("Q"):
-        model = _quadratic("Q07" if family_id == REVERSE else family, rng)
+        model = (
+            _exam_quadratic(family, rng) if exam
+            else _quadratic("Q07" if family_id == REVERSE else family, rng)
+        )
         condition, solution, roots, structure = (
             model.text,
             _quadratic_set(model),
@@ -618,25 +711,26 @@ def generate_practice(family_id: str, seed: int) -> InequalityProblem:
         shuffled = list(_choices(solution, roots, family.startswith("Q"), rng, vertex=vertex))
         rng.shuffle(shuffled)
         options = tuple(shuffled)
-        choice_texts = [format_set(option) for option in options]
+        choice_texts = [format_set(option, exact=exam) for option in options]
     if len(options) != 4 or len(set(options)) != 4:
         raise RuntimeError("Practice options are not mathematically distinct")
     correct = options.index(solution) + 1
     order = iter((1, 2, 3))
     display_order = tuple(0 if idx == correct else next(order) for idx in range(1, 5))
-    flags = (structure, "extended_practice")
+    flags = (structure, "exam_practice" if exam else "extended_practice")
     problem = InequalityProblem(
-        str(uuid5(NAMESPACE_URL, f"oge13:{family_id}:{seed}:{PRACTICE_GENERATOR_VERSION}")),
+        str(uuid5(NAMESPACE_URL, f"oge13:{family_id}:{seed}:{generator_version}")),
         seed,
-        PRACTICE_GENERATOR_VERSION,
+        generator_version,
         family_id,
-        (),
+        EXAM_PRACTICE_REFERENCES[family_id] if exam else (),
         condition,
         solution,
         options,
         cast(tuple[str, str, str, str], tuple(choice_texts)),
         cast(
-            tuple[str, str, str, str], tuple(_svg(option, i) for i, option in enumerate(options, 1))
+            tuple[str, str, str, str],
+            tuple(_svg(option, i, exact=exam) for i, option in enumerate(options, 1)),
         ),
         cast(tuple[int, int, int, int], display_order),
         correct,
@@ -646,7 +740,7 @@ def generate_practice(family_id: str, seed: int) -> InequalityProblem:
         "Independent visible polynomial parsing and exact sign-cell evaluation.",
         flags,
         _hints(family_id, structure),
-        _steps(condition, structure, solution, correct_choice),
+        _steps(condition, structure, solution, correct_choice, exam=exam),
         _fingerprint(family_id, condition, solution),
     )
     try:
@@ -660,6 +754,7 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
     from app.math.inequalities import PRACTICE_FAMILIES
 
     family, condition = snapshot.get("family_id"), snapshot.get("condition")
+    exam = snapshot.get("generator_version") == EXAM_PRACTICE_VERSION
     if (
         family not in PRACTICE_FAMILIES
         or not isinstance(family, str)
@@ -683,7 +778,17 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
     if not isinstance(texts, list) or len(texts) != 4 or not all(isinstance(s, str) for s in texts):
         raise ValueError("Practice choices must be visible text")
     choice = None
-    if (
+    if exam:
+        seed = snapshot.get("seed")
+        if (
+            family not in EXAM_PRACTICE_REFERENCES or type(seed) is not int
+            or snapshot.get("content_provenance") != "generated_analogue"
+            or snapshot.get("choice_layout") != exam_practice_layout(family, seed)
+            or snapshot.get("rendering_version") != "svg-line-3"
+            or snapshot.get("reference_ids") != list(EXAM_PRACTICE_REFERENCES[family])
+        ):
+            raise ValueError("Invalid exam practice provenance or visual layout")
+    elif (
         snapshot.get("content_mode") != "extended_practice"
         or snapshot.get("content_provenance") != "authored_practice"
         or snapshot.get("choice_layout") != ("reverse_graph" if family == REVERSE else "text")
@@ -695,26 +800,34 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
         if condition != REVERSE_PROMPT or tuple(map(_oracle, texts)) != options:
             raise ValueError("Reverse choices do not agree with the visible equations")
         choice = texts[correct - 1]
-    elif _oracle(condition) != solution or texts != [format_set(option) for option in options]:
+    elif (
+        _oracle(condition, exam=exam) != solution
+        or texts != [format_set(option, exact=exam) for option in options]
+    ):
         raise ValueError("Practice answer does not match the visible condition")
     flags = snapshot.get("special_cases")
     if (
         not isinstance(flags, list)
         or len(flags) != 2
         or not isinstance(flags[0], str)
-        or flags[1] != "extended_practice"
+        or flags[1] != ("exam_practice" if exam else "extended_practice")
     ):
         raise ValueError("Missing practice structure")
     structure = flags[0]
+    if exam:
+        _audit_exam_complexity(condition, family, structure)
     order = snapshot.get("display_order")
     if not isinstance(order, list) or sorted(order) != [0, 1, 2, 3] or order[correct - 1] != 0:
         raise ValueError("Invalid practice display order")
+    steps = _steps(condition, structure, solution, choice, exam=exam)
     if (
         snapshot.get("correct_answer") != str(correct)
         or snapshot.get("answer_policy_id") != POLICY.policy_id
         or snapshot.get("answer_policy_version") != POLICY.version
-        or snapshot.get("option_svgs") != [_svg(option, i) for i, option in enumerate(options, 1)]
-        or snapshot.get("solution") != list(_steps(condition, structure, solution, choice))
+        or snapshot.get("option_svgs") != [
+            _svg(option, i, exact=exam) for i, option in enumerate(options, 1)
+        ]
+        or snapshot.get("solution") != list(steps)
         or snapshot.get("hints") != list(_hints(family, structure))
         or snapshot.get("fingerprint") != _fingerprint(family, condition, solution)
     ):

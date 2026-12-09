@@ -15,8 +15,6 @@ export interface PracticeFamily {
   familyIds?: string[];
 }
 
-export type PracticeLevel = "basic" | "intermediate" | "advanced";
-
 interface CatalogNode {
   title: string;
   topics?: {
@@ -24,7 +22,6 @@ interface CatalogNode {
     title: string;
     skills: { id: string; title: string; family_ids: string[] }[];
   }[];
-  levels?: Record<PracticeLevel, string[]>;
   families: PracticeFamily[];
   available?: boolean;
 }
@@ -53,7 +50,6 @@ export interface PracticeRequest {
   number?: number;
   family_ids?: string[];
   skill_ids?: string[];
-  level?: PracticeLevel;
   scenario_id?: string;
   count?: number;
 }
@@ -138,7 +134,6 @@ export function practiceNodes(live?: LivePractice): PracticeNode[] {
     return {
       ...node,
       topics: remote?.topics,
-      levels: remote?.levels,
       families: live && !remote
         ? families.map((family) => ({ ...family, published: family.available, available: false }))
         : families,

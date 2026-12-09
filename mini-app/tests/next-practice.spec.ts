@@ -122,13 +122,14 @@ test("personal launch and custom type selection reach the shared solver", async 
   await page.goto("/next.html#practice?view=training");
   await page.getByRole("button", { name: "Своя подборка" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Номер или сюжет").selectOption("6");
+  await dialog.getByRole("button", { name: "№1–5 · Шины" }).click();
+  await dialog.getByRole("button", { name: /^№6 ·/ }).click();
   const options = dialog.getByRole("checkbox", { disabled: false });
   await expect(options.first()).not.toBeChecked();
   const start = dialog.getByRole("button", { name: "Начать", exact: true });
   await expect(start).toBeDisabled();
   await options.first().check();
-  await dialog.getByLabel("Заданий").selectOption("1");
+  await dialog.getByRole("radio", { name: "1", exact: true }).check();
   await expect(start).toBeEnabled();
   if (captures) await page.screenshot({ path: join(captures, "practice-selection.png") });
   await dialog.getByRole("button", { name: "Закрыть" }).click();

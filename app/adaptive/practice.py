@@ -4,18 +4,24 @@ from collections.abc import Mapping, Sequence
 
 from app.adaptive.taxonomy import load_taxonomy, skill_for_family
 from app.config import get_settings
-from app.math.inequalities import PRACTICE_FAMILIES, PRACTICE_LEVELS
+from app.math.inequalities import EXAM_PRACTICE_REFERENCES, EXAM_PRACTICE_VERSION, PRACTICE_LEVELS
 from app.math.practice_variants import authored_versions
 
 
 def practice_catalog(available: Mapping[str, int]) -> dict[str, int]:
-    if get_settings().oge13_practice_enabled and 13 in available.values():
-        return {**available, **dict.fromkeys(PRACTICE_FAMILIES, 13)}
-    return dict(available)
+    published = dict(available)
+    if 13 in available.values():
+        published["OGE13-Q06"] = 13
+    return published
 
 
 def practice_versions(available: Mapping[str, int]) -> dict[str, str]:
-    return authored_versions(available) if get_settings().oge_practice_variants_enabled else {}
+    versions = authored_versions(available) if get_settings().oge_practice_variants_enabled else {}
+    versions.update(dict.fromkeys(
+        (family for family in EXAM_PRACTICE_REFERENCES if available.get(family) == 13),
+        EXAM_PRACTICE_VERSION,
+    ))
+    return versions
 
 
 def select_families(
@@ -39,7 +45,6 @@ def select_families(
         raise ValueError("Unknown family")
     if level is not None and (
         (number is not None and number != 13)
-        or not get_settings().oge13_practice_enabled
         or level not in PRACTICE_LEVELS
     ):
         raise ValueError("Unknown practice level")

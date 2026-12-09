@@ -396,9 +396,10 @@
 :root[data-theme=dark] .pp-message { color:var(--muted); }
 :root[data-theme=dark] .pp-detail-footer { background:var(--surface); box-shadow:0 -1px 0 var(--line); }
 
-.pp-skill-topic summary {
-  cursor: pointer;
-  padding: .65rem .5rem;
+.pp-number-options:not([hidden]) {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
 }
 .pp-topic-choice {
   display: grid;
@@ -417,3 +418,20 @@
   min-height: 44px;
   padding: .4rem .65rem;
 }
+.pp-topic-all[aria-pressed="true"] { border-color: currentColor; }
+.pp-set-size { display:flex; flex-wrap:wrap; gap:4px; padding:0; border:0; margin:0; }
+.pp-set-size legend { font-size:.8rem; }
+.pp-set-size label { display:grid; position:relative; cursor:pointer; }
+.pp-set-size input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.pp-set-size span {
+  display:grid;
+  place-items:center;
+  min-width:44px;
+  min-height:44px;
+  border:1px solid var(--line);
+  border-radius:.6rem;
+  background:var(--surface);
+  font-variant-numeric:tabular-nums;
+}
+.pp-set-size input:checked + span { border:2px solid currentColor; font-weight:700; }
+.pp-set-size input:focus-visible + span { outline:2px solid currentColor; outline-offset:2px; }

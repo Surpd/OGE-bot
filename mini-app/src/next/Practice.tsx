@@ -10,7 +10,7 @@ import {
   evidenceFor, findNodes, launchPersonalPractice, nodeChildren, practiceContext, practiceHash,
   practiceNodes, previewCards, previewMistakes, previewMixed, projectPreview,
   storyIcons, summarizeNode, territories,
-  type LivePractice, type PracticeFamily, type PracticeLevel, type PracticeNode, type PracticeRequest,
+  type LivePractice, type PracticeFamily, type PracticeNode, type PracticeRequest,
 } from "./practice-model";
 import "./practice.css";
 
@@ -22,7 +22,6 @@ type Go = (screen: NextScreen) => void;
 interface Draft {
   count: number;
   selected: string[] | null;
-  level?: PracticeLevel;
 }
 
 interface Props {
@@ -207,6 +206,8 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   const [mixOpen, setMixOpen] = useState(false);
   const [mixCount, setMixCount] = useState(5);
   const [customNode, setCustomNode] = useState(rememberedCustomNode);
+  const [compositionKey, setCompositionKey] = useState<string | null>(null);
+  const [numberPickerOpen, setNumberPickerOpen] = useState(false);
   const [modeMessage, setModeMessage] = useState("");
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -231,10 +232,8 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   const allFamilies = relevant.flatMap((entry) => entry.families).filter((family) => launchable(family, !!live));
   const checked = draft.selected ?? (custom ? [] : allFamilies.map(({ id }) => id));
   const checkedSet = new Set(checked);
-  const levelFamilies = draft.level && !custom ? node?.levels?.[draft.level] : undefined;
-  const activeFamilies = allFamilies.filter(({ id, familyIds }) =>
-    checkedSet.has(id) && (!levelFamilies || familyIds?.some((family) => levelFamilies.includes(family))),
-  );
+  const activeFamilies = allFamilies.filter(({ id }) => checkedSet.has(id));
+  const compositionOpen = compositionKey === detail?.id;
   const shownFamilies = detail?.families.filter((family) => launchable(family, !!live)) ?? [];
   const allShownChecked = shownFamilies.length > 0 && shownFamilies.every(({ id }) => checkedSet.has(id));
   const questionIds = activeFamilies.flatMap(previewCards);
@@ -317,7 +316,6 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
         request.family_ids = activeFamilies.filter((family) => !family.familyIds).map(({ id }) => id);
         const skillIds = activeFamilies.filter((family) => family.familyIds).map(({ id }) => id);
         if (skillIds.length) request.skill_ids = skillIds;
-        if (levelFamilies) request.level = draft.level;
       }
       run(() => live.launch(request));
       return;
@@ -409,6 +407,8 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
       if (open) return;
       if (custom) setCustom(false);
       if (node) changeContext({ view, selected: null });
+      setCompositionKey(null);
+      setNumberPickerOpen(false);
       setModeMessage("");
     }}>
       <div className="pp-details">
@@ -419,20 +419,28 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
             window.location.hash = "progress?node=" + encodeURIComponent(node.id);
           }}><BookOpen size={16}/> Прогресс</button>
         </div>}
-        {custom && <label className="pp-topic-select">Номер или сюжет
-          <select value={customNode} onChange={(event) => {
-            rememberedCustomNode = event.currentTarget.value;
-            setCustomNode(rememberedCustomNode);
-          }}>
-            {masks.map(({ id, number, title }) => <option key={id} value={id}>{number ? "№" + number : "№1–5"} · {title}</option>)}
-          </select>
-        </label>}
+        {custom && <div className="pp-topic-select">
+          <button type="button" className="pp-topic-choice" aria-expanded={numberPickerOpen}
+            aria-controls="practice-number-options" onClick={() => setNumberPickerOpen(!numberPickerOpen)}>
+            {detail ? `${detail.number ? `№${detail.number}` : "№1–5"} · ${detail.title}` : "Номер или сюжет"}
+          </button>
+          <div className="pp-number-options" id="practice-number-options" hidden={!numberPickerOpen}>
+            {masks.map(({ id, number, title }) => <button key={id} type="button"
+              className="pp-topic-all" aria-pressed={id === customNode} onClick={() => {
+                rememberedCustomNode = id;
+                setCustomNode(id);
+                setNumberPickerOpen(false);
+              }}>{number ? `№${number} · ${title}` : title}</button>)}
+          </div>
+        </div>}
         {live && (node?.number ?? 0) >= 20 && <p>Письменное решение оценивается отдельно, по шкале задания. XP за него не начисляется.</p>}
         {detail?.topics ? <fieldset className="pp-families">
-          <legend>Учебные темы</legend>
-          {!custom && <button className="pp-topic-all" type="button" onClick={() =>
+          <legend>Темы</legend>
+          {!custom && <button className="pp-topic-all" type="button" aria-pressed={allShownChecked} onClick={() =>
             changeDraft({ count: draft.count, selected: null })
           }>Весь номер</button>}
+          <button className="pp-topic-all" type="button" aria-expanded={compositionOpen}
+            onClick={() => setCompositionKey(compositionOpen ? null : detail.id)}>Настроить состав</button>
           {detail.topics.map((topic) => {
             const members = shownFamilies.filter((family) =>
               topic.skills.some(({ id }) => id === family.id),
@@ -441,7 +449,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
             const selectedCount = members.filter(({ id }) => checkedSet.has(id)).length;
             const selectedTopic = selectedCount === members.length
               && (custom || checked.length === members.length);
-            return <div key={topic.id} className="pp-family-group pp-skill-topic">
+            return <div key={topic.id} className="pp-family-group">
               <button className="pp-topic-choice" type="button" aria-pressed={selectedTopic}
                 onClick={() => {
                   const next = new Set(custom ? checked : []);
@@ -453,9 +461,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
                 }}>
                 <strong>{topic.title}</strong><small>Закреплено {mastered} из {members.length}</small>
               </button>
-              <details>
-                <summary>Навыки</summary>
-                {members.map((family) => <label key={family.id} className="pp-family">
+              {compositionOpen && members.map((family) => <label key={family.id} className="pp-family">
                 <input type="checkbox" checked={checkedSet.has(family.id)}
                   disabled={custom && checked.length >= 50 && !checkedSet.has(family.id)}
                   onChange={(event) => {
@@ -465,8 +471,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
                     changeDraft({ ...draft, selected: [...value] });
                   }} />
                 <span><strong>{family.title}</strong><small>{detailLabel(family, detail, !!live, progress)}</small></span>
-                </label>)}
-              </details>
+              </label>)}
             </div>;
           })}
         </fieldset> : detail && <fieldset className="pp-families">
@@ -504,25 +509,14 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
         </div>
         {allFamilies.length > 0 ? <div className="pp-detail-footer">
           {custom && activeFamilies.length >= 50 && <small>Выбрано 50 типов</small>}
-          {!custom && node?.levels && <label>Уровень квадратных неравенств
-            <select value={draft.level ?? ""} onChange={(event) => {
-              const level = (event.currentTarget.value || undefined) as PracticeLevel | undefined;
-              const compatible = !level || allFamilies.some(({ id, familyIds }) =>
-                checkedSet.has(id) && familyIds?.some((family) => node.levels?.[level].includes(family)),
-              );
-              changeDraft({ ...draft, level, selected: compatible ? draft.selected : null });
-            }}>
-              <option value="">Любой</option>
-              <option value="basic">Базовый</option>
-              <option value="intermediate">Средний</option>
-              <option value="advanced">Продвинутый</option>
-            </select>
-          </label>}
-          <label>Заданий
-            <select aria-label="Заданий" value={draft.count} onChange={(event) => changeDraft({ ...draft, count: Number(event.currentTarget.value) })}>
-              {countOptions.map((count) => <option value={count} key={count}>{count}</option>)}
-            </select>
-          </label>
+          <fieldset className="pp-set-size">
+            <legend>Заданий</legend>
+            {countOptions.map((count) => <label key={count}>
+              <input type="radio" name="practice-count" value={count} checked={draft.count === count}
+                onChange={() => changeDraft({ ...draft, count })} />
+              <span>{count}</span>
+            </label>)}
+          </fieldset>
           {!live && availableCount < draft.count && availableCount > 0 && <small>В этой версии доступно: {availableCount}</small>}
           <button className="pp-main-action" type="button" onClick={practice} disabled={!activeFamilies.length || !availableCount || busy}>Начать <ArrowRight size={18} /></button>
         </div> : <p className="pp-message">Для этой темы здесь пока нет доступных заданий.</p>}

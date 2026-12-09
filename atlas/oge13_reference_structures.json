@@ -214,19 +214,23 @@
     {
       "family_id": "OGE13-Q06",
       "topic": "quadratic",
-      "title": "Квадрат числа ограничен константой",
+      "title": "Квадрат числа и константа, в том числе дробные границы",
       "reference_ids": [
+        338497,
         356077
       ],
       "source_urls": [
+        "https://math-oge.sdamgia.ru/problem?id=338497",
         "https://math-oge.sdamgia.ru/problem?id=356077"
       ],
-      "mathematical_shape": "x_squared_leq_positive_square",
+      "mathematical_shape": "compare_q_squared_x_squared_with_p_squared",
       "answer_layout": "four_graphs",
-      "research_state": "needs_source_attribution_review",
+      "research_state": "catalogue_conditions_verified",
       "production_enabled": false,
-      "parameter_contract": "Положительная квадратная константа; замкнутый промежуток [-r;r]; не переносить противоречивую атрибуцию экзамена.",
-      "distractor_types": "Открытый вместо замкнутого, внешний вместо внутреннего, разные модули границ.",
+      "public_practice_version": "0.4.0",
+      "public_practice_scope": "number_or_topic",
+      "parameter_contract": "Взаимно простые p от 1 до 12 и q от 1 до 9 дают точные границы ±p/q. Четыре сравнения, запись q²x² против p² или разность квадратов относительно нуля. Подписи оси сохраняют точность.",
+      "distractor_types": "Открытые вместо закрытых границ, внешнее вместо внутреннего множества и наоборот.",
       "requirements": [
         "real_reference_id",
         "exact_semantic_solution_set",
@@ -236,7 +240,7 @@
         "repeat_prevention",
         "UX_contract_tests"
       ],
-      "notes": "Подтип исследован по выборке реальных карточек; статус pilot не означает разрешение для production.",
+      "notes": "Карточки дают дробные и целые границы. Ярлык стороннего каталога хранится отдельно от первичной атрибуции. В общий планировщик версии 0.2.1 семейство не входит.",
       "practice_version": "0.3.0",
       "practice_answer_layout": "four_interval_expressions"
     },
