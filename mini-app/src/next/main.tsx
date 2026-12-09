@@ -1,6 +1,6 @@
 import { applyDeviceTheme, readDevice } from "./device";
 import { createRoot } from "react-dom/client";
-import { hasTelegramSession, initializeHost, liveMode } from "./api";
+import { companionEntry, hasTelegramSession, initializeHost, liveMode } from "./api";
 import "./next.css";
 import "./bop.css";
 import "./club.css";
@@ -23,8 +23,14 @@ async function start() {
       root.render(
         <main className="nx-main">
           <h1>Открой bop Math в Telegram</h1>
-          <p>В тестовом боте выбери «Как ученик» и нажми «Открыть bop Math».</p>
-          <a href="https://t.me/Ogtestbotbot">Перейти к тестовому боту</a>
+          {companionEntry ? (
+            <>
+              <p>В тестовом боте выбери «Как ученик» и нажми «Открыть bop Math».</p>
+              <a href="https://t.me/Ogtestbotbot">Перейти к тестовому боту</a>
+            </>
+          ) : (
+            <p>В главном меню бота подготовки к ОГЭ нажми «Открыть bop Math».</p>
+          )}
         </main>,
       );
       return;

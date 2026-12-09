@@ -150,6 +150,47 @@ def test_pilot_cors_preflight_only_allows_the_static_origin_and_supported_reques
         assert "Access-Control-Allow-Origin" not in response.headers
 
 
+def test_public_cors_and_companion_keep_separate_routes_and_signatures():
+    public_origin = "https://public-bop.example.test"
+    application = create_application(
+        configured_settings(mini_app_public_url=public_origin + "/public.html"),
+    )
+    client = TestClient(application)
+    cross_origins = ((PREFIX, public_origin, PILOT_ORIGIN),
+                     (PILOT_PREFIX, PILOT_ORIGIN, public_origin))
+    for prefix, origin, other in cross_origins:
+        path = prefix + "/sessions"
+        preflight = {"Access-Control-Request-Method": "POST",
+                     "Access-Control-Request-Headers": "authorization, content-type"}
+        allowed = client.options(path, headers=preflight | {"Origin": origin})
+        assert allowed.status_code == 200
+        assert allowed.headers["Access-Control-Allow-Origin"] == origin
+        denied = client.options(path, headers=preflight | {"Origin": other})
+        assert denied.status_code == 400
+        assert "Access-Control-Allow-Origin" not in denied.headers
+
+    path = PREFIX + "/sessions"
+    headers = {"Origin": public_origin}
+    for signature in ({}, auth(42)):
+        denied = client.post(path, headers=headers | signature, content="{")
+        assert denied.status_code == 401
+        assert denied.headers["Access-Control-Allow-Origin"] == public_origin
+        assert denied.headers["Cache-Control"] == "private, no-store"
+    accepted = client.post(path, headers=headers | auth(42, PRIMARY_TOKEN), content="{")
+    assert accepted.status_code == 422
+
+
+def test_public_kill_switch_keeps_companion_cors():
+    client = TestClient(create_application(configured_settings(
+        mini_app_enabled=False, mini_app_public_url=PILOT_ORIGIN + "/public.html",
+    )))
+    assert client.get(PREFIX + "/bootstrap").status_code == 404
+    response = client.get(PILOT_PREFIX + "/bootstrap", headers={"Origin": PILOT_ORIGIN})
+    assert response.status_code == 401
+    assert response.headers["Access-Control-Allow-Origin"] == PILOT_ORIGIN
+    assert client.get("/health").is_success
+
+
 def test_pilot_cors_preserves_authorization_and_error_responses(pilot):
     client, _ = pilot
     route = PILOT_PREFIX + "/boundary-check"

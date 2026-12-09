@@ -1,9 +1,9 @@
 import type { LivePractice } from "./practice-model";
 import type { LiveProgressData } from "./live-progress-model";
 import type { ServerSolveSession } from "./server-solve";
-export const apiRoot = import.meta.env.MODE === "pilot"
-  ? "/api/mini-app/pilot/v1"
-  : "/api/mini-app/v1";
+const hosted = import.meta.env.MODE === "pilot";
+export const companionEntry = hosted && document.documentElement.dataset.miniApp === "companion";
+export const apiRoot = companionEntry ? "/api/mini-app/pilot/v1" : "/api/mini-app/v1";
 export type Meter = { progress: number; target: number };
 export type LiveAward = {
   id: string;
@@ -66,8 +66,7 @@ export interface Bootstrap {
   active_session: ServerSolveSession | null;
   capabilities: { written: boolean; exam_max: number };
 }
-const pilot = import.meta.env.MODE === "pilot";
-const apiOrigin = pilot ? import.meta.env.VITE_PILOT_API_ORIGIN : location.origin;
+const apiOrigin = hosted ? import.meta.env.VITE_PILOT_API_ORIGIN : location.origin;
 
 const launchParams = new URLSearchParams(location.hash.slice(1));
 let telegramData =
@@ -173,7 +172,7 @@ export async function api<T>(
   return response.json();
 }
 export async function bootstrap(signal?: AbortSignal): Promise<Bootstrap> {
-  if (!pilot) return api<Bootstrap>("/bootstrap", "GET", undefined, signal);
+  if (!hosted) return api<Bootstrap>("/bootstrap", "GET", undefined, signal);
 
   const request = () => {
     const timeout = AbortSignal.timeout(25000);
@@ -227,8 +226,10 @@ export async function uploadPhoto(
 }
 export function errorLabel(e: unknown) {
   if (e instanceof ApiError) {
-    if (pilot && [502, 503, 504].includes(e.status))
+    if (hosted && [502, 503, 504].includes(e.status))
       return "Сервер пока запускается. Попробуй обновить через несколько секунд.";
+    if (hosted && e.status === 404)
+      return "Вход в приложение временно недоступен. Тренировки доступны в боте.";
     if (e.detail === "pilot_access_denied")
       return "Доступ к тестовой версии открыт только участникам пилота.";
     if (e.status === 401 || e.status === 403)
