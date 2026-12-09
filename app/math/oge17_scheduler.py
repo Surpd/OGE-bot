@@ -21,7 +21,7 @@ def build_task17_candidate_batch(
     else:
         raise ValueError("Unknown №17 generator contract")
     families = available if enabled_families is None else enabled_families
-    if not set(families) <= set(available):
+    if generator_version == PRACTICE_GENERATOR_VERSION and not set(families) <= set(available):
         raise ValueError("Family unsupported under requested generator contract")
     rng = random.Random(seed)
     queue = state.get("family_queue")
