@@ -266,7 +266,9 @@ export function summarizeNode(
   });
   return {
     status: completed === eligible.length ? "mastered" : started ? "in-progress" : "unstarted",
-    label: `${completed} из ${eligible.length} ${node.topics ? "навыков" : "типов"} закреплено`,
+    label: node.topics
+      ? `Закреплено ${completed} из ${eligible.length} навыков`
+      : `${completed}/${eligible.length} типов закреплено`,
     completed,
     total: eligible.length,
   };
