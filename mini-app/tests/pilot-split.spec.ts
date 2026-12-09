@@ -89,6 +89,28 @@ async function setup(page: Page, baseURL: string, theme = "light") {
   return { auth, forbidden, headers };
 }
 
+test("bootstrap error offers a retry and restores the session", async ({ page, baseURL }) => {
+  const { headers } = await setup(page, baseURL!);
+  const session = fixture(materialPath);
+  session.item!.materials = [];
+  let attempts = 0;
+  await page.route(apiOrigin + root + "/bootstrap", async (route) => {
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
+    attempts += 1;
+    await route.fulfill(attempts === 1
+      ? { status: 500, json: {}, headers }
+      : { json: snapshot(session), headers });
+  });
+  await page.goto("/#solve");
+  await expect(page.getByRole("alert")).toHaveText("Не удалось загрузить практику");
+  await page.getByRole("button", { name: "Повторить", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Ответ", exact: true })).toBeVisible();
+  expect(attempts).toBe(2);
+});
+
 test("public pilot displays only the Telegram entry even with demo/server inputs", async ({ page }) => {
   const apiCalls: string[] = [];
   page.on("request", (request) => {

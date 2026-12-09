@@ -9,6 +9,7 @@ import { MaterialImage } from "./material-viewer";
 import type { MaterialLoader } from "./material-viewer";
 import "./learning.css";
 import "./session-visual.css";
+import "./solve-visual.css";
 
 type ServerMaterial = { kind: "image"; id: string; title: string; url: string };
 type SkillState = { stage: string; practice: number };
@@ -28,6 +29,10 @@ export type ServerSolveItem = {
   family_id: string;
   title: string;
   prompt: string;
+  display_prompt?: string;
+  answer_options?: { value: string; text?: string; image?: string }[];
+  multiple?: boolean;
+  number_title?: string;
   context?: string;
   materials: ServerMaterial[];
   instruction: string;
@@ -41,10 +46,11 @@ export type ServerSolveItem = {
   hints_used: number;
   has_hint?: boolean;
   hint?: string;
+  display_hint?: string;
   outcome: "issued" | "solved" | "failed" | "skipped" | "solution_viewed" | "submitted";
   draft: string;
   draft_revision?: number;
-  feedback?: { answer?: string; solution?: string[]; correct?: boolean; explanation?: string } | null;
+  feedback?: { answer?: string; display_answer?: string; solution?: string[]; display_solution?: string[]; correct?: boolean; explanation?: string } | null;
   written?: {
     allow_photo: boolean;
     allow_text?: boolean;
@@ -237,7 +243,16 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
   const canAnswer = !terminal && !waitingForGrade;
   const canSubmit = canAnswer && (!written || allowPhoto || canWrite);
   const itemId = item.id;
-  const choices = item.choices ?? [...(item.allowed_digits ?? "")];
+  const choices = item.answer_options ?? (item.choices ?? [...(item.allowed_digits ?? "")]).map(
+    (text, index) => ({ value: String(index + 1), text, image: undefined }),
+  );
+  const usesOptions = item.input === "choice" || Boolean(item.multiple && item.answer_options);
+  const usesGraphs = choices.some((choice) => Boolean(choice.image));
+  const solution = item.feedback?.display_solution ?? item.feedback?.solution;
+  const [submitted, setSubmitted] = useState<{ value: string; attempt: number }>();
+  const lastAnswer = submitted?.attempt === item.attempts ? submitted.value : "";
+  const revealCorrect = item.feedback?.answer && usesOptions;
+  const showOptions = usesOptions && (canAnswer || revealCorrect);
   const code = item.input === "code" || item.input === "matching";
   const policy = {
     instruction: item.instruction,
@@ -299,7 +314,10 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
     if (!canSubmit) return;
     if (photo) void send("photo", { file: photo, revision: item.written?.revision });
     else if (written && !canWrite) setError("Выбери фотографию решения.");
-    else if (draft.trim()) void send("answer", { answer: draft, attempt: item.attempts });
+    else if (draft.trim()) {
+      setSubmitted({ value: draft, attempt: item.attempts + 1 });
+      void send("answer", { answer: draft, attempt: item.attempts });
+    }
     else {
       setError(item.instruction || "Введи ответ.");
       focusAnswer();
@@ -331,7 +349,7 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
   });
 
   return (
-    <section className="ln-screen ln-solve">
+    <section className="ln-screen ln-solve ln-server-solve">
       <div className="ln-solve-nav">
         <button type="button" className="ln-icon ln-solve-back" aria-label="Выйти из занятия" onClick={() => void leave()}><ArrowLeft size={22} /></button>
         <div className="ln-solve-progress">
@@ -350,10 +368,10 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
       <article className="ln-problem">
         <div className="ln-problem-head">
           <span className="ln-badge">№{item.number}</span>
-          <h1 ref={heading} tabIndex={-1}>{item.title}</h1>
+          <h1 ref={heading} tabIndex={-1}>{item.number_title ?? item.title}</h1>
         </div>
-        <p className="ln-prompt ln-remote-prompt"><MathText text={item.prompt} /></p>
-        {!item.context && item.materials.map((material) => <MaterialImage key={material.id} src={material.url} label={material.title} load={loadMaterial} />)}
+        <div className="ln-prompt ln-remote-prompt"><MathText text={item.display_prompt ?? item.prompt} /></div>
+        {!item.context && (!usesGraphs || !showOptions) && (usesGraphs ? item.materials.slice(0, 1) : item.materials).map((material) => <MaterialImage key={material.id} src={material.url} label={material.title} load={loadMaterial} />)}
       </article>
       {session.story && item.number <= 5 && (
         <div className="ln-story-heading">
@@ -366,7 +384,7 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
         loadMaterial={loadMaterial}
         storageKey={session.story ? `bop-material:${session.id}:${session.story.id}` : undefined}
       />}
-      {item.hint && <div className="ln-note ln-hint"><strong>Подсказка</strong><p><MathText text={item.hint} /></p></div>}
+      {item.hint && <div className="ln-note ln-hint"><strong>Подсказка</strong><p><MathText text={item.display_hint ?? item.hint} /></p></div>}
       {!scored && item.attempts === 1 && !terminal && !written && (
         <div className="ln-solve-reaction">
           <p className="ln-feedback" role="status">Пока неверно. Осталась одна попытка.</p>
@@ -383,10 +401,7 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
           )}
         </div>
       )}
-      {item.feedback?.answer && <p className="ln-note">Ответ <MathText text={item.feedback.answer} /></p>}
-      {item.feedback?.solution?.length ? (
-        <div className="ln-note"><strong>{written ? "Эталонный разбор" : "Разбор"}</strong><ol>{item.feedback.solution.map((step, index) => <li key={index}><MathText text={step} /></li>)}</ol></div>
-      ) : null}
+      {item.feedback?.answer && !revealCorrect && <p className="ln-note">Ответ <MathText text={item.feedback.display_answer ?? item.feedback.answer} /></p>}
       {hasGrade && (
         <div className="ln-note ln-written-grade" role="status">
           <strong>{writtenScore} из {item.written?.max_score} баллов</strong>
@@ -411,17 +426,41 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
       {written && item.written?.status === "error" && (
         <p className="ln-feedback" role="status">Не удалось проверить снимок. Попробуй загрузить его снова.</p>
       )}
-      {!terminal && !waitingForGrade && (
+      {(canAnswer || showOptions) && (
         <form ref={answerForm} className="ln-answer" id="next-server-answer" onSubmit={submit}>
-          {item.input === "choice" ? (
-            <fieldset className="ln-options ln-server-options">
-              <legend>Выбери вариант ответа</legend>
-              {choices.map((choice, index) => (
-                <label key={index} className="ln-option" data-checked={draft === String(index + 1) || undefined}>
-                  <input type="radio" name="next-server-choice" value={index + 1} checked={draft === String(index + 1)} onChange={(event) => setDraft(event.target.value)} />
-                  <MathText text={choice} />
-                </label>
-              ))}
+          {usesOptions ? (
+            <fieldset className="ln-options ln-server-options" data-graphs={usesGraphs || undefined}>
+              <legend>{revealCorrect ? "Ответ" : item.multiple ? "Выбери утверждения" : "Выбери вариант ответа"}</legend>
+              {choices.map(({ value, text, image }) => {
+                const checked = draft.includes(value);
+                const correct = revealCorrect && item.feedback?.answer?.includes(value);
+                const missed = !correct && lastAnswer.includes(value) && item.feedback?.correct === false;
+                return (
+                  <div className="ln-choice" key={value} data-checked={checked || undefined} data-correct={correct || undefined} data-missed={missed || undefined}>
+                    <label className="ln-choice-label">
+                      <input
+                        type={item.multiple ? "checkbox" : "radio"}
+                        name="next-server-choice"
+                        value={value}
+                        checked={Boolean(correct || checked)}
+                        disabled={!canAnswer || Boolean(pending)}
+                        onChange={(event) => {
+                          const next = event.target.checked
+                            ? choices.map((choice) => choice.value).filter((option) => option === value || draft.includes(option)).join("")
+                            : draft.replace(value, "");
+                          setDraft(item.multiple ? next : value);
+                        }}
+                        aria-label={image ? "График " + value : undefined}
+                      />
+                      <span className="ln-choice-index" aria-hidden={Boolean(text || image)}>{value}</span>
+                      {text && <span className="ln-choice-text"><MathText text={text} /></span>}
+                      {correct && <span className="ln-choice-verdict">Верный вариант</span>}
+                      {missed && <span className="ln-choice-verdict">Неверный выбор</span>}
+                    </label>
+                    {image && <MaterialImage src={image} label="" load={loadMaterial} inline />}
+                  </div>
+                );
+              })}
             </fieldset>
           ) : item.input === "matching" ? (
             <MatchingAnswer policy={policy} letters={item.letters} options={item.allowed_digits?.split("")} value={draft} onChange={setDraft} />
@@ -438,6 +477,9 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
 
         </form>
       )}
+      {solution?.length ? (
+        <div className="ln-note ln-solution"><strong>{written ? "Эталонный разбор" : "Разбор"}</strong><ol>{solution.map((step, index) => <li key={index}><MathText text={step} /></li>)}</ol></div>
+      ) : null}
       {error && <p className="ln-feedback" role="alert">{error}</p>}
       {draftError && <p className="ln-feedback" role="status">Черновик пока не сохранился.</p>}
       {!terminal && !waitingForGrade && (

@@ -272,6 +272,56 @@ const navigationItem: NonNullable<ServerSolveSession["item"]> = {
   draft: "",
 };
 
+test("математический вариант сохраняет свой ключ при повторной попытке", async ({ page }) => {
+  const item: NonNullable<ServerSolveSession["item"]> = {
+    ...navigationItem,
+    number: 13,
+    number_title: "Неравенства",
+    title: "Техническое название",
+    prompt: "Условие и исходный список вариантов",
+    display_prompt: "Решите неравенство.\n\\[x^2\\geq4\\]",
+    answer_options: [
+      { value: "1", text: "\\((−2;2)\\)" },
+      { value: "2", text: "\\((−\\infty;−2]\\cup[2;+\\infty)\\)" },
+    ],
+    input: "choice",
+  };
+  const session: ServerSolveSession = {
+    id: "fixture-session", mode: "personal", status: "active", position: 1, count: 1, item,
+  };
+  await page.route("**/api/mini-app/v1/sessions/*/answer", async (route) => {
+    const body = route.request().postDataJSON() as { answer: string; attempt: number };
+    expect(body.answer).toBe(String(body.attempt + 1));
+    const correct = body.attempt === 1;
+    await route.fulfill({ json: {
+      ...session,
+      item: {
+        ...item, attempts: body.attempt + 1,
+        outcome: correct ? "solved" : "issued",
+        feedback: correct ? { correct, answer: "2" } : { correct },
+      },
+    } });
+  });
+  await page.route("**/api/mini-app/v1/sessions/*/draft", (route) =>
+    route.fulfill({ json: { ...session, item: { ...item, draft: route.request().postDataJSON().answer } } }));
+  await openLive(page, liveBootstrap(session), "home");
+  await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Неравенства" })).toBeVisible();
+  await expect(page.getByText("Условие и исходный список вариантов")).toHaveCount(0);
+  await expect(page.locator(".ln-choice .katex")).toHaveCount(2);
+  const options = page.locator(".ln-choice-label");
+  await options.nth(0).click();
+  await expect(page.getByRole("radio").nth(0)).toBeChecked();
+  await page.getByRole("button", { name: "Проверить" }).click();
+  await expect(page.getByText("Пока неверно. Осталась одна попытка.")).toBeVisible();
+  await expect(page.locator(".ln-choice[data-missed]")).toHaveCount(1);
+  await expect(page.locator(".ln-choice[data-correct]")).toHaveCount(0);
+  await options.nth(1).click();
+  await page.getByRole("button", { name: "Проверить" }).click();
+  await expect(page.getByText("Верный вариант", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "К результату" })).toBeVisible();
+});
+
 test("запоздавший ответ сервера не подменяет свежий черновик", async ({ page }) => {
   const item = navigationItem;
   const session: ServerSolveSession = {

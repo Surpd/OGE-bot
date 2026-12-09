@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
-  ArrowRight, BookOpen, ChevronRight, CircleCheck,
+  ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, CircleCheck, SlidersHorizontal,
   MapPin, Search, X, ProductIcon,
 } from "./icons";
 import { bank, recommended, type AppState } from "../store";
@@ -10,9 +10,10 @@ import {
   evidenceFor, findNodes, launchPersonalPractice, nodeChildren, practiceContext, practiceHash,
   practiceNodes, previewCards, previewMistakes, previewMixed, projectPreview,
   storyIcons, summarizeNode, territories,
-  type LivePractice, type PracticeFamily, type PracticeLevel, type PracticeNode, type PracticeRequest,
+  type LivePractice, type PracticeFamily, type PracticeNode, type PracticeRequest,
 } from "./practice-model";
 import "./practice.css";
+import "./training-picker.css";
 
 const routePositions = [35, 58, 65, 61, 34, 58, 39, 62, 37];
 const territoryArt = { practical: "practice", algebra: "algebra", geometry: "geometry", written: "exam" } as const;
@@ -22,7 +23,6 @@ type Go = (screen: NextScreen) => void;
 interface Draft {
   count: number;
   selected: string[] | null;
-  level?: PracticeLevel;
 }
 
 interface Props {
@@ -162,6 +162,31 @@ function detailLabel(family: PracticeFamily, node: PracticeNode | undefined, liv
   return evidence?.practice ? `${status} · ${evidence.practice}/${evidence.target} подряд` : status;
 }
 
+function TopicChoice({ title, members, progress, selected, written, onSelect }: {
+  title: string;
+  members: PracticeFamily[];
+  progress: LivePractice["progress"];
+  selected: boolean;
+  written?: string;
+  onSelect: () => void;
+}) {
+  const writtenProgress = written ? progress.written?.[written] : undefined;
+  const total = written ? writtenProgress?.first_graded ?? 0 : members.length;
+  const completed = written
+    ? writtenProgress?.first_full ?? 0
+    : members.filter(({ id }) => evidenceFor(progress, id)?.stage === "confirmed").length;
+  return <button className="pp-topic-choice" type="button" aria-pressed={selected} onClick={onSelect}>
+    <span className="pp-topic-mark" aria-hidden="true"><Check size={15} /></span>
+    <strong>{title}</strong>
+    <span className="pp-topic-progress" role="img" aria-label={written
+      ? `${completed} из ${total} первых работ на 2 балла`
+      : `Закреплено ${completed} из ${total}`}>
+      <span className="pp-topic-meter"><i style={{ width: total ? `${100 * completed / total}%` : 0 }} /></span>
+      <span aria-hidden="true">{completed}/{total}</span>
+    </span>
+  </button>;
+}
+
 function TrainingMenu({ choices }: {
   choices: {
     personal: () => void; mistakes: () => void; mixed: () => void; custom: () => void; exam: () => void;
@@ -204,6 +229,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   const [search, setSearch] = useState("");
   const [jumpOpen, setJumpOpen] = useState(false);
   const [custom, setCustom] = useState(false);
+  const [compositionKey, setCompositionKey] = useState<string | null>(null);
   const [mixOpen, setMixOpen] = useState(false);
   const [mixCount, setMixCount] = useState(5);
   const [customNode, setCustomNode] = useState(rememberedCustomNode);
@@ -211,6 +237,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const pendingJump = useRef<string | null>(null);
+  const pickerScroll = useRef<HTMLDivElement>(null);
   const { view, selected } = context;
   const nodes = useMemo(() => practiceNodes(live), [live]);
   const progress = useMemo(() => live?.progress ?? projectPreview(state), [live, state]);
@@ -231,10 +258,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   const allFamilies = relevant.flatMap((entry) => entry.families).filter((family) => launchable(family, !!live));
   const checked = draft.selected ?? (custom ? [] : allFamilies.map(({ id }) => id));
   const checkedSet = new Set(checked);
-  const levelFamilies = draft.level && !custom ? node?.levels?.[draft.level] : undefined;
-  const activeFamilies = allFamilies.filter(({ id, familyIds }) =>
-    checkedSet.has(id) && (!levelFamilies || familyIds?.some((family) => levelFamilies.includes(family))),
-  );
+  const activeFamilies = allFamilies.filter(({ id }) => checkedSet.has(id));
   const shownFamilies = detail?.families.filter((family) => launchable(family, !!live)) ?? [];
   const allShownChecked = shownFamilies.length > 0 && shownFamilies.every(({ id }) => checkedSet.has(id));
   const questionIds = activeFamilies.flatMap(previewCards);
@@ -317,7 +341,6 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
         request.family_ids = activeFamilies.filter((family) => !family.familyIds).map(({ id }) => id);
         const skillIds = activeFamilies.filter((family) => family.familyIds).map(({ id }) => id);
         if (skillIds.length) request.skill_ids = skillIds;
-        if (levelFamilies) request.level = draft.level;
       }
       run(() => live.launch(request));
       return;
@@ -326,12 +349,21 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
     launch(!node?.number && fullScene ? "scene" : "practice", ids.slice(0, availableCount), title);
   };
   const title = custom ? "Своя подборка" : node ? `${node.number ? "№" + node.number : "№1–5"} · ${node.title}` : "";
-  const selectedGroups = new Map<string, PracticeFamily[]>();
+  const legacyGroups = new Map<string, PracticeFamily[]>();
   for (const family of detail?.families ?? []) {
     const group = family.group ?? "";
-    if (!selectedGroups.has(group)) selectedGroups.set(group, []);
-    selectedGroups.get(group)?.push(family);
+    const members = legacyGroups.get(group);
+    if (members) members.push(family);
+    else legacyGroups.set(group, [family]);
   }
+  const topicGroups = detail?.topics
+    ? detail.topics.map((topic) => ({
+      id: topic.id,
+      title: topic.title,
+      families: detail.families.filter((family) => topic.skills.some(({ id }) => id === family.id)),
+    }))
+    : [...legacyGroups].map(([title, families]) => ({ id: title, title, families }));
+  const compositionOpen = compositionKey === key;
   const masks = custom ? nodes.filter((entry) => (entry.number ?? 1) < 20).filter((entry) => entry.families.some((family) => launchable(family, !!live))) : [];
 
   return <div className="pp-practice" data-motion={motionEnabled ? "on" : "off"}>
@@ -412,119 +444,94 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
       setModeMessage("");
     }}>
       <div className="pp-details">
-        <div className="pp-details-scroll">
-        {node && <div className="pp-details-intro">
-          <span>{summarizeNode(node, progress).label}</span>
-          <button type="button" onClick={() => {
-            window.location.hash = "progress?node=" + encodeURIComponent(node.id);
-          }}><BookOpen size={16}/> Прогресс</button>
-        </div>}
-        {custom && <label className="pp-topic-select">Номер или сюжет
-          <select value={customNode} onChange={(event) => {
-            rememberedCustomNode = event.currentTarget.value;
-            setCustomNode(rememberedCustomNode);
-          }}>
-            {masks.map(({ id, number, title }) => <option key={id} value={id}>{number ? "№" + number : "№1–5"} · {title}</option>)}
-          </select>
-        </label>}
-        {live && (node?.number ?? 0) >= 20 && <p>Письменное решение оценивается отдельно, по шкале задания. XP за него не начисляется.</p>}
-        {detail?.topics ? <fieldset className="pp-families">
-          <legend>Учебные темы</legend>
-          {!custom && <button className="pp-topic-all" type="button" onClick={() =>
-            changeDraft({ count: draft.count, selected: null })
-          }>Весь номер</button>}
-          {detail.topics.map((topic) => {
-            const members = shownFamilies.filter((family) =>
-              topic.skills.some(({ id }) => id === family.id),
-            );
-            const mastered = members.filter(({ id }) => evidenceFor(progress, id)?.stage === "confirmed").length;
-            const selectedCount = members.filter(({ id }) => checkedSet.has(id)).length;
-            const selectedTopic = selectedCount === members.length
-              && (custom || checked.length === members.length);
-            return <div key={topic.id} className="pp-family-group pp-skill-topic">
-              <button className="pp-topic-choice" type="button" aria-pressed={selectedTopic}
-                onClick={() => {
-                  const next = new Set(custom ? checked : []);
-                  for (const { id } of members) {
-                    if (custom && selectedTopic) next.delete(id);
-                    else if (next.size < 50) next.add(id);
-                  }
-                  changeDraft({ count: draft.count, selected: [...next] });
-                }}>
-                <strong>{topic.title}</strong><small>Закреплено {mastered} из {members.length}</small>
-              </button>
-              <details>
-                <summary>Навыки</summary>
-                {members.map((family) => <label key={family.id} className="pp-family">
-                <input type="checkbox" checked={checkedSet.has(family.id)}
-                  disabled={custom && checked.length >= 50 && !checkedSet.has(family.id)}
-                  onChange={(event) => {
-                    const value = new Set(checked);
-                    if (event.currentTarget.checked) value.add(family.id);
-                    else value.delete(family.id);
-                    changeDraft({ ...draft, selected: [...value] });
-                  }} />
-                <span><strong>{family.title}</strong><small>{detailLabel(family, detail, !!live, progress)}</small></span>
-                </label>)}
-              </details>
-            </div>;
-          })}
-        </fieldset> : detail && <fieldset className="pp-families">
-          <legend>Типы заданий</legend>
-          {!!shownFamilies.length && <div className="pp-select-actions">
-            <span>Выбрано типов: {activeFamilies.length}</span>
-            <button type="button" disabled={custom && activeFamilies.length >= 50 && !allShownChecked} onClick={() => {
-              const next = new Set(checked);
-              for (const { id } of shownFamilies) {
-                if (allShownChecked) next.delete(id);
-                else if (!custom || next.size < 50) next.add(id);
-              }
-              changeDraft({ ...draft, selected: [...next] });
-            }}>{allShownChecked ? "Снять выбор" : "Выбрать все"}</button>
-          </div>}
-          {[...selectedGroups].map(([group, families]) => <div key={group} className="pp-family-group">
-            {group && <h3>{group}</h3>}
-            {families.map((family) => {
-            const enabled = launchable(family, !!live);
-            const limitReached = custom && activeFamilies.length >= 50 && !checkedSet.has(family.id);
-              return <label key={family.id} className="pp-family">
-                <input type="checkbox" disabled={!enabled || limitReached} checked={checkedSet.has(family.id)} onChange={(event) => {
-                  const value = new Set(checked);
-                  if (event.currentTarget.checked) value.add(family.id);
-                  else value.delete(family.id);
-                  changeDraft({ ...draft, selected: [...value] });
-                }} />
-                <span><strong>{family.number && !detail.number ? `№${family.number} · ` : ""}{family.title}</strong>
-                  <small>{detailLabel(family, detail, !!live, progress)}</small>
-                </span>
-              </label>;
+        <div className="pp-details-scroll" ref={pickerScroll}>
+          {custom && <label className="pp-topic-select">Номер или сюжет
+            <span>
+              <select value={customNode} onChange={(event) => {
+                rememberedCustomNode = event.currentTarget.value;
+                setCustomNode(rememberedCustomNode);
+              }}>
+                {masks.map(({ id, number, title }) => <option key={id} value={id}>{number ? "№" + number : "№1–5"} · {title}</option>)}
+              </select>
+              <ChevronDown size={18} />
+            </span>
+          </label>}
+          {!custom && !compositionOpen && !!shownFamilies.length && <div className="pp-topic-list" role="group" aria-label="Учебные темы">
+            <TopicChoice title={node?.number ? "Весь номер" : "Весь сюжет"}
+              members={shownFamilies} progress={progress} selected={draft.selected === null}
+              written={node && (node.number ?? 0) >= 20 ? node.id : undefined}
+              onSelect={() => changeDraft({ ...draft, selected: null })} />
+            {topicGroups.map(({ id, title, families }) => {
+              const members = families.filter((family) => launchable(family, !!live));
+              if (!members.length) return null;
+              const selectedTopic = draft.selected !== null && checked.length === members.length &&
+                members.every(({ id: memberId }) => checkedSet.has(memberId));
+              return <TopicChoice key={id} title={title} members={members} progress={progress} selected={selectedTopic}
+                onSelect={() => changeDraft({ ...draft, selected: members.map(({ id: memberId }) => memberId) })} />;
             })}
-          </div>)}
-        </fieldset>}
+          </div>}
+          {node && <div className="pp-picker-tools">
+            {!!detail?.families.length && <button type="button" aria-expanded={compositionOpen} aria-controls="pp-composition"
+              onClick={() => {
+                setCompositionKey(compositionOpen ? null : key);
+                if (pickerScroll.current) pickerScroll.current.scrollTop = 0;
+              }}>
+              <SlidersHorizontal size={17} /> Настроить состав
+              {draft.selected !== null && <span className="pp-picker-selection">{activeFamilies.length}</span>}
+              <ChevronDown className="pp-picker-chevron" size={16} />
+            </button>}
+            <button type="button" onClick={() => {
+              window.location.hash = "progress?node=" + encodeURIComponent(node.id);
+            }}><BookOpen size={16} /> Прогресс</button>
+          </div>}
+          {detail && <div id="pp-composition" hidden={!custom && !compositionOpen}>
+            <fieldset className="pp-families">
+              <legend className="pp-picker-visually-hidden">Состав тренировки</legend>
+              {!!shownFamilies.length && <div className="pp-select-actions">
+                <span>Выбрано: {activeFamilies.length}</span>
+                <button type="button" disabled={custom && checked.length >= 50 && !allShownChecked} onClick={() => {
+                  const next = new Set(checked);
+                  for (const { id } of shownFamilies) {
+                    if (allShownChecked) next.delete(id);
+                    else if (!custom || next.size < 50) next.add(id);
+                  }
+                  changeDraft({ ...draft, selected: [...next] });
+                }}>{allShownChecked ? "Снять выбор" : "Выбрать все"}</button>
+              </div>}
+              {topicGroups.map(({ id, title, families }) => <div key={id} className="pp-family-group">
+                {title && <h3>{title}</h3>}
+                {families.map((family) => {
+                  const enabled = launchable(family, !!live);
+                  const limitReached = custom && checked.length >= 50 && !checkedSet.has(family.id);
+                  return <label key={family.id} className="pp-family">
+                    <input type="checkbox" disabled={!enabled || limitReached} checked={checkedSet.has(family.id)} onChange={(event) => {
+                      const value = new Set(checked);
+                      if (event.currentTarget.checked) value.add(family.id);
+                      else value.delete(family.id);
+                      changeDraft({ ...draft, selected: [...value] });
+                    }} />
+                    <span className="pp-family-mark" aria-hidden="true"><Check size={14} /></span>
+                    <span><strong>{family.number && !detail.number ? `№${family.number} · ` : ""}{family.title}</strong>
+                      <small>{detailLabel(family, detail, !!live, progress)}</small>
+                    </span>
+                  </label>;
+                })}
+              </div>)}
+            </fieldset>
+          </div>}
+          {live && (node?.number ?? 0) >= 20 && <p className="pp-picker-note">Письменное решение оценивается по шкале задания. XP за него не начисляется.</p>}
         </div>
         {allFamilies.length > 0 ? <div className="pp-detail-footer">
-          {custom && activeFamilies.length >= 50 && <small>Выбрано 50 типов</small>}
-          {!custom && node?.levels && <label>Уровень квадратных неравенств
-            <select value={draft.level ?? ""} onChange={(event) => {
-              const level = (event.currentTarget.value || undefined) as PracticeLevel | undefined;
-              const compatible = !level || allFamilies.some(({ id, familyIds }) =>
-                checkedSet.has(id) && familyIds?.some((family) => node.levels?.[level].includes(family)),
-              );
-              changeDraft({ ...draft, level, selected: compatible ? draft.selected : null });
-            }}>
-              <option value="">Любой</option>
-              <option value="basic">Базовый</option>
-              <option value="intermediate">Средний</option>
-              <option value="advanced">Продвинутый</option>
-            </select>
-          </label>}
-          <label>Заданий
-            <select aria-label="Заданий" value={draft.count} onChange={(event) => changeDraft({ ...draft, count: Number(event.currentTarget.value) })}>
-              {countOptions.map((count) => <option value={count} key={count}>{count}</option>)}
-            </select>
-          </label>
-          {!live && availableCount < draft.count && availableCount > 0 && <small>В этой версии доступно: {availableCount}</small>}
-          <button className="pp-main-action" type="button" onClick={practice} disabled={!activeFamilies.length || !availableCount || busy}>Начать <ArrowRight size={18} /></button>
+          <div className="pp-count-group" role="group" aria-label="Количество заданий">
+            <span aria-hidden="true">Заданий</span>
+            <div className="pp-count-segments">
+              {countOptions.map((count) => <button key={count} type="button" aria-pressed={count === draft.count}
+                onClick={() => changeDraft({ ...draft, count })}>{count}</button>)}
+            </div>
+          </div>
+          <button className="pp-main-action" type="button" onClick={practice}
+            disabled={!activeFamilies.length || !availableCount || busy}>Начать <ArrowRight size={18} /></button>
+          {!live && availableCount < draft.count && availableCount > 0 && <small>Доступно заданий: {availableCount}</small>}
         </div> : <p className="pp-message">Для этой темы здесь пока нет доступных заданий.</p>}
         {modeMessage && (node || custom) && <p className="pp-message" role="status">{modeMessage}</p>}
       </div>

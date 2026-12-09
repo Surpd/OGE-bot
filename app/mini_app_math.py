@@ -1,20 +1,26 @@
 """Adapters to the checked catalogue, snapshots and answer policies."""
 
 import json
+import re
 from functools import lru_cache
+from io import BytesIO
 from typing import Any
 from uuid import UUID, uuid4
+
+from PIL import Image
 
 from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import title, written
 from app.adaptive.sources import scenario_variant
 from app.adaptive.taxonomy import load_taxonomy, skill_for_family
 from app.bot.adaptive import catalog, generate
+from app.bot.family_display import typeset_family_text
+from app.bot.math_notation import math_spans, parse_formula
 from app.bot.mixed_training import _render_image, _scenario_question
 from app.bot.scenario_materials import prepare_scenario_materials
 from app.bot.scenario_training import STORY_NAMES, public_registry
-from app.bot.task_view import question_text
-from app.bot.trainings import PART2_TRAININGS, TRAININGS
+from app.bot.task_view import question_text, system_rows, task13_is_graph_choice
+from app.bot.trainings import BY_NUMBER, PART2_TRAININGS, TRAININGS
 from app.config import get_settings
 from app.math.inequalities import PRACTICE_LEVELS
 from app.math.scenario_engine import (
@@ -126,6 +132,16 @@ def saved_materials(number: int, serialized: str, owner: UUID) -> tuple[str, tup
             raise ValueError("Invalid saved scenario identity")
         return prepare_scenario_materials(scene, number)
     image = _render_image(number, snapshot)
+    if image and graph_options(number, snapshot):
+        with Image.open(BytesIO(image)) as sheet:
+            # The verified four-row sheet is kept at index 0 for existing clients.
+            panels = [image]
+            for index in range(4):
+                top = index * 250
+                with BytesIO() as panel:
+                    sheet.crop((86, top, 1195, top + 250)).save(panel, format="PNG")
+                    panels.append(panel.getvalue())
+            return "", tuple(panels)
     return "", (image,) if image else ()
 
 
@@ -134,6 +150,93 @@ def prompt_text(number: int, snapshot: dict[str, Any]) -> str:
     if not value.strip():
         raise ValueError("Invalid saved question text")
     return value
+
+
+def math_text(text: str, snapshot: dict[str, Any]) -> str:
+    """Adapt the saved notation for KaTeX without changing the saved task."""
+    if text == "∅":
+        return r"\(\varnothing\)"
+    text = typeset_family_text(text, snapshot)
+    return "".join(
+        rf"\({span.latex}\)"
+        if span.latex and not span.explicit and any(
+            mark in span.source for mark in "²³^√∞∪∩≤≥≠=></·×∠+−-*:;"
+        ) else span.source
+        for span in math_spans(text)
+    )
+
+
+def graph_options(number: int, snapshot: dict[str, Any]) -> bool:
+    return (
+        number == 13
+        and task13_is_graph_choice(snapshot)
+        and snapshot.get("choice_layout") != "reverse_graph"
+    )
+
+
+def solve_presentation(number: int, snapshot: dict[str, Any], material_url: str) -> dict[str, Any]:
+    """Build public, ordered controls from the original question and its display order."""
+    condition = str(snapshot["condition"])
+    presentation: dict[str, Any] = {}
+    if training := BY_NUMBER.get(number):
+        presentation["number_title"] = training.title
+    if number in {7, 13}:
+        values = snapshot.get("options" if number == 7 else "option_texts")
+        if graph_options(number, snapshot):
+            presentation["answer_options"] = [
+                {"value": str(index), "image": f"{material_url}/{index}"}
+                for index in range(1, 5)
+            ]
+        elif (
+            isinstance(values, list) and len(values) == 4
+            and all(isinstance(value, str) for value in values)
+        ):
+            presentation["answer_options"] = [
+                {
+                    "value": str(index),
+                    "text": rf"\({latex}\)" if (latex := parse_formula(value))
+                    else math_text(value, snapshot),
+                }
+                for index, value in enumerate(values, 1)
+            ]
+        else:
+            condition = question_text(number, snapshot)
+    if number == 19:
+        statements = snapshot.get("statements")
+        public_texts = [
+            text for statement in statements
+            if isinstance(statement, dict) and isinstance(text := statement.get("statement"), str)
+        ] if isinstance(statements, list) else []
+        if len(public_texts) == 3:
+            suffix = "\n".join(f"{index}. {text}" for index, text in enumerate(public_texts, 1))
+            if condition.endswith("\n" + suffix):
+                condition = condition.removesuffix(suffix).rstrip()
+                presentation["answer_options"] = [
+                    {"value": str(index), "text": math_text(text, snapshot)}
+                    for index, text in enumerate(public_texts, 1)
+                ]
+                presentation["multiple"] = input_spec(number, snapshot)["input"] == "code"
+    if number == 13:
+        rows = system_rows(number, snapshot)
+        formulas = [parse_formula(row) for row in rows] if rows else []
+        if formulas and all(formulas):
+            condition = r"\[\begin{cases}" + r"\\".join(
+                formula for formula in formulas if formula is not None
+            ) + r"\end{cases}\]"
+        elif latex := parse_formula(condition):
+            condition = rf"\[{latex}\]"
+        if snapshot.get("choice_layout") != "reverse_graph":
+            instruction = "Решите систему неравенств." if rows else "Решите неравенство."
+            condition = f"{instruction}\n{condition}"
+    display_prompt = math_text(condition, snapshot)
+    if number in {6, 8}:
+        display_prompt = re.sub(
+            r"^(Вычислите|Найдите значение выражения):\s*\\\(([^\n]+)\\\)([.!]?)$",
+            lambda m: rf"{m[1]}:" + "\n" + rf"\[{m[2]}{m[3]}\]",
+            display_prompt,
+        )
+    presentation["display_prompt"] = display_prompt
+    return presentation
 
 
 def input_spec(number: int, snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -172,6 +275,8 @@ def materials_meta(
         if len(names) == count:
             return names
     title_by_number = {10: "Диаграмма", 11: "Графики функций", 13: "Графики ответов"}
+    if graph_options(number, snapshot) and count:
+        return [("0", title_by_number[13])]
     if snapshot.get("family_id") == "OGE13-Q05":
         title_by_number[13] = "Множество решений"
     return [(str(index), title_by_number.get(number, "Чертёж"))

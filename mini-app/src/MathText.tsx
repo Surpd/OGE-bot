@@ -26,13 +26,15 @@ export function MathText({ text }: { text: string }) {
   return (
     <span className="session-math-text">
       {text
-        .split(/(\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\])/g)
+        .split(/(\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[^$]+\$\$|(?<!\$)\$[^$\n]+\$)/g)
         .map((part, index) =>
-          part.startsWith("\\(") || part.startsWith("\\[") ? (
+          index % 2 === 1 ? (
             <Formula
               key={index}
-              value={part.slice(2, -2)}
-              block={part.startsWith("\\[")}
+              value={part.startsWith("$") && !part.startsWith("$$")
+                ? part.slice(1, -1)
+                : part.slice(2, -2)}
+              block={part.startsWith("\\[") || part.startsWith("$$")}
             />
           ) : (
             part

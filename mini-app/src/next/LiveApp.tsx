@@ -31,6 +31,7 @@ const DeviceSettings = lazy(() =>
   })),
 );
 import { ProfileHeading, ProfileIdentity, StudyShortcuts } from "./ProfilePresentation";
+import { TrainingStatus } from "./TrainingStatus";
 import { BopBeat } from "./BopBeat";
 import { Action, LinkRow, Sheet } from "./controls";
 import { describeAward } from "./live-award-model";
@@ -383,7 +384,7 @@ export default function LiveApp() {
           mode={hybridHome ? undefined : "Учётная запись"}
         />}
         <main className={"nx-main nx-screen-" + screen} aria-busy={busy}>
-          {error && (
+          {error && data && (
             <div className="club-error" role="alert">
               {error}{" "}
               <button onClick={() => void perform(() => refresh())}>
@@ -393,31 +394,34 @@ export default function LiveApp() {
           )}
           {!data &&
             (!error ? (
-              <p role="status">Загружаем твою практику…</p>
-            ) : supportsLocal ? (
-              <form
-                className="club-settings"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setLocalKey(authKey);
-                  keyInput("");
-                  void perform(() => refresh());
-                }}
-              >
-                <label>
-                  Ключ локального стенда
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    value={authKey}
-                    onChange={(e) => keyInput(e.target.value)}
-                  />
-                </label>
-                <Action type="submit">Подключиться</Action>
-              </form>
-            ) : null)}
+              <TrainingStatus title="Загружаем твою практику…" />
+            ) : <>
+              <TrainingStatus title="Не удалось загрузить практику" detail={error} onRetry={() => void perform(() => refresh())} />
+              {supportsLocal && (
+                <form
+                  className="club-settings"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setLocalKey(authKey);
+                    keyInput("");
+                    void perform(() => refresh());
+                  }}
+                >
+                  <label>
+                    Ключ локального стенда
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={authKey}
+                      onChange={(e) => keyInput(e.target.value)}
+                    />
+                  </label>
+                  <Action type="submit">Подключиться</Action>
+                </form>
+              )}
+            </>)}
           {data && game && progress && dailyGoal && (
-            <Suspense fallback={<p role="status">Открываем раздел…</p>}>
+            <Suspense fallback={<TrainingStatus title="Открываем раздел…" />}>
               {hybridHome && (
                 <HybridHome
                   data={liveHybridData(data, session, device.prefs.count, busy, [], recommendationChanged)}

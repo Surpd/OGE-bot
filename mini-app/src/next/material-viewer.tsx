@@ -181,10 +181,12 @@ export function MaterialImage({
   src,
   label,
   load,
+  inline = false,
 }: {
   src: string | undefined;
   label: string;
   load?: MaterialLoader;
+  inline?: boolean;
 }) {
   const [loaded, setLoaded] = useState<ImageLoad>();
   const [visibleSource, setVisibleSource] = useState<string>();
@@ -223,7 +225,7 @@ export function MaterialImage({
   return (
     <>
       {visibleSource !== url && <p className="ln-material-status" role="status">Загружаем материал…</p>}
-      <MaterialPreview label={label}>{image}</MaterialPreview>
+      {inline ? image : <MaterialPreview label={label}>{image}</MaterialPreview>}
     </>
   );
 }

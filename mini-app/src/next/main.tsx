@@ -1,4 +1,5 @@
 import { applyDeviceTheme, readDevice } from "./device";
+import { TrainingStatus } from "./TrainingStatus";
 import { createRoot } from "react-dom/client";
 import { companionEntry, hasTelegramSession, initializeHost, liveMode } from "./api";
 import "./next.css";
@@ -56,15 +57,12 @@ async function start() {
   root.render(<App />);
 }
 root.render(
-  <p className="nx-loading" role="status">
-    Открываем bop Math…
-  </p>,
+  <TrainingStatus title="Открываем bop Math…" />,
 );
 void start().catch(() =>
   root.render(
     <main className="nx-main">
-      <h1>Не удалось открыть приложение</h1>
-      <button onClick={() => location.reload()}>Повторить</button>
+      <TrainingStatus title="Не удалось открыть приложение" onRetry={() => location.reload()} />
     </main>,
   ),
 );
