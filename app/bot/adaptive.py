@@ -732,10 +732,10 @@ async def _curriculum_picker(
                 continue
             confirmed = sum(state.get(item.id) is not None and
                             state[item.id].stage == Stage.CONFIRMED for item in entries)
-            progress = f"Закреплено {confirmed}/{len(entries)}"
-            rows.append([button(f"{topic.title} · {progress.lower()}",
+            progress_label = f"Закреплено {confirmed}/{len(entries)}"
+            rows.append([button(f"{topic.title} · {progress_label.lower()}",
                                 open_selection(1 << index, 0, 0))])
-            visual_entries.append(VisualEntry(topic.title, detail=progress))
+            visual_entries.append(VisualEntry(topic.title, detail=progress_label))
         if len(topics) > 1:
             rows.append([button("Выбрать несколько тем", f"train:u:{number}:0")])
     else:
