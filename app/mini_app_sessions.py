@@ -30,6 +30,7 @@ from app.mini_app_math import (
     make_scene,
     materials_meta,
     ordinary_question,
+    practice_math_text,
     prompt_text,
     saved_materials,
     story_question,
@@ -210,9 +211,13 @@ def present_item(
     feedback = None
     if not scored or finished and mode == "challenge":
         if outcome != "issued" and outcome != "skipped":
+            steps = snapshot.get("solution", [])
+            if isinstance(steps, list):
+                steps = [practice_math_text(step, snapshot) if isinstance(step, str) else step
+                         for step in steps]
             feedback = {
                 "answer": snapshot.get("correct_answer"),
-                "solution": snapshot.get("solution", []),
+                "solution": steps,
                 "correct": outcome == "solved",
             }
         elif outcome == "issued" and attempts:
@@ -241,7 +246,8 @@ def present_item(
         "context": state.get("context", ""), "materials": materials,
         "instruction": instruction, **input_spec(number, snapshot), "attempts": attempts,
         "hints_used": hint_count, "has_hint": not scored and hint_count < len(hints),
-        "hint": hints[hint_count - 1] if hint_count and not scored else None,
+        "hint": practice_math_text(hints[hint_count - 1], snapshot)
+        if hint_count and not scored else None,
         "outcome": outcome, "draft": state.get("draft", ""),
         "draft_revision": state.get("draft_revision", 0), "feedback": feedback,
     }

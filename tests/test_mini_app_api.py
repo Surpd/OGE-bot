@@ -202,6 +202,7 @@ async def test_training_idempotency_archive_and_isolation(api) -> None:
 @pytest.mark.asyncio
 async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, monkeypatch):
     from app.adaptive.taxonomy import validate_current_catalog
+    from app.mini_app_math import practice_math_text
 
     validate_current_catalog()
     monkeypatch.setenv("OGE13_PRACTICE_ENABLED", "true")
@@ -241,8 +242,10 @@ async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, mo
             ))
             assert snap["generator_version"] == "0.4.0"
             if snap["choice_layout"] == "text":
-                assert item["choices"] == snap["option_texts"]
-                assert item["prompt"] == snap["condition"]
+                assert item["choices"] == [
+                    practice_math_text(choice, snap) for choice in snap["option_texts"]
+                ]
+                assert item["prompt"] == practice_math_text(snap["condition"], snap)
             seen.add(snap["fingerprint"])
             resolved = await client.post(f"{path}/answer", headers=headers,
                                          json=action(item["id"], answer=snap["correct_answer"],
