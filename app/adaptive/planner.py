@@ -275,17 +275,33 @@ def plan_scoped(
             practice.append(skill)
         priorities[skill] = score, reason
 
+    operations = {family: construction(family) for family in available}
+    skill_operations = {
+        skill: {operations[family] for family in choices} for skill, choices in families.items()
+    }
+    single_operation = {
+        skill: next(iter(choices)) for skill, choices in skill_operations.items()
+        if len(choices) == 1
+    }
+    operation_limit = (size + 1) // 2
+    forced: Counter[str] = Counter()
     counts: Counter[str] = Counter()
     for _ in range(size):
         group = review or practice
         if review and practice and rng.random() >= 0.3:
             group = practice
-        fewest = min(counts[skill] for skill in group)
-        choices = [skill for skill in group if counts[skill] == fewest]
+        # A flexible skill can still use a different construction in the next pass.
+        with_room = [skill for skill in families if any(
+            forced[operation] < operation_limit for operation in skill_operations[skill]
+        )]
+        eligible_skills = [skill for skill in group if skill in with_room] or with_room or group
+        fewest = min(counts[skill] for skill in eligible_skills)
+        choices = [skill for skill in eligible_skills if counts[skill] == fewest]
         selected = rng.choices(choices, weights=[priorities[skill][0] for skill in choices])[0]
         counts[selected] += 1
+        if selected in single_operation:
+            forced[single_operation[selected]] += 1
 
-    operations = {family: construction(family) for family in available}
     recent = list(recent_families[:5])
     family_counts: Counter[str] = Counter()
     operation_counts: Counter[str] = Counter()
