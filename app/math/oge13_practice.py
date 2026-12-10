@@ -18,6 +18,8 @@ from app.math.inequalities import (
     EXAM_BANK_VERSION,
     EXAM_PRACTICE_REFERENCES,
     EXAM_VERSIONS,
+    LINEAR_VARIATION_REFERENCES,
+    LINEAR_VARIATION_VERSION,
     NO_SOLUTIONS_TEXT,
     POLICY,
     PRACTICE_GENERATOR_VERSION,
@@ -370,6 +372,58 @@ def _linear_design(
     ]
     rng.shuffle(rows)
     return "\n".join(rows), _intersect(_ray(a, first), _ray(b, second)), (a, b), structure
+
+
+def _exam_linear(
+    family: str, rng: random.Random,
+) -> tuple[str, IntervalSet, tuple[Fraction, ...], str]:
+    if family == "OGE13-S02":
+        relation = rng.choice(("<=", ">="))
+        roots = tuple(Fraction(value, 10) for value in rng.sample(range(-40, 41), 2))
+        rows = []
+        for root in roots:
+            slope = rng.randint(1, 4)
+            constant = Fraction(rng.randint(-20, 20), 10)
+            right = _display(slope * root + constant)
+            rows.append(f"{_format_ax_plus_b(slope, constant)} {relation} {right}")
+        return (
+            "\n".join(rows),
+            _intersect(_ray(roots[0], relation), _ray(roots[1], relation)),
+            roots,
+            "parallel_rays",
+        )
+
+    root = Fraction(rng.randint(-32, 32), rng.choice((1, 2, 4)))
+    relation = rng.choice(("<", ">")) if family.endswith("L01") else rng.choice(RELATIONS)
+    a, b = rng.sample((-4, -3, -2, -1, 1, 2, 3, 4), 2)
+    left_constant = Fraction(rng.randint(-8, 8))
+    right_constant = left_constant + (a - b) * root
+    left = _format_ax_plus_b(a, left_constant)
+    right = _format_ax_plus_b(b, right_constant)
+    normalized = REVERSED[relation] if a < b else relation
+    if rng.choice((False, True)):
+        left, right, relation = right, left, REVERSED[relation]
+    return f"{left} {relation} {right}", (_ray(root, normalized),), (root,), "move_terms"
+
+
+def _audit_exam_linear(condition: str, family: str, structure: str) -> None:
+    system = family == "OGE13-S02"
+    expected_structure = "parallel_rays" if system else "move_terms"
+    rows = condition.splitlines()
+    if structure != expected_structure or len(rows) != (2 if system else 1):
+        raise ValueError("Invalid source-scoped linear inequality shape")
+    directions = set()
+    for row in rows:
+        coefficients, relation = _parse_row(row)
+        a, b, c = coefficients
+        root = -c / b if b else Fraction()
+        if a or not 0 < abs(b) <= 8 or abs(root) > (4 if system else 32):
+            raise ValueError("Linear inequality exceeds its manual bounds")
+        if root.denominator not in ((1, 2, 5, 10) if system else (1, 2, 4)):
+            raise ValueError("Unsupported boundary denominator")
+        directions.add(relation if b > 0 else REVERSED[relation])
+    if system and (len(directions) != 1 or not next(iter(directions)).endswith("=")):
+        raise ValueError("Expected two closed rays in the same direction")
 
 
 def _exam_disjoint_system(rng: random.Random) -> tuple[str, tuple[IntervalSet, ...]]:
@@ -779,7 +833,9 @@ def generate_practice(
 ) -> InequalityProblem:
     exam = generator_version in EXAM_VERSIONS
     bank = generator_version == EXAM_BANK_VERSION
-    references = EXAM_BANK_REFERENCES if bank else EXAM_PRACTICE_REFERENCES
+    linear = generator_version == LINEAR_VARIATION_VERSION
+    references = (LINEAR_VARIATION_REFERENCES if linear else
+                  EXAM_BANK_REFERENCES if bank else EXAM_PRACTICE_REFERENCES)
     if exam and family_id not in references:
         raise ValueError(f"Unsupported OGE13 exam practice family: {family_id}")
     rng = random.Random(f"oge13:{family_id}:{seed}:{generator_version}")
@@ -824,7 +880,9 @@ def generate_practice(
             choice_texts = []
             correct_choice = None
     else:
-        condition, solution, roots, structure = _linear_design(family, rng)
+        condition, solution, roots, structure = (
+            _exam_linear(family_id, rng) if linear else _linear_design(family, rng)
+        )
         choice_texts = []
         correct_choice = None
     if family_id != REVERSE:
@@ -887,7 +945,9 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
     version = snapshot.get("generator_version")
     exam = version in EXAM_VERSIONS
     bank = version == EXAM_BANK_VERSION
-    references = EXAM_BANK_REFERENCES if bank else EXAM_PRACTICE_REFERENCES
+    linear = version == LINEAR_VARIATION_VERSION
+    references = (LINEAR_VARIATION_REFERENCES if linear else
+                  EXAM_BANK_REFERENCES if bank else EXAM_PRACTICE_REFERENCES)
     if (
         family not in (EXAM_BANK_REFERENCES if bank else PRACTICE_FAMILIES)
         or not isinstance(family, str)
@@ -952,6 +1012,8 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
         _audit_exam_reverse(texts, choice, structure)
     elif bank:
         _audit_exam_disjoint(condition, structure, options)
+    elif linear:
+        _audit_exam_linear(condition, family, structure)
     elif exam:
         _audit_exam_complexity(condition, family, structure)
     order = snapshot.get("display_order")

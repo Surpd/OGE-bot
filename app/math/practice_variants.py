@@ -3,7 +3,13 @@
 from collections.abc import Callable, Collection
 from functools import partial
 
-from app.math.equations import EQUATION_EXAM_VERSION, K3_PRACTICE_VERSION, L4A_EXAM_VERSION
+from app.math.equations import ENABLED_FAMILIES as EQUATION_FAMILIES
+from app.math.equations import (
+    EQUATION_EXAM_VERSION,
+    EQUATION_VARIATION_VERSION,
+    K3_PRACTICE_VERSION,
+    L4A_EXAM_VERSION,
+)
 from app.math.formulas import (
     R002,
     R002_EXAM_VERSION,
@@ -12,6 +18,7 @@ from app.math.formulas import (
     R005,
     R005_BANK_VERSION,
     R005_EXAM_VERSION,
+    R005_QUADRILATERAL_VERSION,
     R010,
     R010_PRACTICE_VERSION,
     R014,
@@ -19,10 +26,13 @@ from app.math.formulas import (
 )
 from app.math.generator import (
     ARITHMETIC_EXAM_CONTENT_VERSION,
+    ARITHMETIC_VARIATION_FAMILIES,
+    ARITHMETIC_VARIATION_VERSION,
     FRACTION_ADDITION_PRACTICE_VERSION,
     UNIT_SUM_EXAM_VERSION,
 )
 from app.math.numbers import (
+    FRAC_INTERVAL_EXAM_VERSION,
     FRAC_INTERVAL_FAMILY,
     FRAC_INTERVAL_PRACTICE_VERSION,
     ROOT_BOUNDS_EXAM_VERSION,
@@ -43,8 +53,10 @@ from app.math.oge8 import (
     EVEN_POWER_EXAM_VERSION,
     LITERAL_POWERS_EXAM_VERSION,
     LITERAL_ROOT_EXAM_VERSION,
+    NESTED_POWER_EXAM_VERSION,
     PERFECT_SQUARE_EXAM_VERSION,
     POWER_SUBSTITUTION_EXAM_VERSION,
+    R02,
     R04,
     R07,
     R08,
@@ -85,6 +97,9 @@ from app.math.oge19_scheduler import FAMILY_THEMES, build_task19_candidate_batch
 from app.math.probability import (
     COMPLEMENT,
     COMPLEMENT_PRACTICE_VERSION,
+    CONTEXT_VERSION,
+    DRAW_CATEGORY,
+    EMPIRICAL,
     INDEPENDENT_TRIAL_FINGERPRINT_PREFIX,
     INDEPENDENT_TRIAL_VARIANT_COUNT,
     INDEPENDENT_TRIALS,
@@ -231,7 +246,8 @@ _VERIFIED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
     R11: (
         POWER_SUBSTITUTION_EXAM_VERSION,
         partial(
-            build_task8_candidate_batch, family_ids=(R11,),
+            build_task8_candidate_batch,
+            family_ids=(R11,),
             r11_version=POWER_SUBSTITUTION_EXAM_VERSION,
         ),
     ),
@@ -330,11 +346,67 @@ _VERIFIED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
     },
 }
 
+_FINAL_VARIANTS: dict[str, tuple[str, _Candidates]] = {
+    R005: (
+        R005_QUADRILATERAL_VERSION,
+        partial(build_task12_candidate_batch, r005_version=R005_QUADRILATERAL_VERSION),
+    ),
+    **{
+        family: (
+            ARITHMETIC_VARIATION_VERSION,
+            partial(
+                build_candidate_batch,
+                exam_content=True,
+                variation=True,
+                family_ids=(family,),
+            ),
+        )
+        for family in ARITHMETIC_VARIATION_FAMILIES
+    },
+    FRAC_INTERVAL_FAMILY: (
+        FRAC_INTERVAL_EXAM_VERSION,
+        partial(build_task7_candidate_batch, c04_version=FRAC_INTERVAL_EXAM_VERSION),
+    ),
+    R02: (
+        NESTED_POWER_EXAM_VERSION,
+        partial(build_task8_candidate_batch, r02_version=NESTED_POWER_EXAM_VERSION),
+    ),
+    **dict.fromkeys(
+        EQUATION_FAMILIES,
+        (
+            EQUATION_VARIATION_VERSION,
+            partial(
+                build_task9_candidate_batch,
+                variation_version=EQUATION_VARIATION_VERSION,
+            ),
+        ),
+    ),
+    **{
+        family: (
+            CONTEXT_VERSION,
+            partial(
+                build_task10_candidate_batch,
+                enabled_families=(family,),
+                context_version=CONTEXT_VERSION,
+            ),
+        )
+        for family in (DRAW_CATEGORY, COMPLEMENT, EMPIRICAL)
+    },
+}
+
 _OLDER_VERIFIED_VARIANTS: dict[tuple[str, str], _Candidates] = {
+    **{
+        (family, version): build
+        for family, (version, build) in _VERIFIED_VARIANTS.items()
+        if family in _FINAL_VARIANTS
+    },
     (R005, R005_EXAM_VERSION): partial(
         build_task12_candidate_batch, r005_version=R005_EXAM_VERSION
     ),
 }
+
+
+_VERIFIED_VARIANTS.update(_FINAL_VARIANTS)
 
 
 def finite_trial_reuse_history(family: str, seen: list[str]) -> list[str] | None:

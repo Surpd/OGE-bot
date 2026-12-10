@@ -367,7 +367,18 @@
       "renderer_version": "oge15-pillow-1",
       "generator_version": "oge15-triangles-2",
       "numerical_coordinate_tolerance": 1e-08,
-      "source_diagram_summary": "ABC, internal MN parallel to AC"
+      "source_diagram_summary": "ABC, internal MN parallel to AC",
+      "exam_bank_variants": {
+        "generator_version": "oge15-triangles-5",
+        "source_cases": [
+          {
+            "id": "341524",
+            "url": "https://math-oge.sdamgia.ru/problem?id=341524",
+            "form": "Площадь всего треугольника по площади малого треугольника при средней линии",
+            "answer": "388"
+          }
+        ]
+      }
     },
     {
       "family_id": "OGE15-F14",
@@ -498,7 +509,18 @@
       "renderer_version": "oge15-pillow-1",
       "generator_version": "oge15-triangles-2",
       "numerical_coordinate_tolerance": 1e-08,
-      "source_diagram_summary": "ABC, right-angle square C"
+      "source_diagram_summary": "ABC, right-angle square C",
+      "exam_bank_variants": {
+        "generator_version": "oge15-triangles-5",
+        "source_cases": [
+          {
+            "id": "A915AF",
+            "url": "https://sdamgia.online/oge/matematika/zadanie-15/katet-ac-po-tangensu-ugla-b-fipi-a915af",
+            "form": "AC по заданному BC и дробному тангенсу угла B",
+            "answer": "15"
+          }
+        ]
+      }
     },
     {
       "family_id": "OGE15-F18",

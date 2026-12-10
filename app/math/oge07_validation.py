@@ -9,6 +9,7 @@ from app.math.numbers import (
     FAMILIES as TEXT_FAMILIES,
 )
 from app.math.numbers import (
+    FRAC_INTERVAL_EXAM_VERSION,
     FRAC_INTERVAL_FAMILY,
     FRAC_INTERVAL_PRACTICE_VERSION,
     POLICY,
@@ -85,7 +86,10 @@ def validate_task7_snapshot(value: object) -> bool:
         if family in TEXT_FAMILIES:
             generator_version = snapshot.get("generator_version")
             bounded_roots = family == ROOT_BOUNDS_FAMILY and version == ROOT_BOUNDS_EXAM_VERSION
-            if not practice and not bounded_roots and generator_version not in {
+            varied_interval = (
+                family == FRAC_INTERVAL_FAMILY and version == FRAC_INTERVAL_EXAM_VERSION
+            )
+            if not (practice or bounded_roots or varied_interval) and generator_version not in {
                 TEXT_GENERATOR_VERSION,
                 *TEXT_LEGACY_GENERATOR_VERSIONS,
             }:

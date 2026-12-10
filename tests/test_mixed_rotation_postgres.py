@@ -267,7 +267,7 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
 
 @pytest.mark.parametrize("mode", ["personal", "mixed", "number"])
 async def test_confirmed_bank_version_is_issued_and_resumed_in_bot(bank_pool, monkeypatch, mode):
-    from app.math.equations import EQUATION_EXAM_VERSION
+    from app.math.equations import EQUATION_VARIATION_VERSION
 
     monkeypatch.setenv("OGE_ADAPTIVE_ENABLED", "true")
     get_settings.cache_clear()
@@ -287,9 +287,9 @@ async def test_confirmed_bank_version_is_issued_and_resumed_in_bot(bank_pool, mo
         issued = await store.current()
         assert issued and issued["problem"]
         scope = adaptive._scope(issued)
-        assert scope["practice_versions"]["OGE09-L1"] == EQUATION_EXAM_VERSION
+        assert scope["practice_versions"]["OGE09-L1"] == EQUATION_VARIATION_VERSION
         snapshot = adaptive.problem_data(issued)
-        assert snapshot["generator_version"] == EQUATION_EXAM_VERSION
+        assert snapshot["generator_version"] == EQUATION_VARIATION_VERSION
         assert adaptive._is_correct(9, snapshot, snapshot["correct_answer"])
         await store.start([])
         resumed = await store.current()

@@ -10,9 +10,12 @@ from app.math.inequalities import (
     EXAM_BANK_VERSION,
     EXAM_PRACTICE_REFERENCES,
     EXAM_PRACTICE_VERSION,
+    LINEAR_VARIATION_REFERENCES,
+    LINEAR_VARIATION_VERSION,
     PRACTICE_FAMILIES,
     PRACTICE_LEVELS,
 )
+from app.math.numbers import FRAC_INTERVAL_FAMILY
 from app.math.oge8 import R08
 from app.math.practice_variants import authored_versions, verified_versions
 
@@ -61,6 +64,7 @@ def practice_catalog(
 
 EXAM_VERSIONS_BY_FAMILY = {
     **dict.fromkeys(EXAM_PRACTICE_REFERENCES, EXAM_PRACTICE_VERSION),
+    **dict.fromkeys(LINEAR_VARIATION_REFERENCES, LINEAR_VARIATION_VERSION),
     **dict.fromkeys(EXAM_BANK_REFERENCES, EXAM_BANK_VERSION),
 }
 
@@ -74,10 +78,19 @@ def confirmed_versions(available: Mapping[str, int]) -> dict[str, str]:
     return versions
 
 
+# These families offered an opt-in author mode before their verified versions.
+_PRESERVED_AUTHOR_CHOICES = frozenset({"OGE06-F001-ADD", FRAC_INTERVAL_FAMILY, "OGE09-K3"})
+
+
 def practice_versions(available: Mapping[str, int]) -> dict[str, str]:
-    versions = authored_versions(available) if get_settings().oge_practice_variants_enabled else {}
-    versions.pop(R08, None)
-    versions.update(confirmed_versions(available))
+    authored = authored_versions(available) if get_settings().oge_practice_variants_enabled else {}
+    authored.pop(R08, None)
+    versions = {**authored, **confirmed_versions(available)}
+    versions.update(
+        (family, version)
+        for family, version in authored.items()
+        if family in _PRESERVED_AUTHOR_CHOICES
+    )
     return versions
 
 

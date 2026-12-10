@@ -137,11 +137,13 @@ def construct(number: int, p: tuple[int, ...]) -> dict[str, Any]:
         if len(p) > 1:
             equal = [[("A", "D"), ("D", "C")], [("B", "E"), ("E", "C")]]
     elif number == 13:
-        base, inner, area = p
+        base, inner, area = p[:3]
         points = {"A": (0, 0), "B": (base * 0.4, 2 * area / base), "C": (base, 0)}
         points["M"] = interpolate(points["B"], points["A"], inner / base)
         points["N"] = interpolate(points["B"], points["C"], inner / base)
         segments.append(("M", "N"))
+        if p[3:] == (1,):
+            equal = [[("A", "M"), ("M", "B")], [("B", "N"), ("N", "C")]]
     elif number in (14, 15, 16, 17, 18, 19):
         if number == 14:
             a, b = p[:2]
@@ -152,6 +154,8 @@ def construct(number: int, p: tuple[int, ...]) -> dict[str, Any]:
             a, b = (p[1], other_leg) if p[2:] == (1,) else (other_leg, p[1])
         elif number == 17:
             a, b = p[0], p[0] * p[1] / p[2]
+            if p[3:] == (1,):
+                a, b = b, a
         elif number == 18:
             a, b = 10 * cos(radians(p[0])), 10 * sin(radians(p[0]))
         else:

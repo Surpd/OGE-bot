@@ -1,9 +1,15 @@
+import json
 from fractions import Fraction
+from hashlib import sha256
 
 import pytest
 
-from app.math.oge15_complete import EXAM_VARIANTS_VERSION, VERSION, content
-from app.math.oge15_coordinate_oracle import audit_exam_variant_condition, validate
+from app.math.oge15_complete import EXAM_BANK_VERSION, EXAM_VARIANTS_VERSION, VERSION, content
+from app.math.oge15_coordinate_oracle import (
+    audit_bank_condition,
+    audit_exam_variant_condition,
+    validate,
+)
 from app.math.oge15_geometry import construct
 from app.math.oge15_scheduler import build_task15_candidate_batch
 from app.math.oge15_triangles import from_snapshot, generate
@@ -78,3 +84,43 @@ def test_scoped_exam_version_issues_both_targets_and_replays_legacy(
 def test_triangle_exam_version_rejects_unscoped_families():
     with pytest.raises(ValueError):
         generate("OGE15-F05", 0, EXAM_VARIANTS_VERSION)
+
+
+def test_tangent_practice_varies_known_cathetus_and_preserves_archived_diagram():
+    family = "OGE15-F17"
+    sources = set()
+    for seed in range(8):
+        legacy = generate(family, seed, VERSION).to_snapshot()
+        snapshot = generate(family, seed, EXAM_BANK_VERSION).to_snapshot()
+        assert from_snapshot(legacy).to_snapshot() == legacy
+        assert from_snapshot(snapshot).to_snapshot() == snapshot
+        source = snapshot["provenance"]["task_id"]
+        sources.add(source)
+        if source == "A915AF":
+            assert snapshot["condition"].endswith("Найдите AC.")
+            assert snapshot["fingerprint"] != legacy["fingerprint"]
+            with pytest.raises(ValueError, match="Visible tangent task"):
+                audit_bank_condition(
+                    17, tuple(snapshot["parameters"]), snapshot["condition"].replace("tg B", "tg A")
+                )
+        else:
+            assert snapshot["fingerprint"] == legacy["fingerprint"]
+    assert len(sources) == 2 and "A915AF" in sources
+
+
+def test_similarity_practice_uses_both_area_targets_and_shares_midline_identity():
+    family = "OGE15-F13"
+    sources = set()
+    for seed in range(7):
+        snapshot = generate(family, seed, EXAM_BANK_VERSION).to_snapshot()
+        source = snapshot["provenance"]["task_id"]
+        sources.add(source)
+        assert from_snapshot(snapshot).to_snapshot() == snapshot
+        if source == "341524":
+            assert snapshot["condition"].endswith("Найдите площадь треугольника ABC.")
+            small_area = int(snapshot["correct_answer"]) // 4
+            legacy_key = json.dumps(["OGE15-F12", (small_area,)]).encode()
+            assert snapshot["fingerprint"] == sha256(legacy_key).hexdigest()
+        else:
+            assert snapshot["fingerprint"] == generate(family, seed, VERSION).fingerprint
+    assert sources == {"341524", "356242"}

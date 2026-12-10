@@ -1036,7 +1036,7 @@ async def test_verified_rational_graph_persists_in_number_practice(api):
 @pytest.mark.parametrize("mode", ["personal", "mixed", "number"])
 async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mode):
     from app import mini_app_sessions
-    from app.math.equations import EQUATION_EXAM_VERSION
+    from app.math.equations import EQUATION_VARIATION_VERSION
 
     stock = {"OGE09-L1": 9}
     monkeypatch.setattr(mini_app_sessions, "catalog", lambda: stock)
@@ -1053,7 +1053,7 @@ async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mo
     snapshot = json.loads(await pool.fetchval(
         "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
     ))
-    assert snapshot["generator_version"] == EQUATION_EXAM_VERSION
+    assert snapshot["generator_version"] == EQUATION_VARIATION_VERSION
     saved = await client.get(f"sessions/{session['id']}", headers=headers)
     assert saved.is_success and saved.json()["item"]["id"] == item["id"]
     submitted = await client.post(

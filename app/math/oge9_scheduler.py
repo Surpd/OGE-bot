@@ -70,6 +70,7 @@ def build_task9_candidate_batch(
     k3_version: str | None = None,
     l4a_version: str | None = None,
     bank_version: str | None = None,
+    variation_version: str | None = None,
 ) -> list[dict[str, object]]:
     stored = state.get("family_queue")
     queue = (
@@ -129,7 +130,9 @@ def build_task9_candidate_batch(
         for _ in range(SEEDS_PER_FAMILY):
             attempts += 1
             variant_seed = rng.randrange(2**63)
-            problem = generate_equation(family_id, variant_seed, versions.get(family_id))
+            problem = generate_equation(
+                family_id, variant_seed, variation_version or versions.get(family_id),
+            )
             if problem.fingerprint in seen:
                 continue
             seen.add(problem.fingerprint)

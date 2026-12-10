@@ -17,6 +17,7 @@ GENERATOR_VERSION = "0.2.0"
 K3_SOLUTION_VERSION = "0.2.1"
 K3_PRACTICE_VERSION = "0.3.0"
 EQUATION_EXAM_VERSION = "0.5.0"
+EQUATION_VARIATION_VERSION = "0.6.0"
 L4A_EXAM_VERSION = "0.4.0"
 _EXPANDED_EXAM_FAMILIES = {"OGE09-L1", "OGE09-K2"}
 _L4A_FAMILY = "OGE09-L4A"
@@ -115,7 +116,9 @@ class EquationProblem:
             snapshot.update(
                 content_mode="extended_practice", content_provenance="authored_practice"
             )
-        if self.generator_version in {L4A_EXAM_VERSION, EQUATION_EXAM_VERSION}:
+        if self.generator_version in {
+            L4A_EXAM_VERSION, EQUATION_EXAM_VERSION, EQUATION_VARIATION_VERSION
+        }:
             snapshot.update(content_provenance="generated_analogue")
         return snapshot
 
@@ -626,6 +629,101 @@ def _build_expanded_exam_equation(
     return Equation(_op("+", terms, _n(product)), _n(0)), _SOURCES[family]
 
 
+def _varied_equation(
+    family: str, rng: random.Random, seed: int,
+) -> tuple[Equation, tuple[str, ...]]:
+    references = _SOURCES[family]
+
+    def terms(*parts: tuple[Fraction | int, Expr | None]) -> Expr:
+        pieces = [
+            _n(value) if variable is None else _op("*", _n(value), variable)
+            for value, variable in parts if value
+        ]
+        if not pieces:
+            return _n(0)
+        result = pieces[0]
+        for piece in pieces[1:]:
+            result = _op("+", result, piece)
+        return result
+
+    if family in {"OGE09-L1", "OGE09-L2"}:
+        if family == "OGE09-L1" and seed % 3 == 0:
+            return _build_expanded_exam_equation(family, rng, 1)
+        root = Fraction(rng.randint(-36, 36), rng.choice((1, 2, 4, 5)))
+        choices = [n * root.denominator for n in (-4, -3, -2, -1, 1, 2, 3, 4)]
+        left = rng.choice(choices)
+        right = rng.choice([n for n in choices if n != left]) if family.endswith("L2") else 0
+        b = rng.randint(-12, 12)
+        d = (left - right) * root + b
+        left_parts: list[tuple[Fraction | int, Expr | None]] = [(left, _x()), (b, None)]
+        if rng.choice((False, True)):
+            left_parts.reverse()
+        return Equation(terms(*left_parts), terms((right, _x()), (d, None))), references
+    if family == "OGE09-L3":
+        root = _choose_root(rng)
+        coefficient = rng.choice((-4, -3, -2, 2, 3, 4)) * root.denominator
+        shift = rng.choice((-5, -4, -3, -2, -1, 1, 2, 3, 4, 5))
+        group = Group(terms((1, _x()), (shift, None)))
+        right_side = _n(coefficient * (root + shift))
+        return Equation(_op("*", _n(coefficient), group), right_side), references
+    if family == "OGE09-L4A":
+        return _build_exam_l4a(rng)
+    if family == "OGE09-L4B":
+        # The confirmed two-sided form requires both groups to contain two terms.
+        root = Fraction(rng.randint(-8, 8), 2)
+        a, b = rng.choice(((2, 3), (3, 4), (4, 3), (3, 2)))
+        left_shift, right_shift = (rng.choice((-3, -2, -1, 1, 2, 3)) for _ in range(2))
+        group_left = Group(terms((1, _x()), (left_shift, None)))
+        group_right = Group(terms((right_shift, None), (-1, _x())))
+        grouped_left = _op("+", Unary("-", _x()), _op("*", _n(a), group_left))
+        offset = (a + b - 1) * root + a * left_shift - b * right_shift
+        grouped_right = _op("*", _n(b), group_right)
+        return Equation(
+            grouped_left, _op("+", grouped_right, _n(offset)) if offset else grouped_right,
+        ), references
+    if family == "OGE09-K5":
+        first, second = _choose_rational_roots(rng)
+        factors = []
+        for root in (first, second):
+            slope = root.denominator * rng.choice((-2, -1, 1, 2))
+            factors.append(Group(terms((slope, _x()), (-slope * root, None))))
+        return Equation(_op("*", factors[0], factors[1]), _n(0)), references
+    if family == "OGE09-K6":
+        if rng.randrange(3) == 0:
+            radius = Fraction(rng.choice((3, 5, 7, 9)), 2)
+            leading: int | Fraction = 4
+        else:
+            integer_radius, leading = rng.choice(k6_parameter_domain())
+            radius = Fraction(integer_radius)
+        leading *= rng.choice((-1, 1))
+        constant = leading * radius * radius
+        return rng.choice((
+            Equation(terms((leading, _x2()), (-constant, None)), _n(0)),
+            Equation(terms((-constant, None), (leading, _x2())), _n(0)),
+            Equation(terms((leading, _x2())), _n(constant)),
+        )), references
+
+    if family == "OGE09-K2":
+        first, second = map(Fraction, _choose_roots(rng))
+        leading = 1
+    else:
+        first, second = _choose_rational_roots(rng)
+        scale = math.lcm((first + second).denominator, (first * second).denominator)
+        leading = scale if scale > 1 else rng.choice((2, 3, 4))
+        leading *= rng.choice((-1, 1))
+    linear, constant = -leading * (first + second), leading * first * second
+    if rng.choice((False, True)):
+        return Equation(terms((leading, _x2()), (linear, _x())), _n(-constant)), (
+            ("355407",) if family == "OGE09-K2" else references
+        )
+    parts: list[tuple[Fraction | int, Expr | None]] = [
+        (leading, _x2()), (linear, _x()), (constant, None),
+    ]
+    if family == "OGE09-K3" and rng.choice((False, True)):
+        parts.reverse()
+    return Equation(terms(*parts), _n(0)), references
+
+
 def generate_equation(
     family_id: str, seed: int, generator_version: str | None = None
 ) -> EquationProblem:
@@ -649,7 +747,10 @@ def generate_equation(
     seed_version = GENERATOR_VERSION if revised_k3 else generator_version
     rng = random.Random(f"{seed_version}:{family_id}:{seed}")
     references = () if varied_k3 else _SOURCES[family_id]
-    if expanded_exam:
+    final_variation = generator_version == EQUATION_VARIATION_VERSION
+    if final_variation:
+        equation, references = _varied_equation(family_id, rng, seed)
+    elif expanded_exam:
         equation, references = _build_expanded_exam_equation(family_id, rng, seed)
     elif varied_l4a:
         equation, references = _build_exam_l4a(rng)
@@ -664,6 +765,9 @@ def generate_equation(
     if len(roots) > 1 and FAMILY_GROUP[family_id] == "linear":
         raise ValueError("Linear generator produced multiple roots")
     answer_target = ROOT_SELECTION.get(family_id, "unique")
+    if final_variation and len(roots) == 2:
+        answer_target = rng.choice(("greater", "lesser"))
+    requested = "больший" if answer_target == "greater" else "меньший"
     target = roots[-1] if answer_target == "greater" else roots[0]
     answer = POLICY.format(target)
     equation_text = render_equation(equation)
@@ -686,10 +790,10 @@ def generate_equation(
                 constant, slope, _ = _poly(factor)
                 root = _format_root(-constant / slope)
                 steps_for_factors.append(f"{render_expr(factor)} = 0, откуда x = {root}.")
-            solution = (*steps_for_factors, f"Меньший из корней: {answer}.")
+            solution = (*steps_for_factors, f"{requested.capitalize()} из корней: {answer}.")
             hints = ("Когда произведение равно нулю, хотя бы один множитель равен нулю.",
                      "Решите два линейных уравнения и сравните корни.")
-        elif b == 0 and c < 0:
+        elif b == 0 and (c < 0 or final_variation):
             square = -c / a
             quadratic_term = _polynomial_text(Fraction(0), Fraction(0), a)
             squared_form = _polynomial_text(Fraction(0), Fraction(0), Fraction(1))
@@ -704,7 +808,7 @@ def generate_equation(
                     )
                 ),
                 f"Извлечём квадратный корень: x = ±{_format_root(roots[-1])}.",
-            f"Корни: {root_text}. Требуется меньший корень, поэтому ответ: {answer}.",
+            f"Корни: {root_text}. Требуется {requested} корень, поэтому ответ: {answer}.",
             )
             hints = (
                 "Перенеси число в правую часть и вырази x².",
@@ -720,7 +824,7 @@ def generate_equation(
                 f"По теореме Виета сумма корней равна {_format_root(-b)}, "
                 f"а произведение — {_format_root(c)}.",
                 f"Подходящие корни: {_format_root(roots[0])} и {_format_root(roots[-1])}.",
-                f"Требуется больший корень, поэтому ответ: {answer}.",
+                f"Требуется {requested} корень, поэтому ответ: {answer}.",
             )
             hints = (
                 "Воспользуйся теоремой Виета: найди два числа с нужными суммой и произведением.",
@@ -735,8 +839,9 @@ def generate_equation(
             square_root = _sqrt_fraction(disc)
             if square_root is None:
                 raise ValueError("Equation has no exact square root for the displayed solution")
-            squared_b = f"({_fmt(b)})" if (revised_k3 or varied_k3) and b < 0 else _fmt(b)
-            factor_a = f"({_fmt(a)})" if varied_k3 and a < 0 else _fmt(a)
+            signed_substitution = revised_k3 or varied_k3 or final_variation
+            squared_b = f"({_fmt(b)})" if signed_substitution and b < 0 else _fmt(b)
+            factor_a = f"({_fmt(a)})" if (varied_k3 or final_variation) and a < 0 else _fmt(a)
             steps: list[str] = []
             steps.extend(
                 [
@@ -806,7 +911,7 @@ def generate_equation(
         solution=solution,
         fingerprint=fingerprint,
     )
-    if varied_k3 or varied_l4a or expanded_exam:
+    if varied_k3 or varied_l4a or expanded_exam or final_variation:
         validate_rendered_problem(problem)
     return problem
 
@@ -940,7 +1045,26 @@ def validate_rendered_problem(problem: EquationProblem) -> None:
         expected_target
     ):
         raise ValueError("Displayed condition and answer policy disagree")
-    if problem.family_id == "OGE09-K3" and problem.generator_version == K3_PRACTICE_VERSION:
+    if problem.generator_version == EQUATION_VARIATION_VERSION:
+        family = problem.family_id
+        if FAMILY_GROUP[family] == "linear":
+            if len(roots) != 1 or problem.answer_target != "unique":
+                raise ValueError("A linear exercise must have exactly one root")
+            if problem.condition != f"Решите уравнение: {problem.equation_text}":
+                raise ValueError("Displayed prompt and the audited equation disagree")
+        else:
+            if len(roots) != 2 or problem.answer_target not in {"greater", "lesser"}:
+                raise ValueError("A root-comparison exercise must have two distinct roots")
+            requested = "больший" if problem.answer_target == "greater" else "меньший"
+            if problem.condition != f"Найдите {requested} корень уравнения {problem.equation_text}":
+                raise ValueError("Displayed prompt and the audited equation disagree")
+        if family in {"OGE09-K5", "OGE09-K6"}:
+            left, right = problem.equation_text.split("=")
+            if family.endswith("K5") and (")·(" not in left or right.strip() != "0"):
+                raise ValueError("K5 must visibly show a product equal to zero")
+            if family.endswith("K6") and (left + right).count("x") != (left + right).count("x²"):
+                raise ValueError("K6 must have no linear term")
+    elif problem.family_id == "OGE09-K3" and problem.generator_version == K3_PRACTICE_VERSION:
         left, right = problem.equation_text.split("=", maxsplit=1)
         c, b, a = _oracle_add(_RenderedParser(left).parse(), _RenderedParser(right).parse(), True)
         if abs(a) <= 1 or not b or not c or len(roots) != 2 or problem.answer_target != "lesser":

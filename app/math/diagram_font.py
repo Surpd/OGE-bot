@@ -5,11 +5,12 @@ from importlib.resources import as_file, files
 from PIL import ImageFont
 
 
-def diagram_font(size: int) -> ImageFont.FreeTypeFont:
+def diagram_font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont:
+    name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
     try:
-        return ImageFont.truetype("DejaVuSans.ttf", size)
+        return ImageFont.truetype(name, size)
     except OSError:
-        bundled = files("matplotlib").joinpath("mpl-data", "fonts", "ttf", "DejaVuSans.ttf")
+        bundled = files("matplotlib").joinpath("mpl-data", "fonts", "ttf", name)
         # Load the bytes so the font remains valid when a package resource is extracted.
         with as_file(bundled) as path, path.open("rb") as source:
             return ImageFont.truetype(source, size)

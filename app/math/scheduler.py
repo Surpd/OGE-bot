@@ -4,7 +4,13 @@ import random
 from typing import cast
 from uuid import uuid4
 
-from app.math.generator import ARITHMETIC_EXAM_CONTENT_VERSION, generate, training_rejection
+from app.math.generator import (
+    ARITHMETIC_EXAM_CONTENT_VERSION,
+    ARITHMETIC_VARIATION_FAMILIES,
+    ARITHMETIC_VARIATION_VERSION,
+    generate,
+    training_rejection,
+)
 from app.math.registry import (
     EXAM_CONTENT_SPECS,
     FRACTION_SUBTRACTION_FAMILY,
@@ -45,12 +51,14 @@ def build_candidate_batch(
     fraction_add_version: str | None = None,
     unit_sum_version: str | None = None,
     exam_content: bool = False,
+    variation: bool = False,
     family_ids: tuple[str, ...] | None = None,
 ) -> list[dict[str, object]]:
     versions = {
         family: version
         for family, version in (
-            ("OGE06-F001-ADD", fraction_add_version), ("OGE06-F003-UNIT-SUM", unit_sum_version)
+            ("OGE06-F001-ADD", fraction_add_version),
+            ("OGE06-F003-UNIT-SUM", unit_sum_version),
         )
         if version is not None
     }
@@ -61,13 +69,16 @@ def build_candidate_batch(
         )
         versions[FRACTION_SUBTRACTION_FAMILY] = ARITHMETIC_EXAM_CONTENT_VERSION
         available += tuple(spec.family_id for spec in EXAM_CONTENT_SPECS)
+    if variation:
+        versions.update(dict.fromkeys(ARITHMETIC_VARIATION_FAMILIES, ARITHMETIC_VARIATION_VERSION))
     if family_ids is not None:
         available = tuple(family for family in available if family in family_ids)
     selected = state.get("selected_family_id")
     if isinstance(selected, str):
         return (
             _candidates_from_queue(state, seed, [selected], versions)
-            if selected in available else []
+            if selected in available
+            else []
         )
     stored_queue = state.get("family_queue")
     previous = state.get("last_family_id")
@@ -89,7 +100,8 @@ def build_candidate_batch(
         return candidates
     # The tail of an old deck can contain only an exhausted finite family.
     fresh = [
-        family for family in build_family_deck(seed, previous, family_ids=available)
+        family
+        for family in build_family_deck(seed, previous, family_ids=available)
         if family not in family_queue
     ]
     return _candidates_from_queue(state, seed, fresh, versions)

@@ -4,8 +4,9 @@ from collections.abc import Mapping
 from fractions import Fraction
 from io import BytesIO
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
+from app.math.diagram_font import diagram_font
 from app.math.probability import (
     DIAGRAM_GENERATOR_VERSION,
     EQUAL_POINTS,
@@ -33,7 +34,7 @@ def render_snapshot(snapshot: Mapping[str, object]) -> bytes:
             raise ValueError("Inconsistent saved probability diagram")
     image = Image.new("RGB", (720, 420 if family == PROBABILITY_TREE else 320), "white")
     draw = ImageDraw.Draw(image)
-    font = ImageFont.truetype("DejaVuSans.ttf", 35)
+    font = diagram_font(35)
 
     def label(x: int, y: int, text: str) -> None:
         draw.text(
@@ -115,8 +116,8 @@ def render_snapshot(snapshot: Mapping[str, object]) -> bytes:
 def _draw_tree(draw: ImageDraw.ImageDraw, values: tuple[int, ...]) -> None:
     a, left, right = values
     ink = "#152637"
-    event_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 50)
-    branch_font = ImageFont.truetype("DejaVuSans.ttf", 42)
+    event_font = diagram_font(50, bold=True)
+    branch_font = diagram_font(42)
     nodes = ((360, 43), (182, 183), (538, 183), (86, 365), (270, 365), (450, 365), (634, 365))
     edges = (
         (0, 1, a),
