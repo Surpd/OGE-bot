@@ -6,6 +6,7 @@ from app.math.oge8 import (
     ENABLED_FAMILIES,
     EXAM_ONLY_FAMILY_VERSIONS,
     MAX_CANDIDATES,
+    R02,
     R04,
     R05,
     R07,
@@ -25,6 +26,7 @@ def build_task8_candidate_batch(
     state: dict[str, object],
     seed: int,
     *,
+    r02_version: str | None = None,
     r04_version: str | None = None,
     r07_version: str | None = None,
     r08_version: str | None = None,
@@ -36,6 +38,7 @@ def build_task8_candidate_batch(
     family_ids: tuple[str, ...] | None = None,
 ) -> list[dict[str, object]]:
     versions = {
+        R02: r02_version,
         R04: r04_version, R07: r07_version, R08: r08_version, R09: r09_version, R10: r10_version,
         R11: r11_version, R12: r12_version, R13: r13_version,
     }

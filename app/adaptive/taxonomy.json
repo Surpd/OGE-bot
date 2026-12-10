@@ -851,12 +851,12 @@
     },
     {
       "id": "oge12_temperature_inverse",
-      "topic_id": "oge12_topic_formula_rearrangement",
+      "topic_id": "oge12_topic_formula_substitution",
       "title": "Обратный перевод температуры",
       "family_ids": [
         "OGE12-R004"
       ],
-      "summary": "Вычесть постоянную, разделить на коэффициент и округлить результат до десятых."
+      "summary": "Подставить градусы Фаренгейта в данную формулу Цельсия. В прежних задачах выразить температуру и округлить."
     },
     {
       "id": "oge12_formula_square_root",

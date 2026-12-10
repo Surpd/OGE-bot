@@ -74,8 +74,6 @@ from app.bot.visual_models import VisualCard, VisualEntry, VisualPractice, Visua
 from app.config import get_settings
 from app.math.inequalities import ALL_FAMILIES as OGE13_FAMILIES
 from app.math.inequalities import (
-)
-from app.math.inequalities import (
     PRACTICE_FAMILIES,
     PRACTICE_GENERATOR_VERSION,
     SUPPORTED_GENERATOR_VERSIONS,

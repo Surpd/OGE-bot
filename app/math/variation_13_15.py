@@ -13,7 +13,7 @@ NARROW_FAMILIES = frozenset(
     {
         *(f"OGE14-A{i:02}" for i in (1, 2, 3, 4, 6, 7, 8, 9)),
         "OGE14-G03",
-        *(f"OGE15-F{i:02}" for i in (1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 17, 18, 19, 21, 22, 23)),
+        *(f"OGE15-F{i:02}" for i in (1, 2, 3, 4, 5, 7, 9, 10, 11, 18, 19, 21, 22, 23)),
     }
 )
 
@@ -210,6 +210,8 @@ def _triangle_axes(family: str, condition: str) -> dict[str, str]:
     if family == "OGE15-F12":
         polygon = "четырёхугольника" if "четыр" in target else "треугольника"
         return {"Чья площадь": polygon}
+    if family == "OGE15-F13":
+        return {"Чья площадь": "всего треугольника" if "abc" in target else "малого треугольника"}
     if family == "OGE15-F14":
         return {"Искомое": "катет" if "катет" in target else "гипотенуза"}
     if family in {"OGE15-F15", "OGE15-F16"} and (trig := _TRIG.search(condition)):
@@ -217,6 +219,11 @@ def _triangle_axes(family: str, condition: str) -> dict[str, str]:
         if family == "OGE15-F16":
             result["Искомое"] = "катет" if "ab" not in target else "гипотенуза"
         return result
+    if family == "OGE15-F17" and (tangent := re.search(r"tg ([AB]) = (\d+/\d+|[\d,]+)", condition)):
+        return {
+            "Искомый катет": target.rstrip(".").upper(),
+            "Тангенс": "обыкновенная дробь" if "/" in tangent[2] else "целый или десятичный",
+        }
     if family == "OGE15-F20":
         return {
             "Искомое": "высота"

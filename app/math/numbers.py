@@ -16,6 +16,7 @@ from app.math.answer_policy import AnswerFormat, AnswerPolicy
 GENERATOR_VERSION = "0.4.0"
 FRAC_INTERVAL_PRACTICE_VERSION = "0.5.0"
 ROOT_BOUNDS_EXAM_VERSION = "0.6.0"
+FRAC_INTERVAL_EXAM_VERSION = "0.7.0"
 ROOT_BOUNDS_FAMILY = "OGE07-C02"
 _ROOT_BOUNDS_RADICANDS = tuple(n for n in range(5, 400) if math.isqrt(n) ** 2 != n)
 FRAC_INTERVAL_FAMILY = "OGE07-C04"
@@ -143,6 +144,34 @@ def _build(
         hints,
         solution,
         fingerprint,
+    )
+
+
+def _exam_fraction_interval(seed: int) -> Problem:
+    rng = random.Random(f"oge07:C04:{seed}:{FRAC_INTERVAL_EXAM_VERSION}")
+    lower, upper = rng.choice(
+        ((-7, -6), (-5, -4), (-3, -2), (-2, 1), (-1, 0), (0, 1), (1, 2), (2, 3), (3, 4), (5, 6))
+    )
+    denominator = rng.randint(7, 20)
+    low, high = lower * denominator, upper * denominator
+    numerator = rng.choice((low, rng.randrange(low + 1, high), high))
+    distractors = rng.sample((low - 2, low - 1, high + 1, high + 2), 3)
+    target = f"{numerator}/{denominator}"
+    return _build(
+        FRAC_INTERVAL_FAMILY,
+        seed,
+        f"Какая обыкновенная дробь принадлежит отрезку [{lower}; {upper}]?",
+        [target, *(f"{value}/{denominator}" for value in distractors)],
+        0,
+        (
+            "Умножьте обе границы на общий положительный знаменатель.",
+            f"Подходящий числитель лежит между {low} и {high}, включая границы.",
+        ),
+        (
+            f"{low} ≤ {numerator} ≤ {high}, поэтому {lower} ≤ {target} ≤ {upper}.",
+            f"Ответ: {target}.",
+        ),
+        FRAC_INTERVAL_EXAM_VERSION,
     )
 
 
@@ -276,6 +305,11 @@ def _exam_root_bounds(seed: int) -> Problem:
 
 
 def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSION) -> Problem:
+    if family_id == FRAC_INTERVAL_FAMILY and generator_version == FRAC_INTERVAL_EXAM_VERSION:
+        problem = _exam_fraction_interval(seed)
+        if not audit_explanation(problem):
+            raise RuntimeError("Rendered closed interval failed its audit")
+        return problem
     if family_id == ROOT_BOUNDS_FAMILY and generator_version == ROOT_BOUNDS_EXAM_VERSION:
         return _exam_root_bounds(seed)
     if family_id == FRAC_INTERVAL_FAMILY and generator_version == FRAC_INTERVAL_PRACTICE_VERSION:
@@ -527,13 +561,16 @@ def audit_condition(
     practice = (
         family == FRAC_INTERVAL_FAMILY and generator_version == FRAC_INTERVAL_PRACTICE_VERSION
     )
-    bounded_roots = (
-        family == ROOT_BOUNDS_FAMILY and generator_version == ROOT_BOUNDS_EXAM_VERSION
+    varied_closed = (
+        family == FRAC_INTERVAL_FAMILY and generator_version == FRAC_INTERVAL_EXAM_VERSION
     )
+    bounded_roots = family == ROOT_BOUNDS_FAMILY and generator_version == ROOT_BOUNDS_EXAM_VERSION
     if (
         family not in FAMILIES
         or (
-            not practice and not bounded_roots
+            not practice
+            and not bounded_roots
+            and not varied_closed
             and generator_version not in {GENERATOR_VERSION, *LEGACY_GENERATOR_VERSIONS}
         )
         or len(options) != 4
@@ -619,6 +656,18 @@ def audit_condition(
                 ):
                     return False
                 truths = [lo_c03 * lo_c03 <= n <= hi_c03 * hi_c03 for n in radicands]
+        elif varied_closed:
+            match = re.fullmatch(
+                r"Какая обыкновенная дробь принадлежит отрезку \[(-?\d+); (-?\d+)\]\?",
+                condition,
+            )
+            if not match or any(not re.fullmatch(r"-?\d+/[1-9]\d*", o) for o in options):
+                return False
+            left_c04, right_c04 = map(int, match.groups())
+            fractions_c04 = [Fraction(o) for o in options]
+            if left_c04 >= right_c04 or len(set(fractions_c04)) != 4:
+                return False
+            truths = [left_c04 <= item <= right_c04 for item in fractions_c04]
         elif family == "OGE07-C04":
             if generator_version in LEGACY_GENERATOR_VERSIONS:
                 match = re.fullmatch(
@@ -723,6 +772,11 @@ def audit_explanation(problem: Problem) -> bool:
         family = problem.family_id
         if problem.generator_version == FRAC_INTERVAL_PRACTICE_VERSION:
             return _validate_practice_explanation(problem)
+        if (
+            family == FRAC_INTERVAL_FAMILY
+            and problem.generator_version == FRAC_INTERVAL_EXAM_VERSION
+        ):
+            return problem == _exam_fraction_interval(problem.seed)
         if family == "OGE07-C01":
             match = re.fullmatch(
                 r"Какой из указанных десятичных отрезков содержит число (\d+)/(\d+)\?",

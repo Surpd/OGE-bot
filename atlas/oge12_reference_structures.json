@@ -161,14 +161,16 @@
       "implementation_status": "enabled",
       "implementation_reason": "Генератор, политика ответа, oracle отображённого условия и quality acceptance пройдены; структура включена в ограниченный планировщик №12.",
       "verified_practice_revision": {
-        "version": "oge12-quadrilateral-targets-2",
-        "previous_version": "oge12-quadrilateral-targets-1",
+        "version": "oge12-quadrilateral-targets-3",
+        "previous_version": "oge12-quadrilateral-targets-2",
         "source_ids": [
           "311543",
           "341054",
           "100ballnik-oge2027-12-099",
-          "100ballnik-oge2027-12-100"
+          "100ballnik-oge2027-12-100",
+          "FIPI-2AFEF1"
         ],
+        "added_form": "Деление на дробный множитель при поиске второй диагонали",
         "targets": [
           "sin_alpha",
           "d1",

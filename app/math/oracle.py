@@ -166,7 +166,8 @@ def _validate_reference_visible_shape(problem: Problem) -> None:
         if kind == "mixed":
             continue
         fractional = re.split(r"[,.]", text)[1]
-        if len(fractional) != 1 or fractional == "0":
+        allowed_places = (1, 2) if problem.answer_policy.version == "3" else (1,)
+        if len(fractional) not in allowed_places or not int(fractional):
             raise AssertionError(f"Displayed decimal operand changed prototype shape: {text}")
 
 

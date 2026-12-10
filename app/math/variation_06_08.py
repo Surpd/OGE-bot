@@ -128,6 +128,26 @@ def _fraction_axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
                 axes["сокращение перед действием"] = (
                     "есть перекрёстное сокращение" if can_cancel else "перекрёстного сокращения нет"
                 )
+    if "DEC-" in family:
+        visible_places = [len(digits) for digits in re.findall(r"\d+,(\d+)", expression)]
+        if len(visible_places) == 2:
+            axes["разрядность операндов"] = {
+                (1, 1): "десятые и десятые",
+                (1, 2): "десятые и сотые",
+                (2, 1): "сотые и десятые",
+                (2, 2): "сотые и сотые",
+            }.get((visible_places[0], visible_places[1]), "несколько разрядов")
+    if family == "OGE06-F006-MIXED-MINUS-DECIMAL" and tokens:
+        n, d = tokens[0]
+        axes["дробная часть смешанного числа"] = (
+            "сокращается"
+            if math.gcd(n, d) > 1
+            else "половина"
+            if d == 2
+            else "четверти"
+            if d == 4
+            else "другой знаменатель"
+        )
     if family in {"OGE06-F004-DEC-ADD", "OGE06-F004-DEC-SUB"}:
         tenths = re.findall(r"\d+,([0-9])\b", expression)
         if len(tenths) == 2:
@@ -302,7 +322,14 @@ def _powers_roots(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
             else "положительные показатели"
         )
     elif family == "OGE08-R02":
-        axes["преобразование"] = "произведение степени и вложенной степени"
+        axes["преобразование"] = {
+            "nested_power_denominator": "вложенная степень в знаменателе",
+            "nested_power_negative_quotient": "частное вложенной и отрицательной степеней",
+        }.get(subtype, "произведение степени и вложенной степени")
+        if (result := _result(snapshot)) is not None:
+            axes["результат"] = (
+                "единица" if result == 1 else "дробный" if result.denominator > 1 else "целый"
+            )
     elif family in {"OGE08-R10", "OGE08-R11"}:
         axes["подстановка"] = {
             "multiply_and_divide_literal_powers": "произведение и частное степеней переменной",
@@ -357,11 +384,9 @@ def axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
 
 NARROW_FAMILIES = frozenset(
     {
-        "OGE06-F004-DEC-DIV",
         "OGE07-C02",
         "OGE07-C03",
         "OGE07-N01",
-        "OGE08-R02",
         "OGE08-R03",
         "OGE08-R06",
         "OGE08-R11",

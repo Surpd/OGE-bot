@@ -219,7 +219,7 @@ PRACTICE_TYPES = (
         "R011",
     ),
     _type(
-        "oge12_topic_formula_rearrangement",
+        "oge12_topic_formula_substitution",
         "temperature_reverse",
         "Перевод в градусы Цельсия",
         "R004",

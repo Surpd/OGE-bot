@@ -28,6 +28,7 @@ GENERATOR_VERSION = "0.1.0"
 DIAGRAM_GENERATOR_VERSION = "0.2.0"
 COMPLEMENT_PRACTICE_VERSION = "0.3.0"
 INDEPENDENT_TRIALS_VERSION = "0.4.0"
+CONTEXT_VERSION = "0.5.0"
 ANSWER_POLICY = AnswerPolicy(
     "oge10.probability-decimal",
     "1",
@@ -1055,9 +1056,91 @@ _GENERATORS = {
 }
 
 
+_RACE = (
+    "В лыжной гонке участвуют спортсмены из трёх стран. "
+    "Россия — {}, Норвегия — {}, Швеция — {}. Порядок старта определяют жребием. "
+    "Какова вероятность, что первым стартует спортсмен {}России?"
+)
+_BULBS = (
+    "По данным проверки на каждые {} лампочек приходится {} бракованных. "
+    "Оцените вероятность купить исправную лампочку."
+)
+
+
+def _context_variant(family: str, seed: int) -> ProbabilityProblem:
+    if seed % 2 == 0:
+        version = COMPLEMENT_PRACTICE_VERSION if family == COMPLEMENT else GENERATOR_VERSION
+        original = generate(family, seed // 2, version)
+        return replace(
+            original, seed=seed, generator_version=CONTEXT_VERSION,
+            problem_id=str(uuid5(NAMESPACE_URL, f"oge10:{CONTEXT_VERSION}:{family}:{seed}")),
+        )
+    rng = random.Random(f"oge10:contexts:{family}:{seed}")
+    total = rng.choice((20, 25, 50, 100))
+    values: tuple[int, ...]
+    event: dict[str, object]
+    if family == EMPIRICAL:
+        total *= 10
+        defective = rng.randint(1, total // 10)
+        values = (total, defective)
+        condition = _BULBS.format(*values)
+        groups = [("defective", defective), ("working", total - defective)]
+        event = {"kind": "has", "label": "working"}
+        favorable = total - defective
+        sources = ("315195",)
+        hint = "Используйте долю исправных лампочек среди проверенных."
+    else:
+        first = rng.randint(1, total - 2)
+        second = rng.randint(1, total - first - 1)
+        values = (first, second, total - first - second)
+        groups = list(zip(("RU", "NO", "SE"), values, strict=True))
+        event = {"kind": "has", "label": "RU"}
+        favorable = first
+        sources = ("315159",)
+        if family == COMPLEMENT:
+            event = {"kind": "not", "event": event}
+            favorable = total - first
+            sources = ("315173",)
+        condition = _RACE.format(*values, "не из " if family == COMPLEMENT else "из ")
+        hint = "При жеребьёвке любой участник может стартовать первым с одинаковой вероятностью."
+    space = tuple(frozenset({label}) for label, count in groups for _ in range(count))
+    value = Fraction(favorable, total)
+    calculation = (
+        f"{total} − {total - favorable} = {favorable}"
+        if family in (EMPIRICAL, COMPLEMENT) else str(favorable)
+    )
+    result = _problem(
+        family, seed, condition, space, event, (-2, *values),
+        (hint, "Разделите число подходящих исходов на общее число исходов."),
+        (f"Всего исходов: {total}. Подходящих: {calculation}.",
+         f"Вероятность: {favorable}/{total} = {_exact_answer(value)}."),
+        generator_version=CONTEXT_VERSION,
+    )
+    return replace(result, reference_ids=sources)
+
+
+def _visible_context(problem: ProbabilityProblem) -> Fraction | None:
+    text = problem.condition
+    values = tuple(map(int, re.findall(r"\d+", text)))
+    if problem.family_id == EMPIRICAL and len(values) == 2 and text == _BULBS.format(*values):
+        total, defective = values
+        return Fraction(total - defective, total) if 0 < defective < total else None
+    if problem.family_id in (DRAW_CATEGORY, COMPLEMENT) and len(values) == 3 and min(values) > 0:
+        complement = problem.family_id == COMPLEMENT
+        if text == _RACE.format(*values, "не из " if complement else "из "):
+            return Fraction(sum(values[1:]) if complement else values[0], sum(values))
+    version = COMPLEMENT_PRACTICE_VERSION if problem.family_id == COMPLEMENT else GENERATOR_VERSION
+    return solve_rendered_condition(replace(problem, generator_version=version))
+
+
 def generate(family_id: str, seed: int, generator_version: str | None = None) -> ProbabilityProblem:
     if seed < 0:
         raise ValueError("seed must be non-negative")
+    if generator_version == CONTEXT_VERSION and family_id in (DRAW_CATEGORY, COMPLEMENT, EMPIRICAL):
+        problem = _context_variant(family_id, seed)
+        if not validate_rendered_problem(problem):
+            raise RuntimeError("Inconsistent probability context")
+        return problem
     if family_id == INDEPENDENT_TRIALS and generator_version in {
         None, INDEPENDENT_TRIALS_VERSION
     }:
@@ -1124,6 +1207,8 @@ def generate(family_id: str, seed: int, generator_version: str | None = None) ->
 
 def solve_rendered_condition(problem: ProbabilityProblem) -> Fraction | None:
     """Reconstruct the probability from the student-facing Russian text alone."""
+    if problem.generator_version == CONTEXT_VERSION:
+        return _visible_context(problem)
     if problem.family_id == INDEPENDENT_TRIALS:
         trial_target = _parsed_trial(problem.condition)
         return Fraction(*_trial_ratio(trial_target)) if trial_target is not None else None
@@ -1257,6 +1342,11 @@ def validate_rendered_problem(problem: ProbabilityProblem) -> bool:
     rendered = solve_rendered_condition(problem)
     if rendered is None or rendered != problem.answer:
         return False
+    if problem.generator_version == CONTEXT_VERSION:
+        return (
+            rendered == enumerate_probability(problem.sample_space, problem.event)
+            and problem.correct_answer == _exact_answer(rendered)
+        )
     if problem.generator_version == DIAGRAM_GENERATOR_VERSION:
         return problem.correct_answer == _exact_answer(rendered)
     if problem.family_id == COMPLEMENT and (

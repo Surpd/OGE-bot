@@ -35,6 +35,7 @@ def build_task10_candidate_batch(
     seed: int,
     *,
     complement_version: str | None = None,
+    context_version: str | None = None,
     enabled_families: tuple[str, ...] = ENABLED_FAMILIES,
 ) -> list[dict[str, object]]:
     stored = state.get("family_queue")
@@ -58,7 +59,7 @@ def build_task10_candidate_batch(
     candidates: list[dict[str, object]] = []
     attempts = 0
     for index, family_id in enumerate(queue):
-        version = complement_version if family_id == COMPLEMENT else None
+        version = context_version or (complement_version if family_id == COMPLEMENT else None)
         complement_practice = version == COMPLEMENT_PRACTICE_VERSION
         first_variant = int(
             not history or not history[-1].startswith(COMPLEMENT_PROBABILITY_FINGERPRINT_PREFIX)

@@ -69,73 +69,89 @@ def _number_form(value: Fraction) -> str:
 
 
 def _eq9(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
-    condition = _text(snapshot).lower()
+    condition = _text(snapshot, "equation_text") or _text(snapshot)
+    left, _, right = condition.partition("=")
+    left, right = left.strip(), right.strip()
     result: dict[str, str] = {}
+
+    def coefficient_sign(expression: str, degree: str = "x") -> str | None:
+        match = re.search(
+            rf"([+−-]?) *(?:\(\d+/\d+\)|\d+)?{degree}(?!²)",
+            expression,
+        )
+        return ("−" if match[1] in ("−", "-") else "+") if match else None
+
     if family in {"OGE09-L1", "OGE09-L2"}:
+        signs = [sign for part in (left, right) if (sign := coefficient_sign(part))]
+        if signs:
+            result["знаки коэффициентов при x"] = " и ".join(signs)
         result["расположение переменной"] = (
             "в обеих частях" if family == "OGE09-L2" else "в одной части"
         )
-        if "/" in condition or re.search(r"\bx\s*[+−-]\s*\(?\d+\s*/", condition):
-            result["числовая форма"] = "есть дробный свободный член"
+        result["форма чисел в условии"] = "есть дробь" if "/" in condition else "целые"
+        if re.search(r"^[-−]?\d+ +[+−-]", left):
+            result["порядок членов слева"] = "число перед членом с x"
         else:
-            result["числовая форма"] = "целые коэффициенты и свободные члены"
-        result["знаки записи"] = (
-            "есть вычитание или отрицательный член"
-            if any(mark in condition for mark in ("−", " - ", "(-"))
-            else "положительные члены"
-        )
+            result["порядок членов слева"] = "член с x первый"
     elif family in {"OGE09-L3", "OGE09-L4A", "OGE09-L4B"}:
-        left, _, right = condition.partition("=")
-        brackets_left = left.count("(")
-        brackets_right = right.count("(")
-        if brackets_left and brackets_right:
-            placement = "скобки в обеих частях"
-        elif brackets_left:
-            placement = "скобки слева"
-        elif brackets_right:
-            placement = "скобки справа"
-        else:
-            placement = "скобочная запись не распознана"
-        result["расположение скобок"] = placement
+        groups_left, groups_right = left.count("("), right.count("(")
+        result["расположение скобок"] = (
+            "в обеих частях" if groups_left and groups_right
+            else "слева" if groups_left else "справа"
+        )
         result["форма скобок"] = (
-            "несколько скобочных выражений"
-            if condition.count("(") > 1
-            else "одно скобочное выражение"
+            "несколько групп" if groups_left + groups_right > 1 else "одна группа"
         )
-        result["знаки записи"] = (
-            "встречается вычитание или отрицательный множитель"
-            if any(mark in condition for mark in ("−", " - ", "(-"))
-            else "положительные множители"
+        result["знаки множителей скобок"] = (
+            "есть отрицательный" if re.search(r"[−-] *\d+\(", condition) else "положительные"
         )
-    elif family == "OGE09-K2":
-        result["форма квадратного уравнения"] = (
-            "приведённое" if re.search(r"(?<!\d)x²", condition) else "неприведённое"
-        )
-        result["расположение свободного члена"] = (
-            "перенесён в другую часть"
-            if "= 0" not in condition
-            else "в левой части при нуле справа"
-        )
-        result["выбор корня"] = "больший корень"
-    elif family == "OGE09-K3":
-        result["форма квадратного уравнения"] = "неприведённое"
-        result["выбор корня"] = "меньший корень"
     elif family == "OGE09-K5":
         result["форма записи"] = "произведение двух линейных множителей"
-        result["выбор корня"] = "меньший корень"
-    elif family == "OGE09-K6":
-        result["форма квадратного уравнения"] = "нет линейного члена"
-        result["выбор корня"] = "меньший корень"
-        result["коэффициент при квадрате"] = (
-            "дробный" if re.search(r"\d+\s*/\s*\d+x²", condition) else "целый"
+        signs = [sign for part in left.split(")·(") if (sign := coefficient_sign(part))]
+        if len(signs) == 2:
+            result["знаки коэффициентов двух множителей"] = " и ".join(signs)
+        result["коэффициенты при x"] = (
+            "оба по модулю единица" if not re.search(r"\d+x", left)
+            else "оба с явным модулем" if len(re.findall(r"\d+x", left)) == 2
+            else "модуль указан в одном множителе"
         )
-    if answer := _fraction(snapshot.get("correct_answer")):
+    elif family in {"OGE09-K2", "OGE09-K3", "OGE09-K6"}:
+        result["форма квадратного уравнения"] = {
+            "OGE09-K2": "приведённое",
+            "OGE09-K3": "неприведённое",
+            "OGE09-K6": "нет линейного члена",
+        }[family]
+        result["правая часть"] = (
+            "ноль" if right == "0" else "содержит переменную" if "x" in right else "число"
+        )
+        match = re.search(r"[+−-]? *(?:\(\d+/\d+\)|\d+)?x²", left)
+        if match:
+            result["порядок членов слева"] = (
+                "квадрат первым" if not left[:match.start()].strip() else "квадрат не первый"
+            )
+            result["коэффициент при квадрате"] = "дробный" if "/" in match[0] else "целый"
+            if sign := coefficient_sign(left, "x²"):
+                result["знак коэффициента при квадрате"] = sign
+    target = snapshot.get("answer_target")
+    if target in ("greater", "lesser"):
+        result["выбор корня"] = "больший корень" if target == "greater" else "меньший корень"
+    raw_roots = snapshot.get("roots")
+    if isinstance(raw_roots, list) and len(raw_roots) == 2:
+        first, second = map(_fraction, raw_roots)
+        if first is not None and second is not None:
+            result["знаки корней"] = (
+                "разных знаков" if first * second < 0
+                else "оба отрицательные" if second < 0
+                else "оба положительные" if first > 0 else "есть ноль"
+            )
+            result["форма корней"] = (
+                "оба целые" if first.denominator == second.denominator == 1
+                else "есть дробный корень"
+            )
+    if (answer := _fraction(snapshot.get("correct_answer"))) is not None:
         result["Знак искомого корня"] = _sign(answer)
         result["Вид искомого корня"] = _number_form(answer)
-    elif _fraction(snapshot.get("correct_answer")) == 0:
-        result["Знак искомого корня"] = "нулевое"
     return result
-
 
 _P10 = {
     "OGE10-F001-DRAW-CATEGORY": "выбор одной группы из известного состава",
@@ -205,6 +221,17 @@ def _p10(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
             result["Модель испытаний"] = (
                 f"{throws[1]} броска монеты" if "монет" in _text(snapshot) else "два броска кости"
             )
+    if family in (
+        "OGE10-F001-DRAW-CATEGORY", "OGE10-F002-COMPLEMENT", "OGE10-F006-EMPIRICAL-FREQUENCY"
+    ):
+        condition = _text(snapshot)
+        result["Представление исходов"] = (
+            "жеребьёвка стартовых мест" if "жребием" in condition else
+            "выбор по цвету" if "фиш" in condition else
+            "частота брака лампочек" if "лампочек" in condition else
+            "проверка фонариков" if "фонарик" in condition else
+            "качество ручки" if "ручк" in condition else "экзаменационные билеты"
+        )
     return result
 
 
@@ -273,7 +300,7 @@ _P12 = {
     "OGE12-R001": ("неизвестный множитель при квадрате", "сопротивление через P и I²"),
     "OGE12-R002": ("неизвестный множитель при квадрате", "радиус через ускорение и ω²"),
     "OGE12-R003": ("перевод в градусы Фаренгейта", "подстановка в формулу"),
-    "OGE12-R004": ("перевод в градусы Цельсия", "выражение неизвестной величины"),
+    "OGE12-R004": ("перевод в градусы Цельсия", "подстановка в формулу"),
     "OGE12-R005": ("площадь через диагонали и угол", "выражение множителя"),
     "OGE12-R010": ("скорость через квадратный корень", "неотрицательный корень"),
     "OGE12-R011": ("масса из произведения величин", "обратное деление на gh"),
@@ -288,6 +315,8 @@ def _12(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
     if structure:
         result["математическая конструкция"], result["операция"] = structure
     values = _values(snapshot)
+    if family == "OGE12-R004" and "C = 5" not in _text(snapshot):
+        result["операция"] = "выражение неизвестной величины"
     if family in {"OGE12-R003", "OGE12-R004"}:
         key = "C" if family == "OGE12-R003" else "F"
         value = values.get(key)
@@ -304,10 +333,18 @@ def _12(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
         if source is not None:
             result["форма заданной величины"] = _number_form(source)
     elif family == "OGE12-R005":
-        result["искомая величина"] = (
-            "синус угла" if snapshot.get("target") == "sin_alpha" else "неизвестная диагональ"
-        )
-        if snapshot.get("target") != "sin_alpha":
+        target = snapshot.get("target")
+        if isinstance(target, str) and target in {"sin_alpha", "d1", "d2"}:
+            result["искомая величина"] = {
+                "sin_alpha": "синус угла", "d1": "первая диагональ", "d2": "вторая диагональ",
+            }[target]
+        if isinstance(target, str) and target in {"d1", "d2"}:
+            known = values.get("d2" if target == "d1" else "d1")
+            sine = values.get("sin_alpha")
+            if known is not None and sine is not None:
+                result["Что получается под дробной чертой"] = (
+                    "целый делитель" if (known * sine).denominator == 1 else "дробный делитель"
+                )
             visible_sine = re.search(r"sin\(α\)\s*=\s*(\d+(?:,\d+|/\d+)?)", _text(snapshot))
             if visible_sine:
                 result["Запись синуса"] = (
