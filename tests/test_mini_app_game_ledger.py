@@ -362,3 +362,44 @@ async def test_daily_correction_quest_stays_assigned_after_completion(game_db):
     assert [(meter["id"], meter["progress"]) for meter in daily] == [
         ("independent_three", 0), ("correct_one", 1)
     ]
+
+
+async def test_sunday_quests_account_for_earned_days_and_remaining_xp(game_db):
+    from app.mini_app_quests import quests
+
+    await migrate_game(game_db)
+    monday = datetime(2025, 1, 6, tzinfo=MOSCOW)
+    # Both owners are on the weekly rotation that ordinarily assigns 300 XP.
+    newcomer = UUID(int=(1 - monday.date().toordinal() // 7) % 3 + 3)
+    returning = UUID(int=newcomer.int + 3)
+    await game_db.execute(
+        "INSERT INTO users(id,telegram_user_id) VALUES($1,1),($2,2)", newcomer, returning,
+    )
+    sunday = monday + timedelta(days=6, hours=12)
+    await game_db.execute(
+        """INSERT INTO mini_app_activity
+             (owner,source_type,source,ordinal,variant,number,outcome,attempt,mode,channel,occurred)
+           VALUES ($1,'scenario','1',1,'one',6,'wrong',1,'scenario','bot',$2),
+                  ($1,'scenario','2',1,'two',7,'wrong',1,'scenario','mini_app',$3)""",
+        returning, monday, monday + timedelta(days=1),
+    )
+    await game_db.execute(
+        """INSERT INTO mini_app_xp
+             (owner,source_type,source,variant,points,independent,corrected,occurred)
+           VALUES ($1,'scenario','1','one',100,true,false,$2),
+                  ($1,'scenario','2','two',100,true,false,$3),
+                  ($1,'scenario','3','three',90,true,false,$4)""",
+        returning, monday, monday + timedelta(days=1), sunday - timedelta(hours=1),
+    )
+    async with game_db.acquire() as conn:
+        _, initial = await quests(conn, newcomer, sunday)
+        _, returning_goals = await quests(conn, returning, sunday)
+        assert [meter["id"] for meter in initial][::2] == ["active_one", "independent_thirty"]
+        assert [meter["id"] for meter in returning_goals][::2] == [
+            "active_three", "xp_three_hundred"
+        ]
+        await conn.execute(
+            "UPDATE mini_app_xp SET owner=$2 WHERE owner=$1", returning, newcomer,
+        )
+        _, unchanged = await quests(conn, newcomer, sunday)
+        assert [meter["id"] for meter in unchanged] == [meter["id"] for meter in initial]

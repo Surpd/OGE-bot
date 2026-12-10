@@ -84,7 +84,7 @@ function League({ league, busy, joinLeague, requestLeave, train, hasActiveTraini
       <div>
         <h2>{league.opted_in ? "Стартовая группа" : "Вступай в лигу"}</h2>
         <p>{league.opted_in
-          ? `Активные участники: ${league.participants} из ${minimumParticipants} для рейтинга. Первое зачётное начисление XP добавит тебя в таблицу недели.`
+          ? `Для рейтинга нужны ${minimumParticipants} активных участника. Сейчас — ${league.participants}.${league.xp ? "" : " Первое начисление XP добавит тебя в таблицу недели."}`
           : "Подключи участие один раз. В каждой новой неделе первое начисление XP добавит тебя в рейтинг."}</p>
       </div>
     </section>}
@@ -175,7 +175,7 @@ function Season({ season, awards }: { season: ArenaData["season"]; awards: LiveA
       <h2>Дистанция сезона</h2>
       {season.starts_on && <p>Личная цель с {eventDate.format(moscowMidnight(season.starts_on))}.
         Опыт из тренировок в боте и приложении суммируется.</p>}
-      <MetricRail progress={season.progress} target={season.target} label="Опыт сезона" checkpoints />
+      <MetricRail progress={season.progress} target={steps[steps.length - 1].target} label="Опыт сезона" checkpoints={steps.map((step) => step.target)} />
       {steps.map((step, index) => {
         const award = awards.find((a) => a.id === step.award_id);
         const label = award ? describeAward(award, awards).resultTitle : "Кубок сезона";

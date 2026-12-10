@@ -30,13 +30,14 @@ export function EventHero({ art, label, title, children, variant }: {
 }
 
 export function MetricRail({ progress, target, label, checkpoints = false }: {
-  progress: number; target: number; label: string; checkpoints?: boolean;
+  progress: number; target: number; label: string; checkpoints?: boolean | number[];
 }) {
+  const marks = Array.isArray(checkpoints) ? checkpoints : checkpoints ? [0.25, 0.5, 0.75, 1].map((share) => share * target) : [];
   return <div className="sport-rail">
     <progress aria-label={label} value={Math.min(progress, target)} max={Math.max(1, target)} />
-    {checkpoints && <div className="sport-rail-marks" aria-hidden="true">
-      {[25, 50, 75, 100].map((point) => <i key={point} style={{ left: point + "%" }}
-        data-reached={progress * 100 >= target * point} />)}
+    {marks.length > 0 && <div className="sport-rail-marks" aria-hidden="true">
+      {marks.map((point) => <i key={point} style={{ left: (100 * point / Math.max(1, target)) + "%" }}
+        data-reached={progress >= point} />)}
     </div>}
   </div>;
 }

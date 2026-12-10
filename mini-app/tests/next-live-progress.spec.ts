@@ -126,3 +126,21 @@ test("completed exam result can be reopened after a temporary network error", as
   await open.click();
   await expect(page.getByRole("status")).toHaveText("Верно: 11 из 19. Ошибки и пропуски: 8.");
 });
+
+test("collection groups quest editions and opens the previous award", async ({ page }) => {
+  const editions = ["2026-12-01", "2026-12-03"].map((day) => ({
+    id: `daily:${day}:independent_three`, current: 3, target: 3, earned: true,
+    quest_title: "Решить три задачи самостоятельно", seen_at: day + "T12:00:00Z",
+  }));
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: {
+    ...example, awards: editions, preferences: { ...example.preferences, favorites: [editions[0].id] },
+  } }));
+  await page.goto("/next.html?mode=server#awards");
+  const series = page.getByRole("button", { name: /Три точных решения/ });
+  await expect(series).toHaveCount(1);
+  await series.click();
+  const period = page.getByRole("combobox", { name: "Период" });
+  await expect(period).toHaveValue(editions[1].id);
+  await period.selectOption(editions[0].id);
+  await expect(page.getByRole("button", { name: "Убрать из профиля" })).toBeVisible();
+});

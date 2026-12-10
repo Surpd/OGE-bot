@@ -118,7 +118,7 @@ export default function LiveCollection({
             <ClubMedal {...art} />
           </div>
           <p>
-            {art.condition} · {selected.target}
+            {selected.quest_title ?? (art.condition + " · " + selected.target)}
           </p>
           <p>
             {selected.earned

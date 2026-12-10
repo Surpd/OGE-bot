@@ -2,11 +2,20 @@
 
 from collections import Counter
 from datetime import date, datetime, time, timedelta
+from typing import TypedDict
 from uuid import UUID
 
 import asyncpg
 
 from app.mini_app_league import MOSCOW
+
+
+class QuestProgress(TypedDict):
+    id: str
+    title: str
+    progress: int
+    target: int
+
 
 GOALS = {
     "independent_three": ("Решить три задачи самостоятельно", 3, "independent"),
@@ -14,6 +23,10 @@ GOALS = {
     "attempt_five": ("Выполнить пять разных заданий", 5, "attempts"),
     "daily_success": ("Решить вызов дня с первой попытки", 1, "challenge"),
     "correct_one": ("Исправить ошибку предыдущего дня", 1, "yesterday_corrections"),
+    "active_one": ("Позаниматься один день", 1, "days"),
+    "active_two": ("Заниматься два разных дня", 2, "days"),
+    "active_three": ("Заниматься три разных дня", 3, "days"),
+    "active_four": ("Заниматься четыре разных дня", 4, "days"),
     "active_five": ("Заниматься пять разных дней", 5, "days"),
     "numbers_ten": ("Самостоятельно решить задачи из десяти номеров", 10, "numbers"),
     "numbers_six": ("Самостоятельно решить задачи из шести номеров", 6, "numbers"),
@@ -21,6 +34,9 @@ GOALS = {
     "xp_three_hundred": ("Набрать 300 XP", 300, "xp"),
     "correct_three": ("Исправить три ошибки предыдущих дней", 3, "corrections"),
 }
+
+ACTIVE_GOALS = ("active_one", "active_two", "active_three", "active_four", "active_five")
+
 
 # A correction must follow an original error from an earlier Moscow day.
 PRIOR_ERRORS = """
@@ -35,6 +51,7 @@ PRIOR_ERRORS = """
 def select_goals(
     owner: UUID, period: str, day: date, *, prior_errors: int, yesterday_errors: int,
     challenge_available: bool, available_numbers: int = 19,
+    possible_days: int = 5, possible_xp: int = 300,
 ) -> list[str]:
     if period == "daily":
         turn = (day.toordinal() + owner.int) % 4
@@ -46,20 +63,45 @@ def select_goals(
         ] if turn == 0 else ["independent_three", "attempt_five"]
     turn = (day.toordinal() // 7 + owner.int) % 3
     quality = ("independent_thirty", "xp_three_hundred", "correct_three")[turn]
-    if quality == "correct_three" and prior_errors < 3:
+    if (quality == "correct_three" and prior_errors < 3) or (
+        quality == "xp_three_hundred" and possible_xp < 300
+    ):
         quality = "independent_thirty"
     diversity = "numbers_three"
     if available_numbers >= 10 and turn != 1:
         diversity = "numbers_ten"
     elif available_numbers >= 6:
         diversity = "numbers_six"
-    return ["active_five", diversity, quality]
+    return [ACTIVE_GOALS[min(possible_days, len(ACTIVE_GOALS)) - 1], diversity, quality]
+
+
+async def _weekly_capacity(
+    conn: asyncpg.Connection, owner: UUID, start: datetime, as_of: datetime,
+) -> tuple[int, int]:
+    from app.mini_app_economy import DAILY_XP_CAP
+
+    day = as_of.astimezone(MOSCOW).date()
+    today = datetime.combine(day, time.min, MOSCOW)
+    remaining_days = 7 - day.weekday()
+    progress = await conn.fetchrow(
+        """SELECT
+               (SELECT count(DISTINCT (occurred AT TIME ZONE 'Europe/Moscow')::date)
+                FROM mini_app_activity WHERE owner=$1 AND occurred >= $2 AND occurred<$3)
+                AS past_days,
+               coalesce(sum(points),0) AS weekly_xp,
+               coalesce(sum(points) FILTER (WHERE occurred >= $3),0) AS today_xp
+           FROM mini_app_xp WHERE owner=$1 AND occurred >= $2 AND occurred<=$4""",
+        owner, start, today, as_of,
+    )
+    remaining_xp = DAILY_XP_CAP * (remaining_days - 1)
+    remaining_xp += max(0, DAILY_XP_CAP - progress["today_xp"])
+    return progress["past_days"] + remaining_days, progress["weekly_xp"] + remaining_xp
 
 
 async def _assignment(
-    conn: asyncpg.Connection, owner: UUID, period: str, start: datetime,
+    conn: asyncpg.Connection, owner: UUID, period: str, start: datetime, as_of: datetime,
 ) -> list[str]:
-    existing = await conn.fetchval(
+    existing: list[str] | None = await conn.fetchval(
         """SELECT goals FROM mini_app_quest_sets
            WHERE owner=$1 AND period=$2 AND starts_on=$3""",
         owner, period, start.date(),
@@ -82,28 +124,33 @@ async def _assignment(
         "SELECT NOT correct FROM mini_app_daily_results WHERE owner=$1 AND day=$2",
         owner, start.date(),
     )
+    possible_days, possible_xp = (
+        await _weekly_capacity(conn, owner, start, as_of) if period == "weekly" else (5, 300)
+    )
     goals = select_goals(
         owner, period, start.date(), prior_errors=errors["prior"],
         yesterday_errors=errors["yesterday"],
         challenge_available=not played_wrong and any(6 <= number <= 19 for number in available),
-        available_numbers=len(available),
+        available_numbers=len(available), possible_days=possible_days, possible_xp=possible_xp,
     )
     await conn.execute(
         """INSERT INTO mini_app_quest_sets(owner,period,starts_on,goals)
            VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING""",
         owner, period, start.date(), goals,
     )
-    return await conn.fetchval(
+    saved: list[str] | None = await conn.fetchval(
         """SELECT goals FROM mini_app_quest_sets
            WHERE owner=$1 AND period=$2 AND starts_on=$3""",
         owner, period, start.date(),
     )
+    assert saved is not None
+    return saved
 
 
 async def _events(
     conn: asyncpg.Connection, owner: UUID, start: datetime, end: datetime, now: datetime,
 ) -> list[asyncpg.Record]:
-    return await conn.fetch(
+    events: list[asyncpg.Record] = await conn.fetch(
         """WITH activity AS (
                SELECT a.* FROM mini_app_activity a
                WHERE a.owner=$1 AND a.occurred >= $2 AND a.occurred<$3 AND a.occurred<=$4
@@ -161,13 +208,16 @@ async def _events(
            ORDER BY occurred,metric,source_type,source,key""",
         owner, start, end, now,
     )
+    return events
 
 
-def measure(goals, events):
+def measure(
+    goals: list[str], events: list[asyncpg.Record],
+) -> tuple[Counter[str], dict[str, tuple[datetime, UUID | None]]]:
     targets = {GOALS[goal][2]: GOALS[goal][1] for goal in goals}
     totals: Counter[str] = Counter()
     seen: set[tuple[str, str]] = set()
-    achieved = {}
+    achieved: dict[str, tuple[datetime, UUID | None]] = {}
     for event in events:
         metric, key = event["metric"], event["key"]
         if metric not in targets or (key is not None and (metric, key) in seen):
@@ -182,17 +232,20 @@ def measure(goals, events):
 
 async def quests(
     conn: asyncpg.Connection, owner: UUID, now: datetime, *, on_day: date | None = None,
-) -> tuple[list[dict], list[dict]]:
+) -> tuple[list[QuestProgress], list[QuestProgress]]:
     day = on_day or now.astimezone(MOSCOW).date()
+    # Delayed facts can first establish a set for a past day. Use that day's
+    # remaining week rather than the time at which the queue caught up.
+    as_of = min(now, datetime.combine(day, time.max, MOSCOW))
     week = day - timedelta(days=day.weekday())
-    results: list[list[dict]] = []
-    awards = []
+    results: list[list[QuestProgress]] = []
+    awards: list[tuple[UUID, str, datetime, UUID | None]] = []
     for period, begins, length in (("daily", day, 1), ("weekly", week, 7)):
         start = datetime.combine(begins, time.min, MOSCOW)
         end = start + timedelta(days=length)
-        goals = await _assignment(conn, owner, period, start)
+        goals = await _assignment(conn, owner, period, start, as_of)
         totals, achieved = measure(goals, await _events(conn, owner, start, end, now))
-        meters = []
+        meters: list[QuestProgress] = []
         for goal in goals:
             title, target, metric = GOALS[goal]
             meters.append({
