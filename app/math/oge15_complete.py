@@ -5,13 +5,29 @@ from __future__ import annotations
 import random
 import re
 from fractions import Fraction
-from math import isqrt
+from math import gcd, isqrt
 
 VERSION = "oge15-triangles-2"
 AREA_REARRANGEMENT_PRACTICE_VERSION = "oge15-triangles-3"
 AREA_REARRANGEMENT_FAMILY = "OGE15-F20"
 EXAM_VARIANTS_VERSION = "oge15-triangles-4"
 EXAM_VARIANT_FAMILIES = ("OGE15-F06", "OGE15-F12")
+EXAM_BANK_VERSION = "oge15-triangles-5"
+MEDIAN_MIDPOINT_FAMILY = "OGE15-F23"
+EXAM_BANK_FAMILIES = ("OGE15-F16", MEDIAN_MIDPOINT_FAMILY)
+EXAM_BANK_SOURCES = {
+    "FIPI-2026-DEMO-15": (
+        "https://egeresheniye.ru/download_file/2026/demoversiya-oge-2026-matematika.pdf#page=6"
+    ),
+    "FIPI-2027-TRAINER-15-196": (
+        "https://100ballnik.com/wp-content/uploads/2026/11/zadanie_15_mat_9_klass_oge_2027_fipi.pdf"
+        "#page=29"
+    ),
+    "41017F": (
+        "https://sdamgia.online/oge/matematika/zadanie-15/"
+        "polovina-storony-razdelyonnoy-medianoy-fipi-41017f"
+    ),
+}
 ALL_FAMILIES = tuple(f"OGE15-F{n:02}" for n in range(1, 23))
 SOURCE_IDS = (
     "348885",
@@ -36,11 +52,12 @@ SOURCE_IDS = (
     "169853",
     "356159",
     "348380",
+    "41017F",
 )
 
 
 def number(family: str) -> int:
-    if family not in ALL_FAMILIES:
+    if family not in (*ALL_FAMILIES, MEDIAN_MIDPOINT_FAMILY):
         raise ValueError("Unknown triangle family")
     return int(family[-2:])
 
@@ -126,6 +143,28 @@ def parameters(n: int, seed: int) -> tuple[int, ...]:
         nu, de = rng.choice(((2, 5), (1, 2), (3, 5), (4, 5)))
         return rng.randint(2, 12), nu, de
     raise ValueError("Unknown family")
+
+
+_MANUAL_RATIOS = tuple(
+    (num, den)
+    for den in range(3, 13)
+    for num in range(1, den)
+    if 3 * den <= 10 * num <= 9 * den and gcd(num, den) == 1
+)
+
+
+def bank_parameters(n: int, seed: int) -> tuple[int, ...]:
+    rng = random.Random(f"{EXAM_BANK_VERSION}:F{n:02}:{seed}")
+    if n == 23:
+        half = rng.randint(6, 32)
+        median = rng.randint(max(4, half * 2 // 3), half * 3 // 2)
+        return half, median
+    kind = rng.randrange(3)
+    if kind == 0:
+        return parameters(n, seed)
+    numerator, denominator = rng.choice(_MANUAL_RATIOS)
+    scale = rng.randint(2, 9)
+    return denominator * scale, numerator * scale, kind
 
 
 def area_rearrangement_content(
@@ -376,10 +415,30 @@ def content(n: int, p: tuple[int, ...]) -> tuple[str, list[str], list[str], Frac
             solution = [f"cos B = BC / AB = {b} / {hyp} = {display(value)}."]
     elif n == 16:
         ratio = Fraction(b, a)
-        value = Fraction(a)
-        text = f"В треугольнике ABC угол C прямой, BC = {b}, sin A = {display(ratio)}. Найдите AB."
-        hint = "Запишите синус угла A как отношение противолежащего катета к гипотенузе."
-        solution = ["sin A = BC / AB.", f"AB = {b} / {display(ratio)} = {display(value)}."]
+        if len(p) == 3:
+            function, target, relation = (
+                ("sin", "AC", "противолежащего") if p[2] == 1 else ("cos", "BC", "прилежащего")
+            )
+            value = Fraction(b)
+            text = (
+                f"В треугольнике ABC угол C равен 90°, {function} B = {ratio}, AB = {a}. "
+                f"Найдите {target}."
+            )
+            hint = (
+                f"Запишите {function} B как отношение {relation} катета к гипотенузе."
+            )
+            solution = [
+                f"{function} B = {target} / AB.",
+                f"{target} = {a} · {ratio} = {display(value)}.",
+            ]
+        else:
+            value = Fraction(a)
+            text = (
+                f"В треугольнике ABC угол C прямой, BC = {b}, sin A = {display(ratio)}. "
+                "Найдите AB."
+            )
+            hint = "Запишите синус угла A как отношение противолежащего катета к гипотенузе."
+            solution = ["sin A = BC / AB.", f"AB = {b} / {display(ratio)} = {display(value)}."]
     elif n == 17:
         ratio = Fraction(b, p[2])
         value = a * ratio
@@ -433,6 +492,14 @@ def content(n: int, p: tuple[int, ...]) -> tuple[str, list[str], list[str], Frac
             f"Значит, AH = {k * nu}.",
             "∠ABC = ∠ACH: их стороны соответственно перпендикулярны.",
             f"sin B = AH / AC = {k * nu} / {k * de} = {display(value)}.",
+        ]
+    elif n == 23:
+        value = Fraction(a)
+        text = f"В треугольнике ABC AC = {2 * a}, BM — медиана, BM = {b}. Найдите AM."
+        hint = "Медиана соединяет вершину с серединой противоположной стороны."
+        solution = [
+            "M — середина AC, поэтому AM = MC.",
+            f"AM = AC / 2 = {2 * a} / 2 = {display(value)}.",
         ]
     else:
         raise ValueError("Unknown family")

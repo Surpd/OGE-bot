@@ -106,6 +106,11 @@
     },
     {
       "family_id": "OGE10-F007-DISJOINT-UNION-RESIDUAL",
+      "final_demo_confirmation": {
+        "task_id": "FIPI-DEMO-2027-10",
+        "url": "https://doc.fipi.ru/oge/demoversii-specifikacii-kodifikatory/2027/ma_9_2027.zip",
+        "answer": "0.42"
+      },
       "atlas_id": "OGE10-F007",
       "examples": [
         {
@@ -113,7 +118,7 @@
           "url": "https://math-oge.sdamgia.ru/problem?id=325580"
         }
       ],
-      "structure": "Known categories leave an even residual split equally into two disjoint classes; ask for a known class or one residual class.",
+      "structure": "Known categories leave an even residual split equally into two disjoint classes. Ask for the union of a known category and one residual category.",
       "generator": "Subtract known counts, halve the residual, add the requested disjoint favorable counts, divide by total.",
       "ranges": "source population 100; generated populations 40..200",
       "complexity": "three visible counts, exact residual parity condition, one addition and a ratio",
@@ -293,26 +298,25 @@
       "v2_variations": "The same four disjoint regions, selected by 13 distinct school-level events."
     }
   ],
-  "research_only": [
+  "exam_pool_extensions": [
     {
-      "atlas_id": "OGE10-F003",
-      "name": "Repeated independent trials / small coin and die spaces",
-      "examples": [
-        {
-          "task_id": "325486",
-          "url": "https://math-oge.sdamgia.ru/problem?id=325486"
-        },
-        {
-          "task_id": "325491",
-          "url": "https://math-oge.sdamgia.ru/problem?id=325491"
-        },
-        {
-          "task_id": "341364",
-          "url": "https://math-oge.sdamgia.ru/problem?id=341364"
-        }
-      ],
-      "reason": "Finite event spaces of 8 or 36 outcomes have restricted natural diversity; task 325491 page contains an apparent solution-text inconsistency. No generator enabled."
-    },
+      "family_id": "OGE10-F003-INDEPENDENT-TRIALS",
+      "generator_version": "0.4.0",
+      "scope": "Source-backed exam pool extension. The five event forms share one mathematical type.",
+      "source_cases": {
+        "325486": "Three coin tosses, exactly two heads: 3/8.",
+        "341364": "Two die throws; sum 4 or 7: 9/36.",
+        "325498": "Two die throws; sum 6 or 9: 9/36.",
+        "325492": "Two die throws; even sum: 18/36.",
+        "325496": "Two die throws; odd sum: 18/36.",
+        "325494": "Two die throws; minimum equal to 2: (25 − 16)/36.",
+        "325490": "Two die throws; at least one result above 3: 1 − 9/36."
+      },
+      "blocked_source": "325491 has an inconsistency in the source solution.",
+      "finite_domain": "17 conditions across five event forms. With exact finite decimals, the unordered target sums must contain 9 of 36 ordered outcomes. The scheduler probes all 17 before proceeding to another family."
+    }
+  ],
+  "research_only": [
     {
       "atlas_id": "OGE10-F004",
       "name": "Sampling without replacement",

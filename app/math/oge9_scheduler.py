@@ -69,6 +69,7 @@ def build_task9_candidate_batch(
     *,
     k3_version: str | None = None,
     l4a_version: str | None = None,
+    bank_version: str | None = None,
 ) -> list[dict[str, object]]:
     stored = state.get("family_queue")
     queue = (
@@ -120,7 +121,10 @@ def build_task9_candidate_batch(
         previous_run = previous_run + 1 if current_group == previous_group else 1
         previous_group = current_group
         group_state_after.append((current_group, previous_run))
-    versions = {"OGE09-K3": k3_version, "OGE09-L4A": l4a_version}
+    versions = {
+        "OGE09-K3": k3_version, "OGE09-L4A": l4a_version,
+        "OGE09-L1": bank_version, "OGE09-K2": bank_version,
+    }
     for index, family_id in enumerate(queue):
         for _ in range(SEEDS_PER_FAMILY):
             attempts += 1

@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from PIL import Image, ImageChops
 
+from app.adaptive.content_types import types_for_number
 from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import title, written
 from app.adaptive.sources import scenario_variant
@@ -77,11 +78,19 @@ def public_catalog(written_available: set[str]) -> dict[str, Any]:
                     if skill.topic_id == topic.id:
                         skill_groups.setdefault(skill.id, []).append(family)
             if skill_groups:
-                topics.append({
+                topic_entry: dict[str, Any] = {
                     "id": topic.id, "title": topic.title,
                     "skills": [{"id": skill_id, "title": title(skill_id), "family_ids": ids}
                                for skill_id, ids in skill_groups.items()],
-                })
+                }
+                types = [
+                    {"id": item.id, "title": item.title, "family_ids": visible}
+                    for item in types_for_number(topic.number) if item.topic_id == topic.id
+                    if (visible := [family for family in item.family_ids if family in families])
+                ]
+                if types:
+                    topic_entry["types"] = types
+                topics.append(topic_entry)
         if topics:
             number_entry["topics"] = topics
 

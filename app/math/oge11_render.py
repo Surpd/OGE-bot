@@ -31,6 +31,7 @@ _DEFAULT_PANEL_LABELS = {
     "OGE11-F06": ("1", "2", "3"),
     "OGE11-F07": ("А", "Б", "В"),
     "OGE11-F08": ("1", "2", "3"),
+    "OGE11-F10": ("А", "Б", "В"),
 }
 
 # Independent verification contract transcribed from the visible task forms.
@@ -43,6 +44,7 @@ _AUDIT_EXPECTED_PANEL_LABELS = {
     "OGE11-F06": ("1", "2", "3"),
     "OGE11-F07": ("А", "Б", "В"),
     "OGE11-F08": ("1", "2", "3"),
+    "OGE11-F10": ("А", "Б", "В"),
 }
 
 
@@ -121,6 +123,8 @@ def _draw_graph(
         # Plot both disconnected domains independently; no segment crosses x=0.
         for start, end in ((xmin, -0.08), (0.08, xmax)):
             _sample_curve(draw, graph, panel, viewport, start, end)
+    elif graph.kind == "sqrt":
+        _sample_curve(draw, graph, panel, viewport, max(0, xmin), xmax)
     else:
         _sample_curve(draw, graph, panel, viewport, xmin, xmax)
 
@@ -224,7 +228,7 @@ def audit_png(
         for x in probes:
             try:
                 y = graph.value(x)
-            except ZeroDivisionError:
+            except (ValueError, ZeroDivisionError):
                 continue
             fx, fy = _pixels(float(x), float(y), viewport, panel)
             if not (0 <= fx < image.width and 0 <= fy < image.height):
@@ -239,6 +243,10 @@ def audit_png(
         if visible < 2:
             raise ValueError("mathematical landmark is missing from raster")
         _audit_curve_pixels(pixels, graph, panel, viewport, image.width, image.height)
+        if graph.kind == "sqrt":
+            origin_x, origin_y = _pixels(0, 0, viewport, panel)
+            if not _has_curve_near(pixels, origin_x, origin_y, image.width, image.height):
+                raise ValueError("the square-root endpoint is missing")
         if graph.kind == "inverse":
             left_has_curve = any(
                 _has_curve_near(
@@ -359,6 +367,17 @@ def _audit_curve_pixels(
         if graph.kind == "inverse" and abs(x_value) < Fraction(1, 2):
             # The near-asymptote branch is intentionally clipped by the viewport.
             continue
+        if graph.kind == "sqrt":
+            if x_value < Fraction(-1, 4):
+                if any(
+                    blue > red + 30 and blue > green + 20
+                    for red, green, blue in (
+                        pixels[px, py] for py in range(panel_top + top, panel_top + bottom + 1)
+                    )
+                ):
+                    raise ValueError("square-root curve extends to negative x")
+            if x_value < Fraction(1, 4):
+                continue
         expected_y = graph.value(x_value)
         if not ymin - Fraction(1, 10) <= expected_y <= ymax + Fraction(1, 10):
             continue

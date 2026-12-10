@@ -22,12 +22,15 @@ LEGACY_GENERATOR_VERSION = "0.2.0"
 GENERATOR_VERSION = "0.2.1"
 PRACTICE_GENERATOR_VERSION = "0.3.0"
 EXAM_PRACTICE_VERSION = "0.4.0"
+EXAM_BANK_VERSION = "0.5.0"
+EXAM_VERSIONS = frozenset({EXAM_PRACTICE_VERSION, EXAM_BANK_VERSION})
+VERSIONED_PRACTICE = frozenset({PRACTICE_GENERATOR_VERSION, *EXAM_VERSIONS})
 SUPPORTED_GENERATOR_VERSIONS = frozenset(
     {
         LEGACY_GENERATOR_VERSION,
         GENERATOR_VERSION,
         PRACTICE_GENERATOR_VERSION,
-        EXAM_PRACTICE_VERSION,
+        *EXAM_VERSIONS,
     }
 )
 ENABLED_FAMILIES: tuple[str, ...] = (
@@ -60,12 +63,17 @@ EXAM_PRACTICE_REFERENCES = {
     "OGE13-Q04": ("369736", "369833"),
     "OGE13-Q06": ("338497", "356077"),
 }
+EXAM_BANK_REFERENCES = {
+    "OGE13-Q05": ("FIPI-2026-DEMO-13", "FIPI-2027-TRAINER-13-75", "FIPI-2027-TRAINER-13-78"),
+    "OGE13-S04": ("F763FF", "BAE28B", "64ED50"),
+}
 PRACTICE_LEVELS = {
     "basic": ("OGE13-Q01", "OGE13-Q04", "OGE13-Q06", "OGE13-Q07"),
     "intermediate": ("OGE13-Q02", "OGE13-Q03", "OGE13-Q04", "OGE13-Q05", "OGE13-Q07", "OGE13-Q08"),
     "advanced": ("OGE13-Q05", "OGE13-Q08", "OGE13-Q09", "OGE13-Q10"),
 }
-ALL_FAMILIES = PRACTICE_FAMILIES
+ALL_FAMILIES = (*PRACTICE_FAMILIES, "OGE13-S04")
+NO_SOLUTIONS_TEXT = "нет решений"
 REFERENCE_IDS = {
     "OGE13-L01": ("311409", "338590"),
     "OGE13-L02": ("314612", "107"),
@@ -176,14 +184,16 @@ class InequalityProblem:
                 content_mode="extended_practice",
                 choice_layout="reverse_graph" if self.family_id == "OGE13-Q05" else "text",
             )
-        elif self.generator_version == EXAM_PRACTICE_VERSION:
+        elif self.generator_version in EXAM_VERSIONS:
             snapshot["choice_layout"] = exam_practice_layout(self.family_id, self.seed)
             snapshot["rendering_version"] = "svg-line-3"
         return snapshot
 
 
 def exam_practice_layout(family_id: str, seed: int) -> str:
-    return "graph" if family_id in {"OGE13-Q04", "OGE13-Q06"} or seed % 2 else "text"
+    if family_id == "OGE13-Q05":
+        return "reverse_graph"
+    return "graph" if family_id in {"OGE13-Q04", "OGE13-Q06", "OGE13-S04"} or seed % 2 else "text"
 
 
 def _interval_snapshot(item: Interval) -> dict[str, object]:
@@ -384,7 +394,9 @@ def parse_answer(problem: InequalityProblem, answer: str) -> int | None:
     return None
 
 
-def _svg(items: IntervalSet, index: int, *, exact: bool = False) -> str:
+def _svg(
+    items: IntervalSet, index: int, *, exact: bool = False, empty_label: bool = False,
+) -> str:
     """Generate a small self-contained number line, using semantic coordinates."""
     center: float = 640
     scale: float = 36
@@ -403,6 +415,11 @@ def _svg(items: IntervalSet, index: int, *, exact: bool = False) -> str:
         '<path d="M 100 100 H 1180" stroke="#222" stroke-width="3"/>',
         '<path d="M 100 100 l 18 -10 v20 z M 1180 100 l -18 -10 v20 z" fill="#222"/>',
     ]
+    if not items and empty_label:
+        return "".join(parts[:3]) + (
+            '<text x="640" y="106" font-size="44" text-anchor="middle" '
+            f'font-family="sans-serif">{NO_SOLUTIONS_TEXT}</text></svg>'
+        )
     if not items:
         parts.append('<text x="610" y="108" font-size="32" font-family="sans-serif">∅</text>')
     for tick in () if zoom else range(-14, 15, 2):
@@ -794,7 +811,7 @@ def _distractors(solution: IntervalSet, rng: random.Random) -> tuple[IntervalSet
 def generate(
     family_id: str, seed: int, generator_version: str = GENERATOR_VERSION
 ) -> InequalityProblem:
-    if generator_version == EXAM_PRACTICE_VERSION or (
+    if generator_version in EXAM_VERSIONS or (
         generator_version == PRACTICE_GENERATOR_VERSION and family_id in PRACTICE_FAMILIES
     ):
         from app.math.oge13_practice import generate_practice
@@ -866,7 +883,7 @@ def generate(
 
 def validate(problem: InequalityProblem) -> bool:
     """Run the independent visible-condition and option uniqueness audit."""
-    if problem.generator_version in {PRACTICE_GENERATOR_VERSION, EXAM_PRACTICE_VERSION}:
+    if problem.generator_version in VERSIONED_PRACTICE:
         return validate_snapshot(problem.to_snapshot())
     try:
         solved = independent_solve(problem.condition, problem.family_id)
@@ -943,7 +960,7 @@ def _snapshot_options(snapshot: Mapping[str, object]) -> tuple[IntervalSet, ...]
     version = snapshot.get("generator_version")
     if not isinstance(version, str) or version not in SUPPORTED_GENERATOR_VERSIONS:
         raise ValueError(f"Unsupported OGE13 generator version in snapshot: {version}")
-    if version in {PRACTICE_GENERATOR_VERSION, EXAM_PRACTICE_VERSION}:
+    if version in VERSIONED_PRACTICE:
         from app.math.oge13_practice import audit_practice_snapshot
 
         return audit_practice_snapshot(snapshot)
@@ -1008,12 +1025,16 @@ def render_option_sheet_snapshot_png(
     options = _snapshot_options(snapshot)
     if snapshot.get("choice_layout") == "reverse_graph":
         correct = cast(int, snapshot["correct_option_number"])
-        return _render_option_sets_png((options[correct - 1],), reverse=True)
+        bank = snapshot.get("generator_version") == EXAM_BANK_VERSION
+        return _render_option_sets_png(
+            (options[correct - 1],), reverse=True, legible_labels=bank and legible_labels,
+        )
     return _render_option_sets_png(
         options,
         adaptive=mobile or snapshot["generator_version"] != LEGACY_GENERATOR_VERSION,
         legible_labels=legible_labels,
-        exact=snapshot["generator_version"] == EXAM_PRACTICE_VERSION,
+        exact=snapshot["generator_version"] in EXAM_VERSIONS,
+        empty_label=snapshot.get("family_id") == "OGE13-S04",
     )
 
 
@@ -1021,11 +1042,12 @@ def render_option_sheet_png(problem: InequalityProblem) -> bytes:
     """Render a verified number-line sheet or the target graph of a reverse problem."""
     if not validate(problem):
         raise ValueError("Cannot render an invalid OGE13 problem")
-    if problem.generator_version == PRACTICE_GENERATOR_VERSION and problem.family_id == "OGE13-Q05":
+    if problem.generator_version in VERSIONED_PRACTICE and problem.family_id == "OGE13-Q05":
         return _render_option_sets_png((problem.solution_set,), reverse=True)
     return _render_option_sets_png(
         problem.options, adaptive=problem.generator_version != LEGACY_GENERATOR_VERSION,
-        exact=problem.generator_version == EXAM_PRACTICE_VERSION,
+        exact=problem.generator_version in EXAM_VERSIONS,
+        empty_label=problem.family_id == "OGE13-S04",
     )
 
 
@@ -1042,6 +1064,7 @@ def _render_option_sets_png(
     options: tuple[IntervalSet, ...], *, adaptive: bool = True, reverse: bool = False,
     legible_labels: bool = False,
     exact: bool = False,
+    empty_label: bool = False,
 ) -> bytes:
     """Render validated interval sets to a deterministic PNG."""
     if len(options) != (1 if reverse else 4) or any(
@@ -1113,6 +1136,10 @@ def _render_option_sets_png(
             if any((b - a) * scale < 90 for a, b in zip(bounds, bounds[1:], strict=False)):
                 center, scale = _axis_window(bounds)
         cy = 135 if reverse else 185 + index * 250
+        if not option and empty_label:
+            label(str(index + 1), 44, cy - 12)
+            label(NO_SOLUTIONS_TEXT, 640, cy - 26, endpoint=True)
+            continue
         # Each panel uses a linear axis; a shared scale is preferred.
         line(100, cy, 1180, cy, ink, 1)
         line(100, cy, 115, cy - 8, ink, 1)

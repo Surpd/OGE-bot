@@ -1,20 +1,61 @@
-"""Opt-in authored variants for checked curriculum practice."""
+"""Versioned curriculum variants and their snapshot builders."""
 
 from collections.abc import Callable, Collection
 from functools import partial
 
-from app.math.equations import K3_PRACTICE_VERSION, L4A_EXAM_VERSION
-from app.math.formulas import R005, R005_EXAM_VERSION, R010, R010_PRACTICE_VERSION
-from app.math.generator import FRACTION_ADDITION_PRACTICE_VERSION, UNIT_SUM_EXAM_VERSION
+from app.math.equations import EQUATION_EXAM_VERSION, K3_PRACTICE_VERSION, L4A_EXAM_VERSION
+from app.math.formulas import (
+    R002,
+    R002_EXAM_VERSION,
+    R004,
+    R004_EXAM_VERSION,
+    R005,
+    R005_BANK_VERSION,
+    R005_EXAM_VERSION,
+    R010,
+    R010_PRACTICE_VERSION,
+    R014,
+    R014_EXAM_VERSION,
+)
+from app.math.generator import (
+    ARITHMETIC_EXAM_CONTENT_VERSION,
+    FRACTION_ADDITION_PRACTICE_VERSION,
+    UNIT_SUM_EXAM_VERSION,
+)
 from app.math.numbers import (
     FRAC_INTERVAL_FAMILY,
     FRAC_INTERVAL_PRACTICE_VERSION,
     ROOT_BOUNDS_EXAM_VERSION,
     ROOT_BOUNDS_FAMILY,
 )
-from app.math.oge07_graph import N02_EXAM_VERSION, N02_FAMILY
+from app.math.oge07_graph import (
+    N02_EXAM_VERSION,
+    N02_FAMILY,
+    N03_EXAM_VERSION,
+    N03_FAMILY,
+    N05_EXAM_VERSION,
+    N05_FAMILY,
+)
 from app.math.oge07_scheduler import build_task7_candidate_batch
-from app.math.oge8 import BINOMIAL_SQUARE_PRACTICE_VERSION, R08
+from app.math.oge8 import (
+    BINOMIAL_SQUARE_EXAM_VERSION,
+    BINOMIAL_SQUARE_PRACTICE_VERSION,
+    EVEN_POWER_EXAM_VERSION,
+    LITERAL_POWERS_EXAM_VERSION,
+    LITERAL_ROOT_EXAM_VERSION,
+    PERFECT_SQUARE_EXAM_VERSION,
+    POWER_SUBSTITUTION_EXAM_VERSION,
+    R04,
+    R07,
+    R08,
+    R09,
+    R10,
+    R11,
+    R12,
+    R13,
+    RADICAL_DISTRIBUTION_EXAM_VERSION,
+    ROOT_SQUARE_QUOTIENT_EXAM_VERSION,
+)
 from app.math.oge8_scheduler import build_task8_candidate_batch
 from app.math.oge9_scheduler import build_task9_candidate_batch
 from app.math.oge10_scheduler import build_task10_candidate_batch
@@ -22,11 +63,15 @@ from app.math.oge11 import (
     LINE_MATCH_EXAM_VERSION,
     LINE_RELATION_FAMILY,
     LINE_RELATION_PRACTICE_VERSION,
+    ROOT_MATCH_EXAM_VERSION,
+    ROOT_MATCH_FAMILY,
 )
 from app.math.oge11_scheduler import build_task11_candidate_batch
 from app.math.oge12_scheduler import build_task12_candidate_batch
 from app.math.oge14_scheduler import build_task14_candidate_batch
 from app.math.oge15_complete import AREA_REARRANGEMENT_FAMILY, AREA_REARRANGEMENT_PRACTICE_VERSION
+from app.math.oge15_complete import EXAM_BANK_FAMILIES as TRIANGLE_BANK_FAMILIES
+from app.math.oge15_complete import EXAM_BANK_VERSION as TRIANGLE_BANK_VERSION
 from app.math.oge15_complete import EXAM_VARIANT_FAMILIES as TRIANGLE_VARIANT_FAMILIES
 from app.math.oge15_complete import EXAM_VARIANTS_VERSION as TRIANGLE_VARIANTS_VERSION
 from app.math.oge15_scheduler import build_task15_candidate_batch
@@ -37,11 +82,24 @@ from app.math.oge18 import PRACTICE_GENERATOR_VERSION as OGE18_PRACTICE_VERSION
 from app.math.oge18_scheduler import build_task18_candidate_batch
 from app.math.oge19 import PRACTICE_GENERATOR_VERSION as OGE19_PRACTICE_VERSION
 from app.math.oge19_scheduler import FAMILY_THEMES, build_task19_candidate_batch
-from app.math.probability import COMPLEMENT, COMPLEMENT_PRACTICE_VERSION
-from app.math.progressions import A10
+from app.math.probability import (
+    COMPLEMENT,
+    COMPLEMENT_PRACTICE_VERSION,
+    INDEPENDENT_TRIAL_FINGERPRINT_PREFIX,
+    INDEPENDENT_TRIAL_VARIANT_COUNT,
+    INDEPENDENT_TRIALS,
+    INDEPENDENT_TRIALS_VERSION,
+)
+from app.math.progressions import A04, A10, A11
+from app.math.progressions import EXAM_BANK_VERSION as PROGRESSION_BANK_VERSION
 from app.math.progressions import EXAM_VARIANT_FAMILIES as PROGRESSION_VARIANT_FAMILIES
 from app.math.progressions import EXAM_VARIANTS_VERSION as PROGRESSION_VARIANTS_VERSION
 from app.math.progressions import PRACTICE_GENERATOR_VERSION as OGE14_PRACTICE_VERSION
+from app.math.registry import (
+    FRACTION_SUBTRACTION_FAMILY,
+    MIXED_NOTATION_FAMILY,
+    PARENTHESIZED_FRACTIONS_FAMILY,
+)
 from app.math.scheduler import build_candidate_batch
 
 _Candidates = Callable[[dict[str, object], int], list[dict[str, object]]]
@@ -90,7 +148,8 @@ _AUTHORED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
         family: (
             OGE19_PRACTICE_VERSION,
             partial(
-                build_task19_candidate_batch, enabled_families=(family,),
+                build_task19_candidate_batch,
+                enabled_families=(family,),
                 generator_version=OGE19_PRACTICE_VERSION,
             ),
         )
@@ -100,6 +159,21 @@ _AUTHORED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
 
 
 _VERIFIED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
+    **{
+        family: (
+            ARITHMETIC_EXAM_CONTENT_VERSION,
+            partial(
+                build_candidate_batch,
+                exam_content=True,
+                family_ids=(family,),
+            ),
+        )
+        for family in (
+            FRACTION_SUBTRACTION_FAMILY,
+            MIXED_NOTATION_FAMILY,
+            PARENTHESIZED_FRACTIONS_FAMILY,
+        )
+    },
     "OGE06-F003-UNIT-SUM": (
         UNIT_SUM_EXAM_VERSION,
         partial(build_candidate_batch, unit_sum_version=UNIT_SUM_EXAM_VERSION),
@@ -111,12 +185,80 @@ _VERIFIED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
     N02_FAMILY: (
         N02_EXAM_VERSION,
         partial(
-            build_task7_candidate_batch, family_ids=(N02_FAMILY,), n02_version=N02_EXAM_VERSION,
+            build_task7_candidate_batch,
+            family_ids=(N02_FAMILY,),
+            n02_version=N02_EXAM_VERSION,
+        ),
+    ),
+    N03_FAMILY: (
+        N03_EXAM_VERSION,
+        partial(
+            build_task7_candidate_batch, family_ids=(N03_FAMILY,), n03_version=N03_EXAM_VERSION
+        ),
+    ),
+    N05_FAMILY: (
+        N05_EXAM_VERSION,
+        partial(
+            build_task7_candidate_batch, family_ids=(N05_FAMILY,), n05_version=N05_EXAM_VERSION
+        ),
+    ),
+    R04: (
+        EVEN_POWER_EXAM_VERSION,
+        partial(build_task8_candidate_batch, r04_version=EVEN_POWER_EXAM_VERSION),
+    ),
+    R07: (
+        RADICAL_DISTRIBUTION_EXAM_VERSION,
+        partial(
+            build_task8_candidate_batch,
+            family_ids=(R07,),
+            r07_version=RADICAL_DISTRIBUTION_EXAM_VERSION,
+        ),
+    ),
+    R08: (
+        BINOMIAL_SQUARE_EXAM_VERSION,
+        partial(build_task8_candidate_batch, r08_version=BINOMIAL_SQUARE_EXAM_VERSION),
+    ),
+    R09: (
+        ROOT_SQUARE_QUOTIENT_EXAM_VERSION,
+        partial(build_task8_candidate_batch, r09_version=ROOT_SQUARE_QUOTIENT_EXAM_VERSION),
+    ),
+    R10: (
+        LITERAL_POWERS_EXAM_VERSION,
+        partial(
+            build_task8_candidate_batch, family_ids=(R10,), r10_version=LITERAL_POWERS_EXAM_VERSION
+        ),
+    ),
+    R11: (
+        POWER_SUBSTITUTION_EXAM_VERSION,
+        partial(
+            build_task8_candidate_batch, family_ids=(R11,),
+            r11_version=POWER_SUBSTITUTION_EXAM_VERSION,
+        ),
+    ),
+    R12: (
+        PERFECT_SQUARE_EXAM_VERSION,
+        partial(
+            build_task8_candidate_batch, family_ids=(R12,), r12_version=PERFECT_SQUARE_EXAM_VERSION
+        ),
+    ),
+    R13: (
+        LITERAL_ROOT_EXAM_VERSION,
+        partial(build_task8_candidate_batch, r13_version=LITERAL_ROOT_EXAM_VERSION),
+    ),
+    **dict.fromkeys(
+        ("OGE09-L1", "OGE09-K2"),
+        (
+            EQUATION_EXAM_VERSION,
+            partial(build_task9_candidate_batch, bank_version=EQUATION_EXAM_VERSION),
         ),
     ),
     "OGE09-L4A": (
         L4A_EXAM_VERSION,
         partial(build_task9_candidate_batch, l4a_version=L4A_EXAM_VERSION),
+    ),
+    INDEPENDENT_TRIALS: (
+        INDEPENDENT_TRIALS_VERSION,
+        partial(build_task10_candidate_batch, enabled_families=(INDEPENDENT_TRIALS,)),
     ),
     COMPLEMENT: (
         COMPLEMENT_PRACTICE_VERSION,
@@ -126,9 +268,25 @@ _VERIFIED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
         LINE_MATCH_EXAM_VERSION,
         partial(build_task11_candidate_batch, f06_version=LINE_MATCH_EXAM_VERSION),
     ),
+    ROOT_MATCH_FAMILY: (
+        ROOT_MATCH_EXAM_VERSION,
+        partial(build_task11_candidate_batch, enabled_families=(ROOT_MATCH_FAMILY,)),
+    ),
+    R002: (
+        R002_EXAM_VERSION,
+        partial(build_task12_candidate_batch, r002_version=R002_EXAM_VERSION),
+    ),
+    R004: (
+        R004_EXAM_VERSION,
+        partial(build_task12_candidate_batch, r004_version=R004_EXAM_VERSION),
+    ),
     R005: (
-        R005_EXAM_VERSION,
-        partial(build_task12_candidate_batch, r005_version=R005_EXAM_VERSION),
+        R005_BANK_VERSION,
+        partial(build_task12_candidate_batch, r005_version=R005_BANK_VERSION),
+    ),
+    R014: (
+        R014_EXAM_VERSION,
+        partial(build_task12_candidate_batch, r014_version=R014_EXAM_VERSION),
     ),
     **dict.fromkeys(
         PROGRESSION_VARIANT_FAMILIES,
@@ -141,13 +299,54 @@ _VERIFIED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
         family: (
             TRIANGLE_VARIANTS_VERSION,
             partial(
-                build_task15_candidate_batch, enabled_families=(family,),
+                build_task15_candidate_batch,
+                enabled_families=(family,),
                 exam_version=TRIANGLE_VARIANTS_VERSION,
             ),
         )
         for family in TRIANGLE_VARIANT_FAMILIES
     },
+    **{
+        family: (
+            PROGRESSION_BANK_VERSION,
+            partial(
+                build_task14_candidate_batch,
+                family_ids=(family,),
+                generator_version=PROGRESSION_BANK_VERSION,
+            ),
+        )
+        for family in (A04, A11)
+    },
+    **{
+        family: (
+            TRIANGLE_BANK_VERSION,
+            partial(
+                build_task15_candidate_batch,
+                enabled_families=(family,),
+                bank_version=TRIANGLE_BANK_VERSION,
+            ),
+        )
+        for family in TRIANGLE_BANK_FAMILIES
+    },
 }
+
+_OLDER_VERIFIED_VARIANTS: dict[tuple[str, str], _Candidates] = {
+    (R005, R005_EXAM_VERSION): partial(
+        build_task12_candidate_batch, r005_version=R005_EXAM_VERSION
+    ),
+}
+
+
+def finite_trial_reuse_history(family: str, seen: list[str]) -> list[str] | None:
+    """On a complete cycle, release just the oldest independent-trials condition."""
+    if family != INDEPENDENT_TRIALS:
+        return None
+    used = list(
+        dict.fromkeys(fp for fp in seen if fp.startswith(INDEPENDENT_TRIAL_FINGERPRINT_PREFIX))
+    )
+    if len(used) != INDEPENDENT_TRIAL_VARIANT_COUNT:
+        return None
+    return used[1:]
 
 
 def verified_versions(families: Collection[str]) -> dict[str, str]:
@@ -159,7 +358,10 @@ def authored_versions(families: Collection[str]) -> dict[str, str]:
 
 
 def authored_snapshot(
-    family: str, seed: int, version: str, seen: list[str],
+    family: str,
+    seed: int,
+    version: str,
+    seen: list[str],
 ) -> dict[str, object] | None:
     spec = _AUTHORED_VARIANTS.get(family)
     if spec is None or spec[0] != version:
@@ -168,16 +370,26 @@ def authored_snapshot(
 
 
 def scoped_snapshot(
-    family: str, seed: int, version: str, seen: list[str],
+    family: str,
+    seed: int,
+    version: str,
+    seen: list[str],
 ) -> dict[str, object] | None:
     spec = _VERIFIED_VARIANTS.get(family)
     if spec is not None and spec[0] == version:
         return _versioned_snapshot(family, seed, version, seen, spec[1])
+    older = _OLDER_VERIFIED_VARIANTS.get((family, version))
+    if older is not None:
+        return _versioned_snapshot(family, seed, version, seen, older)
     return authored_snapshot(family, seed, version, seen)
 
 
 def _versioned_snapshot(
-    family: str, seed: int, version: str, seen: list[str], build: _Candidates,
+    family: str,
+    seed: int,
+    version: str,
+    seen: list[str],
+    build: _Candidates,
 ) -> dict[str, object] | None:
     state: dict[str, object] = {
         "selected_family_id": family,

@@ -15,10 +15,15 @@ from app.math.oge15_complete import (
     ALL_FAMILIES,
     AREA_REARRANGEMENT_FAMILY,
     AREA_REARRANGEMENT_PRACTICE_VERSION,
+    EXAM_BANK_FAMILIES,
+    EXAM_BANK_SOURCES,
+    EXAM_BANK_VERSION,
     EXAM_VARIANT_FAMILIES,
     EXAM_VARIANTS_VERSION,
+    MEDIAN_MIDPOINT_FAMILY,
     area_rearrangement_content,
     audit_area_rearrangement,
+    bank_parameters,
 )
 from app.math.oge15_oracle import answer
 
@@ -182,7 +187,11 @@ def generate(
         return _generate_v1(family_id, seed, generator_version)
     from app.math.oge15_complete import SOURCE_IDS, VERSION, content_key, number, parameters
     from app.math.oge15_complete import content as complete_content
-    from app.math.oge15_coordinate_oracle import audit_exam_variant_condition, validate
+    from app.math.oge15_coordinate_oracle import (
+        audit_bank_condition,
+        audit_exam_variant_condition,
+        validate,
+    )
     from app.math.oge15_geometry import construct
     from app.math.oge15_render import VERSION as RENDERER_VERSION
     from app.math.oge15_render import VERSION_V2, render
@@ -194,8 +203,10 @@ def generate(
     exam_variants = (
         generator_version == EXAM_VARIANTS_VERSION and family_id in EXAM_VARIANT_FAMILIES
     )
+    bank = generator_version == EXAM_BANK_VERSION and family_id in EXAM_BANK_FAMILIES
     if (
-        (generator_version != VERSION and not (practice or exam_variants))
+        (generator_version != VERSION and not (practice or exam_variants or bank))
+        or (family_id == MEDIAN_MIDPOINT_FAMILY and not bank)
         or type(seed) is not int
         or not 0 <= seed < 2**63
     ):
@@ -203,7 +214,7 @@ def generate(
     n = number(family_id)
     if n == 1 and renderer_version is not None:
         raise ValueError("Text-only triangle has no renderer")
-    p = parameters(n, seed)
+    p = bank_parameters(n, seed) if bank else parameters(n, seed)
     new_exam_shape = (
         exam_variants
         and random.Random(f"{generator_version}:{family_id}:{seed}").randrange(2) == 1
@@ -219,6 +230,8 @@ def generate(
         text, hints, solution, value = complete_content(n, p)
         if new_exam_shape:
             audit_exam_variant_condition(n, p, text)
+        if bank and audit_bank_condition(n, p, text) != value:
+            raise ValueError("Visible triangle exam answer differs from the model")
         target = "area"
         visible_area = value
     scene = construct(n, p)
@@ -237,6 +250,8 @@ def generate(
         source = "348419"
     if n == 15:
         source = ("356089", "356079", "356099")[p[2]]
+    if n == 16 and len(p) == 3:
+        source = "FIPI-2026-DEMO-15" if p[2] == 1 else "FIPI-2027-TRAINER-15-196"
     snapshot = {
         "problem_id": str(uuid5(NAMESPACE_URL, f"{family_id}:{seed}:{generator_version}")),
         "family_id": family_id,
@@ -256,7 +271,7 @@ def generate(
         ).hexdigest(),
         "provenance": {
             "task_id": source,
-            "url": f"https://math-oge.sdamgia.ru/problem?id={source}",
+            "url": EXAM_BANK_SOURCES.get(source, f"https://math-oge.sdamgia.ru/problem?id={source}"),
             "kind": "generated_analogue",
         },
     }
@@ -276,7 +291,7 @@ def generate(
         if selected not in (RENDERER_VERSION, current):
             raise ValueError("Unsupported triangle renderer")
         png = render(scene, selected)
-        if practice:
+        if practice or bank:
             from app.math.oge15_render import audit
 
             audit(png, scene, version=selected, expected_png=png)

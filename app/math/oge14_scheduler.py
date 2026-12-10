@@ -5,6 +5,8 @@ import random
 from app.math.progressions import (
     A10,
     ENABLED_FAMILIES,
+    EXAM_BANK_FAMILIES,
+    EXAM_BANK_VERSION,
     EXAM_VARIANT_FAMILIES,
     EXAM_VARIANTS_VERSION,
     GENERATOR_VERSION,
@@ -28,6 +30,7 @@ def _deck(
 
 def build_task14_candidate_batch(
     state: dict[str, object], seed: int, *, generator_version: str = GENERATOR_VERSION,
+    family_ids: tuple[str, ...] | None = None,
 ) -> list[dict[str, object]]:
     if generator_version == GENERATOR_VERSION:
         families = ENABLED_FAMILIES
@@ -35,8 +38,12 @@ def build_task14_candidate_batch(
         families = (A10,)
     elif generator_version == EXAM_VARIANTS_VERSION:
         families = EXAM_VARIANT_FAMILIES
+    elif generator_version == EXAM_BANK_VERSION:
+        families = EXAM_BANK_FAMILIES
     else:
         raise ValueError("Unsupported generator version")
+    if family_ids is not None:
+        families = tuple(family for family in families if family in family_ids)
     stored = state.get("family_queue")
     if (
         isinstance(stored, list)

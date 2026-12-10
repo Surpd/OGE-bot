@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import random
 import re
 from dataclasses import dataclass, replace
@@ -23,12 +24,15 @@ LEGACY_GENERATOR_VERSION = "0.2.0"
 GENERATOR_VERSION = "0.2.1"
 LINE_RELATION_PRACTICE_VERSION = "0.3.0"
 LINE_MATCH_EXAM_VERSION = "0.4.0"
+ROOT_MATCH_EXAM_VERSION = "0.5.0"
+ROOT_MATCH_FAMILY = "OGE11-F10"
 LINE_RELATION_FAMILY = "OGE11-F06"
 RENDERER_VERSION = "0.3.0"
 POLICY_ID = "oge11.three-digit-bijection"
 POLICY_VERSION = "1"
 FAMILIES = tuple(f"OGE11-F{i:02d}" for i in range(1, 9))
 ENABLED_FAMILIES: tuple[str, ...] = FAMILIES
+EXAM_FAMILIES = (*ENABLED_FAMILIES, ROOT_MATCH_FAMILY)
 REFERENCE_IDS = {
     "OGE11-F01": ("339085", "349265"),
     "OGE11-F02": ("FIPI-DEMO-2027-11", "340583"),
@@ -38,6 +42,7 @@ REFERENCE_IDS = {
     "OGE11-F06": ("350104", "350202"),
     "OGE11-F07": ("340835",),
     "OGE11-F08": ("341668",),
+    ROOT_MATCH_FAMILY: ("369732", "369800"),
 }
 MAX_CANDIDATES = 1200
 _LETTERS = ("А", "Б", "В")
@@ -60,6 +65,9 @@ _VISIBLE_TASK_CONTRACTS = {
         "Соотнесите графики А, Б, В с формулами из списка 1, 2, 3:",
     ),
     "OGE11-F08": ("formula_letters", "Соотнесите формулы А, Б, В с графиками 1, 2, 3:"),
+    ROOT_MATCH_FAMILY: (
+        "formula_options", "Соотнесите графики А, Б, В с формулами из списка 1, 2, 3:"
+    ),
 }
 
 _EXPECTED_HINTS = {
@@ -91,6 +99,10 @@ _EXPECTED_HINTS = {
         "Горизонтальный график задаёт постоянную функцию.",
         "Сопоставьте графики А, Б, В с формулами 1, 2, 3.",
     ),
+    ROOT_MATCH_FAMILY: (
+        "Проверьте, где начинается кривая y=√x и в какой четверти она лежит.",
+        "Различите прямую и параболу, затем запишите номера формул по порядку А, Б, В.",
+    ),
     "OGE11-F08": (
         "У y=q/x ветви лежат в I и III четвертях при q>0, во II и IV при q<0.",
         "Сравните четверти и контрольные точки, затем сопоставьте формулы "
@@ -116,6 +128,11 @@ class Graph:
             if x == 0:
                 raise ValueError("inverse function is undefined at x=0")
             return q / x
+        if self.kind == "sqrt":
+            if x < 0:
+                raise ValueError("square root is undefined for negative x")
+            # Approximation is used only to position raster pixels.
+            return Fraction(math.sqrt(x)).limit_denominator(10_000)
         if self.kind == "constant":
             (c,) = self.coefficients
             return c
@@ -128,7 +145,10 @@ class Graph:
             return f"y={_term(k, 'x')}{offset}"
         if self.kind == "quadratic":
             a, b, c = self.coefficients
-            return f"y={_term(a, 'x²')}{_signed(b, 'x')}{_signed(c)}"
+            linear = "" if omit_zero_offset and not b else _signed(b, "x")
+            return f"y={_term(a, 'x²')}{linear}{_signed(c)}"
+        if self.kind == "sqrt":
+            return "y=√x"
         if self.kind == "inverse":
             (q,) = self.coefficients
             if q.denominator == 1:
@@ -199,6 +219,8 @@ class Oge11Problem:
                 reference_ids=[_LINE_MATCH_SOURCES[self.answer_kind]],
                 content_provenance="source_analogue",
             )
+        if self.family_id == ROOT_MATCH_FAMILY:
+            snapshot["content_provenance"] = "source_analogue"
         return snapshot
 
 
@@ -237,6 +259,8 @@ def _inverse(q: int | Fraction) -> Graph:
 def _parse_formula(text: str) -> Graph:
     """Independent parser for the exact short formula language shown in captions."""
     source = text.replace(" ", "").replace("−", "-")
+    if source == "y=√x":
+        return Graph("sqrt", ())
     match = re.fullmatch(r"y=([+-]?(?:\d+(?:/\d+)?)?)x([+-]\d+(?:/\d+)?)?", source)
     if match:
         coefficient = match[1]
@@ -247,18 +271,13 @@ def _parse_formula(text: str) -> Graph:
         )
         return _linear(k, Fraction(match[2] or 0))
     match = re.fullmatch(
-        r"y=([+-]?(?:\d+(?:/\d+)?)?)x²([+-]?(?:\d+(?:/\d+)?)?)x([+-]\d+(?:/\d+)?)", source
+        r"y=([+-]?(?:\d+(?:/\d+)?)?)x²(?:([+-](?:\d+(?:/\d+)?)?)x)?([+-]\d+(?:/\d+)?)",
+        source,
     )
     if match:
         a_text, b_text, c_text = match.groups()
         a = Fraction(-1 if a_text == "-" else 1) if a_text in {"", "+", "-"} else Fraction(a_text)
-        b = (
-            Fraction(-1 if b_text == "-" else 1)
-            if b_text in {"", "+", "-"}
-            else (
-                Fraction(-1 if b_text == "-" else 1) if b_text in {"+", "-"} else Fraction(b_text)
-            )
-        )
+        b = Fraction(-1 if b_text == "-" else 1) if b_text in {"+", "-"} else Fraction(b_text or 0)
         return _quadratic(a, b, Fraction(c_text))
     match = re.fullmatch(r"y=([+-]?\d+(?:/\d+)?)/x", source)
     if match:
@@ -302,6 +321,13 @@ def _random_graph(
             lambda: _inverse(rng.choice((-9, -6, -4, -2, -1, 1, 2, 4, 6, 9))),
         )
         return constructors[index]()
+    if family_id == ROOT_MATCH_FAMILY:
+        if index == 0:
+            return Graph("sqrt", ())
+        if index == 1:
+            slope = rng.choice((-3, -2, -1, Fraction(-1, 2), Fraction(1, 2), 1, 2, 3))
+            return _linear(slope, rng.randint(-4, 4))
+        return _quadratic(rng.choice((-2, -1, 1, 2)), 0, rng.choice((-4, -3, -2, -1, 1, 2, 3, 4)))
     if family_id == "OGE11-F03":
         signs = sign_pairs or rng.sample(((-1, -1), (-1, 1), (1, -1), (1, 1)), 3)
         ksign, bsign = signs[index]
@@ -374,7 +400,7 @@ def _format_condition(
         index: graph.formula(omit_zero_offset=omit_zero_offset)
         for index, graph in enumerate(graphs)
     }
-    if answer_kind == "formula_options" or family in {"OGE11-F02", "OGE11-F07"}:
+    if answer_kind == "formula_options" or family in {"OGE11-F02", "OGE11-F07", ROOT_MATCH_FAMILY}:
         numbered = tuple(formula_map[index] for index in order)
         return (
             "Соотнесите графики А, Б, В с формулами из списка 1, 2, 3:\n"
@@ -404,6 +430,8 @@ def _expected_hints(family_id: str, answer_kind: str) -> tuple[str, str]:
 
 
 def supports_generator_version(family_id: str, generator_version: str) -> bool:
+    if family_id == ROOT_MATCH_FAMILY:
+        return generator_version == ROOT_MATCH_EXAM_VERSION
     return generator_version in {LEGACY_GENERATOR_VERSION, GENERATOR_VERSION} or (
         family_id == LINE_RELATION_FAMILY
         and generator_version in {LINE_RELATION_PRACTICE_VERSION, LINE_MATCH_EXAM_VERSION}
@@ -476,13 +504,16 @@ def _generate_candidate(
     generator_version: str,
     retry_seed: int,
 ) -> Oge11Problem:
-    if family_id not in FAMILIES:
+    if family_id not in EXAM_FAMILIES:
         raise ValueError(f"Unknown task-11 family: {family_id}")
     if not supports_generator_version(family_id, generator_version):
         raise ValueError(f"Unsupported generator version: {generator_version}")
     practice = generator_version == LINE_RELATION_PRACTICE_VERSION
     exam_lines = generator_version == LINE_MATCH_EXAM_VERSION
-    stream_version = generator_version if practice or exam_lines else LEGACY_GENERATOR_VERSION
+    root_match = family_id == ROOT_MATCH_FAMILY
+    stream_version = (
+        generator_version if practice or exam_lines or root_match else LEGACY_GENERATOR_VERSION
+    )
     rng = random.Random(f"{family_id}|{seed}|{retry_seed}|{stream_version}")
     orientation = _exam_line_orientation(seed) if exam_lines else None
     if orientation is not None:
@@ -520,7 +551,7 @@ def _generate_candidate(
         graphs,
         cast(tuple[int, int, int], tuple(formula_order)),
         orientation,
-        omit_zero_offset=exam_lines,
+        omit_zero_offset=exam_lines or root_match,
     )
     graph_side_ids = cast(tuple[int, int, int], tuple(graph_order))
     if family_id == "OGE11-F04":
@@ -544,7 +575,7 @@ def _generate_candidate(
     code = "".join(str(item) for item in mappings)
     graph_labels = (
         ("А", "Б", "В")
-        if family_id in {"OGE11-F02", "OGE11-F03", "OGE11-F07"}
+        if family_id in {"OGE11-F02", "OGE11-F03", "OGE11-F07", ROOT_MATCH_FAMILY}
         or (family_id == "OGE11-F06" and answer_kind == "formula_options")
         else ("1", "2", "3")
     )
@@ -586,8 +617,12 @@ def _generate_candidate(
     )
 
 
-def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSION) -> Oge11Problem:
+def generate(family_id: str, seed: int, generator_version: str | None = None) -> Oge11Problem:
     """Generate a deterministic candidate and fail closed after bounded visual rejection."""
+    if generator_version is None:
+        generator_version = (
+            ROOT_MATCH_EXAM_VERSION if family_id == ROOT_MATCH_FAMILY else GENERATOR_VERSION
+        )
     last_reason = "unknown rejection"
     for retry_seed in range(64):
         problem = _generate_candidate(family_id, seed, generator_version, retry_seed)
@@ -690,6 +725,11 @@ def from_snapshot(value: dict[str, object], *, audit_raster: bool = True) -> Oge
         or value.get("reference_ids") != [_LINE_MATCH_SOURCES[_exam_line_orientation(result.seed)]]
     ):
         raise ValueError("invalid task-11 source provenance")
+    if result.family_id == ROOT_MATCH_FAMILY and (
+        value.get("content_provenance") != "source_analogue"
+        or value.get("reference_ids") != list(REFERENCE_IDS[ROOT_MATCH_FAMILY])
+    ):
+        raise ValueError("invalid task-11 square-root source provenance")
     valid, reason = verify(result, audit_raster=audit_raster)
     if not valid:
         raise ValueError(f"invalid task-11 snapshot: {reason}")
@@ -709,6 +749,11 @@ def graph_solution(
             reason = (
                 f"Прямая {direction}. При x = 0 ордината равна {_fraction_text(b)}. "
                 f"При увеличении x на 1 изменение y равно {_fraction_text(k)}."
+            )
+        elif graph.kind == "sqrt":
+            reason = (
+                "График начинается в точке (0; 0), проходит через (1; 1) и (4; 2). "
+                "Отрицательных x в области определения нет."
             )
         elif graph.kind == "constant":
             reason = (
@@ -842,7 +887,7 @@ def _audit_solution(problem: Oge11Problem) -> bool:
 
 def verify(problem: Oge11Problem, *, audit_raster: bool = True) -> tuple[bool, str]:
     """Independent semantic and raster audit; returns a stable failure category."""
-    if problem.family_id not in FAMILIES:
+    if problem.family_id not in EXAM_FAMILIES:
         return False, "unknown family"
     if not supports_generator_version(problem.family_id, problem.generator_version):
         return False, "unsupported generator version"
@@ -865,7 +910,7 @@ def verify(problem: Oge11Problem, *, audit_raster: bool = True) -> tuple[bool, s
             )
         expected_graph_labels = (
             ("А", "Б", "В")
-            if problem.family_id in {"OGE11-F02", "OGE11-F03", "OGE11-F07"}
+            if problem.family_id in {"OGE11-F02", "OGE11-F03", "OGE11-F07", ROOT_MATCH_FAMILY}
             or (problem.family_id == "OGE11-F06" and problem.answer_kind == "formula_options")
             else ("1", "2", "3")
         )
@@ -880,6 +925,17 @@ def verify(problem: Oge11Problem, *, audit_raster: bool = True) -> tuple[bool, s
         if problem.hints != _expected_hints(problem.family_id, problem.answer_kind):
             return False, "hints do not match family model"
         _validate_graphs(problem.graphs)
+        root_match = problem.family_id == ROOT_MATCH_FAMILY
+        if root_match and (
+            tuple(graph.kind for graph in problem.graphs) != ("sqrt", "linear", "quadratic")
+            or problem.graphs[0].coefficients
+            or len(problem.graphs[1].coefficients) != 2
+            or not problem.graphs[1].coefficients[0]
+            or len(problem.graphs[2].coefficients) != 3
+            or problem.graphs[2].coefficients[1]
+            or not problem.graphs[2].coefficients[2]
+        ):
+            return False, "graphs differ from the documented square-root matching structure"
         practice = problem.generator_version == LINE_RELATION_PRACTICE_VERSION
         if practice and not _audit_practice_line_relations(problem.graphs):
             return False, "line relations differ from practice contract"
@@ -923,7 +979,7 @@ def verify(problem: Oge11Problem, *, audit_raster: bool = True) -> tuple[bool, s
             ):
                 return False, "visible formula differs from model"
             if tuple(
-                formula.formula(omit_zero_offset=exam_lines) for formula in parsed
+                formula.formula(omit_zero_offset=exam_lines or root_match) for formula in parsed
             ) != problem.options:
                 return False, "visible formula options differ from stored options"
         elif problem.answer_kind == "signs":

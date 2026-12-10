@@ -14,8 +14,11 @@ from typing import cast
 from uuid import NAMESPACE_URL, uuid5
 
 from app.math.inequalities import (
+    EXAM_BANK_REFERENCES,
+    EXAM_BANK_VERSION,
     EXAM_PRACTICE_REFERENCES,
-    EXAM_PRACTICE_VERSION,
+    EXAM_VERSIONS,
+    NO_SOLUTIONS_TEXT,
     POLICY,
     PRACTICE_GENERATOR_VERSION,
     InequalityProblem,
@@ -33,7 +36,9 @@ from app.math.inequalities import (
 
 RELATIONS = ("<", "<=", ">", ">=")
 REVERSE = "OGE13-Q05"
+DISJOINT = "OGE13-S04"
 REVERSE_PROMPT = "Какое неравенство имеет множество решений, изображённое на рисунке?"
+EXAM_REVERSE_PROMPT = "Укажите неравенство, решение которого изображено на рисунке."
 REVERSED = dict(zip(RELATIONS, (">", ">=", "<", "<="), strict=True))
 Polynomial = tuple[Fraction, Fraction, Fraction]
 
@@ -193,6 +198,63 @@ _EXAM_RADII = tuple(
 )
 
 
+def _exam_reverse(rng: random.Random) -> tuple[Quadratic, list[Quadratic]]:
+    radius = rng.randint(1, 16)
+    root = rng.choice((-radius, radius))
+    common = Quadratic(
+        _poly_text(1, -root, 0), "0", "<", 1, tuple(sorted((Fraction(), Fraction(root)))),
+        "common_factor",
+    )
+    symmetric = Quadratic(
+        _poly_text(1, 0, -radius**2), "0", "<", 1, (Fraction(-radius), Fraction(radius)),
+        "exam_difference_of_squares",
+    )
+    positive = Quadratic(
+        _poly_text(1, 0, radius**2), "0", "<", 1, (), "negative_discriminant",
+    )
+    first, second = rng.choice(((common, symmetric), (symmetric, common), (symmetric, positive)))
+    relation = rng.choice(RELATIONS)
+    opposite = (">" if relation.startswith("<") else "<") + relation[1:]
+    correct = Quadratic(first.left, "0", relation, 1, first.roots, first.structure)
+    choices = [
+        correct,
+        Quadratic(first.left, "0", opposite, 1, first.roots, first.structure),
+        Quadratic(second.left, "0", relation, 1, second.roots, second.structure),
+        Quadratic(second.left, "0", opposite, 1, second.roots, second.structure),
+    ]
+    rng.shuffle(choices)
+    return correct, choices
+
+
+def _audit_exam_reverse(texts: list[str], correct: str, structure: str) -> None:
+    polynomial, relation = _parse_row(correct)
+    a, b, c = polynomial
+    radius = abs(b) if b else Fraction(isqrt(int(abs(c))))
+    if (
+        a != 1 or radius.denominator != 1 or not 1 <= radius <= 16
+        or (bool(b) and (c or structure != "common_factor"))
+        or (not b and (c != -radius**2 or structure != "exam_difference_of_squares"))
+    ):
+        raise ValueError("Invalid reference-scoped reverse target")
+
+    rows = tuple(_parse_row(text) for text in texts)
+    opposite = (">" if relation.startswith("<") else "<") + relation[1:]
+    if {op for _, op in rows} != {relation, opposite}:
+        raise ValueError("Reverse choices must preserve boundary strictness")
+    alternate = {coefficients for coefficients, _ in rows if coefficients != polynomial}
+    if len(alternate) != 1:
+        raise ValueError("Reverse choices need two candidate polynomials")
+    other_a, other_b, other_c = alternate.pop()
+    if other_a != 1 or (
+        (bool(b) and (other_b != 0 or other_c != -radius**2))
+        or (not b and not (
+            (abs(other_b) == radius and other_c == 0)
+            or (other_b == 0 and other_c == radius**2)
+        ))
+    ):
+        raise ValueError("Invalid reference-scoped reverse distractor")
+
+
 def _audit_exam_complexity(condition: str, family: str, structure: str) -> None:
     coefficients, _ = _parse_row(condition)
     a, b, c = coefficients
@@ -308,6 +370,53 @@ def _linear_design(
     ]
     rng.shuffle(rows)
     return "\n".join(rows), _intersect(_ray(a, first), _ray(b, second)), (a, b), structure
+
+
+def _exam_disjoint_system(rng: random.Random) -> tuple[str, tuple[IntervalSet, ...]]:
+    pair = rng.sample(range(-10, 11), 2)
+    left, right = sorted(map(Fraction, pair))
+    rays = (_ray(left, "<"), _ray(right, ">"))
+    rows = []
+    orientation = rng.choice((-1, 1))
+    for root, relation, sign in ((left, "<", orientation), (right, ">", -orientation)):
+        coefficient = sign * rng.randint(2, 6)
+        constant = Fraction(rng.randint(-12, 12))
+        symbol = REVERSED[relation] if coefficient < 0 else relation
+        rhs = coefficient * root + constant
+        rows.append(f"{_format_ax_plus_b(coefficient, constant)} {symbol} {_display(rhs)}")
+    rng.shuffle(rows)
+    mistaken_merge = rng.choice(((Interval(left, right),), rays))
+    return "\n".join(rows), ((), (rays[0],), (rays[1],), mistaken_merge)
+
+
+def _audit_exam_disjoint(
+    condition: str, structure: str, options: tuple[IntervalSet, ...],
+) -> None:
+    rows = tuple(_parse_row(row) for row in condition.splitlines())
+    if structure != "disjoint" or len(rows) != 2:
+        raise ValueError("Invalid source-scoped system structure")
+
+    rays = []
+    for (a, b, c), relation in rows:
+        if a or b.denominator != 1 or not 2 <= abs(b) <= 6 or relation not in {"<", ">"}:
+            raise ValueError("Expected bounded linear coefficients and strict comparison")
+        root = -c / b
+        if root.denominator != 1 or not -10 <= root <= 10:
+            raise ValueError("Expected integer bounds within manual limits")
+        rays.append(_ray(root, relation if b > 0 else REVERSED[relation]))
+    left, right = sorted(rays, key=lambda ray: ray.left is not None)
+    if left.right is None or right.left is None or left.right >= right.left:
+        raise ValueError("Expected two disjoint opposite rays")
+    interval_between = (Interval(left.right, right.left),)
+    common = {(), (left,), (right,)}
+    if set(options) not in (common | {interval_between}, common | {(left, right)}):
+        raise ValueError("Disjoint-system distractors differ from the visible bounds")
+
+
+def _option_text(option: IntervalSet, family: str, *, exam: bool) -> str:
+    if not option and family == DISJOINT:
+        return NO_SOLUTIONS_TEXT
+    return format_set(option, exact=exam)
 
 
 def independent_solve(condition: str) -> IntervalSet:
@@ -597,7 +706,7 @@ def _steps(
             f"Считываем множество решений с числовой прямой: {format_set(solution)}.",
             "Границы рисунка соответствуют корням. Закрашенные точки включаем.",
             f"Проверяем подходящее неравенство: {choice}.",
-            *_explain_row(choice, structure),
+            *_explain_row(choice, structure, exam=exam),
             f"Получаем множество {format_set(solution)}, совпадающее с рисунком.",
         )
     rows = condition.splitlines()
@@ -668,12 +777,27 @@ def _fingerprint(family_id: str, condition: str, solution: IntervalSet) -> str:
 def generate_practice(
     family_id: str, seed: int, generator_version: str = PRACTICE_GENERATOR_VERSION,
 ) -> InequalityProblem:
-    exam = generator_version == EXAM_PRACTICE_VERSION
-    if exam and family_id not in EXAM_PRACTICE_REFERENCES:
+    exam = generator_version in EXAM_VERSIONS
+    bank = generator_version == EXAM_BANK_VERSION
+    references = EXAM_BANK_REFERENCES if bank else EXAM_PRACTICE_REFERENCES
+    if exam and family_id not in references:
         raise ValueError(f"Unsupported OGE13 exam practice family: {family_id}")
     rng = random.Random(f"oge13:{family_id}:{seed}:{generator_version}")
     family = family_id.rsplit("-", 1)[-1]
-    if family.startswith("Q"):
+    if bank and family_id == REVERSE:
+        model, models = _exam_reverse(rng)
+        condition, solution, roots, structure = (
+            EXAM_REVERSE_PROMPT, _quadratic_set(model), model.roots, model.structure,
+        )
+        choice_texts = [choice.text for choice in models]
+        options = tuple(map(_quadratic_set, models))
+        correct_choice: str | None = model.text
+    elif bank:
+        condition, options = _exam_disjoint_system(rng)
+        solution, roots, structure = (), (), "disjoint"
+        choice_texts = []
+        correct_choice = None
+    elif family.startswith("Q"):
         model = (
             _exam_quadratic(family, rng) if exam
             else _quadratic("Q07" if family_id == REVERSE else family, rng)
@@ -695,7 +819,7 @@ def generate_practice(
                 for relation in relations
             )
             condition = REVERSE_PROMPT
-            correct_choice: str | None = model.text
+            correct_choice = model.text
         else:
             choice_texts = []
             correct_choice = None
@@ -708,10 +832,13 @@ def generate_practice(
         if structure == "negative_discriminant":
             (a, b, _), _ = _parse_row(condition)
             vertex = -b / (2 * a)
-        shuffled = list(_choices(solution, roots, family.startswith("Q"), rng, vertex=vertex))
+        if family_id == DISJOINT:
+            shuffled = list(options)
+        else:
+            shuffled = list(_choices(solution, roots, family.startswith("Q"), rng, vertex=vertex))
         rng.shuffle(shuffled)
         options = tuple(shuffled)
-        choice_texts = [format_set(option, exact=exam) for option in options]
+        choice_texts = [_option_text(option, family_id, exam=exam) for option in options]
     if len(options) != 4 or len(set(options)) != 4:
         raise RuntimeError("Practice options are not mathematically distinct")
     correct = options.index(solution) + 1
@@ -723,14 +850,17 @@ def generate_practice(
         seed,
         generator_version,
         family_id,
-        EXAM_PRACTICE_REFERENCES[family_id] if exam else (),
+        references[family_id] if exam else (),
         condition,
         solution,
         options,
         cast(tuple[str, str, str, str], tuple(choice_texts)),
         cast(
             tuple[str, str, str, str],
-            tuple(_svg(option, i, exact=exam) for i, option in enumerate(options, 1)),
+            tuple(
+                _svg(option, i, exact=exam, empty_label=family_id == DISJOINT)
+                for i, option in enumerate(options, 1)
+            ),
         ),
         cast(tuple[int, int, int, int], display_order),
         correct,
@@ -754,9 +884,12 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
     from app.math.inequalities import PRACTICE_FAMILIES
 
     family, condition = snapshot.get("family_id"), snapshot.get("condition")
-    exam = snapshot.get("generator_version") == EXAM_PRACTICE_VERSION
+    version = snapshot.get("generator_version")
+    exam = version in EXAM_VERSIONS
+    bank = version == EXAM_BANK_VERSION
+    references = EXAM_BANK_REFERENCES if bank else EXAM_PRACTICE_REFERENCES
     if (
-        family not in PRACTICE_FAMILIES
+        family not in (EXAM_BANK_REFERENCES if bank else PRACTICE_FAMILIES)
         or not isinstance(family, str)
         or not isinstance(condition, str)
     ):
@@ -781,11 +914,11 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
     if exam:
         seed = snapshot.get("seed")
         if (
-            family not in EXAM_PRACTICE_REFERENCES or type(seed) is not int
+            family not in references or type(seed) is not int
             or snapshot.get("content_provenance") != "generated_analogue"
             or snapshot.get("choice_layout") != exam_practice_layout(family, seed)
             or snapshot.get("rendering_version") != "svg-line-3"
-            or snapshot.get("reference_ids") != list(EXAM_PRACTICE_REFERENCES[family])
+            or snapshot.get("reference_ids") != list(references[family])
         ):
             raise ValueError("Invalid exam practice provenance or visual layout")
     elif (
@@ -797,12 +930,13 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
     ):
         raise ValueError("Invalid practice provenance or visual layout")
     if family == REVERSE:
-        if condition != REVERSE_PROMPT or tuple(map(_oracle, texts)) != options:
+        prompt = EXAM_REVERSE_PROMPT if bank else REVERSE_PROMPT
+        if condition != prompt or tuple(_oracle(text, exam=exam) for text in texts) != options:
             raise ValueError("Reverse choices do not agree with the visible equations")
         choice = texts[correct - 1]
     elif (
         _oracle(condition, exam=exam) != solution
-        or texts != [format_set(option, exact=exam) for option in options]
+        or texts != [_option_text(option, family, exam=exam) for option in options]
     ):
         raise ValueError("Practice answer does not match the visible condition")
     flags = snapshot.get("special_cases")
@@ -814,7 +948,11 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
     ):
         raise ValueError("Missing practice structure")
     structure = flags[0]
-    if exam:
+    if bank and choice is not None:
+        _audit_exam_reverse(texts, choice, structure)
+    elif bank:
+        _audit_exam_disjoint(condition, structure, options)
+    elif exam:
         _audit_exam_complexity(condition, family, structure)
     order = snapshot.get("display_order")
     if not isinstance(order, list) or sorted(order) != [0, 1, 2, 3] or order[correct - 1] != 0:
@@ -825,7 +963,8 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
         or snapshot.get("answer_policy_id") != POLICY.policy_id
         or snapshot.get("answer_policy_version") != POLICY.version
         or snapshot.get("option_svgs") != [
-            _svg(option, i, exact=exam) for i, option in enumerate(options, 1)
+            _svg(option, i, exact=exam, empty_label=family == DISJOINT)
+            for i, option in enumerate(options, 1)
         ]
         or snapshot.get("solution") != list(steps)
         or snapshot.get("hints") != list(_hints(family, structure))

@@ -19,11 +19,25 @@ WIDTH = 960
 HEIGHT = 260
 LEGACY_SPEC = "oge07-line-v2"
 SPEC_VERSION = "oge07-line-v3"
+DECIMAL_SPEC = "oge07-line-tenths-v1"
 LEGACY_VERSION = "1.1.0"
 GENERATOR_VERSION = "1.2.0"
 N02_EXAM_VERSION = "1.3.0"
 N02_FAMILY = "OGE07-N02"
 _N02_REFERENCES = ("474133",)
+N03_EXAM_VERSION = "1.4.0"
+N03_FAMILY = "OGE07-N03"
+_N03_REFERENCES = ("370464",)
+N05_EXAM_VERSION = "1.5.0"
+N05_FAMILY = "OGE07-N05"
+_N05_REFERENCES = ("480152",)
+_N05_MIDPOINT_REFERENCES = ("317074",)
+
+EXAM_GRAPH_VERSIONS = {
+    N02_FAMILY: N02_EXAM_VERSION,
+    N03_FAMILY: N03_EXAM_VERSION,
+    N05_FAMILY: N05_EXAM_VERSION,
+}
 _AXIS_Y = 145
 _AXIS_LEFT = 72
 _AXIS_RIGHT = WIDTH - 72
@@ -107,13 +121,19 @@ class GraphProblem:
             "graph_model": self.graph_model,
             "graph_png_base64": base64.b64encode(self.png).decode("ascii"),
             "graph_png_sha256": self.png_sha256,
-            "fingerprint": hashlib.sha256(
-                (
-                    self.family_id + self.condition
-                    + ("" if self.generator_version == N02_EXAM_VERSION else "|".join(self.options))
-                ).encode()
-            ).hexdigest(),
+            "fingerprint": self._fingerprint(),
         }
+
+    def _fingerprint(self) -> str:
+        key = self.family_id + self.condition
+        if self.generator_version == N03_EXAM_VERSION:
+            given, asked = _decimal_assignment(self.condition)
+            key = f"{self.family_id}|{sorted(given)}|{asked}"
+        elif self.generator_version == N05_EXAM_VERSION:
+            key += "|".join([*sorted(self.options), self.options[self.correct_option_index - 1]])
+        elif self.generator_version != N02_EXAM_VERSION:
+            key += "|".join(self.options)
+        return hashlib.sha256(key.encode()).hexdigest()
 
 
 def _coord(value: Fraction | dict[str, int] | tuple[int, int] | object) -> Fraction:
@@ -134,6 +154,8 @@ def graph_model(
     options: list[str],
     correct_option_index: int,
     reference_ids: list[str],
+    *,
+    tick_step: Fraction = Fraction(1),
 ) -> GraphModel:
     """Build the persisted, exact semantic graph model before rasterization."""
     if family_id not in {"OGE07-N01", "OGE07-N02", "OGE07-N03", "OGE07-N04", "OGE07-N05"}:
@@ -148,8 +170,20 @@ def graph_model(
         if isinstance(exact, Fraction):
             point["value_exact"] = {"numerator": exact.numerator, "denominator": exact.denominator}
         normalized_points.append(point)
+    if tick_step == Fraction(1, 10):
+        spec = DECIMAL_SPEC
+        tick_coordinates = [
+            i * tick_step for i in range(math.floor(10 * lo), math.ceil(10 * hi) + 1)
+        ]
+    else:
+        spec = SPEC_VERSION
+        tick_coordinates = [Fraction(i) for i in range(math.floor(lo), math.ceil(hi) + 1)]
     ticks: list[dict[str, object]] = [
-        {"value": (v, 1), "label": str(v)} for v in range(math.floor(lo), math.ceil(hi) + 1)
+        {
+            "value": (v.numerator, v.denominator),
+            "label": _fmt_decimal(v) if spec == DECIMAL_SPEC else str(int(v)),
+        }
+        for v in tick_coordinates
     ]
     return {
         "axis_min": (lo.numerator, lo.denominator),
@@ -159,7 +193,7 @@ def graph_model(
         "options": options,
         "correct_option_index": correct_option_index,
         "reference_ids": reference_ids,
-        "render_spec_version": SPEC_VERSION,
+        "render_spec_version": spec,
         "width": WIDTH,
         "height": HEIGHT,
     }
@@ -246,7 +280,10 @@ def _project_value(value: object, axis_min: Fraction, axis_max: Fraction) -> int
 
 
 def render_png(model: GraphModel) -> tuple[bytes, dict[str, int]]:
-    if model["render_spec_version"] not in (LEGACY_SPEC, SPEC_VERSION) or model["width"] != WIDTH:
+    if (
+        model["render_spec_version"] not in (LEGACY_SPEC, SPEC_VERSION, DECIMAL_SPEC)
+        or model["width"] != WIDTH
+    ):
         raise ValueError("Unsupported graph rendering specification")
     pixels = bytearray(bytes(_WHITE) * WIDTH * HEIGHT)
     axis_y, left, right = _AXIS_Y, _AXIS_LEFT, _AXIS_RIGHT
@@ -307,12 +344,14 @@ def audit_png(model: GraphModel, png: bytes) -> bool:
         if any(not isinstance(tick, dict) for tick in ticks):
             return False
         tick_values = [_coord(tick["value"]) for tick in ticks]
+        decimal_scale = model["render_spec_version"] == DECIMAL_SPEC
+        tick_step = Fraction(1, 10) if decimal_scale else Fraction(1)
         if tick_values != sorted(set(tick_values)) or any(
-            value.denominator != 1 for value in tick_values
+            value % tick_step for value in tick_values
         ):
             return False
         legacy = model["render_spec_version"] == LEGACY_SPEC
-        if not legacy and model["render_spec_version"] != SPEC_VERSION:
+        if not (legacy or decimal_scale or model["render_spec_version"] == SPEC_VERSION):
             return False
         point_y = _AXIS_Y - 24 if legacy else _AXIS_Y
         axis_colors = (_BLACK,) if legacy else (_BLACK, _BLUE)
@@ -345,11 +384,13 @@ def audit_png(model: GraphModel, png: bytes) -> bool:
         if len(raster_tick_x) > 1:
             gaps = [b - a for a, b in zip(raster_tick_x, raster_tick_x[1:], strict=False)]
             value_gaps = [b - a for a, b in zip(tick_values, tick_values[1:], strict=False)]
-            if len(set(value_gaps)) != 1 or max(gaps) - min(gaps) > 1:
+            if set(value_gaps) != {tick_step} or max(gaps) - min(gaps) > 1:
                 return False
         for tick, x in zip(ticks, raster_tick_x, strict=True):
             label = str(tick["label"])
-            if label != str(int(_coord(tick["value"]))):
+            coordinate = _coord(tick["value"])
+            expected_label = _fmt_decimal(coordinate) if decimal_scale else str(int(coordinate))
+            if label != expected_label:
                 return False
             if not _raster_text_matches(pixels, label, x - len(label) * 14, _AXIS_Y + 20):
                 return False
@@ -516,12 +557,65 @@ def _fmt_fraction(value: Fraction) -> str:
     return f"{value.numerator}/{value.denominator}"
 
 
-def _fmt_decimal(value: Fraction) -> str:
+def _fmt_decimal(value: Fraction, places: int = 2) -> str:
     numerator, denominator = abs(value.numerator), value.denominator
     whole, remainder = divmod(numerator, denominator)
-    digits = f"{remainder * 100 // denominator:02d}".rstrip("0")
+    digits = f"{remainder * 10**places // denominator:0{places}d}".rstrip("0")
     sign = "−" if value < 0 else ""
     return f"{sign}{whole}" + (f",{digits}" if digits else "")
+
+
+_DECIMAL_ASSIGNMENT = (
+    r"Точки A, B, C и D на координатной прямой соответствуют числам ([^\n]+)\.\n"
+    r"Какой точке соответствует число ([^?]+)\?"
+)
+_FRACTION_BY_POINT = "Какому из следующих чисел соответствует точка A на координатной прямой?"
+
+
+def _decimal_assignment(condition: str) -> tuple[list[Fraction], Fraction]:
+    match = re.fullmatch(_DECIMAL_ASSIGNMENT, condition)
+    if match is None:
+        raise ValueError("Unexpected decimal assignment format")
+    given = [Fraction(num.replace("−", "-").replace(",", ".")) for num in match[1].split("; ")]
+    target = Fraction(match[2].replace("−", "-").replace(",", "."))
+    if len(set(given)) != 4 or len(given) != 4 or target not in given:
+        raise ValueError("Expected exactly four distinct decimals and a target among them")
+    return given, target
+
+
+def _point_tenths(model: GraphModel) -> tuple[Fraction, Fraction]:
+    if len(model["points"]) != 1 or model["points"][0]["label"] != "A":
+        raise ValueError("Expected a single marked point A")
+    target = _coord(model["points"][0]["value_exact"])
+    ticks = [_coord(tick["value"]) for tick in model["ticks"]]
+    lower = max(tick for tick in ticks if tick < target)
+    upper = min(tick for tick in ticks if tick > target)
+    if upper - lower != Fraction(1, 10) or target in ticks:
+        raise ValueError("A must be strictly between two labeled tenths")
+    return lower, upper
+
+
+def _between_tenths_text(lower: Fraction, upper: Fraction) -> str:
+    return f"{_fmt_decimal(lower)} < A < {_fmt_decimal(upper)}."
+
+
+def _fraction_choices_explanation(lower: Fraction, upper: Fraction, answer: Fraction) -> str:
+    count = answer.denominator
+    scale = 10 if (lower * 10).denominator == (upper * 10).denominator == 1 else 20
+    return (f"Проверяем числитель: {int(scale * lower * count)} < {scale * answer.numerator} "
+            f"< {int(scale * upper * count)}. "
+            f"Интервалу соответствует только {_fmt_fraction(answer)}.")
+
+
+def _half_interval(
+    lower: Fraction, upper: Fraction, target: Fraction,
+) -> tuple[Fraction, Fraction, str]:
+    midpoint = (lower + upper) / 2
+    if abs(midpoint - target) < Fraction(1, 100):
+        raise ValueError("The plotted point cannot be distinguished reliably from the midpoint")
+    position = "левее" if target < midpoint else "правее"
+    thought = f"Середина между отметками — {_fmt_decimal(midpoint)}. Точка A {position} середины."
+    return (lower, midpoint, thought) if target < midpoint else (midpoint, upper, thought)
 
 
 def generate_graph_problem(
@@ -534,26 +628,101 @@ def generate_graph_problem(
 def _build_graph_problem(
     family_id: str, seed: int, png: bytes | None = None, version: str = GENERATOR_VERSION,
 ) -> GraphProblem:
-    varied_n02 = version == N02_EXAM_VERSION and family_id == N02_FAMILY
-    if version not in (LEGACY_VERSION, GENERATOR_VERSION) and not varied_n02:
+    exam_version = EXAM_GRAPH_VERSIONS.get(family_id) == version
+    varied_n02 = exam_version and family_id == N02_FAMILY
+    varied_n03 = exam_version and family_id == N03_FAMILY
+    varied_n05 = exam_version and family_id == N05_FAMILY
+    if version not in (LEGACY_VERSION, GENERATOR_VERSION) and not exam_version:
         raise ValueError("Unknown graph generator version")
     if family_id not in GRAPH_SOURCES:
         raise ValueError("Unsupported OGE07 graph family")
-    version_key = N02_EXAM_VERSION if varied_n02 else "1"
+    version_key = version if exam_version else "1"
     rng = random.Random(f"oge07-graph:{family_id}:{seed}:{version_key}")
-    references = _N02_REFERENCES if varied_n02 else GRAPH_SOURCES[family_id]
+    references = GRAPH_SOURCES[family_id]
     points: list[dict[str, object]]
-    if varied_n02:
+    solution: tuple[str, ...]
+    if varied_n03:
+        sorted_values = [
+            Fraction(rng.randrange(start, end), 1000)
+            for start, end in ((-780, -490), (-390, -100), (100, 390), (490, 780))
+        ]
+        coords: list[Fraction | dict[str, int]] = list(sorted_values)
+        decimal_target = rng.choice(sorted_values)
+        target: Fraction | dict[str, int] = decimal_target
+        shown = _fmt_decimal(decimal_target, 3)
+        given = sorted_values.copy()
+        rng.shuffle(given)
+        condition = (
+            f"Точки A, B, C и D на координатной прямой соответствуют числам "
+            f"{'; '.join(_fmt_decimal(value, 3) for value in given)}.\n"
+            f"Какой точке соответствует число {shown}?"
+        )
+        hints = (
+            "По прямой числа возрастают слева направо. Отрицательные числа находятся левее нуля.",
+            "Сравните десятичные дроби по разрядам. "
+            "У отрицательных больший модуль даёт меньшее число.",
+        )
+        correct_label = "ABCD"[sorted_values.index(decimal_target)]
+        sorted_shown = " < ".join(_fmt_decimal(value, 3) for value in sorted_values)
+        solution = (
+            f"Слева направо: {sorted_shown}.",
+            f"Числу {shown} соответствует точка {correct_label}.",
+        )
+        references = _N03_REFERENCES
+    elif varied_n05:
+        den = rng.choice((11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47))
+        numerators = [
+            n for n in range(3, den - 2)
+            if 1 <= 10 * n // den <= 8 and 2 * den <= (100 * n) % (10 * den) <= 8 * den
+        ]
+        target = Fraction(rng.choice(numerators), den)
+        tenths_low = Fraction(math.floor(10 * target), 10)
+        tenths_high = tenths_low + Fraction(1, 10)
+        before = [
+            Fraction(n, den) for n in range(1, target.numerator) if Fraction(n, den) < tenths_low
+        ]
+        after = [
+            Fraction(n, den)
+            for n in range(target.numerator + 1, den) if Fraction(n, den) > tenths_high
+        ]
+        midpoint = (tenths_low + tenths_high) / 2
+        across_midpoint = [
+            Fraction(n, den) for n in range(1, den)
+            if tenths_low < Fraction(n, den) < tenths_high
+            and (Fraction(n, den) - midpoint) * (target - midpoint) < 0
+            and abs(Fraction(n, den) - midpoint) >= Fraction(1, 100)
+        ]
+        coords = [target]
+        condition = _FRACTION_BY_POINT
+        between = _between_tenths_text(tenths_low, tenths_high)
+        first_hint = "Считайте две ближайшие подписи шкалы, между которыми расположена точка A."
+        if across_midpoint and abs(midpoint - target) >= Fraction(1, 100) and rng.randrange(2):
+            values = [target, rng.choice(across_midpoint), rng.choice(before[-3:]),
+                      rng.choice(after[:3])]
+            low, high, thought = _half_interval(tenths_low, tenths_high, target)
+            hints = (first_hint, "Если в этом промежутке две дроби, сравните их с его серединой.")
+            solution = (between, thought, _fraction_choices_explanation(low, high, target))
+            references = _N05_MIDPOINT_REFERENCES
+        else:
+            if len(before) >= 2 and (len(after) < 2 or rng.randrange(2)):
+                values = [target, *rng.sample(before[-4:], 2), rng.choice(after[:3])]
+            else:
+                values = [target, rng.choice(before[-3:]), *rng.sample(after[:4], 2)]
+            hints = (first_hint, between)
+            solution = (between, _fraction_choices_explanation(tenths_low, tenths_high, target))
+            references = _N05_REFERENCES
+    elif varied_n02:
+        references = _N02_REFERENCES
         den = rng.choice((3, 4, 5, 6, 7, 8, 9))
         # The source puts a positive improper fraction into one of four
         # successive unit intervals. Each interval contains exactly one point.
         lower = rng.randint(3, 13)
         remainder = rng.choice([n for n in range(1, den) if math.gcd(n, den) == 1])
         rational_target = Fraction(lower * den + remainder, den)
-        target: Fraction | dict[str, int] = rational_target
+        target = rational_target
         slot = rng.randrange(4)
         offsets = (Fraction(1, 4), Fraction(1, 2), Fraction(3, 4))
-        coords: list[Fraction | dict[str, int]] = [
+        coords = [
             target if i == slot else lower - slot + i + rng.choice(offsets)
             for i in range(4)
         ]
@@ -627,7 +796,8 @@ def _build_graph_problem(
         solution = (f"Отметка A находится в координате {_fmt_fraction(target)}.",)
     if family_id in {"OGE07-N01", "OGE07-N02", "OGE07-N03"}:
         labels = ["A", "B", "C", "D"]
-        rng.shuffle(labels)
+        if not varied_n03:
+            rng.shuffle(labels)
         points = [
             {"id": label, "label": label, "value_exact": value, "sort_order": i}
             for i, (label, value) in enumerate(zip(labels, coords, strict=True))
@@ -645,11 +815,17 @@ def _build_graph_problem(
             values_options = [_fmt_fraction(v) for v in values]
             correct = _fmt_fraction(target)
     options = values_options[:]
-    rng.shuffle(options)
+    if not varied_n03:
+        rng.shuffle(options)
     correct_index = options.index(correct) + 1
     numeric_values = [_value(point) for point in points]
-    axis_min = Fraction(math.floor(float(min(numeric_values))) - 2)
-    axis_max = Fraction(math.ceil(float(max(numeric_values))) + 2)
+    if varied_n03:
+        axis_min, axis_max = Fraction(-1), Fraction(1)
+    elif varied_n05:
+        axis_min, axis_max = tenths_low - Fraction(1, 5), tenths_high + Fraction(1, 5)
+    else:
+        axis_min = Fraction(math.floor(float(min(numeric_values))) - 2)
+        axis_max = Fraction(math.ceil(float(max(numeric_values))) + 2)
     model = graph_model(
         family_id,
         axis_min,
@@ -658,6 +834,7 @@ def _build_graph_problem(
         options,
         correct_index,
         list(references),
+        tick_step=Fraction(1, 10) if varied_n05 else Fraction(1),
     )
     if version == LEGACY_VERSION:
         model["render_spec_version"] = LEGACY_SPEC
@@ -676,7 +853,7 @@ def _build_graph_problem(
         png_sha256(png),
         hints,
         solution,
-        version if varied_n02 else None,
+        version if exam_version else None,
     )
 
 
@@ -710,6 +887,17 @@ def audit_graph_problem(problem: GraphProblem) -> bool:
                 )
                 for option in problem.options
             ]
+        elif problem.generator_version == N03_EXAM_VERSION:
+            given, target_value = _decimal_assignment(problem.condition)
+            if (
+                problem.family_id != N03_FAMILY
+                or problem.reference_ids != _N03_REFERENCES
+                or [p["label"] for p in model["points"]] != list("ABCD")
+                or [_coord(p["value_exact"]) for p in model["points"]] != sorted(given)
+            ):
+                return False
+            correct_label = "ABCD"[sorted(given).index(target_value)]
+            truths = [option == correct_label for option in problem.options]
         elif problem.family_id in {"OGE07-N02", "OGE07-N03"}:
             match = re.fullmatch(
                 r"Какой точке на координатной прямой соответствует число "
@@ -742,6 +930,30 @@ def audit_graph_problem(problem: GraphProblem) -> bool:
             if radicand <= 0 or math.isqrt(radicand) ** 2 == radicand:
                 return False
             truths = [option == f"√{exact['sqrt']}" for option in problem.options]
+        elif problem.generator_version == N05_EXAM_VERSION:
+            if (
+                problem.family_id != N05_FAMILY
+                or problem.condition != _FRACTION_BY_POINT
+                or problem.reference_ids not in (_N05_REFERENCES, _N05_MIDPOINT_REFERENCES)
+                or model["render_spec_version"] != DECIMAL_SPEC
+            ):
+                return False
+            lower, upper = _point_tenths(model)
+            choices = [Fraction(choice) for choice in problem.options]
+            if len(set(choices)) != 4:
+                return False
+            plotted = _coord(model["points"][0]["value_exact"])
+            if plotted != choices[problem.correct_option_index - 1]:
+                return False
+            if problem.reference_ids == _N05_MIDPOINT_REFERENCES:
+                inside = [choice for choice in choices if lower < choice < upper]
+                midpoint = (lower + upper) / 2
+                if len(inside) != 2 or not (inside[0] - midpoint) * (inside[1] - midpoint) < 0:
+                    return False
+                if not all(abs(choice - midpoint) >= Fraction(1, 100) for choice in inside):
+                    return False
+                lower, upper, _ = _half_interval(lower, upper, plotted)
+            truths = [lower < choice < upper for choice in choices]
         elif problem.family_id == "OGE07-N05":
             if (
                 problem.condition
@@ -794,6 +1006,26 @@ def audit_graph_explanation(problem: GraphProblem) -> bool:
                 and len(points_inside) == 1
                 and points_inside[0]["value_exact"] == {"sqrt": radicand}
                 and points_inside[0]["label"] == answer
+            )
+        if problem.generator_version == N03_EXAM_VERSION:
+            given, target = _decimal_assignment(problem.condition)
+            decimals = " < ".join(_fmt_decimal(value, 3) for value in sorted(given))
+            return problem.solution == (
+                f"Слева направо: {decimals}.",
+                f"Числу {_fmt_decimal(target, 3)} соответствует точка {answer}.",
+            )
+        if problem.generator_version == N05_EXAM_VERSION:
+            tenths_low, tenths_high = _point_tenths(model)
+            text = _between_tenths_text(tenths_low, tenths_high)
+            if problem.reference_ids == _N05_MIDPOINT_REFERENCES:
+                low, high, thought = _half_interval(tenths_low, tenths_high, Fraction(answer))
+                return problem.solution == (
+                    text, thought, _fraction_choices_explanation(low, high, Fraction(answer)),
+                )
+            expected = _fraction_choices_explanation(tenths_low, tenths_high, Fraction(answer))
+            return (
+                len(problem.hints) == 2 and problem.hints[1] == text
+                and problem.solution == (text, expected)
             )
         if family in {"OGE07-N02", "OGE07-N03"}:
             condition = re.fullmatch(

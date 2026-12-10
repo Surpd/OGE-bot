@@ -294,6 +294,10 @@ def _is_correct(number: int, problem: dict[str, object], raw: str) -> bool | Non
         from app.math.numbers import POLICY as policy7
 
         policy = policy7
+    elif number == 8:
+        from app.math.oge8 import policy_for_snapshot as powers_policy
+
+        policy = powers_policy(problem)
     elif number == 9:
         from app.math.equations import ANSWER_POLICIES_BY_SNAPSHOT
 

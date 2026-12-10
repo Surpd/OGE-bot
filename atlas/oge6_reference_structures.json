@@ -49,7 +49,7 @@
     },
     {
       "id": "oge6.fraction.subtract.two_terms",
-      "label": "Вычитание двух обыкновенных дробей, отрицательный результат",
+      "label": "Вычитание двух обыкновенных дробей",
       "prototype_ids": [
         "314265"
       ],
@@ -61,7 +61,14 @@
       "number_ranges": "каталожный пример: числители 3,9; знаменатели 2,5",
       "difficulty": "одно действие; контроль знака и общего знаменателя",
       "generator": "OGE06-F001-SUB",
-      "status": "confirmed_prototype; prevalence preliminary"
+      "status": "confirmed_prototype; prevalence preliminary",
+      "practice_version": "0.5.0",
+      "scoped_reference_ids": [
+        "314265",
+        "480286",
+        "100BALLNIK-2027-06-57"
+      ],
+      "practice_note": "Отрицательные и положительные значения, ответ до сотых. Снимки 0.2.1 сохранили прежнюю политику."
     },
     {
       "id": "oge6.fraction.multiply.two_terms",
@@ -246,6 +253,29 @@
       "status": "enabled_finite_bank",
       "range_evidence": "prototype-only; five source examples, all decimal operands have one fractional digit",
       "capacity": 35
+    },
+    {
+      "id": "oge6.mixed_notation.add_two_terms",
+      "label": "Сложение обыкновенной и десятичной дробей",
+      "family_id": "OGE06-F010-MIXED-NOTATION",
+      "status": "generated",
+      "reference_ids": [
+        "343109"
+      ],
+      "structure": "add(ordinary_fraction, decimal)",
+      "note": "Прототип демонстрационных вариантов 2015 и 2017. Совместим с форматом числового ответа 2027."
+    },
+    {
+      "id": "oge6.fractions.parenthesized_two_operations",
+      "label": "Действия с дробями в скобках",
+      "family_id": "OGE06-F011-PARENTHESIZED-FRACTIONS",
+      "status": "generated",
+      "reference_ids": [
+        "314288",
+        "337385"
+      ],
+      "structure": "divide(group(add(fraction,fraction)),fraction) / multiply(group(add(mixed,mixed)),integer)",
+      "note": "Точные постановки открытого банка, зеркало Решу ОГЭ (архивная рубрика Д26)."
     }
   ],
   "coverage_gaps": [

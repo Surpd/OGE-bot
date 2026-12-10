@@ -148,7 +148,8 @@ def construct(number: int, p: tuple[int, ...]) -> dict[str, Any]:
         elif number == 15:
             a, b = p[:2]  # AC, BC; third parameter selects cos/sin/tan.
         elif number == 16:
-            a, b = sqrt(p[0] ** 2 - p[1] ** 2), p[1]  # AB, BC given via sin A.
+            other_leg = sqrt(p[0] ** 2 - p[1] ** 2)
+            a, b = (p[1], other_leg) if p[2:] == (1,) else (other_leg, p[1])
         elif number == 17:
             a, b = p[0], p[0] * p[1] / p[2]
         elif number == 18:
@@ -178,6 +179,15 @@ def construct(number: int, p: tuple[int, ...]) -> dict[str, Any]:
         points["H"] = interpolate(points["A"], points["B"], ratio)
         segments.append(("C", "H"))
         right.append(("C", "H", "B"))
+    elif number == 23:
+        a, b = p
+        offset = b / 4
+        points = {
+            "A": (0, 0), "C": (2 * a, 0), "M": (a, 0),
+            "B": (a + offset, sqrt(b**2 - offset**2)),
+        }
+        segments.append(("B", "M"))
+        equal = [[("A", "M"), ("M", "C")]]
     else:
         raise ValueError("Unknown triangle construction")
     labels += [name for name in points if name not in {"A", "B", "C", "X"}] if labels else []

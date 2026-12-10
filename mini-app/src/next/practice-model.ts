@@ -13,6 +13,7 @@ export interface PracticeFamily {
   ids?: string[];
   published?: boolean;
   familyIds?: string[];
+  mathType?: boolean;
 }
 
 export type PracticeLevel = "basic" | "intermediate" | "advanced";
@@ -23,6 +24,7 @@ interface CatalogNode {
     id: string;
     title: string;
     skills: { id: string; title: string; family_ids: string[] }[];
+    types?: { id: string; title: string; family_ids: string[] }[];
   }[];
   levels?: Record<PracticeLevel, string[]>;
   families: PracticeFamily[];
@@ -53,6 +55,7 @@ export interface PracticeRequest {
   number?: number;
   family_ids?: string[];
   skill_ids?: string[];
+  type_ids?: string[];
   level?: PracticeLevel;
   scenario_id?: string;
   count?: number;
@@ -127,13 +130,16 @@ function mergeFamilies(staticFamilies: PracticeFamily[], live?: CatalogNode) {
 }
 
 const source: PracticeCatalog = catalog;
-export function practiceNodes(live?: LivePractice): PracticeNode[] {
+export function practiceNodes(live?: LivePractice, showTypes = false): PracticeNode[] {
   const withStatus = (node: PracticeNode, remote?: CatalogNode) => {
     const families = remote?.topics
-      ? remote.topics.flatMap((topic) => topic.skills.map((skill): PracticeFamily => ({
-        id: skill.id, title: skill.title, group: topic.title,
-        available: remote.available !== false, familyIds: skill.family_ids,
-      })))
+      ? remote.topics.flatMap((topic) => {
+        const types = showTypes ? topic.types : undefined;
+        return (types ?? topic.skills).map((item): PracticeFamily => ({
+          id: item.id, title: item.title, group: topic.title,
+          available: remote.available !== false, familyIds: item.family_ids, mathType: Boolean(types),
+        }));
+      })
       : mergeFamilies(node.families, remote);
     return {
       ...node,

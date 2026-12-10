@@ -11,6 +11,7 @@ import asyncpg
 
 from app.adaptive.mixed_rotation import preview_plan, reserve_number
 from app.adaptive.skills import adaptive_skill_id, related_families
+from app.math.probability import INDEPENDENT_TRIALS
 
 OPEN_PRACTICE = {"number", "family"}
 BLOCK_SIZE = 5
@@ -247,7 +248,7 @@ class Session:
                 "SELECT EXISTS(SELECT FROM adaptive_dirty WHERE owner=$1)", owner,
             ):
                 await sync(conn, owner)
-            if family.startswith("OGE10-F005-"):
+            if family.startswith("OGE10-F005-") or family == INDEPENDENT_TRIALS:
                 # The same seen variants are returned in issue order for event rotation.
                 rows = await conn.fetch(
                     """SELECT variant FROM (

@@ -870,6 +870,104 @@
   ],
   "practice_families": [
     {
+      "id": "OGE08-R11",
+      "skill_id": "oge08_exponent_laws",
+      "identity": "cancel powers of the variable assigned a radical",
+      "status": "practice_only",
+      "generator_version": "0.10.0"
+    },
+    {
+      "id": "OGE13-S04",
+      "skill_id": "oge13_inequality_systems",
+      "identity": "intersect two disjoint half-lines",
+      "status": "practice_only",
+      "generator_version": "0.5.0"
+    },
+    {
+      "id": "OGE08-R07",
+      "skill_id": "oge08_radical_operations",
+      "identity": "distribute a radical over the sum or difference of radicals",
+      "status": "practice_only",
+      "generator_version": "0.8.0"
+    },
+    {
+      "id": "OGE08-R10",
+      "skill_id": "oge08_exponent_laws",
+      "identity": "simplify powers before substituting the variable",
+      "status": "practice_only",
+      "generator_version": "0.6.0"
+    },
+    {
+      "id": "OGE08-R12",
+      "skill_id": "oge08_radical_operations",
+      "identity": "square root of a perfect square, using absolute value",
+      "status": "practice_only",
+      "generator_version": "0.7.0"
+    },
+    {
+      "id": "OGE14-A04",
+      "skill_id": "oge14_arithmetic_progression_sum",
+      "identity": "sum consecutive increasing displacements",
+      "status": "practice_only",
+      "generator_version": "0.4.0"
+    },
+    {
+      "id": "OGE06-F010-MIXED-NOTATION",
+      "skill_id": "oge06_mixed_number_operations",
+      "identity": "operations across fractional notation",
+      "status": "practice_only",
+      "generator_version": "0.5.0"
+    },
+    {
+      "id": "OGE06-F011-PARENTHESIZED-FRACTIONS",
+      "skill_id": "oge06_fraction_operations",
+      "identity": "two operations with grouped fractions",
+      "status": "practice_only",
+      "generator_version": "0.5.0"
+    },
+    {
+      "id": "OGE07-N03",
+      "skill_id": "oge07_compare_rational_numbers",
+      "identity": "order signed decimals on the number line",
+      "status": "practice_only",
+      "generator_version": "1.4.0"
+    },
+    {
+      "id": "OGE07-N05",
+      "skill_id": "oge07_compare_rational_numbers",
+      "identity": "choose an ordinary fraction for a marked point",
+      "status": "practice_only",
+      "generator_version": "1.5.0"
+    },
+    {
+      "id": "OGE10-F003-INDEPENDENT-TRIALS",
+      "skill_id": "oge10_tree_paths",
+      "identity": "count equally likely outcomes of independent trials",
+      "status": "practice_only",
+      "generator_version": "0.4.0"
+    },
+    {
+      "id": "OGE11-F10",
+      "skill_id": "oge11_function_recognition",
+      "identity": "match the square-root graph, line and parabola",
+      "status": "practice_only",
+      "generator_version": "0.5.0"
+    },
+    {
+      "id": "OGE14-A11",
+      "skill_id": "oge14_arithmetic_progression_term",
+      "identity": "steady accumulation from the zero point",
+      "status": "practice_only",
+      "generator_version": "0.4.0"
+    },
+    {
+      "id": "OGE15-F23",
+      "skill_id": "oge15_triangle_medians",
+      "identity": "recover half the side from a median",
+      "status": "practice_only",
+      "generator_version": "oge15-triangles-5"
+    },
+    {
       "id": "OGE07-N02",
       "skill_id": "oge07_compare_rational_numbers",
       "identity": "match an improper fraction to a number-line point",

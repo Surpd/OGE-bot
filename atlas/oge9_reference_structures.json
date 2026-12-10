@@ -36,7 +36,8 @@
       "name": "Простое линейное ax+b=c",
       "reference_ids": [
         "338606",
-        "338658"
+        "338658",
+        "341490"
       ],
       "urls": [
         "https://oge.sdamgia.ru/problem?id=338606",
@@ -52,7 +53,17 @@
       "answer_policy": "single_numeric_root; точный целый/конечная десятичная до 2 знаков.",
       "difference_from_neighbors": "От L2 отличается отсутствием x справа.",
       "status_reason": "Passed 250-sample family report, exact rendered oracle, 200-unique acceptance within 1200 attempts, local regression suite, and GitHub CI including PostgreSQL 17 integration tests.",
-      "source_type": "FIPI-bank mirror/catalog"
+      "source_type": "FIPI-bank mirror/catalog",
+      "exam_extension": {
+        "generator_version": "0.5.0",
+        "shape": "x + b = c, with b a noninteger rational and c an integer",
+        "source": {
+          "id": "341490",
+          "url": "https://math-oge.sdamgia.ru/problem?id=341490",
+          "equation": "x − 6/5 = −1",
+          "answer": "0,2"
+        }
+      }
     },
     {
       "id": "OGE09-L2",
@@ -261,7 +272,17 @@
       "answer_policy": "greater_real_root_numeric, один точный числовой корень.",
       "difference_from_neighbors": "От K3 отличается коэффициентом при x², равным 1.",
       "status_reason": "Passed 250-sample family report, exact rendered oracle, 200-unique acceptance within 1200 attempts, local regression suite, and GitHub CI including PostgreSQL 17 integration tests.",
-      "source_type": "FIPI-bank mirror/catalog"
+      "source_type": "FIPI-bank mirror/catalog",
+      "exam_extension": {
+        "generator_version": "0.5.0",
+        "shape": "x² + bx = c, followed by reduction to monic quadratic",
+        "source": {
+          "id": "355407",
+          "url": "https://math-oge.sdamgia.ru/problem?id=355407",
+          "equation": "x² − 5x = 14",
+          "answer": "7"
+        }
+      }
     },
     {
       "id": "OGE09-K3",
@@ -301,7 +322,7 @@
         "https://oge.sdamgia.ru/problem?id=355407"
       ],
       "format": "historical_root_sequence_candidate",
-      "status": "research_only",
+      "status": "covered_by_OGE09_K2_exam_extension",
       "generator_id": null,
       "notes": "№137382 требует записать оба корня в порядке возрастания без разделителя. Обычное числовое поле несовместимо; отдельная текстовая политика не включена.",
       "construction_description": "Квадратное после переноса, например x²+3x=4.",
@@ -309,7 +330,7 @@
       "manual_difficulty": "Средняя; перенос к стандартному виду и решение квадратного уравнения.",
       "answer_policy": "Выключено: корни как текстовая последовательность, не одиночное число.",
       "difference_from_neighbors": "От K2/K3 отличается ненулевой правой частью; при переносе вид уравнения важен.",
-      "status_reason": "№137382 требует записать оба корня в порядке возрастания без разделителя. Обычное числовое поле несовместимо; отдельная текстовая политика не включена.",
+      "status_reason": "355407 has the single greater root format used by K2. Source 137382 has the legacy concatenated-roots key and is excluded.",
       "source_type": "catalog or historical diagnostic example"
     },
     {

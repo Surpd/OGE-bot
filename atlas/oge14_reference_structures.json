@@ -115,33 +115,49 @@
     },
     {
       "family_id": "OGE14-A04",
-      "title": "Путь камня за секунды, старая рубрика Д12",
+      "title": "Путь камня за первые n секунд",
       "progression_kind": "arithmetic",
       "source_case_ids": [
+        "FIPI-MR-2025-P7",
         "412276",
         "412233"
       ],
       "reference_model": "sum(a1+i*d for i in range(n))",
-      "validity_rule": "Историческая рубрика Д12; выключено до решения о допуске",
+      "validity_rule": "Положительные расстояния за отдельные секунды, возрастающие на постоянную величину.",
       "parameter_space_v1": {
         "a1": [
           5,
           20
         ],
         "d": [
-          2,
-          10
+          5,
+          8,
+          10,
+          12
         ],
         "n": [
-          3,
+          4,
           8
         ]
       },
-      "priority": "HOLD",
-      "implementation_status": "disabled_pending_oracle_and_tests",
+      "priority": "P1",
+      "implementation_status": "enabled_in_versioned_exam_bank",
       "admission_note": "Семейство по существующему источнику; новые числа допустимы только при сохранении сюжета/матмодели/типа вопроса",
       "no_new_storylines": true,
-      "no_llm_generation": true
+      "no_llm_generation": true,
+      "exam_bank_version": "0.4.0",
+      "verified_anchors": [
+        {
+          "status": "official_navigator",
+          "url": "https://doc.fipi.ru/navigator-podgotovki/navigator-oge/MR_matematika_oge_2025.pdf#page=7",
+          "example": "Первая секунда 6 м, далее на 10 м больше, первые 5 секунд дают 130 м."
+        },
+        {
+          "status": "published_2027_training_variant_28_task_14",
+          "url": "https://ege314.ru/tipovye-ekzamenatsionnye-varianty-oge/reshenie-yaschenko-oge-2027-variant-28-36-variantov-matematika/",
+          "example": "Первая секунда 14 м, далее на 10 м больше, первые 4 секунды дают 116 м."
+        }
+      ]
     },
     {
       "family_id": "OGE14-A05",
@@ -343,22 +359,30 @@
         "406337"
       ],
       "reference_model": "rate*minutes",
-      "validity_rule": "Каталог поместил в №14; нет явного признака невырожденной прогрессии; выключено",
+      "validity_rule": "Положительная одинаковая порция за каждый полный интервал. Равномерное накопление из нулевого начального значения.",
       "parameter_space_v1": {
         "rate_tenths": [
           2,
           25
         ],
         "minutes": [
-          2,
-          12
+          4,
+          16
         ]
       },
-      "priority": "HOLD",
-      "implementation_status": "disabled_pending_oracle_and_tests",
+      "priority": "P1",
+      "implementation_status": "enabled_in_versioned_exam_bank",
       "admission_note": "Семейство по существующему источнику; новые числа допустимы только при сохранении сюжета/матмодели/типа вопроса",
       "no_new_storylines": true,
-      "no_llm_generation": true
+      "no_llm_generation": true,
+      "exam_bank_version": "0.4.0",
+      "verified_anchors": [
+        {
+          "status": "published_task_number_14_mirror",
+          "url": "https://math-oge.sdamgia.ru/problem?id=406337",
+          "example": "0,5 г за минуту, 8 минут дают 4 г."
+        }
+      ]
     },
     {
       "family_id": "OGE14-G01",

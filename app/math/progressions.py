@@ -18,6 +18,7 @@ from app.math.answer_policy import AnswerFormat, AnswerPolicy, decimal_places, f
 GENERATOR_VERSION = "0.1.0"
 PRACTICE_GENERATOR_VERSION = "0.2.0"
 EXAM_VARIANTS_VERSION = "0.3.0"
+EXAM_BANK_VERSION = "0.4.0"
 MAX_GENERATION_ATTEMPTS = 64
 MAX_CANDIDATES = 54
 SEEDS_PER_FAMILY = 6
@@ -44,6 +45,7 @@ A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, G01, G02, G03, G04 = (
 )
 ALL_FAMILIES = (A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, G01, G02, G03, G04)
 EXAM_VARIANT_FAMILIES = (G01, G04)
+EXAM_BANK_FAMILIES = (A04, A11)
 # A06 uses the 42 valid stopping-distance pairs checked against the source.
 ENABLED_FAMILIES: tuple[str, ...] = (
     A01,
@@ -65,8 +67,8 @@ FAMILY_STATUS = {
     else "disabled_pending_quality_gates"
     for family in ALL_FAMILIES
 }
-FAMILY_STATUS[A04] = "disabled_hold_historical_topic"
-FAMILY_STATUS[A11] = "disabled_hold_degenerate_progression"
+for family in EXAM_BANK_FAMILIES:
+    FAMILY_STATUS[family] = "enabled_in_versioned_exam_bank"
 FAMILY_STATUS[A06] = "enabled_bounded_42"
 
 POLICY = AnswerPolicy(
@@ -84,7 +86,7 @@ SOURCE_IDS: dict[str, tuple[str, ...]] = {
     A01: ("412190", "412187", "412237"),
     A02: ("412241", "449740"),
     A03: ("406645", "412286"),
-    A04: ("412276", "412233"),
+    A04: ("FIPI-MR-2025-P7", "412276", "412233"),
     A05: ("412218",),
     A06: ("459977",),
     A07: ("463386",),
@@ -97,11 +99,15 @@ SOURCE_IDS: dict[str, tuple[str, ...]] = {
     G03: ("412198",),
     G04: ("412224", "459975"),
 }
+_SOURCE_URL_OVERRIDES = {
+    "FIPI-MR-2024-P7": "https://doc.fipi.ru/navigator-podgotovki/navigator-oge/MR_matematika_oge_2024.pdf",
+    "FIPI-MR-2025-P7": (
+        "https://doc.fipi.ru/navigator-podgotovki/navigator-oge/MR_matematika_oge_2025.pdf#page=7"
+    ),
+}
 SOURCE_URLS = {
     family: tuple(
-        "https://doc.fipi.ru/navigator-podgotovki/navigator-oge/MR_matematika_oge_2024.pdf"
-        if source.startswith("FIPI")
-        else f"https://math-oge.sdamgia.ru/problem?id={source}"
+        _SOURCE_URL_OVERRIDES.get(source, f"https://math-oge.sdamgia.ru/problem?id={source}")
         for source in ids
     )
     for family, ids in SOURCE_IDS.items()
@@ -222,6 +228,10 @@ def _sample(
         return {"rows": rows, "a1": a1, "d": d, "i": i, "j": j}
     if family == A03:
         return {"rows": rng.randint(8, 18), "a1": rng.randint(10, 26), "d": rng.randint(1, 5)}
+    if family == A04:
+        return {"a1": rng.randint(5, 20), "d": rng.choice((5, 8, 10, 12)), "n": rng.randint(4, 8)}
+    if family == A11:
+        return {"rate_tenths": rng.randint(2, 25), "minutes": rng.randint(4, 16)}
     if family == A05:
         t0, rate, minutes_total = rng.randint(-10, 25), rng.randint(1, 8), rng.randint(6, 15)
         return {
@@ -311,6 +321,10 @@ def _model(family: str, p: dict[str, int]) -> Fraction:
         return Fraction(p["a1"] + (p["rows"] - 1) * p["d"])
     if family == A03:
         return Fraction(p["rows"] * (2 * p["a1"] + (p["rows"] - 1) * p["d"]) // 2)
+    if family == A04:
+        return _arithmetic_sum(p)
+    if family == A11:
+        return Fraction(p["minutes"] * p["rate_tenths"], 10)
     if family == A05:
         return Fraction(p["t0"] - p["t"] * p["rate"])
     if family in {A06, A07}:
@@ -343,6 +357,18 @@ def _render(family: str, p: dict[str, int]) -> str:
         return f"В амфитеатре {p['rows']} рядов. В {p['i']}-м ряду {ai} мест, а в {p['j']}-м ряду {aj} мест. В каждом следующем ряду мест на одно и то же число больше. Сколько мест в последнем ряду?"
     if family == A03:
         return f"В амфитеатре {p['rows']} рядов. В первом ряду {p['a1']} {_place_word(p['a1'])}, и в каждом следующем на {p['d']} {_place_word(p['d'])} больше, чем в предыдущем. Сколько всего мест в амфитеатре?"
+    if family == A04:
+        return (
+            f"Камень бросили в глубокое ущелье. За первую секунду он пролетел {p['a1']} м, "
+            f"а за каждую следующую — на {p['d']} м больше, чем за предыдущую. "
+            f"Сколько метров пролетел камень за первые {p['n']} {_seconds_word(p['n'])}?"
+        )
+    if family == A11:
+        rate = _fmt(Fraction(p["rate_tenths"], 10))
+        return (
+            f"Во время химической реакции каждую минуту образуется {rate} г осадка. "
+            f"Сколько граммов осадка образуется за {p['minutes']} {_minute_word(p['minutes'])}?"
+        )
     if family == A05:
         return f"Во время опыта вещество равномерно охлаждали {p['minutes_total']} {_minute_word(p['minutes_total'])}. Начальная температура составляла {p['t0']} °C, каждую минуту температура снижалась на {p['rate']} °C. Какова температура через {p['t']} {_minute_word(p['t'])} после начала опыта?"
     if family == A06:
@@ -384,7 +410,7 @@ def _render(family: str, p: dict[str, int]) -> str:
 
 def audit_condition(family: str, condition: str, parameters: dict[str, int]) -> bool:
     """Strict visible-slot audit: render from independently stored semantic parameters."""
-    if family not in ALL_FAMILIES or family in {A04, A11}:
+    if family not in ALL_FAMILIES:
         return False
     try:
         return condition == _render(family, parameters)
@@ -399,6 +425,15 @@ def solve_condition(family: str, condition: str) -> Fraction | None:
         A01: r"В амфитеатре (\d+) рядов\. В первом ряду (\d+) (?:место|места|мест), и в каждом следующем на (\d+) (?:место|места|мест) больше, чем в предыдущем\. Сколько мест в (\d+)-м ряду\?",
         A02: r"В амфитеатре (\d+) рядов\. В (\d+)-м ряду (\d+) мест, а в (\d+)-м ряду (\d+) мест\. В каждом следующем ряду мест на одно и то же число больше\. Сколько мест в последнем ряду\?",
         A03: r"В амфитеатре (\d+) рядов\. В первом ряду (\d+) (?:место|места|мест), и в каждом следующем на (\d+) (?:место|места|мест) больше, чем в предыдущем\. Сколько всего мест в амфитеатре\?",
+        A04: (
+            r"Камень бросили в глубокое ущелье\. За первую секунду он пролетел (\d+) м, "
+            r"а за каждую следующую — на (\d+) м больше, чем за предыдущую\. "
+            r"Сколько метров пролетел камень за первые (\d+) (?:секунд|секунды)\?"
+        ),
+        A11: (
+            r"Во время химической реакции каждую минуту образуется (\d+(?:,\d)?) г осадка\. "
+            r"Сколько граммов осадка образуется за (\d+) минут(?:у|ы)?\?"
+        ),
         A06: r"При торможении автомобиль за первую секунду прошёл (\d+) м, а каждую следующую секунду тормозной путь уменьшался на (\d+) м\. Какой путь прошёл автомобиль с начала торможения до полной остановки\?",
         A05: r"Во время опыта вещество равномерно охлаждали (\d+) минут(?:у|ы)?\. Начальная температура составляла (-?\d+) °C, каждую минуту температура снижалась на (\d+) °C\. Какова температура через (\d+) минут(?:у|ы)? после начала опыта\?",
         A07: r"При торможении за первую секунду автомобиль прошёл (\d+) м, а каждую следующую секунду тормозной путь уменьшался на (\d+) м\. Какой путь автомобиль прошёл за первые (\d+) (?:секунд|секунды)\?",
@@ -458,6 +493,12 @@ def solve_condition(family: str, condition: str) -> Fraction | None:
         elif family == A03:
             rows, a1, d = map(int, vals)
             p = {"rows": rows, "a1": a1, "d": d}
+        elif family == A04:
+            a1, d, n = map(int, vals)
+            p = {"a1": a1, "d": d, "n": n}
+        elif family == A11:
+            displayed_rate, minutes = vals
+            p = {"rate_tenths": int(10 * displayed_rate), "minutes": int(minutes)}
         elif family == A06:
             a1, d = map(int, vals)
             if a1 % d:
@@ -507,6 +548,10 @@ def _valid(family: str, p: dict[str, int]) -> bool:
         return 1 < p["i"] < p["j"] < p["rows"] and p["d"] > 0 and p["a1"] > 0
     if family == A03:
         return 1 <= p["rows"] <= 30 and p["d"] > 0
+    if family == A04:
+        return 5 <= p["a1"] <= 20 and p["d"] in (5, 8, 10, 12) and 4 <= p["n"] <= 8
+    if family == A11:
+        return 2 <= p["rate_tenths"] <= 25 and 4 <= p["minutes"] <= 16
     if family == A06:
         return p["n"] >= 1 and p["a1"] == p["n"] * p["d"] and p["d"] > 0
     if family == A05:
@@ -538,6 +583,16 @@ def _enumerate(family: str, p: dict[str, int]) -> Fraction | None:
         return Fraction(p["a1"] + (p["rows"] - 1) * p["d"])
     if family == A03:
         return Fraction(sum(p["a1"] + i * p["d"] for i in range(p["rows"])))
+    if family == A04:
+        step = p["a1"]
+        distance = 0
+        for _ in range(p["n"]):
+            distance += step
+            step += p["d"]
+        return Fraction(distance)
+    if family == A11:
+        portion = Fraction(p["rate_tenths"], 10)
+        return sum((portion for _ in range(p["minutes"])), Fraction())
     if family == A05:
         return Fraction(p["t0"] - sum([p["rate"]] * p["t"]))
     if family in {A06, A07}:
@@ -603,6 +658,24 @@ def _explanation(
             "Число мест образует арифметическую прогрессию.",
             f"aₙ = {p['a1']} + ({p['rows']}−1)·{p['d']}.",
             f"Sₙ = {p['rows']}·({p['a1']}+{p['a1'] + (p['rows'] - 1) * p['d']})/2 = {result} мест.",
+        )
+    if family == A04:
+        n, first_distance, difference = p["n"], p["a1"], p["d"]
+        last_distance = first_distance + (n - 1) * difference
+        return (
+            "Рассмотрите расстояния за отдельные секунды.",
+            "Найдите последнее расстояние и вычислите сумму всех членов.",
+        ), (
+            f"За {n}-ю секунду камень пролетел "
+            f"{first_distance} + ({n} − 1) · {difference} = {last_distance} м.",
+            f"За первые {n} секунд он пролетел "
+            f"{n} · ({first_distance} + {last_distance}) / 2 = {result} м.",
+        )
+    if family == A11:
+        rate = _fmt(Fraction(p["rate_tenths"], 10))
+        return ("За каждую минуту добавляется одна и та же масса осадка.",), (
+            f"Складываем {p['minutes']} одинаковых порций по {rate} г.",
+            f"Масса осадка равна {p['minutes']} · {rate} = {result} г.",
         )
     if family == A05:
         return (first_hint, "В момент t=0 температура равна T₀; затем вычитайте t·δ."), (
@@ -699,10 +772,11 @@ def generate(
 ) -> ProgressionProblem:
     practice = generator_version == PRACTICE_GENERATOR_VERSION and family_id == A10
     exam_variants = generator_version == EXAM_VARIANTS_VERSION and family_id in EXAM_VARIANT_FAMILIES
-    if generator_version != GENERATOR_VERSION and not (practice or exam_variants):
+    bank = generator_version == EXAM_BANK_VERSION and family_id in EXAM_BANK_FAMILIES
+    if generator_version != GENERATOR_VERSION and not (practice or exam_variants or bank):
         raise ValueError("Unsupported generator version for this family")
-    if family_id not in ALL_FAMILIES or family_id in {A04, A11}:
-        raise ValueError("Family is not implemented")
+    if family_id not in ALL_FAMILIES or (family_id in EXAM_BANK_FAMILIES and not bank):
+        raise ValueError("Family is not implemented in this version")
     rng = random.Random(f"oge14:{family_id}:{seed}:{generator_version}")
     for attempt in range(1, MAX_GENERATION_ATTEMPTS + 1):
         p = _sample(family_id, rng, practice=practice, exam_variants=exam_variants)
