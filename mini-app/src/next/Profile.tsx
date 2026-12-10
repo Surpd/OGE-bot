@@ -31,7 +31,8 @@ export default function Profile({
   return (
     <div className="nx-profile">
       <ProfileHeading onSettings={() => setSettings(true)} />
-      <ProfileIdentity {...state.prefs} xp={state.xp} streak={state.streak} />
+      <ProfileIdentity {...state.prefs} xp={state.xp} streak={state.streak}
+        level={{ number: 1 + Math.floor(state.xp / 150), progress: state.xp % 150, target: 150, remaining: 150 - state.xp % 150 }} />
       <FavoriteRack count={`${earned.length}/${awards.length}`} onOpen={() => go("awards")}>
         {pins.length > 0 && <div className="nx-pin-grid">
           {pins.map((a) => <button key={a.id} onClick={() => go("awards")}>

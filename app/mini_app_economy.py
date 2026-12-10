@@ -10,6 +10,7 @@ import asyncpg
 
 from app.adaptive.sources import Fact, Item, item
 from app.mini_app_league import MOSCOW, close_weeks, standings, week_of
+from app.mini_app_levels import player_level
 
 logger = logging.getLogger(__name__)
 GOAL = 5
@@ -109,7 +110,17 @@ async def sync_game(conn: asyncpg.Connection, owner: UUID) -> bool:
             and not fact.solution_before
         ):
             await _credit(conn, owner, source, fact, variant)
-    await earn(conn, owner, await conn.fetchval("SELECT clock_timestamp()"))
+    from app.mini_app_quests import quests
+
+    now = await conn.fetchval("SELECT clock_timestamp()")
+    await earn(conn, owner, now)
+    today = now.astimezone(MOSCOW).date()
+    quest_epoch = await conn.fetchval("SELECT started_at FROM mini_app_quest_epoch")
+    delayed_days = {
+        fact.at.astimezone(MOSCOW).date() for _, fact in events if quest_epoch <= fact.at <= now
+    }
+    for day in sorted(delayed_days - {today}):
+        await quests(conn, owner, now, on_day=day)
     return True
 
 
@@ -151,16 +162,13 @@ async def maintain_game(pool: asyncpg.Pool) -> None:
 async def arena(
     conn: asyncpg.Connection, owner: UUID, learner: int, prefs: dict[str, object], now: datetime
 ) -> dict[str, Any]:
-    from app.mini_app_awards import correction_progress, season_progress
+    from app.mini_app_awards import season_progress
+    from app.mini_app_quests import quests
 
     day, day_start, week_start, _ = periods(now)
     tomorrow = day_start + timedelta(days=1)
-    totals = await conn.fetchrow(
-        """SELECT coalesce(sum(points),0) AS xp,
-           count(*) FILTER(WHERE occurred >= $2 AND occurred < $3
-                           AND independent) AS independent_today
-           FROM mini_app_xp WHERE owner=$1""",
-        owner, day_start, tomorrow,
+    xp = await conn.fetchval(
+        "SELECT coalesce(sum(points),0) FROM mini_app_xp WHERE owner=$1", owner,
     )
     goal = await conn.fetchval(
         """SELECT count(DISTINCT (source_type,source)) FROM mini_app_activity
@@ -183,16 +191,13 @@ async def arena(
     challenge = await conn.fetchrow(
         """SELECT correct FROM mini_app_daily_results WHERE owner=$1 AND day=$2""", owner, day
     )
+    daily_quests, weekly_quests = await quests(conn, owner, now)
     return {
-        "timezone": "Europe/Moscow", "day": day, "xp": totals["xp"], "streak": streak,
+        "level": player_level(xp),
+        "timezone": "Europe/Moscow", "day": day, "xp": xp, "streak": streak,
         "daily_goal": {"progress": goal, "target": prefs.get("mini_app_goal", GOAL)},
-        "daily_challenges": [
-            {"id": "independent_three", "progress": totals["independent_today"], "target": 3},
-        ],
-        "weekly_challenges": [
-            {"id": "correct_three",
-             "progress": await correction_progress(conn, owner, week_start, now), "target": 3},
-        ],
+        "daily_challenges": daily_quests,
+        "weekly_challenges": weekly_quests,
         "daily_challenge": {"played": challenge is not None,
                             "correct": challenge["correct"] if challenge else None},
         "league": await standings(conn, owner, learner, week_start.date()),

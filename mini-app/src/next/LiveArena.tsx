@@ -1,3 +1,4 @@
+import { describeAward } from "./live-award-model";
 import type { Bootstrap, LiveAward } from "./api";
 import { Action } from "./controls";
 import { ProductIcon } from "./icons";
@@ -25,9 +26,9 @@ function League({ league, busy, joinLeague, requestLeave, train, hasActiveTraini
 }) {
   const boundary = league.promotion_boundary;
   const deadline = moscowMidnight(league.ends_on);
-  const cutoff = boundary == null ? undefined : league.entries.filter((row) => row.rank <= boundary).at(-1);
-  const xpGap = cutoff && boundary != null && league.rank != null && league.rank > boundary
-    ? cutoff.xp - league.xp : undefined;
+  const cutoff = league.promotion_target_xp;
+  const xpGap = league.xp_to_promotion;
+  const minimumParticipants = league.minimum_participants ?? 3;
   return <>
     <EventHero
       art={`./club/awards/league-${1 + (league.tier_index ?? 0)}.webp`}
@@ -45,7 +46,7 @@ function League({ league, busy, joinLeague, requestLeave, train, hasActiveTraini
     <Action className="sport-arena-action" isDisabled={busy} onPress={league.opted_in ? train : joinLeague}>
       {league.opted_in
         ? hasActiveTraining ? "Продолжить тренировку" : "Начать тренировку"
-        : "Участвовать на этой неделе"}
+        : "Участвовать в лигах"}
     </Action>
     {league.entries.length ? <section className="arena-section">
       <h2>Таблица недели</h2>
@@ -54,9 +55,10 @@ function League({ league, busy, joinLeague, requestLeave, train, hasActiveTraini
           ? "Ты в зоне повышения"
           : `До повышения — войти в топ-${boundary}`}
       </p>}
-      {xpGap !== undefined && xpGap > 0 && cutoff && <div className="sport-chase">
-        <strong>{xpGap} <small>XP</small></strong><span>до счёта на границе повышения</span>
-        <MetricRail progress={league.xp} target={cutoff.xp} label="XP относительно границы повышения" />
+      {xpGap != null && cutoff != null && <div className="sport-chase">
+        <strong>{cutoff} <small>XP</small></strong>
+        <span>на границе повышения{xpGap > 0 && <><br />До границы ещё {xpGap} XP</>}</span>
+        <MetricRail progress={league.xp} target={cutoff} label="XP относительно границы повышения" />
       </div>}
       <ol className="arena-standings sport-standings">
         {league.entries.map((row, index) => <li
@@ -82,22 +84,19 @@ function League({ league, busy, joinLeague, requestLeave, train, hasActiveTraini
       <div>
         <h2>{league.opted_in ? "Стартовая группа" : "Вступай в лигу"}</h2>
         <p>{league.opted_in
-          ? league.participants < 3
-            ? `В группе ${league.participants} из 3 участников для рейтинга. Очки уже идут в зачёт.`
-            : "Группа собралась. Таблица появится после первых зачётных решений."
-          : "После вступления решения в боте и приложении принесут очки до конца недели."}</p>
+          ? `Активные участники: ${league.participants} из ${minimumParticipants} для рейтинга. Первое зачётное начисление XP добавит тебя в таблицу недели.`
+          : "Подключи участие один раз. В каждой новой неделе первое начисление XP добавит тебя в рейтинг."}</p>
       </div>
     </section>}
     <details className="arena-archive">
       <summary>Как работает лига</summary>
-      <p>Очки начисляются за зачётные решения коротких заданий в боте и приложении
-        за время участия. Недельный зачёт заканчивается в понедельник в 00:00 по Москве.
-        На каждую неделю нужно записываться отдельно.</p>
-      <p>Рейтинг открывается от трёх участников лиги. Место появляется, когда набраны очки.
-        При равном счёте участники делят место. {boundary != null && `Для повышения нужно
+      <p>Решения в боте и приложении приносят очки за время участия.
+        Зачёт обновляется в понедельник в 00:00 по Москве.</p>
+      <p>Рейтинг открывается от {minimumParticipants} активных участников. При равном счёте
+        участники делят место. {boundary != null && `Для повышения нужно
         занять место в топ-${boundary} к закрытию недели.`}</p>
     </details>
-    {league.opted_in && <button className="nx-inline" type="button" disabled={busy} onClick={requestLeave}>
+    {(league.opted_in || league.legacy_participation) && <button className="nx-inline" type="button" disabled={busy} onClick={requestLeave}>
       Выйти из рейтинга
     </button>}
     {league.last_result && <section className="arena-section">
@@ -143,16 +142,16 @@ function Challenges({ game, awards }: { game: ArenaData; awards: LiveAward[] }) 
     {game.daily_challenges.map((meter, index) => <ChallengeTrack
       key={meter.id ?? index}
       period="Сегодня"
-      title="Решить самостоятельно"
-      icon="challenges"
+      title={meter.title ?? "Решить самостоятельно"}
+      icon={meter.id === "correct_one" ? "errors" : "challenges"}
       reward={awards.find(({ id }) => id === `daily:${game.day}:${meter.id}`)}
       {...meter}
     />)}
     {game.weekly_challenges.map((meter, index) => <ChallengeTrack
       key={meter.id ?? index}
       period="На этой неделе"
-      title="Исправить ошибки"
-      icon="errors"
+      title={meter.title ?? "Исправить ошибки"}
+      icon={meter.id === "correct_three" ? "errors" : "challenges"}
       reward={awards.find(({ id }) => id === `weekly:${game.league.ends_on}:${meter.id}`)}
       {...meter}
     />)}
@@ -160,17 +159,11 @@ function Challenges({ game, awards }: { game: ArenaData; awards: LiveAward[] }) 
 }
 
 function Season({ season, awards }: { season: ArenaData["season"]; awards: LiveAward[] }) {
-  const seasonAward = awards.find(({ id }) => id === "season:" + season.id);
-  const archive = awards
-    .filter(({ id, earned }) => earned && id.startsWith("season:") && id !== "season:" + season.id)
-    .sort((a, b) => b.id.localeCompare(a.id));
-  const trophy = "./club/awards/season-4.webp";
-  const art = season.id.endsWith("Q4") ? "./club/home-final/winter-cup.webp" : trophy;
-  const complete = season.progress >= season.target;
-  const status = seasonAward?.earned ? "Получено" : complete ? "Выполнено" : `Осталось ${season.target - season.progress} XP`;
-
+  const steps = season.steps ?? [{ target: season.target, award_id: "season:" + season.id }];
+  const archive = awards.filter((a) => a.earned && a.id.startsWith("season:") && a.id.split(":")[1] !== season.id);
+  const art = season.id.endsWith("Q4") ? "./club/home-final/winter-cup.webp" : "./club/awards/season-4.webp";
   return <>
-    <EventHero art={art} label={`До ${eventDate.format(moscowMidnight(season.ends_on) - 1)}`}
+    <EventHero art={art} label={`До ${eventDate.format(moscowMidnight(season.ends_on) - 1)} · ${until(moscowMidnight(season.ends_on))}`}
       title={`Сезон ${season.id}`} variant="sport-event-season"
     >
       <div className="sport-hero-stats"><div>
@@ -183,16 +176,22 @@ function Season({ season, awards }: { season: ArenaData["season"]; awards: LiveA
       {season.starts_on && <p>Личная цель с {eventDate.format(moscowMidnight(season.starts_on))}.
         Опыт из тренировок в боте и приложении суммируется.</p>}
       <MetricRail progress={season.progress} target={season.target} label="Опыт сезона" checkpoints />
-      <div className="sport-season-finish" data-earned={seasonAward?.earned ?? false}>
-        <img src={trophy} alt="" width="68" height="68" />
-        <div><strong>{seasonAward ? "Кубок сезона" : "Цель сезона"}</strong><p>{status}</p></div>
-      </div>
+      {steps.map((step, index) => {
+        const award = awards.find((a) => a.id === step.award_id);
+        const label = award ? describeAward(award, awards).resultTitle : "Кубок сезона";
+        const earned = season.progress >= step.target;
+        return <div key={step.award_id} className="sport-season-finish" data-earned={earned}>
+          <img src={`./club/awards/season-${steps.length === 1 ? 4 : index + 1}.webp`} alt="" width="68" height="68" />
+          <div><strong>{label}</strong><p>{earned ? "Получено" : step.target === season.target
+            ? `Осталось ${step.target - season.progress} XP` : `${step.target} XP`}</p></div>
+        </div>;
+      })}
     </section>
     <details className="arena-archive">
       <summary>Архив сезонов</summary>
       {archive.length ? <ul className="arena-records">
         {archive.map((award) => <li key={award.id}>
-          <strong>Сезон {award.id.slice(7)}</strong><span>Кубок получен</span>
+          <strong>Сезон {award.id.split(":")[1]}</strong><span>{describeAward(award, awards).resultTitle}</span>
         </li>)}
       </ul> : <p className="arena-note">Здесь появятся кубки завершённых сезонов.</p>}
     </details>

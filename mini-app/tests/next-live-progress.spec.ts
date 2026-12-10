@@ -69,7 +69,8 @@ test("mobile arena uses real league, challenge, and season records", async ({ pa
     arena: {
       ...example.arena,
       league: { opted_in: true, participants: 3, rank: 2, xp: 40, ends_on: "2026-12-07",
-        promotion_boundary: 1, entries: [
+        promotion_boundary: 1, promotion_target_xp: 60, xp_to_promotion: 20,
+        minimum_participants: 3, entries: [
           { name: "Альфа", rank: 1, xp: 60, is_you: false },
           { name: "Ты", rank: 2, xp: 40, is_you: true },
           { name: "Бета", rank: 3, xp: 30, is_you: false },
@@ -87,6 +88,7 @@ test("mobile arena uses real league, challenge, and season records", async ({ pa
   )).toBe(1);
   await expect(page.getByText("Зона повышения · топ-1")).toBeVisible();
   await expect(page.getByText("Альфа")).toBeVisible();
+  await expect(page.getByText(/До границы ещё 20 XP/)).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "XP относительно границы повышения" })).toHaveAttribute("max", "60");
   await expect(page.getByRole("button", { name: "Начать тренировку" })).toBeVisible();
   await page.getByRole("button", { name: "Выйти из рейтинга" }).click();

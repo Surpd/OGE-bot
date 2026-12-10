@@ -1,6 +1,7 @@
 import type { ArtFamily } from "./ClubGallery";
 import type { LiveAward } from "./api";
 const series: Record<string, [string, ArtFamily, string]> = {
+  level: ["Новая ступень", "math", "Достигни игрового уровня"],
   runs: ["В ритме", "math", "Заверши в Mini App обычную тренировку хотя бы с одним верным ответом"],
   independent: [
     "Точный ход",
@@ -18,6 +19,19 @@ const series: Record<string, [string, ArtFamily, string]> = {
   season: ["Кубок сезона", "season", "Набери опыт в этом сезоне"],
   league: ["На пьедестале", "league", "Выполни условие лиги"],
 };
+const questNames: Record<string, string> = {
+  independent_three: "Три точных решения",
+  numbers_three: "Три номера",
+  attempt_five: "Пять вариантов",
+  daily_success: "Вызов принят",
+  correct_one: "Работа над ошибкой",
+  active_five: "Пять учебных дней",
+  numbers_ten: "Десять номеров",
+  numbers_six: "Шесть номеров",
+  independent_thirty: "Тридцать точных решений",
+  xp_three_hundred: "300 XP за неделю",
+  correct_three: "Три исправления",
+};
 export function describeAward(a: LiveAward, all: LiveAward[]) {
   const key = a.id.startsWith("daily:") ? "dailyChallenge" : a.id.split(/[:-]/)[0],
     [name, family, condition] = series[key] ?? [
@@ -25,6 +39,22 @@ export function describeAward(a: LiveAward, all: LiveAward[]) {
       "math",
       "Выполни условие",
     ];
+  if (key === "level") {
+    const title = `Уровень ${a.target}`;
+    return { family, tier: Math.min(5, Math.ceil(a.target / 5)), title, resultTitle: title, condition };
+  }
+  if (key === "season") {
+    const [, quarter, step] = a.id.split(":");
+    const tiers = ["bronze", "silver", "gold", "cup"];
+    const index = tiers.indexOf(step);
+    const label = ["Бронза сезона", "Серебро сезона", "Золото сезона", "Главный кубок"][index] ?? name;
+    return { family, tier: index < 0 ? 4 : index + 1, title: label + " · " + quarter, resultTitle: label, condition };
+  }
+  if (key === "weekly" || key === "dailyChallenge") {
+    const title = questNames[a.id.split(":")[2]] ?? a.quest_title ?? name;
+    return { family, tier: 1, title, resultTitle: title,
+      collectible: key === "weekly" ? "keystone" : "sundial", condition: a.quest_title ?? condition };
+  }
   const editions = all
     .filter(
       (b) =>
@@ -40,7 +70,7 @@ export function describeAward(a: LiveAward, all: LiveAward[]) {
   const tier =
     key === "league" && leagueTier >= 0
       ? leagueTier + 1
-      : key === "territory" || key === "season"
+      : key === "territory"
         ? 4
         : Math.min(5, Math.max(1, index + 1));
   const territory: Record<string, string> = {
@@ -64,8 +94,6 @@ export function describeAward(a: LiveAward, all: LiveAward[]) {
   const collectible = key === "xp" ? "amber-" + tier
     : key === "territory" ? a.id
     : key === "runs" && tier === 5 ? "finish-bell"
-    : key === "weekly" ? "keystone"
-    : key === "dailyChallenge" ? "sundial"
     : key === "league" && a.id.includes("promotion") ? "chevrons"
     : undefined;
   return { family, tier, title, resultTitle, collectible, condition: key === "league"

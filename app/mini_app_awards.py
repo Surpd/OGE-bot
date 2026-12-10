@@ -10,17 +10,28 @@ import asyncpg
 from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import adaptive_skill_id
 from app.mini_app_league import MOSCOW, TIERS
+from app.mini_app_levels import player_level
+from app.mini_app_quests import GOALS, quests
 
 TARGETS = {
-    "runs": (1, 5, 15, 30, 75),
-    "independent": (1, 5, 15, 30, 50),
-    "corrections": (1, 5, 15, 30, 50),
-    "daily": (1, 3, 7, 15, 30),
-    "streak": (2, 3, 7, 14, 30),
-    "xp": (50, 200, 500, 1000, 2500),
+    "runs": (1, 5, 15, 30, 75, 150, 300),
+    "independent": (1, 5, 15, 30, 50, 100, 250, 500),
+    "corrections": (1, 5, 15, 30, 50, 100, 200),
+    "daily": (1, 3, 7, 15, 30, 60, 100),
+    "streak": (2, 3, 7, 14, 30, 60, 90, 180),
+    "xp": (50, 200, 500, 1000, 2500, 5000, 10000, 20000),
+    "level": (5, 10, 15, 20, 30, 50),
     "exam": (5, 10, 15, 18, 19),
 }
 SEASON_TARGET = 500
+SEASON_STEPS = ((500, "bronze"), (1500, "silver"), (3000, "gold"), (4500, "cup"))
+
+
+def season_steps(code: str, tiered: bool) -> list[tuple[int, str]]:
+    if tiered:
+        return [(target, f"season:{code}:{tier}") for target, tier in SEASON_STEPS]
+    return [(SEASON_TARGET, f"season:{code}")]
+
 TERRITORIES = {
     "scenarios": range(1, 6), "algebra": range(6, 15), "geometry": range(15, 20),
 }
@@ -71,18 +82,12 @@ async def season_progress(
            WHERE owner=$1 AND occurred >= $2 AND occurred <= $3""",
         owner, since, now,
     )
-    return {"id": code, "starts_on": since.astimezone(MOSCOW).date(), "ends_on": end.date(),
-            "progress": value, "target": SEASON_TARGET}
-
-
-async def correction_progress(
-    conn: asyncpg.Connection, owner: UUID, start: datetime, now: datetime,
-) -> int:
-    count: int = await conn.fetchval(
-        f"SELECT count(*) FROM ({CORRECTIONS}) c WHERE occurred >= $2 AND occurred <= $3",
-        owner, start, now,
-    )
-    return count
+    first = await conn.fetchval("SELECT tiers_from FROM mini_app_season_epoch")
+    steps = season_steps(code, start.date() >= first)
+    target = next((goal for goal, _ in steps if goal > value), steps[-1][0])
+    return {"steps": [{"target": goal, "award_id": key} for goal, key in steps],
+            "id": code, "starts_on": since.astimezone(MOSCOW).date(), "ends_on": end.date(),
+            "progress": value, "target": target}
 
 
 async def metric_events(
@@ -172,7 +177,11 @@ async def earn(
     conn: asyncpg.Connection, owner: UUID, now: datetime,
 ) -> dict[str, int]:
     activation = await season_activation(conn, now)
-    totals: Counter[str] = Counter()
+    quest_epoch = await conn.fetchval("SELECT started_at FROM mini_app_quest_epoch")
+    quest_day = quest_epoch.astimezone(MOSCOW).date()
+    quest_week = quest_day - timedelta(days=quest_day.weekday())
+    first = await conn.fetchval("SELECT tiers_from FROM mini_app_season_epoch")
+    totals: Counter[str] = Counter(level=1)
     periods: Counter[str] = Counter()
     met: dict[str, tuple[datetime, UUID | None]] = {}
     streak = 0
@@ -189,21 +198,31 @@ async def earn(
             totals[metric] = max(totals[metric], amount)
         else:
             totals[metric] += amount
+        if metric == "xp":
+            level = player_level(totals["xp"])["number"]
+            totals["level"] = level
+            for milestone in TARGETS["level"]:
+                if level >= milestone:
+                    met.setdefault(f"level-{milestone}", origin)
+            if at >= activation:
+                code, start, _ = season_bounds(at)
+                periods[code] += amount
+                for threshold, award in season_steps(code, start.date() >= first):
+                    if periods[code] >= threshold:
+                        met.setdefault(award, (at, None))
         for target in TARGETS[metric]:
             if totals[metric] >= target:
                 met.setdefault(f"{metric}-{target}", origin)
-        if metric == "independent":
+        if metric == "independent" and day < quest_day:
             key, limit = f"daily:{day}:independent_three", 3
-        elif metric == "corrections":
+        elif metric == "corrections" and day < quest_week:
             end = day + timedelta(days=7 - day.weekday())
             key, limit = f"weekly:{end}:correct_three", 3
-        elif metric == "xp" and at >= activation:
-            key, limit = f"season:{season_bounds(at)[0]}", SEASON_TARGET
         else:
             continue
         periods[key] += amount
         if periods[key] >= limit:
-            met.setdefault(key, (at, None) if metric == "xp" else origin)
+            met.setdefault(key, origin)
     met.update(await territory_awards(conn, owner))
     await conn.executemany(
         """INSERT INTO mini_app_awards(owner,award_id,earned_at,earned_session) VALUES($1,$2,$3,$4)
@@ -212,6 +231,8 @@ async def earn(
            WHERE excluded.earned_at<mini_app_awards.earned_at""",
         [(owner, key, at, session) for key, (at, session) in met.items()],
     )
+    if now >= quest_epoch:
+        await quests(conn, owner, now)
     return dict(totals)
 
 
@@ -244,12 +265,11 @@ async def achievement_progress(
         for event in events:
             progress.append({
                 "id": f"{period}:{code}:{event['id']}", "current": event["progress"],
-                "target": event["target"],
+                "target": event["target"], "quest_title": event["title"],
             })
-    progress.append({
-        "id": f"season:{game['season']['id']}", "current": game["season"]["progress"],
-        "target": game["season"]["target"],
-    })
+    for step in game["season"]["steps"]:
+        progress.append({"id": step["award_id"], "current": game["season"]["progress"],
+                         "target": step["target"]})
     for tier in TIERS:
         progress.append({"id": f"league-win-{tier}", "current": 0, "target": 1})
     for tier in TIERS[1:]:
@@ -281,4 +301,11 @@ async def achievement_progress(
             "id": award_id, "current": 1, "target": 1, "earned": True,
             "earned_at": row["earned_at"], "seen_at": row["seen_at"], "origin": row["origin"],
         })
+    for entry in progress:
+        split = entry["id"].split(":")
+        if len(split) == 3 and split[0] in {"daily", "weekly"} and split[2] in GOALS:
+            title, target, _ = GOALS[split[2]]
+            entry["quest_title"] = title
+            if entry["earned"]:
+                entry.update(current=target, target=target)
     return progress

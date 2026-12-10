@@ -403,8 +403,12 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
     ) -> Response:
         repo, learner = repo_learner(request)
         row = await repo._pool.fetchrow(
-            """SELECT p.snapshot,p.user_id FROM issued_problems p JOIN users u ON u.id=p.user_id
+            """SELECT p.snapshot,p.user_id,d.material_pngs
+               FROM issued_problems p JOIN users u ON u.id=p.user_id
                JOIN sessions s ON s.id=p.session_id AND s.user_id=p.user_id
+               LEFT JOIN mini_app_daily_challenges d
+                 ON s.state->>'mode'='challenge' AND d.day=(s.state->>'challenge_day')::date
+                 AND d.snapshot->>'problem_id'=p.snapshot->>'problem_id'
                WHERE u.telegram_user_id=$1 AND s.id=$2 AND p.id=$3 AND s.mode='mini_app'""",
             learner, session_id, item_id,
         )
@@ -424,10 +428,12 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
                 raise HTTPException(404, detail="material_not_found") from exc
         snapshot = json.loads(row["snapshot"])
         try:
-            number = _number_from_snapshot(snapshot)
-            _, photos = await asyncio.to_thread(
-                saved_materials, number, row["snapshot"], row["user_id"],
-            )
+            photos = row["material_pngs"]
+            if photos is None:
+                number = _number_from_snapshot(snapshot)
+                _, photos = await asyncio.to_thread(
+                    saved_materials, number, row["snapshot"], row["user_id"],
+                )
             return Response(photos[index], media_type="image/png")
         except (IndexError, ValueError, RuntimeError, KeyError, OSError) as exc:
             raise HTTPException(404, detail="material_not_found") from exc

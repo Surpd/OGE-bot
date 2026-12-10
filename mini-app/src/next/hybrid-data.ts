@@ -174,7 +174,7 @@ export function liveHybridData(
       ? Number(arena.daily_challenge.correct) : undefined, active: active?.mode === "challenge" },
     challenges: { daily: arena.daily_challenges[0], weekly: arena.weekly_challenges[0] },
     league: {
-      title: arena.league.tier ? tiers[arena.league.tier] : "Недельная лига", participating: arena.league.opted_in,
+      title: arena.league.tier ? tiers[arena.league.tier] : "Недельная лига", participating: arena.league.opted_in || !!arena.league.legacy_participation,
       rank: arena.league.rank ?? undefined, xp: arena.league.xp,
     },
     season: { title: seasonTitle(arena.season.id), until: arena.season.ends_on, meter: arena.season, winter: arena.day.slice(5, 7) === "12" },

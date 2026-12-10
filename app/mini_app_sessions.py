@@ -3,10 +3,12 @@
 import asyncio
 import json
 import secrets
-from datetime import date, datetime
+from collections import defaultdict
+from collections.abc import Iterable
+from datetime import date, datetime, timedelta
 from hashlib import sha256
 from random import Random
-from typing import Any, cast
+from typing import Any
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -38,6 +40,7 @@ from app.mini_app_math import (
     story_question,
 )
 from app.mini_app_written import present_written, read_written
+from app.persistence.error_replay import _number_from_snapshot
 
 SCORED_MODES = {"exam", "challenge"}
 SESSION_ROW = """SELECT * FROM sessions WHERE user_id=$1 AND id=$2 AND mode='mini_app'"""
@@ -367,28 +370,88 @@ async def build_plan(
     return plan, scope
 
 
-async def daily_problem(conn: asyncpg.Connection, day: date) -> dict[str, Any]:
-    existing = await conn.fetchval(
-        "SELECT snapshot FROM mini_app_daily_challenges WHERE day=$1", day
+def challenge_order(
+    day: date, available: dict[str, int], history: Iterable[tuple[date, str]],
+) -> list[str]:
+    """Prefer the least recently shown number, then mathematical type, then family."""
+    numbers: dict[int, date] = {}
+    types: dict[str, date] = {}
+    families: dict[str, date] = {}
+    for played, family in history:
+        number = available.get(family)
+        if number is None:
+            try:
+                number = _number_from_snapshot({"family_id": family})
+            except ValueError:
+                continue
+        skill = adaptive_skill_id(family)
+        numbers[number] = max(played, numbers.get(number, date.min))
+        types[skill] = max(played, types.get(skill, date.min))
+        families[family] = max(played, families.get(family, date.min))
+    eligible = sorted(family for family, number in available.items() if 6 <= number <= 19)
+    Random(day.isoformat()).shuffle(eligible)
+    return sorted(eligible, key=lambda family: (
+        numbers.get(available[family], date.min),
+        types.get(adaptive_skill_id(family), date.min),
+        families.get(family, date.min),
+    ))
+
+
+async def daily_problem(
+    conn: asyncpg.Connection, day: date, owner: UUID,
+) -> tuple[dict[str, Any], tuple[bytes, ...]]:
+    query = "SELECT snapshot,material_pngs FROM mini_app_daily_challenges WHERE day=$1"
+    existing = await conn.fetchrow(query, day)
+    if existing is not None and existing["material_pngs"] is not None:
+        return json.loads(existing["snapshot"]), tuple(existing["material_pngs"])
+    await conn.execute("SELECT pg_advisory_xact_lock(353, $1)", day.toordinal())
+    existing = await conn.fetchrow(query, day)
+    if existing is not None:
+        photos = existing["material_pngs"]
+        snapshot = json.loads(existing["snapshot"])
+        if photos is None:
+            _, photos = await asyncio.to_thread(
+                saved_materials, _number_from_snapshot(snapshot), existing["snapshot"], owner,
+            )
+            await conn.execute(
+                "UPDATE mini_app_daily_challenges SET material_pngs=$2 WHERE day=$1", day, photos,
+            )
+        return snapshot, tuple(photos)
+
+    history = await conn.fetch(
+        """SELECT day,snapshot->>'family_id' AS family,snapshot->>'fingerprint' AS variant
+           FROM mini_app_daily_challenges WHERE day<$1 ORDER BY day""", day,
     )
-    if existing is None:
-        await conn.execute("SELECT pg_advisory_xact_lock(353, $1)", day.toordinal())
-        existing = await conn.fetchval(
-            "SELECT snapshot FROM mini_app_daily_challenges WHERE day=$1", day
+    available = catalog()
+    recent: dict[str, list[str]] = defaultdict(list)
+    for row in history:
+        if row["variant"] and row["day"] >= day - timedelta(days=56):
+            recent[adaptive_skill_id(row["family"])].append(row["variant"])
+    for family in challenge_order(day, available, ((r["day"], r["family"]) for r in history)):
+        number = available[family]
+        try:
+            snapshot = await asyncio.to_thread(
+                ordinary_question, family, recent[adaptive_skill_id(family)],
+            )
+            if not snapshot or snapshot.get("family_id") != family:
+                continue
+            snapshot["number"] = number
+            canonical = snapshot.get("correct_answer")
+            if not isinstance(canonical, str) or not await asyncio.to_thread(
+                _is_correct, number, snapshot, canonical,
+            ):
+                continue
+            prompt_text(number, snapshot)
+            serialized = json.dumps(snapshot, ensure_ascii=False)
+            _, photos = await asyncio.to_thread(saved_materials, number, serialized, owner)
+        except (ValueError, RuntimeError, KeyError, OSError):
+            continue
+        await conn.execute(
+            """INSERT INTO mini_app_daily_challenges(day,snapshot,material_pngs)
+               VALUES($1,$2,$3)""", day, serialized, photos,
         )
-        if existing is None:
-            eligible = sorted(f for f, n in catalog().items() if n in {6, 8, 9, 10, 12, 14})
-            Random(day.isoformat()).shuffle(eligible)
-            for family in eligible[:6]:
-                snapshot = await asyncio.to_thread(ordinary_question, family, [])
-                if snapshot:
-                    await conn.execute(
-                        "INSERT INTO mini_app_daily_challenges VALUES ($1,$2)",
-                        day, json.dumps(snapshot, ensure_ascii=False),
-                    )
-                    return snapshot
-            raise HTTPException(503, detail="challenge_unavailable")
-    return cast(dict[str, Any], json.loads(existing))
+        return snapshot, photos
+    raise HTTPException(503, detail="challenge_unavailable")
 
 
 async def issue(
@@ -403,8 +466,12 @@ async def issue(
     for family in candidates[:8]:
         try:
             if family == "challenge":
-                snapshot = await daily_problem(conn, date.fromisoformat(state["challenge_day"]))
-                number = catalog()[snapshot["family_id"]]
+                snapshot, photos = await daily_problem(
+                    conn, date.fromisoformat(state["challenge_day"]), owner,
+                )
+                number = _number_from_snapshot(snapshot)
+                serialized = json.dumps(snapshot, ensure_ascii=False)
+                break
             elif family.startswith("story:"):
                 number = int(family.split(":")[1])
                 snapshot = story_question(state["scene"], number)
