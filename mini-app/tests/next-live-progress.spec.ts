@@ -69,7 +69,8 @@ test("mobile arena uses real league, challenge, and season records", async ({ pa
     arena: {
       ...example.arena,
       league: { opted_in: true, participants: 3, rank: 2, xp: 40, ends_on: "2026-12-07",
-        promotion_boundary: 1, entries: [
+        promotion_boundary: 1, promotion_target_xp: 60, xp_to_promotion: 20,
+        minimum_participants: 3, entries: [
           { name: "Альфа", rank: 1, xp: 60, is_you: false },
           { name: "Ты", rank: 2, xp: 40, is_you: true },
           { name: "Бета", rank: 3, xp: 30, is_you: false },
@@ -87,6 +88,7 @@ test("mobile arena uses real league, challenge, and season records", async ({ pa
   )).toBe(1);
   await expect(page.getByText("Зона повышения · топ-1")).toBeVisible();
   await expect(page.getByText("Альфа")).toBeVisible();
+  await expect(page.getByText(/До границы ещё 20 XP/)).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "XP относительно границы повышения" })).toHaveAttribute("max", "60");
   await expect(page.getByRole("button", { name: "Начать тренировку" })).toBeVisible();
   await page.getByRole("button", { name: "Выйти из рейтинга" }).click();
@@ -123,4 +125,22 @@ test("completed exam result can be reopened after a temporary network error", as
   await expect(page.getByRole("status")).toContainText("Нажми ещё раз");
   await open.click();
   await expect(page.getByRole("status")).toHaveText("Верно: 11 из 19. Ошибки и пропуски: 8.");
+});
+
+test("collection groups quest editions and opens the previous award", async ({ page }) => {
+  const editions = ["2026-12-01", "2026-12-03"].map((day) => ({
+    id: `daily:${day}:independent_three`, current: 3, target: 3, earned: true,
+    quest_title: "Решить три задачи самостоятельно", seen_at: day + "T12:00:00Z",
+  }));
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: {
+    ...example, awards: editions, preferences: { ...example.preferences, favorites: [editions[0].id] },
+  } }));
+  await page.goto("/next.html?mode=server#awards");
+  const series = page.getByRole("button", { name: /Три точных решения/ });
+  await expect(series).toHaveCount(1);
+  await series.click();
+  const period = page.getByRole("combobox", { name: "Период" });
+  await expect(period).toHaveValue(editions[1].id);
+  await period.selectOption(editions[0].id);
+  await expect(page.getByRole("button", { name: "Убрать из профиля" })).toBeVisible();
 });

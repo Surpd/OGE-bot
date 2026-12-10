@@ -15,7 +15,7 @@
     {
       "id": "oge06_topic_mixed_numbers",
       "number": 6,
-      "title": "Смешанные числа"
+      "title": "Смешанные вычисления"
     },
     {
       "id": "oge07_number_line",
@@ -23,9 +23,29 @@
       "title": "Числа и координатная прямая"
     },
     {
+      "id": "oge07_topic_rationals",
+      "number": 7,
+      "title": "Рациональные числа"
+    },
+    {
+      "id": "oge07_topic_roots",
+      "number": 7,
+      "title": "Квадратные корни на числовой прямой"
+    },
+    {
       "id": "oge08_powers_and_roots",
       "number": 8,
       "title": "Степени и корни"
+    },
+    {
+      "id": "oge08_topic_powers",
+      "number": 8,
+      "title": "Степени"
+    },
+    {
+      "id": "oge08_topic_radicals",
+      "number": 8,
+      "title": "Квадратные корни"
     },
     {
       "id": "oge09_topic_linear_equations",
@@ -53,9 +73,49 @@
       "title": "Вероятность в несколько этапов"
     },
     {
+      "id": "oge10_topic_classical",
+      "number": 10,
+      "title": "Классическая вероятность"
+    },
+    {
+      "id": "oge10_topic_operations",
+      "number": 10,
+      "title": "Операции над событиями"
+    },
+    {
+      "id": "oge10_topic_frequency",
+      "number": 10,
+      "title": "Относительная частота"
+    },
+    {
+      "id": "oge10_topic_models",
+      "number": 10,
+      "title": "Диаграммы и деревья"
+    },
+    {
       "id": "oge11_functions",
       "number": 11,
       "title": "Функции и графики"
+    },
+    {
+      "id": "oge11_topic_mixed",
+      "number": 11,
+      "title": "Сопоставление разных функций"
+    },
+    {
+      "id": "oge11_topic_linear",
+      "number": 11,
+      "title": "Линейные функции"
+    },
+    {
+      "id": "oge11_topic_parabolas",
+      "number": 11,
+      "title": "Параболы"
+    },
+    {
+      "id": "oge11_topic_hyperbolas",
+      "number": 11,
+      "title": "Гиперболы"
     },
     {
       "id": "oge12_topic_formula_substitution",
@@ -96,6 +156,26 @@
       "id": "oge15_triangles",
       "number": 15,
       "title": "Треугольники"
+    },
+    {
+      "id": "oge15_topic_angles_and_lines",
+      "number": 15,
+      "title": "Углы и замечательные линии"
+    },
+    {
+      "id": "oge15_topic_similarity",
+      "number": 15,
+      "title": "Подобие и средняя линия"
+    },
+    {
+      "id": "oge15_topic_right",
+      "number": 15,
+      "title": "Прямоугольные треугольники"
+    },
+    {
+      "id": "oge15_topic_area",
+      "number": 15,
+      "title": "Площади"
     },
     {
       "id": "oge16_circles",
@@ -162,8 +242,8 @@
     },
     {
       "id": "oge07_compare_rational_numbers",
-      "topic_id": "oge07_number_line",
-      "title": "Сравнение чисел",
+      "topic_id": "oge07_topic_rationals",
+      "title": "Дроби и точки числовой прямой",
       "family_ids": [
         "OGE07-C01",
         "OGE07-C04",
@@ -173,8 +253,8 @@
     },
     {
       "id": "oge07_estimate_square_roots",
-      "topic_id": "oge07_number_line",
-      "title": "Оценка квадратных корней",
+      "topic_id": "oge07_topic_roots",
+      "title": "Оценка и сопоставление квадратных корней",
       "family_ids": [
         "OGE07-C02",
         "OGE07-C03",
@@ -185,7 +265,7 @@
     },
     {
       "id": "oge08_exponent_laws",
-      "topic_id": "oge08_powers_and_roots",
+      "topic_id": "oge08_topic_powers",
       "title": "Свойства степеней",
       "family_ids": [
         "OGE08-R01",
@@ -196,18 +276,19 @@
     },
     {
       "id": "oge08_radical_operations",
-      "topic_id": "oge08_powers_and_roots",
+      "topic_id": "oge08_topic_radicals",
       "title": "Преобразование корней",
       "family_ids": [
         "OGE08-R04",
         "OGE08-R05",
-        "OGE08-R09"
+        "OGE08-R09",
+        "OGE08-R13"
       ],
-      "summary": "Упрощать корни и выражения с радикалами."
+      "summary": "Выполнять действия с корнями и подставлять значения в подкоренное выражение."
     },
     {
       "id": "oge08_short_multiplication",
-      "topic_id": "oge08_powers_and_roots",
+      "topic_id": "oge08_topic_radicals",
       "title": "Формулы сокращённого умножения",
       "family_ids": [
         "OGE08-R06",
@@ -250,7 +331,7 @@
     },
     {
       "id": "oge10_count_outcomes",
-      "topic_id": "oge10_topic_single_events",
+      "topic_id": "oge10_topic_classical",
       "title": "Подсчёт исходов",
       "family_ids": [
         "OGE10-F001-DRAW-CATEGORY"
@@ -258,20 +339,8 @@
       "summary": "Определять число равновозможных исходов и благоприятных исходов."
     },
     {
-      "id": "oge10_probability_rules",
-      "topic_id": "oge10_topic_event_relations",
-      "title": "Вероятность событий",
-      "family_ids": [
-        "OGE10-F005-EQUAL-POINTS",
-        "OGE10-F005-EULER-COUNTS",
-        "OGE10-F007-DISJOINT-UNION-RESIDUAL",
-        "OGE10-F009-OVERLAPPING-GROUPS"
-      ],
-      "summary": "Определять подходящие области на диаграмме, включая объединения, пересечения и перекрывающиеся группы."
-    },
-    {
       "id": "oge10_relative_frequency",
-      "topic_id": "oge10_topic_single_events",
+      "topic_id": "oge10_topic_frequency",
       "title": "Относительная частота",
       "family_ids": [
         "OGE10-F006-EMPIRICAL-FREQUENCY"
@@ -279,8 +348,18 @@
       "summary": "Оценивать вероятность по наблюдаемой частоте события."
     },
     {
+      "id": "oge10_complement_probability",
+      "topic_id": "oge10_topic_operations",
+      "title": "Дополнение до общего числа",
+      "family_ids": [
+        "OGE10-F002-COMPLEMENT",
+        "OGE10-F008-REMAINDER-CATEGORY"
+      ],
+      "summary": "Находить вероятность события через дополнение и вычисление остатка."
+    },
+    {
       "id": "oge11_function_recognition",
-      "topic_id": "oge11_functions",
+      "topic_id": "oge11_topic_mixed",
       "title": "Виды функций и графики",
       "family_ids": [
         "OGE11-F01",
@@ -291,7 +370,7 @@
     },
     {
       "id": "oge11_linear_function_parameters",
-      "topic_id": "oge11_functions",
+      "topic_id": "oge11_topic_linear",
       "title": "Линейная функция",
       "family_ids": [
         "OGE11-F03",
@@ -302,7 +381,7 @@
     },
     {
       "id": "oge11_parabola_parameters",
-      "topic_id": "oge11_functions",
+      "topic_id": "oge11_topic_parabolas",
       "title": "Парабола",
       "family_ids": [
         "OGE11-F04"
@@ -311,7 +390,7 @@
     },
     {
       "id": "oge11_inverse_proportion",
-      "topic_id": "oge11_functions",
+      "topic_id": "oge11_topic_hyperbolas",
       "title": "Обратная пропорциональность",
       "family_ids": [
         "OGE11-F08"
@@ -337,7 +416,7 @@
         "OGE13-S02",
         "OGE13-S03"
       ],
-      "summary": "Находить пересечение множеств решений неравенств, включая пустое и одноточечное."
+      "summary": "Находить пересечение сонаправленных и разнонаправленных лучей с учётом границ."
     },
     {
       "id": "oge14_arithmetic_progression_term",
@@ -394,7 +473,7 @@
     },
     {
       "id": "oge15_triangle_angles",
-      "topic_id": "oge15_triangles",
+      "topic_id": "oge15_topic_angles_and_lines",
       "title": "Углы треугольника",
       "family_ids": [
         "OGE15-F01",
@@ -410,8 +489,8 @@
     },
     {
       "id": "oge15_triangle_medians",
-      "topic_id": "oge15_triangles",
-      "title": "Медианы треугольника",
+      "topic_id": "oge15_topic_angles_and_lines",
+      "title": "Медиана и высота",
       "family_ids": [
         "OGE15-F06",
         "OGE15-F07",
@@ -421,7 +500,7 @@
     },
     {
       "id": "oge15_midline_similarity",
-      "topic_id": "oge15_triangles",
+      "topic_id": "oge15_topic_similarity",
       "title": "Средняя линия и подобие",
       "family_ids": [
         "OGE15-F11",
@@ -432,7 +511,7 @@
     },
     {
       "id": "oge15_pythagorean_theorem",
-      "topic_id": "oge15_triangles",
+      "topic_id": "oge15_topic_right",
       "title": "Теорема Пифагора",
       "family_ids": [
         "OGE15-F14"
@@ -441,7 +520,7 @@
     },
     {
       "id": "oge15_trigonometry",
-      "topic_id": "oge15_triangles",
+      "topic_id": "oge15_topic_right",
       "title": "Тригонометрические отношения",
       "family_ids": [
         "OGE15-F15",
@@ -453,7 +532,7 @@
     },
     {
       "id": "oge15_triangle_area",
-      "topic_id": "oge15_triangles",
+      "topic_id": "oge15_topic_area",
       "title": "Площадь треугольника",
       "family_ids": [
         "OGE15-F19",
@@ -717,19 +796,21 @@
       "status": "practice_only"
     },
     {
-      "id": "oge10_complement_probability",
-      "topic_id": "oge10_topic_single_events",
-      "title": "Дополнение до общего числа",
+      "id": "oge10_probability_rules",
+      "topic_id": "oge10_topic_operations",
+      "title": "Вероятность событий",
       "family_ids": [
-        "OGE10-F002-COMPLEMENT",
-        "OGE10-F008-REMAINDER-CATEGORY"
+        "OGE10-F005-EQUAL-POINTS",
+        "OGE10-F005-EULER-COUNTS",
+        "OGE10-F007-DISJOINT-UNION-RESIDUAL",
+        "OGE10-F009-OVERLAPPING-GROUPS"
       ],
-      "summary": "Находить вероятность события через дополнение и вычисление остатка."
+      "summary": "Определять подходящие области на диаграмме, включая объединения, пересечения и перекрывающиеся группы."
     },
     {
       "id": "oge10_weighted_events",
-      "topic_id": "oge10_topic_event_relations",
-      "title": "Сложение вероятностей областей",
+      "topic_id": "oge10_topic_models",
+      "title": "Чтение диаграмм вероятностей",
       "family_ids": [
         "OGE10-F005-EULER-MASSES",
         "OGE10-F005-WEIGHTED-POINTS"
@@ -738,7 +819,7 @@
     },
     {
       "id": "oge10_tree_paths",
-      "topic_id": "oge10_topic_multi_step",
+      "topic_id": "oge10_topic_models",
       "title": "Пути в дереве событий",
       "family_ids": [
         "OGE10-F005-TREE"
@@ -788,6 +869,111 @@
     }
   ],
   "practice_families": [
+    {
+      "id": "OGE08-R11",
+      "skill_id": "oge08_exponent_laws",
+      "identity": "cancel powers of the variable assigned a radical",
+      "status": "practice_only",
+      "generator_version": "0.10.0"
+    },
+    {
+      "id": "OGE13-S04",
+      "skill_id": "oge13_inequality_systems",
+      "identity": "intersect two disjoint half-lines",
+      "status": "practice_only",
+      "generator_version": "0.5.0"
+    },
+    {
+      "id": "OGE08-R07",
+      "skill_id": "oge08_radical_operations",
+      "identity": "distribute a radical over the sum or difference of radicals",
+      "status": "practice_only",
+      "generator_version": "0.8.0"
+    },
+    {
+      "id": "OGE08-R10",
+      "skill_id": "oge08_exponent_laws",
+      "identity": "simplify powers before substituting the variable",
+      "status": "practice_only",
+      "generator_version": "0.6.0"
+    },
+    {
+      "id": "OGE08-R12",
+      "skill_id": "oge08_radical_operations",
+      "identity": "square root of a perfect square, using absolute value",
+      "status": "practice_only",
+      "generator_version": "0.7.0"
+    },
+    {
+      "id": "OGE14-A04",
+      "skill_id": "oge14_arithmetic_progression_sum",
+      "identity": "sum consecutive increasing displacements",
+      "status": "practice_only",
+      "generator_version": "0.4.0"
+    },
+    {
+      "id": "OGE06-F010-MIXED-NOTATION",
+      "skill_id": "oge06_mixed_number_operations",
+      "identity": "operations across fractional notation",
+      "status": "practice_only",
+      "generator_version": "0.5.0"
+    },
+    {
+      "id": "OGE06-F011-PARENTHESIZED-FRACTIONS",
+      "skill_id": "oge06_fraction_operations",
+      "identity": "two operations with grouped fractions",
+      "status": "practice_only",
+      "generator_version": "0.5.0"
+    },
+    {
+      "id": "OGE07-N03",
+      "skill_id": "oge07_compare_rational_numbers",
+      "identity": "order signed decimals on the number line",
+      "status": "practice_only",
+      "generator_version": "1.4.0"
+    },
+    {
+      "id": "OGE07-N05",
+      "skill_id": "oge07_compare_rational_numbers",
+      "identity": "choose an ordinary fraction for a marked point",
+      "status": "practice_only",
+      "generator_version": "1.5.0"
+    },
+    {
+      "id": "OGE10-F003-INDEPENDENT-TRIALS",
+      "skill_id": "oge10_tree_paths",
+      "identity": "count equally likely outcomes of independent trials",
+      "status": "practice_only",
+      "generator_version": "0.4.0"
+    },
+    {
+      "id": "OGE11-F10",
+      "skill_id": "oge11_function_recognition",
+      "identity": "match the square-root graph, line and parabola",
+      "status": "practice_only",
+      "generator_version": "0.5.0"
+    },
+    {
+      "id": "OGE14-A11",
+      "skill_id": "oge14_arithmetic_progression_term",
+      "identity": "steady accumulation from the zero point",
+      "status": "practice_only",
+      "generator_version": "0.4.0"
+    },
+    {
+      "id": "OGE15-F23",
+      "skill_id": "oge15_triangle_medians",
+      "identity": "recover half the side from a median",
+      "status": "practice_only",
+      "generator_version": "oge15-triangles-5"
+    },
+    {
+      "id": "OGE07-N02",
+      "skill_id": "oge07_compare_rational_numbers",
+      "identity": "match an improper fraction to a number-line point",
+      "status": "practice_only",
+      "generator_version": "1.3.0"
+    },
     {
       "id": "OGE13-Q05",
       "skill_id": "oge13_q_factored",

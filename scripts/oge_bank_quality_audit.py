@@ -100,6 +100,7 @@ COMPLEXITY: dict[int, dict[str, int]] = {
         "OGE08-R06": 2,
         "OGE08-R08": 3,
         "OGE08-R09": 2,
+        "OGE08-R13": 3,
     },
     9: {
         "OGE09-L1": 2,

@@ -18,6 +18,7 @@ from app.bot.training_ux import TERMINAL_RESULTS, matches_current_condition, res
 from app.math.family_cycle import ordinary_candidates
 from app.math.formulas import POLICY as FORMULA_POLICY
 from app.math.oge8 import POLICY as POWERS_POLICY
+from app.math.oge8 import policy_for_snapshot as powers_policy_for_snapshot
 from app.math.oge8_scheduler import build_task8_candidate_batch
 from app.math.oge10_scheduler import build_task10_candidate_batch
 from app.math.oge12_scheduler import build_task12_candidate_batch
@@ -560,11 +561,13 @@ async def training_answer(
             ),
         )
         return
-    answer_policy = (
-        statement_policy_for_snapshot(problem)
-        if adapter.number == 19
-        else adapter.policy
-    )
+    answer_policy: NumericPolicy | None
+    if adapter.number == 8:
+        answer_policy = powers_policy_for_snapshot(problem)
+    elif adapter.number == 19:
+        answer_policy = statement_policy_for_snapshot(problem)
+    else:
+        answer_policy = adapter.policy
     if (
         answer_policy is None
         or problem.get("answer_policy_id") != answer_policy.policy_id

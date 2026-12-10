@@ -76,6 +76,9 @@ class Start(Payload):
     skill_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
         default_factory=list, max_length=50,
     )
+    type_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
+        default_factory=list, max_length=50,
+    )
     level: Literal["basic", "intermediate", "advanced"] | None = None
     scenario_id: str | None = Field(default=None, min_length=1, max_length=30)
     record_id: str | None = Field(default=None, min_length=1, max_length=80)
@@ -272,11 +275,11 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
     async def start(request: Request, payload: Start) -> dict[str, Any]:
         repo, learner = repo_learner(request)
         data = payload.model_dump(exclude={"request_id"})
-        for key in ("topic_ids", "skill_ids", "level"):
+        for key in ("topic_ids", "skill_ids", "type_ids", "level"):
             if not data[key]:
                 del data[key]
         if payload.mode not in {"number", "custom"} and (payload.topic_ids
-                or payload.skill_ids or payload.level):
+                or payload.skill_ids or payload.type_ids or payload.level):
             raise HTTPException(422, detail="family_unavailable")
         if payload.mode == "written" and not settings.oge_part2_enabled:
             raise HTTPException(409, detail="written_training_available_in_bot")
@@ -403,8 +406,12 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
     ) -> Response:
         repo, learner = repo_learner(request)
         row = await repo._pool.fetchrow(
-            """SELECT p.snapshot,p.user_id FROM issued_problems p JOIN users u ON u.id=p.user_id
+            """SELECT p.snapshot,p.user_id,d.material_pngs
+               FROM issued_problems p JOIN users u ON u.id=p.user_id
                JOIN sessions s ON s.id=p.session_id AND s.user_id=p.user_id
+               LEFT JOIN mini_app_daily_challenges d
+                 ON s.state->>'mode'='challenge' AND d.day=(s.state->>'challenge_day')::date
+                 AND d.snapshot->>'problem_id'=p.snapshot->>'problem_id'
                WHERE u.telegram_user_id=$1 AND s.id=$2 AND p.id=$3 AND s.mode='mini_app'""",
             learner, session_id, item_id,
         )
@@ -424,10 +431,12 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
                 raise HTTPException(404, detail="material_not_found") from exc
         snapshot = json.loads(row["snapshot"])
         try:
-            number = _number_from_snapshot(snapshot)
-            _, photos = await asyncio.to_thread(
-                saved_materials, number, row["snapshot"], row["user_id"],
-            )
+            photos = row["material_pngs"]
+            if photos is None:
+                number = _number_from_snapshot(snapshot)
+                _, photos = await asyncio.to_thread(
+                    saved_materials, number, row["snapshot"], row["user_id"],
+                )
             return Response(photos[index], media_type="image/png")
         except (IndexError, ValueError, RuntimeError, KeyError, OSError) as exc:
             raise HTTPException(404, detail="material_not_found") from exc

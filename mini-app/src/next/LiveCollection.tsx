@@ -6,6 +6,17 @@ import { Sheet, Action } from "./controls";
 import { BopBeat } from "./BopBeat";
 import type { LiveAward } from "./api";
 import { describeAward } from "./live-award-model";
+function collectionSeries(awards: LiveAward[]) {
+  const groups = new Map<string, LiveAward[]>();
+  for (const award of awards) {
+    const [period, , goal] = award.id.split(":");
+    const key = goal && (period === "daily" || period === "weekly") ? period + ":" + goal : award.id;
+    const editions = groups.get(key);
+    if (editions) editions.push(award);
+    else groups.set(key, [award]);
+  }
+  return [...groups.values()].map((editions) => editions.sort((a, b) => b.id.localeCompare(a.id)));
+}
 export function FavoriteShelf({
   awards,
   ids,
@@ -14,7 +25,8 @@ export function FavoriteShelf({
   ids: string[];
 }) {
   const pins = ids.flatMap((id) => awards.find((award) => award.id === id && award.earned) ?? []);
-  return <FavoriteRack count={awards.filter((award) => award.earned).length + "/" + awards.length}
+  const groups = collectionSeries(awards);
+  return <FavoriteRack count={groups.filter((group) => group.some((award) => award.earned)).length + "/" + groups.length}
     onOpen={() => { location.hash = "awards"; }}>
     {pins.length > 0 && <div className="club-award-grid">
       {pins.map((award) => {
@@ -44,10 +56,12 @@ export default function LiveCollection({
   const art = selected && describeAward(selected, awards);
   const shown = awards.filter((award) => filter === "all" ||
     (filter === "earned" ? award.earned : favorites.includes(award.id)));
+  const groups = collectionSeries(awards);
+  const selectedSeries = selected && groups.find((group) => group.some((item) => item.id === selected.id));
   return (
     <section className="sport-collection">
       <header className="nx-pageheading"><h1>Коллекция</h1></header>
-      <CollectionScore earned={awards.filter((award) => award.earned).length} total={awards.length} />
+      <CollectionScore earned={groups.filter((group) => group.some((award) => award.earned)).length} total={groups.length} />
       <fieldset className="nx-goal-choices">
         <legend>Показать</legend>
         {["all", "earned", "favorites"].map((f, i) => (
@@ -61,7 +75,9 @@ export default function LiveCollection({
         ))}
       </fieldset>
       <div className="club-award-grid">
-        {shown.map((a) => {
+        {collectionSeries(shown).map((editions) => {
+          const a = editions.find((edition) => edition.earned) ?? editions[0];
+          const earned = editions.filter((item) => item.earned).length;
           const art = describeAward(a, awards);
           return (
             <button
@@ -74,7 +90,7 @@ export default function LiveCollection({
                 <ClubMedal {...art} />
               </span>
               <b>{art.title}</b>
-              <small>{favorites.includes(a.id) ? "В избранном" : a.earned ? "Получено" : a.current > 0 ? "В процессе" : "Закрыто"}</small>
+              <small>{favorites.includes(a.id) ? "В избранном" : a.earned ? (earned > 1 ? `Получено ×${earned}` : "Получено") : a.current > 0 ? "В процессе" : "Закрыто"}</small>
               {!a.earned && <MetricRail progress={a.current} target={a.target} label={art.title} />}
             </button>
           );
@@ -91,11 +107,18 @@ export default function LiveCollection({
             if (!v) select(undefined);
           }}
         >
+          {selectedSeries && selectedSeries.length > 1 && <label>Период
+            <select value={selected.id} onChange={(event) => select(event.target.value)}>
+              {selectedSeries.map((edition) => <option key={edition.id} value={edition.id}>
+                {edition.id.split(":")[1]}{edition.earned ? " · получено" : ""}
+              </option>)}
+            </select>
+          </label>}
           <div className="club-showpiece">
             <ClubMedal {...art} />
           </div>
           <p>
-            {art.condition} · {selected.target}
+            {selected.quest_title ?? (art.condition + " · " + selected.target)}
           </p>
           <p>
             {selected.earned

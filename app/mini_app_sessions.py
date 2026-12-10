@@ -3,19 +3,27 @@
 import asyncio
 import json
 import secrets
-from datetime import date, datetime
+from collections import defaultdict
+from collections.abc import Iterable
+from datetime import date, datetime, timedelta
 from hashlib import sha256
 from random import Random
-from typing import Any, cast
+from typing import Any
 from uuid import UUID, uuid4
 
 import asyncpg
 from fastapi import HTTPException
 
+from app.adaptive.content_types import TYPES_BY_FAMILY
 from app.adaptive.engine import CURRENT
 from app.adaptive.mixed_rotation import preview_plan
 from app.adaptive.planner import PlanResult, plan_scoped, recent_families
-from app.adaptive.practice import practice_catalog, practice_versions, select_families
+from app.adaptive.practice import (
+    confirmed_versions,
+    practice_catalog,
+    practice_versions,
+    select_families,
+)
 from app.adaptive.skills import adaptive_skill_id, title
 from app.adaptive.store import restore, sync
 from app.adaptive.taxonomy import skill_for_family
@@ -24,6 +32,7 @@ from app.bot.mixed_training import _is_correct
 from app.bot.task_view import answer_instruction
 from app.config import get_settings
 from app.math.inequalities import PRACTICE_FAMILIES, PRACTICE_GENERATOR_VERSION
+from app.math.practice_variants import finite_trial_reuse_history
 from app.mini_app_economy import XP_MODES, game_lock, periods, try_sync_game
 from app.mini_app_math import (
     STORIES,
@@ -38,6 +47,7 @@ from app.mini_app_math import (
     story_question,
 )
 from app.mini_app_written import present_written, read_written
+from app.persistence.error_replay import _number_from_snapshot
 
 SCORED_MODES = {"exam", "challenge"}
 SESSION_ROW = """SELECT * FROM sessions WHERE user_id=$1 AND id=$2 AND mode='mini_app'"""
@@ -83,12 +93,13 @@ async def history(conn: asyncpg.Connection, owner: UUID) -> list[tuple[int, str,
 def personal_plan(
     learner: int, owner: UUID, records: list[tuple[int, str, Any, datetime]],
     insights: dict[str, Any], now: datetime, *, size: int = 5, number: int | None = None,
-    excluded: list[str] | None = None,
+    excluded: list[str] | None = None, available: dict[str, int] | None = None,
 ) -> PlanResult:
     day, *_ = periods(now)
     return _select(
         "personal", learner, records, insights, size=size, seed=f"{owner}:{day}",
         number=number, excluded=excluded, as_of=now,
+        available=practice_catalog(catalog()) if available is None else available,
     )
 
 
@@ -299,11 +310,14 @@ async def build_plan(
     requested = data["family_ids"]
     topics = data.get("topic_ids", ())
     skills = data.get("skill_ids", ())
+    types = data.get("type_ids", ())
     level = data.get("level")
     if mode in {"number", "custom"}:
-        available = practice_catalog(available)
-        if get_settings().oge13_practice_enabled:
+        available = practice_catalog(available, include_authored_13=bool(level))
+        if level and get_settings().oge13_practice_enabled:
             scope["oge13_version"] = PRACTICE_GENERATOR_VERSION
+    elif mode in {"mixed", "personal"}:
+        available = practice_catalog(available)
     number = data["number"]
     story = data["scenario_id"]
     if mode == "number" and number not in range(1, 20):
@@ -314,12 +328,15 @@ async def build_plan(
     try:
         eligible = select_families(
             {f: n for f, n in available.items() if not story or f.startswith(f"{story}-")},
-            number=number, family_ids=requested, topic_ids=topics, skill_ids=skills, level=level,
+            number=number, family_ids=requested, topic_ids=topics, skill_ids=skills,
+            type_ids=types, level=level,
         )
     except ValueError as exc:
         raise HTTPException(422, detail="family_unavailable") from exc
-    if not eligible or mode == "custom" and not (requested or topics or skills):
+    if not eligible or mode == "custom" and not (requested or topics or skills or types):
         raise HTTPException(422, detail="family_unavailable")
+    if mode in {"mixed", "personal"}:
+        scope["practice_versions"] = confirmed_versions(eligible)
     scoped = mode in {"number", "custom"} and any(n >= 6 for n in eligible.values())
     if scoped:
         now = await conn.fetchval("SELECT clock_timestamp()")
@@ -346,7 +363,7 @@ async def build_plan(
             now = await conn.fetchval("SELECT clock_timestamp()")
             selection = personal_plan(
                 learner, owner, values, insights, now, number=number, size=count,
-                excluded=excluded,
+                excluded=excluded, available=eligible,
             )
         else:
             selection = _select(
@@ -367,28 +384,95 @@ async def build_plan(
     return plan, scope
 
 
-async def daily_problem(conn: asyncpg.Connection, day: date) -> dict[str, Any]:
-    existing = await conn.fetchval(
-        "SELECT snapshot FROM mini_app_daily_challenges WHERE day=$1", day
+def _challenge_type(family: str) -> str:
+    content_type = TYPES_BY_FAMILY.get(family)
+    return content_type.id if content_type else adaptive_skill_id(family)
+
+
+def challenge_order(
+    day: date, available: dict[str, int], history: Iterable[tuple[date, str]],
+) -> list[str]:
+    """Prefer the least recently shown number, then mathematical type, then family."""
+    numbers: dict[int, date] = {}
+    types: dict[str, date] = {}
+    families: dict[str, date] = {}
+    for played, family in history:
+        number = available.get(family)
+        if number is None:
+            try:
+                number = _number_from_snapshot({"family_id": family})
+            except ValueError:
+                continue
+        content_type = _challenge_type(family)
+        numbers[number] = max(played, numbers.get(number, date.min))
+        types[content_type] = max(played, types.get(content_type, date.min))
+        families[family] = max(played, families.get(family, date.min))
+    eligible = sorted(family for family, number in available.items() if 6 <= number <= 19)
+    Random(day.isoformat()).shuffle(eligible)
+    return sorted(eligible, key=lambda family: (
+        numbers.get(available[family], date.min),
+        types.get(_challenge_type(family), date.min),
+        families.get(family, date.min),
+    ))
+
+
+async def daily_problem(
+    conn: asyncpg.Connection, day: date, owner: UUID,
+) -> tuple[dict[str, Any], tuple[bytes, ...]]:
+    query = "SELECT snapshot,material_pngs FROM mini_app_daily_challenges WHERE day=$1"
+    existing = await conn.fetchrow(query, day)
+    if existing is not None and existing["material_pngs"] is not None:
+        return json.loads(existing["snapshot"]), tuple(existing["material_pngs"])
+    await conn.execute("SELECT pg_advisory_xact_lock(353, $1)", day.toordinal())
+    existing = await conn.fetchrow(query, day)
+    if existing is not None:
+        photos = existing["material_pngs"]
+        snapshot = json.loads(existing["snapshot"])
+        if photos is None:
+            _, photos = await asyncio.to_thread(
+                saved_materials, _number_from_snapshot(snapshot), existing["snapshot"], owner,
+            )
+            await conn.execute(
+                "UPDATE mini_app_daily_challenges SET material_pngs=$2 WHERE day=$1", day, photos,
+            )
+        return snapshot, tuple(photos)
+
+    history = await conn.fetch(
+        """SELECT day,snapshot->>'family_id' AS family,snapshot->>'fingerprint' AS variant
+           FROM mini_app_daily_challenges WHERE day<$1 ORDER BY day""", day,
     )
-    if existing is None:
-        await conn.execute("SELECT pg_advisory_xact_lock(353, $1)", day.toordinal())
-        existing = await conn.fetchval(
-            "SELECT snapshot FROM mini_app_daily_challenges WHERE day=$1", day
+    available = practice_catalog(catalog())
+    versions = confirmed_versions(available)
+    recent: dict[str, list[str]] = defaultdict(list)
+    for row in history:
+        if row["variant"] and row["day"] >= day - timedelta(days=56):
+            recent[_challenge_type(row["family"])].append(row["variant"])
+    for family in challenge_order(day, available, ((r["day"], r["family"]) for r in history)):
+        number = available[family]
+        try:
+            snapshot = await asyncio.to_thread(
+                ordinary_question, family, recent[_challenge_type(family)],
+                generator_version=versions.get(family),
+            )
+            if not snapshot or snapshot.get("family_id") != family:
+                continue
+            snapshot["number"] = number
+            canonical = snapshot.get("correct_answer")
+            if not isinstance(canonical, str) or not await asyncio.to_thread(
+                _is_correct, number, snapshot, canonical,
+            ):
+                continue
+            prompt_text(number, snapshot)
+            serialized = json.dumps(snapshot, ensure_ascii=False)
+            _, photos = await asyncio.to_thread(saved_materials, number, serialized, owner)
+        except (ValueError, RuntimeError, KeyError, OSError):
+            continue
+        await conn.execute(
+            """INSERT INTO mini_app_daily_challenges(day,snapshot,material_pngs)
+               VALUES($1,$2,$3)""", day, serialized, photos,
         )
-        if existing is None:
-            eligible = sorted(f for f, n in catalog().items() if n in {6, 8, 9, 10, 12, 14})
-            Random(day.isoformat()).shuffle(eligible)
-            for family in eligible[:6]:
-                snapshot = await asyncio.to_thread(ordinary_question, family, [])
-                if snapshot:
-                    await conn.execute(
-                        "INSERT INTO mini_app_daily_challenges VALUES ($1,$2)",
-                        day, json.dumps(snapshot, ensure_ascii=False),
-                    )
-                    return snapshot
-            raise HTTPException(503, detail="challenge_unavailable")
-    return cast(dict[str, Any], json.loads(existing))
+        return snapshot, photos
+    raise HTTPException(503, detail="challenge_unavailable")
 
 
 async def issue(
@@ -403,8 +487,12 @@ async def issue(
     for family in candidates[:8]:
         try:
             if family == "challenge":
-                snapshot = await daily_problem(conn, date.fromisoformat(state["challenge_day"]))
-                number = catalog()[snapshot["family_id"]]
+                snapshot, photos = await daily_problem(
+                    conn, date.fromisoformat(state["challenge_day"]), owner,
+                )
+                number = _number_from_snapshot(snapshot)
+                serialized = json.dumps(snapshot, ensure_ascii=False)
+                break
             elif family.startswith("story:"):
                 number = int(family.split(":")[1])
                 snapshot = story_question(state["scene"], number)
@@ -417,10 +505,11 @@ async def issue(
                     version = state.get("oge13_version", version)
                     number = 13
                 else:
-                    number = catalog()[family]
+                    available = practice_catalog(catalog()) if version else catalog()
+                    number = available[family]
                 skill = skill_for_family(family)
                 candidates_for_skill = (
-                    [f for f in (*catalog(), *PRACTICE_FAMILIES)
+                    [f for f in dict.fromkeys((*practice_catalog(catalog()), *PRACTICE_FAMILIES))
                      if adaptive_skill_id(f) == skill.id] if skill else [family]
                 )
                 await project(conn, owner)
@@ -436,10 +525,15 @@ async def issue(
                        ORDER BY max(occurred),variant""",
                     owner, candidates_for_skill, number, adaptive_skill_id(family),
                 )
-                snapshot = await asyncio.to_thread(
-                    ordinary_question, family, [r["variant"] for r in recent],
-                    **({"generator_version": version} if version else {}),
-                )
+                seen = [record["variant"] for record in recent]
+                kwargs = {"generator_version": version} if version else {}
+                snapshot = await asyncio.to_thread(ordinary_question, family, seen, **kwargs)
+                if snapshot is None and version:
+                    reuse = finite_trial_reuse_history(family, seen)
+                    if reuse is not None:
+                        snapshot = await asyncio.to_thread(
+                            ordinary_question, family, reuse, **kwargs,
+                        )
             if snapshot:
                 serialized = json.dumps(snapshot, ensure_ascii=False)
                 canonical = snapshot.get("correct_answer")

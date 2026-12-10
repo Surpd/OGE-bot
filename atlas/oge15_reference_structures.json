@@ -191,6 +191,17 @@
     },
     {
       "family_id": "OGE15-F06",
+      "regular_exam_variant": {
+        "generator_version": "oge15-triangles-4",
+        "source_id": "350250",
+        "source_url": "https://math-oge.sdamgia.ru/problem?id=350250",
+        "control_parameters": [
+          6,
+          1
+        ],
+        "control_answer": 18,
+        "variant": "Прямая постановка: известная сторона 12√3, требуется высота. Обратная постановка с исходной медианой сохраняется."
+      },
       "name": "Медиана равностороннего треугольника",
       "source_id": "350010",
       "url": "https://math-oge.sdamgia.ru/problem?id=350010",
@@ -309,6 +320,17 @@
     },
     {
       "family_id": "OGE15-F12",
+      "regular_exam_variant": {
+        "generator_version": "oge15-triangles-4",
+        "source_id": "341409",
+        "source_url": "https://math-oge.sdamgia.ru/problem?id=341409",
+        "control_parameters": [
+          20,
+          1
+        ],
+        "control_answer": 60,
+        "variant": "По площади малого треугольника требуется площадь оставшегося четырёхугольника. В исходной постановке спрашивается площадь всего треугольника."
+      },
       "name": "Средняя линия и площади",
       "source_id": "341524",
       "url": "https://math-oge.sdamgia.ru/problem?id=341524",
@@ -420,7 +442,7 @@
     },
     {
       "family_id": "OGE15-F16",
-      "name": "Сторона по синусу",
+      "name": "Сторона по синусу или косинусу",
       "source_id": "118",
       "url": "https://math-oge.sdamgia.ru/problem?id=118",
       "source_status": "original_condition_answer_and_diagram_verified",
@@ -436,7 +458,26 @@
       "renderer_version": "oge15-pillow-1",
       "generator_version": "oge15-triangles-2",
       "numerical_coordinate_tolerance": 1e-08,
-      "source_diagram_summary": "ABC, right-angle square C"
+      "source_diagram_summary": "ABC, right-angle square C",
+      "exam_bank_variants": {
+        "generator_version": "oge15-triangles-5",
+        "source_cases": [
+          {
+            "id": "FIPI-2026-DEMO-15",
+            "form": "sin B и AB даны, найти AC",
+            "condition": "sin B = 3/7, AB = 21",
+            "answer": "9",
+            "url": "https://egeresheniye.ru/download_file/2026/demoversiya-oge-2026-matematika.pdf#page=6"
+          },
+          {
+            "id": "FIPI-2027-TRAINER-15-196",
+            "form": "cos B и AB даны, найти BC",
+            "condition": "cos B = 7/9, AB = 54",
+            "answer": "42",
+            "url": "https://100ballnik.com/wp-content/uploads/2026/11/zadanie_15_mat_9_klass_oge_2027_fipi.pdf#page=29"
+          }
+        ]
+      }
     },
     {
       "family_id": "OGE15-F17",
@@ -562,6 +603,23 @@
       "numerical_coordinate_tolerance": 1e-08,
       "control_exact_answer": "2/5",
       "source_diagram_summary": "ABC, CH to hypotenuse AB, right-angle square at H"
+    },
+    {
+      "family_id": "OGE15-F23",
+      "name": "Половина стороны, разделённой медианой",
+      "source_id": "41017F",
+      "url": "https://sdamgia.online/oge/matematika/zadanie-15/polovina-storony-razdelyonnoy-medianoy-fipi-41017f",
+      "source_status": "public_mirror_with_official_bank_reference",
+      "source_condition": "AC = 38, BM — медиана, BM = 17. Найти AM.",
+      "control_parameters": [
+        19,
+        17
+      ],
+      "control_answer": "19",
+      "status": "enabled_in_versioned_exam_bank",
+      "generator_version": "oge15-triangles-5",
+      "renderer_version": "oge15-pillow-1",
+      "source_diagram_summary": "ABC, проведена медиана BM к стороне AC. Генерируемый чертёж отмечает две равные половины AC."
     }
   ]
 }

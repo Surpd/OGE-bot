@@ -6,8 +6,15 @@ import random
 
 from app.math.numbers import ENABLED_FAMILIES as TEXT_ENABLED
 from app.math.numbers import FAMILIES as TEXT_FAMILIES
-from app.math.numbers import FRAC_INTERVAL_FAMILY, generate
-from app.math.oge07_graph import GRAPH_SOURCES, generate_graph_problem
+from app.math.numbers import FRAC_INTERVAL_FAMILY, ROOT_BOUNDS_FAMILY, generate
+from app.math.oge07_graph import (
+    EXAM_GRAPH_VERSIONS,
+    GRAPH_SOURCES,
+    N02_FAMILY,
+    N03_FAMILY,
+    N05_FAMILY,
+    generate_graph_problem,
+)
 
 ALL_FAMILIES = (*TEXT_FAMILIES, *GRAPH_SOURCES)
 ENABLED_FAMILIES: tuple[str, ...] = (
@@ -26,10 +33,22 @@ def build_task7_candidate_batch(
     family_ids: tuple[str, ...] | None = None,
     limit: int = MAX_CANDIDATES,
     c04_version: str | None = None,
+    c02_version: str | None = None,
+    n02_version: str | None = None,
+    n03_version: str | None = None,
+    n05_version: str | None = None,
 ) -> list[dict[str, object]]:
     """Build candidates in stable shuffled order; no fallback to held families."""
     requested = family_ids if family_ids is not None else ENABLED_FAMILIES
-    selected = tuple(f for f in requested if f in ENABLED_FAMILIES and f in ALL_FAMILIES)
+    graph_versions = {
+        family: version
+        for family, version in (
+            (N02_FAMILY, n02_version), (N03_FAMILY, n03_version), (N05_FAMILY, n05_version)
+        )
+        if version is not None and version == EXAM_GRAPH_VERSIONS[family]
+    }
+    available = (*ENABLED_FAMILIES, *graph_versions)
+    selected = tuple(f for f in requested if f in available)
     if not selected:
         return []
     recent_raw = state.get("recent_fingerprints", [])
@@ -54,6 +73,12 @@ def build_task7_candidate_batch(
                 task_seed = rng.randrange(2**63)
                 if family == FRAC_INTERVAL_FAMILY and c04_version is not None:
                     snapshot = generate(family, task_seed, c04_version).to_snapshot()
+                elif family == ROOT_BOUNDS_FAMILY and c02_version is not None:
+                    snapshot = generate(family, task_seed, c02_version).to_snapshot()
+                elif graph_version := graph_versions.get(family):
+                    snapshot = generate_graph_problem(
+                        family, task_seed, graph_version
+                    ).to_snapshot()
                 elif family in TEXT_FAMILIES:
                     snapshot = generate(family, task_seed).to_snapshot()
                 else:

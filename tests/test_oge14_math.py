@@ -10,6 +10,7 @@ from app.math.progressions import (
     A11,
     ALL_FAMILIES,
     ENABLED_FAMILIES,
+    EXAM_BANK_FAMILIES,
     FAMILY_STATUS,
     SOURCE_IDS,
     _arithmetic_sum,
@@ -48,8 +49,8 @@ def test_task14_all_research_structures_have_source_ids_and_explicit_status() ->
     assert all(SOURCE_IDS[family] for family in ALL_FAMILIES)
     assert A04 not in ENABLED_FAMILIES and A11 not in ENABLED_FAMILIES
     assert set(ENABLED_FAMILIES) == set(IMPLEMENTED)
-    assert FAMILY_STATUS[A04] == "disabled_hold_historical_topic"
-    assert FAMILY_STATUS[A11] == "disabled_hold_degenerate_progression"
+    assert EXAM_BANK_FAMILIES == (A04, A11)
+    assert FAMILY_STATUS[A04] == FAMILY_STATUS[A11] == "enabled_in_versioned_exam_bank"
 
 
 @pytest.mark.parametrize("family", IMPLEMENTED)

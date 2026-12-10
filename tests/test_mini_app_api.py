@@ -14,7 +14,11 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from PIL import ImageFont
 
-from app import mini_app_awards
+from app import mini_app_awards, mini_app_sessions
+from app.adaptive.content_types import TYPES_BY_FAMILY
+from app.adaptive.practice import confirmed_versions, practice_catalog
+from app.adaptive.skills import adaptive_skill_id
+from app.bot.adaptive import catalog
 from app.config import Settings, get_settings, test_settings
 from app.main import _run_schema_migrations, create_app
 from app.math.diagram_font import diagram_font
@@ -215,7 +219,15 @@ async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, mo
         assert [t["title"] for t in number["topics"]] == [
             "Линейные неравенства", "Квадратные неравенства", "Системы неравенств",
         ]
-        assert set(number["levels"]) == {"basic", "intermediate", "advanced"}
+        assert "levels" not in number
+        families = {family["id"] for family in number["families"]}
+        assert {"OGE13-Q04", "OGE13-Q05", "OGE13-Q06", "OGE13-S04"} <= families
+        assert "OGE13-Q07" not in families
+        reverse = next(
+            item for topic in number["topics"] for item in topic["types"]
+            if item["id"] == "oge13_type_quadratic_reverse"
+        )
+        assert reverse["family_ids"] == ["OGE13-Q05"]
         scope = {"mode": "number", "number": 13, "count": 5,
                  "skill_ids": ["oge13_q_incomplete"]}
         start = await client.post("sessions", headers=headers,
@@ -236,7 +248,7 @@ async def test_grouped_inequality_practice_keeps_plan_and_confirms_skill(api, mo
             snap = json.loads(await pool.fetchval(
                 "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
             ))
-            assert snap["generator_version"] == "0.3.0"
+            assert snap["generator_version"] == "0.4.0"
             seen.add(snap["fingerprint"])
             resolved = await client.post(f"{path}/answer", headers=headers,
                                          json=action(item["id"], answer=snap["correct_answer"],
@@ -467,12 +479,111 @@ async def test_same_daily_snapshot_and_first_result(api) -> None:
         assert finished.status_code == 200, finished.text
         return finished.json()
 
-    wrong = "1" if answer == "0" else "0"
+    options = {
+        "choice": list(left["item"].get("allowed_digits") or "1234"),
+        "matching": ["123", "132"],
+        "code": ["1", "2"],
+        "numeric": ["0", "1"],
+    }[left["item"]["input"]]
+    wrong = next(value for value in options if value != answer)
     assert (await play(left, wrong))["result"]["correct"] == 0
     assert (await play(await begin(a), answer))["result"]["correct"] == 1
     assert (await client.get("bootstrap", headers=a)).json()["arena"]["daily_challenge"] == {
         "played": True, "correct": False,
     }
+
+
+def test_daily_rotation_balances_numbers_and_mathematical_types() -> None:
+    available = practice_catalog(catalog())
+    mathematical_types = {
+        family: (
+            TYPES_BY_FAMILY[family].id if family in TYPES_BY_FAMILY else adaptive_skill_id(family)
+        )
+        for family in available
+    }
+    types_by_number = {
+        number: {mathematical_types[family] for family, n in available.items() if n == number}
+        for number in range(6, 20)
+    }
+    days = 14 * max(map(len, types_by_number.values()))
+    start = date(2026, 12, 1)
+    history: list[tuple[date, str]] = []
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        family = mini_app_sessions.challenge_order(day, available, history)[0]
+        history.append((day, family))
+    for offset in range(0, days, 14):
+        assert {available[family] for _, family in history[offset:offset + 14]} == set(range(6, 20))
+    for number, expected in types_by_number.items():
+        played = [mathematical_types[f] for _, f in history if available[f] == number]
+        assert set(played[:len(expected)]) == expected
+    new_number = {"OGE06-OLD": 6, "OGE07-NEW": 7}
+    assert mini_app_sessions.challenge_order(
+        start, new_number, [(start - timedelta(days=1), "OGE06-OLD")],
+    )[0] == "OGE07-NEW"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("family", "input_type", "png_count"), [
+    ("OGE06-F010-MIXED-NOTATION", "numeric", 0),
+    ("OGE07-N02", "choice", 1),
+    ("OGE11-F10", "matching", 1),
+    ("OGE13-S04", "choice", 5),
+    ("OGE16-A01", "numeric", 1),
+])
+async def test_daily_challenge_materials_are_frozen(
+    api, monkeypatch, family, input_type, png_count,
+):
+    client, pool, _ = api
+    expected_version = confirmed_versions(practice_catalog(catalog())).get(family)
+    day = date(2200, 1, 1) + timedelta(days=uuid4().int % 2_000_000)
+    monkeypatch.setattr(
+        mini_app_sessions, "challenge_order",
+        lambda _day, available, _history: [family] if family in available else [],
+    )
+    monkeypatch.setattr(mini_app_sessions, "periods", lambda _: (day,))
+    a, b = auth(learner()), auth(learner())
+
+    async def begin(headers):
+        response = await client.post(
+            "sessions", json={"request_id": str(uuid4()), "mode": "challenge"}, headers=headers,
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["item"]
+
+    async def image(url, headers):
+        response = await client.get("http://localhost" + url, headers=headers)
+        assert response.status_code == 200, response.text if not response.is_success else ""
+        assert response.content.startswith(b"\x89PNG\r\n\x1a\n")
+        return response.content
+
+    def material_urls(item):
+        return [
+            *(material["url"] for material in item["materials"]),
+            *(option["image"] for option in item.get("answer_options", []) if "image" in option),
+        ]
+
+    first = await begin(a)
+    assert first["input"] == input_type
+    assert not first["has_hint"]
+    original = [await image(url, a) for url in material_urls(first)]
+    assert len(original) == png_count
+
+    def unavailable(*_args):
+        raise AssertionError("The saved daily snapshot must survive a catalog or renderer change")
+
+    monkeypatch.setattr(mini_app_sessions, "catalog", lambda: {})
+    monkeypatch.setattr(mini_app_sessions, "saved_materials", unavailable)
+    monkeypatch.setattr("app.mini_app.saved_materials", unavailable)
+    second = await begin(b)
+    assert second["display_prompt"] == first["display_prompt"]
+    assert [await image(url, b) for url in material_urls(second)] == original
+    saved = json.loads(await pool.fetchval(
+        "SELECT snapshot FROM mini_app_daily_challenges WHERE day=$1", day,
+    ))
+    assert saved["family_id"] == family
+    if expected_version:
+        assert saved["generator_version"] == expected_version
 
 
 @pytest.mark.asyncio
@@ -626,7 +737,7 @@ async def test_league_closed_week_minimum_and_promotion(api) -> None:
         tx = conn.transaction()
         await tx.start()
         try:
-            users = [learner() for _ in range(4)]
+            users = [learner() for _ in range(5)]
             owners = [await owner_id(conn, user) for user in users]
             sparse_week = date(2025, 1, 6)
             eligible = sparse_week + timedelta(days=7)
@@ -644,14 +755,25 @@ async def test_league_closed_week_minimum_and_promotion(api) -> None:
             assert sparse["rank"] is None and sparse["promotion_boundary"] is None
             assert sparse["entries"] == []
 
-            await project_league(conn, owners[0], entered - timedelta(minutes=1), 10)
-            for points, owner, user in zip((40, 50, 20, 10), owners, users, strict=True):
-                await join(conn, owner, user, entered)
+            monday_moscow = entered - timedelta(hours=12)
+            await project_league(conn, owners[0], monday_moscow - timedelta(seconds=1), 10)
+            assert (await standings(conn, owners[0], users[0], sparse_week))["xp"] == 30
+            for owner, user in zip(owners[2:], users[2:], strict=True):
+                await join(conn, owner, user, monday_moscow)
+            for points, owner, user in zip((40, 50, 20, 10), owners[:4], users[:4], strict=True):
                 initial = await standings(conn, owner, user, eligible)
                 assert initial["opted_in"] and initial["xp"] == 0 and initial["rank"] is None
-                await project_league(conn, owner, entered + timedelta(minutes=2), points)
-                await join(conn, owner, user, entered + timedelta(minutes=2))
+                assert not await conn.fetchval(
+                    "SELECT EXISTS(SELECT FROM mini_app_league_entries WHERE owner=$1 AND week=$2)",
+                    owner, eligible,
+                )
+                await project_league(conn, owner, monday_moscow, points)
+                await join(conn, owner, user, entered)
                 assert (await standings(conn, owner, user, eligible))["xp"] == points
+            assert (await standings(conn, owners[-1], users[-1], eligible))["rank"] is None
+            trailing = await standings(conn, owners[2], users[2], eligible)
+            assert trailing["promotion_target_xp"] == 50 and trailing["xp_to_promotion"] == 30
+            assert trailing["participants"] == 4
             assert await honours(conn, owners[0]) == []
             await withdraw(conn, owners[0], entered + timedelta(minutes=3))
             assert not (await standings(conn, owners[0], users[0], eligible))["opted_in"]
@@ -677,17 +799,58 @@ async def test_league_closed_week_minimum_and_promotion(api) -> None:
             await conn.execute("DELETE FROM mini_app_game_dirty WHERE id=$1", pending_id)
             promoted = await standings(conn, owners[0], users[0], following)
             assert promoted["tier"] == "silver"
-            assert not promoted["opted_in"]
+            assert promoted["opted_in"]
             assert promoted["rank"] is None and promoted["participants"] == 0
             expected = {"league-win-bronze", "league-promotion-silver"}
             assert {award_id for award_id, _ in await honours(conn, owners[0])} == expected
             assert (await standings(conn, owners[1], users[1], following))["tier"] == "silver"
             assert (await standings(conn, owners[2], users[2], following))["tier"] == "bronze"
+            await project_league(conn, owners[0], entered + timedelta(days=7), 5)
+            renewed = await standings(conn, owners[0], users[0], following)
+            assert renewed["tier"] == "silver" and renewed["xp"] == 5
+            await withdraw(conn, owners[0], entered + timedelta(days=7, minutes=1))
+            next_week = entered + timedelta(days=14)
+            await project_league(conn, owners[0], next_week, 5)
+            opted_out = await standings(conn, owners[0], users[0], next_week.date())
+            assert not opted_out["opted_in"] and opted_out["xp"] == 0
             await project_league(conn, owners[0], entered + timedelta(minutes=7), 10)
             assert await conn.fetchval(
                 "SELECT points FROM mini_app_league_standings WHERE owner=$1 AND week=$2",
                 owners[0], eligible,
             ) == 50
+        finally:
+            await tx.rollback()
+
+
+@pytest.mark.asyncio
+async def test_legacy_league_membership_expires_without_persistent_consent(api) -> None:
+    _, pool, _ = api
+    entered = datetime(2025, 3, 10, 9, tzinfo=UTC)
+    week = entered.date()
+    async with pool.acquire() as conn:
+        tx = conn.transaction()
+        await tx.start()
+        try:
+            user = learner()
+            owner = await owner_id(conn, user)
+            await conn.execute(
+                """INSERT INTO mini_app_league_entries(owner,week,tier,local,points)
+                   VALUES($1,$2,0,false,5)""",
+                owner, week,
+            )
+            await conn.execute(
+                """INSERT INTO mini_app_league_windows(owner,week,joined_at) VALUES($1,$2,$3)""",
+                owner, week, entered,
+            )
+            await project_league(conn, owner, entered + timedelta(minutes=1), 10)
+            legacy = await standings(conn, owner, user, week)
+            assert legacy["legacy_participation"] and not legacy["opted_in"]
+            assert legacy["xp"] == 15
+            following = entered + timedelta(days=7)
+            await project_league(conn, owner, following, 10)
+            expired = await standings(conn, owner, user, following.date())
+            assert not expired["legacy_participation"] and not expired["opted_in"]
+            assert expired["xp"] == 0 and expired["last_result"]["xp"] == 15
         finally:
             await tx.rollback()
 
@@ -837,3 +1000,64 @@ async def test_confirmed_territory_award_is_earned_during_background_projection(
             assert row["earned_at"] == at and row["seen_at"] is None
         finally:
             await tx.rollback()
+
+@pytest.mark.asyncio
+async def test_verified_rational_graph_persists_in_number_practice(api):
+    client, pool, _ = api
+    headers = auth(learner())
+    start = await client.post("sessions", headers=headers, json={
+        "request_id": str(uuid4()), "mode": "number", "number": 7,
+        "count": 3, "family_ids": ["OGE07-N02"],
+    })
+    assert start.is_success, start.text
+    session = start.json()
+    item = session["item"]
+    assert item["family_id"] == "OGE07-N02"
+    graph_url = "http://localhost" + item["materials"][0]["url"]
+    graph = await client.get(graph_url, headers=headers)
+    assert graph.is_success and graph.content.startswith(b"\x89PNG")
+    snapshot = json.loads(await pool.fetchval(
+        "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
+    ))
+    assert snapshot["generator_version"] == "1.3.0"
+    route = f"sessions/{session['id']}"
+    answered = await client.post(
+        f"{route}/answer", headers=headers,
+        json=action(item["id"], answer=snapshot["correct_answer"], attempt=0),
+    )
+    assert answered.is_success, answered.text
+    resumed = await client.get(route, headers=headers)
+    assert resumed.is_success and resumed.json()["item"]["id"] == item["id"]
+    replayed_image = await client.get(graph_url, headers=headers)
+    assert replayed_image.content == graph.content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["personal", "mixed", "number"])
+async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mode):
+    from app import mini_app_sessions
+    from app.math.equations import EQUATION_EXAM_VERSION
+
+    stock = {"OGE09-L1": 9}
+    monkeypatch.setattr(mini_app_sessions, "catalog", lambda: stock)
+    client, pool, _ = api
+    headers = auth(learner())
+    data = {"request_id": str(uuid4()), "mode": mode, "count": 1}
+    if mode == "number":
+        data.update(number=9, type_ids=["oge09_type_linear"])
+    started = await client.post("sessions", headers=headers, json=data)
+    assert started.is_success, started.text
+    session = started.json()
+    item = session["item"]
+    assert item["family_id"] == "OGE09-L1"
+    snapshot = json.loads(await pool.fetchval(
+        "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
+    ))
+    assert snapshot["generator_version"] == EQUATION_EXAM_VERSION
+    saved = await client.get(f"sessions/{session['id']}", headers=headers)
+    assert saved.is_success and saved.json()["item"]["id"] == item["id"]
+    submitted = await client.post(
+        f"sessions/{session['id']}/answer", headers=headers,
+        json=action(item["id"], answer=snapshot["correct_answer"], attempt=0),
+    )
+    assert submitted.is_success, submitted.text

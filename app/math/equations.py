@@ -8,6 +8,7 @@ import random
 import re
 from dataclasses import dataclass
 from fractions import Fraction
+from itertools import combinations
 from uuid import NAMESPACE_URL, uuid5
 
 from app.math.answer_policy import AnswerFormat, AnswerPolicy, format_decimal
@@ -15,6 +16,10 @@ from app.math.answer_policy import AnswerFormat, AnswerPolicy, format_decimal
 GENERATOR_VERSION = "0.2.0"
 K3_SOLUTION_VERSION = "0.2.1"
 K3_PRACTICE_VERSION = "0.3.0"
+EQUATION_EXAM_VERSION = "0.5.0"
+L4A_EXAM_VERSION = "0.4.0"
+_EXPANDED_EXAM_FAMILIES = {"OGE09-L1", "OGE09-K2"}
+_L4A_FAMILY = "OGE09-L4A"
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +115,8 @@ class EquationProblem:
             snapshot.update(
                 content_mode="extended_practice", content_provenance="authored_practice"
             )
+        if self.generator_version in {L4A_EXAM_VERSION, EQUATION_EXAM_VERSION}:
+            snapshot.update(content_provenance="generated_analogue")
         return snapshot
 
 
@@ -460,6 +467,27 @@ def _build_linear(family: str, rng: random.Random) -> Equation:
     )
 
 
+def _build_exam_l4a(
+    rng: random.Random,
+) -> tuple[Equation, tuple[str, ...]]:
+    two_groups = rng.choice((False, True))
+    root = rng.choice(tuple(range(-12, 0)) + tuple(range(1, 13)))
+    a = rng.randint(2, 5)
+    b = rng.choice([n for n in range(1, 5) if n != a])
+    c = rng.choice((-5, -4, -3, -2, -1, 1, 2, 3, 4, 5))
+    d = rng.choice([n for n in range(-5, 6) if n and n != c]) if two_groups else 0
+    left = _op("*", _n(a), Group(_op("+", _x(), _n(c))))
+    right = (
+        _op("*", _n(b), Group(_op("+", _x(), _n(d))))
+        if two_groups
+        else _op("*", _n(b), _x())
+    )
+    constant = (a - b) * root + a * c - b * d
+    return Equation(_op("-", left, right), _n(constant)), (
+        "480036" if two_groups else "480035",
+    )
+
+
 def _choose_roots(rng: random.Random) -> tuple[int, int]:
     choices = [value for value in range(-12, 13) if value != 0]
     while True:
@@ -570,6 +598,34 @@ def _build_quadratic(
     return Equation(_op("-", _op("*", _n(coefficient), _x2()), _n(constant)), _n(0))
 
 
+_MONIC_ROOT_PAIRS = tuple(
+    (lower, upper)
+    for lower, upper in combinations((i for i in range(-12, 13) if i), 2)
+    if lower + upper
+)
+
+
+def _build_expanded_exam_equation(
+    family: str, rng: random.Random, seed: int,
+) -> tuple[Equation, tuple[str, ...]]:
+    if family == "OGE09-L1":
+        if seed % 2 == 0:
+            return _build_linear(family, rng), _SOURCES[family]
+        denominator = rng.choice((2, 4, 5, 10))
+        numerator = rng.choice([
+            n for n in range(-2 * denominator, 2 * denominator + 1) if n % denominator
+        ])
+        constant = Fraction(numerator, denominator)
+        equation = Equation(_op("+", _x(), _n(constant)), _n(rng.randint(-9, 9)))
+        return equation, ("341490",)
+    lower, upper = rng.choice(_MONIC_ROOT_PAIRS)
+    terms = _op("+", _x2(), _op("*", _n(-(lower + upper)), _x()))
+    product = lower * upper
+    if seed % 2:
+        return Equation(terms, _n(-product)), ("355407",)
+    return Equation(_op("+", terms, _n(product)), _n(0)), _SOURCES[family]
+
+
 def generate_equation(
     family_id: str, seed: int, generator_version: str | None = None
 ) -> EquationProblem:
@@ -580,17 +636,27 @@ def generate_equation(
     if generator_version is None:
         generator_version = K3_SOLUTION_VERSION if family_id == "OGE09-K3" else GENERATOR_VERSION
     varied_k3 = family_id == "OGE09-K3" and generator_version == K3_PRACTICE_VERSION
+    varied_l4a = family_id == _L4A_FAMILY and generator_version == L4A_EXAM_VERSION
+    expanded_exam = generator_version == EQUATION_EXAM_VERSION
+    if expanded_exam and family_id not in _EXPANDED_EXAM_FAMILIES:
+        raise ValueError("The expanded exam version applies only to L1 and K2")
     if generator_version == K3_PRACTICE_VERSION and not varied_k3:
         raise ValueError("The task-9 practice version applies only to K3")
+    if generator_version == L4A_EXAM_VERSION and not varied_l4a:
+        raise ValueError("The task-9 exam version applies only to L4A")
     # Only the written substitution changed in 0.2.1. Keep the original seed stream.
     revised_k3 = family_id == "OGE09-K3" and generator_version == K3_SOLUTION_VERSION
     seed_version = GENERATOR_VERSION if revised_k3 else generator_version
     rng = random.Random(f"{seed_version}:{family_id}:{seed}")
-    equation = (
-        _build_linear(family_id, rng)
-        if FAMILY_GROUP[family_id] == "linear"
-        else _build_quadratic(family_id, rng, varied_k3=varied_k3)
-    )
+    references = () if varied_k3 else _SOURCES[family_id]
+    if expanded_exam:
+        equation, references = _build_expanded_exam_equation(family_id, rng, seed)
+    elif varied_l4a:
+        equation, references = _build_exam_l4a(rng)
+    elif FAMILY_GROUP[family_id] == "linear":
+        equation = _build_linear(family_id, rng)
+    else:
+        equation = _build_quadratic(family_id, rng, varied_k3=varied_k3)
     _check_manual_complexity(equation)
     roots = solve_equation(equation)
     if any(abs(root) > 100 for root in roots):
@@ -645,7 +711,12 @@ def generate_equation(
                 "Подели обе части на коэффициент при x², затем найди оба корня.",
             )
         elif family_id == "OGE09-K2" and a == 1 and all(root.denominator == 1 for root in roots):
+            normalization = (
+                (f"Перенесём число влево: {_polynomial_text(c, b, a)} = 0.",)
+                if references == ("355407",) else ()
+            )
             solution = (
+                *normalization,
                 f"По теореме Виета сумма корней равна {_format_root(-b)}, "
                 f"а произведение — {_format_root(c)}.",
                 f"Подходящие корни: {_format_root(roots[0])} и {_format_root(roots[-1])}.",
@@ -718,7 +789,7 @@ def generate_equation(
         generator_version=generator_version,
         family_id=family_id,
         reference_structure_id=structure_id,
-        reference_ids=() if varied_k3 else _SOURCES[family_id],
+        reference_ids=references,
         condition=statement,
         equation_text=equation_text,
         target_root=target,
@@ -735,7 +806,7 @@ def generate_equation(
         solution=solution,
         fingerprint=fingerprint,
     )
-    if varied_k3:
+    if varied_k3 or varied_l4a or expanded_exam:
         validate_rendered_problem(problem)
     return problem
 
@@ -876,6 +947,50 @@ def validate_rendered_problem(problem: EquationProblem) -> None:
             raise ValueError("K3 practice needs a full non-monic quadratic and its lesser root")
         if problem.condition != f"Найдите меньший корень уравнения {problem.equation_text}":
             raise ValueError("Displayed prompt and the audited equation disagree")
+    elif problem.family_id == _L4A_FAMILY and problem.generator_version == L4A_EXAM_VERSION:
+        two_groups = problem.reference_ids == ("480036",)
+        pattern = (
+            r"\d+\(x [+-] \d+\) - \d+\(x [+-] \d+\) = -?\d+"
+            if two_groups
+            else r"\d+\(x [+-] \d+\) - (?:\d+)?x = -?\d+"
+        )
+        if (
+            problem.reference_ids not in {("480035",), ("480036",)}
+            or len(roots) != 1
+            or not re.fullmatch(pattern, problem.equation_text)
+            or problem.condition != f"Решите уравнение: {problem.equation_text}"
+        ):
+            raise ValueError("L4A must visibly require opening one or two groups on one side")
+    elif problem.generator_version == EQUATION_EXAM_VERSION:
+        references = problem.reference_ids
+        left, right = problem.equation_text.split(" = ")
+        if problem.family_id == "OGE09-L1":
+            valid = (
+                (references == _SOURCES[problem.family_id] and "(" not in left)
+                or (references == ("341490",) and re.fullmatch(r"x [+-] \(\d+/\d+\)", left))
+            )
+            if (
+                not valid or len(roots) != 1 or problem.answer_target != "unique"
+                or problem.condition != f"Решите уравнение: {problem.equation_text}"
+            ):
+                raise ValueError("Visible linear equation differs from its source structure")
+        elif problem.family_id == "OGE09-K2":
+            c, b, a = _oracle_add(
+                _RenderedParser(left).parse(), _RenderedParser(right).parse(), True
+            )
+            valid = (
+                (references == _SOURCES[problem.family_id] and right == "0")
+                or (references == ("355407",) and right != "0"
+                    and re.fullmatch(r"x² [+-] (?:\d+)?x", left))
+            )
+            if (
+                not valid or a != 1 or not b or not c or len(roots) != 2
+                or problem.answer_target != "greater" or not re.fullmatch(r"-?\d+", right)
+                or problem.condition != f"Найдите больший корень уравнения {problem.equation_text}"
+            ):
+                raise ValueError("Visible monic equation differs from its source structure")
+        else:
+            raise ValueError("Unsupported expanded exam family")
     else:
         _validate_visible_shape(problem.family_id, problem.equation_text)
     if len(problem.hints) not in {1, 2} or not problem.solution:

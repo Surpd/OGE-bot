@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from PIL import Image, ImageChops
 
+from app.adaptive.content_types import types_for_number
 from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import title, written
 from app.adaptive.sources import scenario_variant
@@ -21,9 +22,8 @@ from app.bot.scenario_materials import prepare_scenario_materials
 from app.bot.scenario_training import STORY_NAMES, public_registry
 from app.bot.task_view import question_text, system_rows, task13_is_graph_choice
 from app.bot.trainings import BY_NUMBER, PART2_TRAININGS, TRAININGS
-from app.config import get_settings
 from app.math.answer_policy import PRESCRIBED_NUMERATOR, REDUCED_NUMERATOR
-from app.math.inequalities import PRACTICE_LEVELS, render_option_sheet_snapshot_png
+from app.math.inequalities import render_option_sheet_snapshot_png
 from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
@@ -78,15 +78,21 @@ def public_catalog(written_available: set[str]) -> dict[str, Any]:
                     if skill.topic_id == topic.id:
                         skill_groups.setdefault(skill.id, []).append(family)
             if skill_groups:
-                topics.append({
+                topic_entry: dict[str, Any] = {
                     "id": topic.id, "title": topic.title,
                     "skills": [{"id": skill_id, "title": title(skill_id), "family_ids": ids}
                                for skill_id, ids in skill_groups.items()],
-                })
+                }
+                types = [
+                    {"id": item.id, "title": item.title, "family_ids": visible}
+                    for item in types_for_number(topic.number) if item.topic_id == topic.id
+                    if (visible := [family for family in item.family_ids if family in families])
+                ]
+                if types:
+                    topic_entry["types"] = types
+                topics.append(topic_entry)
         if topics:
             number_entry["topics"] = topics
-        if number_entry["number"] == 13 and get_settings().oge13_practice_enabled:
-            number_entry["levels"] = PRACTICE_LEVELS
 
     for entry in PART2_TRAININGS:
         subtypes = [
