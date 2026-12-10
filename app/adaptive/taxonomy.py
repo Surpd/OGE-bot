@@ -73,14 +73,14 @@ class Taxonomy:
     ) -> tuple[Skill, ...]:
         topics = self.topics_for_number(number)
         topic_order = {item.id: index for index, item in enumerate(topics)}
-        return tuple(sorted(
-            (
-                item for item in self.skills
-                if item.topic_id in topic_order
-                and (include_practice or item.status == "active")
-            ),
-            key=lambda item: topic_order[item.topic_id],
-        ))
+        entries = (
+            item for item in self.skills
+            if item.topic_id in topic_order and (include_practice or item.status == "active")
+        )
+        # The number-10 callback keeps its original type bits across topic regrouping.
+        if number == 10:
+            return tuple(entries)
+        return tuple(sorted(entries, key=lambda item: topic_order[item.topic_id]))
 
     def topic_for_skill(self, skill_id: str) -> Topic | None:
         skill = self.skill(skill_id)

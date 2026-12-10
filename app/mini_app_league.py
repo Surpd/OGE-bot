@@ -1,4 +1,4 @@
-"""Explicit weekly participation and immutable final standings."""
+"""Persistent opt-in, weekly participation and immutable final standings."""
 
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
@@ -15,8 +15,16 @@ MOSCOW = timezone(timedelta(hours=3), "Europe/Moscow")
 
 ACTIVE = """
     SELECT e.* FROM mini_app_league_entries e
-    JOIN mini_app_league_windows w USING(owner,week)
-    WHERE w.left_at IS NULL
+    WHERE e.week=$1 AND e.points>0
+      AND (
+        EXISTS(SELECT FROM mini_app_league_windows w
+               WHERE w.owner=e.owner AND w.week=e.week AND w.left_at IS NULL)
+        OR e.consent_credited AND EXISTS(SELECT FROM mini_app_league_consent c
+                  WHERE c.owner=e.owner
+                    AND c.joined_at < (e.week+7)::timestamp AT TIME ZONE 'Europe/Moscow'
+                    AND (c.left_at IS NULL OR
+                         c.left_at >= (e.week+7)::timestamp AT TIME ZONE 'Europe/Moscow'))
+      )
 """
 
 
@@ -30,23 +38,29 @@ async def league_lock(conn: asyncpg.Connection) -> None:
 
 
 async def close_weeks(conn: asyncpg.Connection, current_week: date) -> None:
+    await league_lock(conn)
     pending = """
         SELECT DISTINCT e.week FROM mini_app_league_entries e
-        JOIN mini_app_league_windows w USING(owner,week)
-        WHERE e.week<$1 AND NOT EXISTS(SELECT FROM mini_app_league_closed c WHERE c.week=e.week)
+        WHERE e.week<$1
+          AND (e.consent_credited OR EXISTS(SELECT FROM mini_app_league_windows w
+                                          WHERE w.owner=e.owner AND w.week=e.week))
+          AND NOT EXISTS(SELECT FROM mini_app_league_closed c WHERE c.week=e.week)
         ORDER BY e.week
     """
-    if not await conn.fetch(pending, current_week):
-        return
-    await league_lock(conn)
     for row in await conn.fetch(pending, current_week):
         week = row["week"]
-        # A committed answer can still be in the projection queue. Wait before
-        # freezing the board, since its original occurrence may belong to this week.
+        # An eligible learner's first XP may still be in the projection queue.
         if await conn.fetchval(
-            """SELECT EXISTS(SELECT FROM mini_app_league_windows w
-               JOIN mini_app_game_dirty d USING(owner)
-               WHERE w.week=$1 AND w.left_at IS NULL)""", week,
+            """SELECT EXISTS(SELECT FROM mini_app_game_dirty d
+               WHERE EXISTS(SELECT FROM mini_app_league_windows w
+                            WHERE w.owner=d.owner AND w.week=$1 AND w.left_at IS NULL)
+                  OR EXISTS(SELECT FROM mini_app_league_consent c
+                            WHERE c.owner=d.owner
+                              AND c.joined_at < ($1::date+7)::timestamp AT TIME ZONE 'Europe/Moscow'
+                              AND (c.left_at IS NULL OR
+                                   c.left_at >= ($1::date+7)::timestamp
+                                                AT TIME ZONE 'Europe/Moscow')))""",
+            week,
         ):
             break
         await conn.execute(
@@ -101,24 +115,12 @@ async def current_tier(conn: asyncpg.Connection, owner: UUID, week: date) -> int
     return tier if tier is not None else 0
 
 
-async def join(conn: asyncpg.Connection, owner: UUID, learner: int, now: datetime) -> None:
-    week = week_of(now)
+async def join(conn: asyncpg.Connection, owner: UUID, _learner: int, now: datetime) -> None:
     await league_lock(conn)
-    await close_weeks(conn, week)
-    if await conn.fetchval("SELECT EXISTS(SELECT FROM mini_app_league_closed WHERE week=$1)", week):
-        return
-    tier = await current_tier(conn, owner, week)
     await conn.execute(
-        """INSERT INTO mini_app_league_entries(owner,week,tier,local,points)
-           VALUES($1,$2,$3,$4,0)
-           ON CONFLICT(owner,week) DO UPDATE SET points=0,tier=$3,local=$4
-           WHERE NOT EXISTS(SELECT FROM mini_app_league_windows WHERE owner=$1 AND week=$2)""",
-        owner, week, tier, learner == LOCAL_LEARNER,
-    )
-    await conn.execute(
-        """INSERT INTO mini_app_league_windows(owner,week,joined_at)
-           VALUES($1,$2,$3) ON CONFLICT DO NOTHING""",
-        owner, week, now,
+        """INSERT INTO mini_app_league_consent(owner,joined_at)
+           VALUES($1,$2) ON CONFLICT DO NOTHING""",
+        owner, now,
     )
 
 
@@ -129,20 +131,38 @@ async def project_league(
         return
     week = week_of(occurred)
     await league_lock(conn)
+    tier = await current_tier(conn, owner, week)
     await conn.execute(
-        """UPDATE mini_app_league_entries e SET points=e.points+$4
-           WHERE owner=$1 AND week=$2
-           AND EXISTS(SELECT FROM mini_app_league_windows w
-             WHERE w.owner=$1 AND w.week=$2 AND w.joined_at<=$3
-               AND (w.left_at IS NULL OR w.left_at>$3))
-           AND NOT EXISTS(SELECT FROM mini_app_league_closed c WHERE c.week=$2)""",
-        owner, week, occurred, points,
+        """WITH eligibility AS (
+               SELECT
+                 EXISTS(SELECT FROM mini_app_league_windows w
+                        WHERE w.owner=$1 AND w.week=$2 AND w.joined_at<=$3
+                          AND (w.left_at IS NULL OR w.left_at>$3)) AS legacy,
+                 EXISTS(SELECT FROM mini_app_league_consent c
+                        WHERE c.owner=$1 AND c.joined_at<=$3
+                          AND (c.left_at IS NULL OR c.left_at>$3)) AS consent
+           )
+           INSERT INTO mini_app_league_entries AS e(owner,week,tier,local,points,consent_credited)
+           SELECT id,$2,$5,telegram_user_id=$6,$4,consent FROM users CROSS JOIN eligibility
+           WHERE id=$1 AND (legacy OR consent)
+             AND NOT EXISTS(SELECT FROM mini_app_league_closed c WHERE c.week=$2)
+           ON CONFLICT(owner,week) DO UPDATE SET
+               points=EXCLUDED.points + CASE WHEN e.consent_credited OR EXISTS(
+                   SELECT FROM mini_app_league_windows w WHERE w.owner=e.owner AND w.week=e.week
+               ) THEN e.points ELSE 0 END,
+               consent_credited=e.consent_credited OR EXCLUDED.consent_credited""",
+        owner, week, occurred, points, tier, LOCAL_LEARNER,
     )
 
 
 async def withdraw(conn: asyncpg.Connection, owner: UUID, now: datetime) -> None:
     week = week_of(now)
     await league_lock(conn)
+    await conn.execute(
+        """UPDATE mini_app_league_consent SET left_at=$2
+           WHERE owner=$1 AND left_at IS NULL AND joined_at<=$2""",
+        owner, now,
+    )
     await conn.execute(
         """UPDATE mini_app_league_windows SET left_at=$3
            WHERE owner=$1 AND week=$2 AND left_at IS NULL AND joined_at<=$3
@@ -161,10 +181,19 @@ async def standings(
         """SELECT week,tier,points,place,participants,next_tier FROM mini_app_league_standings
            WHERE owner=$1 AND week<$2 ORDER BY week DESC LIMIT 1""", owner, week,
     )
+    opted_in, legacy = await conn.fetchrow(
+        """SELECT EXISTS(SELECT FROM mini_app_league_consent c
+                         WHERE c.owner=$1 AND c.left_at IS NULL),
+                  EXISTS(SELECT FROM mini_app_league_windows w
+                         WHERE w.owner=$1 AND w.week=$2 AND w.left_at IS NULL)""",
+        owner, week,
+    )
     current: dict[str, Any] = {
-        "tier": TIERS[tier], "tier_index": tier, "opted_in": False,
+        "tier": TIERS[tier], "tier_index": tier,
+        "opted_in": opted_in, "legacy_participation": legacy,
         "rank": None, "xp": 0, "promotion_boundary": None, "promotion_tier": None,
-        "participants": 0, "entries": entries, "week": week,
+        "participants": 0, "minimum_participants": MIN_PARTICIPANTS,
+        "promotion_target_xp": None, "xp_to_promotion": None, "entries": entries, "week": week,
         "ends_on": week + timedelta(days=7),
         "last_result": {
             "week": last["week"], "tier": TIERS[last["tier"]], "xp": last["points"],
@@ -175,19 +204,27 @@ async def standings(
     cohort = f"""WITH active AS ({ACTIVE}), cohort AS (
                  SELECT owner,points FROM active WHERE week=$1 AND tier=$2 AND local=$3
                )"""
+    if not (opted_in or legacy):
+        return current
     counts = await conn.fetchrow(
         f"""{cohort}
-           SELECT count(*) AS participants, max(points) FILTER(WHERE owner=$4) xp FROM cohort""",
+           SELECT count(*) AS participants, coalesce(max(points) FILTER(WHERE owner=$4),0) xp
+           FROM cohort""",
         week, tier, learner == LOCAL_LEARNER, owner,
     )
-    if counts["xp"] is None:
-        return current
-    current.update(dict(counts), opted_in=True)
+    current.update(dict(counts))
     if counts["participants"] < MIN_PARTICIPANTS:
         return current
     if tier < len(TIERS) - 1:
-        current["promotion_boundary"] = max(1, counts["participants"] // 4)
-        current["promotion_tier"] = TIERS[tier + 1]
+        boundary = max(1, counts["participants"] // 4)
+        cutoff = await conn.fetchval(
+            f"{cohort} SELECT points FROM cohort ORDER BY points DESC OFFSET $4 LIMIT 1",
+            week, tier, learner == LOCAL_LEARNER, boundary - 1,
+        )
+        current.update(
+            promotion_boundary=boundary, promotion_tier=TIERS[tier + 1],
+            promotion_target_xp=cutoff, xp_to_promotion=max(0, cutoff - counts["xp"]),
+        )
     ranked = await conn.fetch(
         f"""{cohort}, ranked AS (
                SELECT owner,points,rank() OVER(ORDER BY points DESC) AS place,

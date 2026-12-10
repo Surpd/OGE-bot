@@ -6,6 +6,7 @@ export const companionEntry = hosted && document.documentElement.dataset.miniApp
 export const apiRoot = companionEntry ? "/api/mini-app/pilot/v1" : "/api/mini-app/v1";
 export type Meter = { progress: number; target: number };
 export type LiveAward = {
+  quest_title?: string;
   id: string;
   current: number;
   target: number;
@@ -34,10 +35,11 @@ export interface Bootstrap {
   arena: {
     day: string;
     xp: number;
+    level?: Meter & { number: number; remaining: number };
     streak: number;
     daily_goal: Meter;
-    daily_challenges: (Meter & { id?: string })[];
-    weekly_challenges: (Meter & { id?: string })[];
+    daily_challenges: (Meter & { id?: string; title?: string })[];
+    weekly_challenges: (Meter & { id?: string; title?: string })[];
     daily_challenge: { played: boolean; correct: boolean | number | null };
     league: {
       opted_in: boolean;
@@ -53,9 +55,13 @@ export interface Bootstrap {
         next_tier: "bronze" | "silver" | "gold" | "diamond";
       } | null;
       promotion_boundary?: number | null;
+      promotion_target_xp?: number | null;
+      xp_to_promotion?: number | null;
+      minimum_participants?: number;
+      legacy_participation?: boolean;
       entries: { name: string; xp: number; rank: number; is_you: boolean }[];
     };
-    season: Meter & { id: string; starts_on?: string; ends_on: string };
+    season: Meter & { steps?: { target: number; award_id: string }[]; id: string; starts_on?: string; ends_on: string };
     territories: {
       id: string;
       confirmed: number;

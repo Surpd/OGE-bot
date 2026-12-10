@@ -21,15 +21,17 @@ from app.math.oge8 import (
     R06,
     R08,
     R09,
+    R13,
     _oracle_text,
     generate,
     verify_problem,
 )
 from app.math.oge8_scheduler import build_task8_candidate_batch
+from app.mini_app_math import solve_presentation
 
 
 def test_only_source_checked_numeric_families_are_enabled() -> None:
-    assert ENABLED_FAMILIES == (R01, R02, R03, R04, R05, R06, R08, R09)
+    assert ENABLED_FAMILIES == (R01, R02, R03, R04, R05, R06, R08, R09, R13)
     assert set(ENABLED_FAMILIES) <= set(ALL_FAMILIES)
 
 
@@ -39,7 +41,7 @@ def test_atlas_keeps_unverified_structures_disabled_and_cites_active_sources() -
     assert set(atlas["metadata"]["enabled_families"]) == set(ENABLED_FAMILIES)
     assert families[R04]["active_reference_ids"] == ["137285"]
     assert families[R08]["active_reference_ids"] == ["400942"]
-    assert sum(item["enabled"] for item in families.values()) == 8
+    assert sum(item["enabled"] for item in families.values()) == 9
     assert families["OGE08-R07"]["enabled"] is False
     assert families["OGE08-R15"]["enabled"] is False
 
@@ -69,7 +71,7 @@ def test_enabled_families_reach_200_distinct_conditions_within_budget() -> None:
         assert attempts <= 1_200
 
 
-@pytest.mark.parametrize("family,seed", [(R04, 1729), (R08, 14)])
+@pytest.mark.parametrize("family,seed", [(R04, 1729), (R08, 14), (R13, 1)])
 def test_oracle_rejects_visible_condition_mutation(family: str, seed: int) -> None:
     problem = generate(family, seed)
     changed = replace(problem, condition=problem.condition.replace("√", "∛", 1))
@@ -90,6 +92,12 @@ def test_oracle_rejects_visible_condition_mutation(family: str, seed: int) -> No
         ("Вычислите: √(0)", Fraction(0)),
         ("Вычислите: (-2)**4", Fraction(16)),
         ("Вычислите: -2**4", Fraction(-16)),
+        ("Вычислите: √(x^6·y^4/16)\nПри x = 2, y = 5.", Fraction(50)),
+        ("Вычислите: √(x^10·y^2/16)\nПри x = 2, y = 3.", Fraction(24)),
+        ("Вычислите: √(x^2·y^8/4)\nПри x = 5, y = 2.", Fraction(40)),
+        ("Вычислите: √(16·x^4/y^6)\nПри x = 4, y = 2.", Fraction(8)),
+        ("Вычислите: √(x^6·y^4/16)\nПри x = -2, y = 5.", Fraction(50)),
+        ("Вычислите: √(x^6·y^4/16)\nПри x = 0, y = 5.", Fraction(0)),
     ],
 )
 def test_visible_text_oracle_preserves_radicals_signs_and_precedence(
@@ -105,6 +113,7 @@ def test_visible_text_oracle_preserves_radicals_signs_and_precedence(
         "Вычислите: 1/0",
         "Вычислите: 0**-2",
         "Вычислите: (√(5)+2)^2+6·√(5)",
+        "Вычислите: √(16·x^4/y^6)\nПри x = 4, y = 0.",
     ],
 )
 def test_visible_text_oracle_rejects_invalid_or_changed_expression(condition: str) -> None:
@@ -118,6 +127,30 @@ def test_candidate_scheduler_cycles_families_and_avoids_recent_fingerprints() ->
     recent = [first[0]["fingerprint"]]
     second = build_task8_candidate_batch({"recent_fingerprints": recent}, 2026)
     assert all(item["fingerprint"] not in recent for item in second)
+
+
+def test_literal_roots_use_bounded_factors_and_deduplicate_swapped_products() -> None:
+    tasks = [generate(R13, seed) for seed in range(500)]
+    assert {task.subtype for task in tasks} == {
+        "root_of_literal_product", "root_of_literal_quotient",
+    }
+    product_keys: dict[tuple[tuple[tuple[int, int], ...], int], str] = {}
+    for task in tasks:
+        x, y, p, q, scale = task.parameters
+        assert 1 <= task.exact_value <= 400 and task.exact_value.denominator == 1
+        assert max(x**p, y**q) <= 81
+        if task.subtype == "root_of_literal_product":
+            key = tuple(sorted(((p, x), (q, y)))), scale
+            assert task.fingerprint == product_keys.setdefault(key, task.fingerprint)
+
+
+def test_literal_root_preserves_nested_fraction_and_values_in_mini_app() -> None:
+    task = generate(R13, 1)
+    saved = task.to_snapshot()
+    visible = solve_presentation(8, saved, "/materials")["display_prompt"]
+    assert r"\sqrt{\left(\frac{16 \cdot {x}^{4}}{{y}^{6}}\right)}" in visible
+    assert r"\(x = 6\)" in visible and r"\(y = 2\)" in visible
+    assert saved["condition"] == task.condition
 
 
 @pytest.mark.mass

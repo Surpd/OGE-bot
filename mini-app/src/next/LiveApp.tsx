@@ -619,7 +619,7 @@ export default function LiveApp() {
                 startChallenge={() => void start({ mode: "challenge" })} />}
               {screen === "profile" && <section className="nx-profile">
                 <ProfileHeading onSettings={() => jump("settings")} />
-                <ProfileIdentity {...data.preferences} xp={game.xp} streak={game.streak} />
+                <ProfileIdentity {...data.preferences} xp={game.xp} streak={game.streak} level={game.level} />
                 {unseenAwards.length > 0 && <button className="nx-award-alert" type="button" onClick={() => jump("awards")}>
                   <span>{unseenAwards.some((award) => award.origin === "restored")
                     ? "Награды за прошлые занятия восстановлены" : "Непросмотренные награды"}</span>
@@ -777,9 +777,8 @@ export default function LiveApp() {
           onOpenChange={(opened) => { if (!opened) setLeaveLeagueWeek(undefined); }}
           title="Выйти из рейтинга?"
         >
-          <p>Твоё место скроется, а новые очки перестанут идти в зачёт. Если вернёшься
-            до конца недели, набранные очки сохранятся. Для итогового места нужно
-            оставаться в рейтинге к закрытию недели.</p>
+          <p>Твоё место скроется. Будущие недели пропустишь, пока снова не подключишь участие.
+            Если вернёшься до конца недели, набранные очки сохранятся.</p>
           <Action onPress={() => setLeaveLeagueWeek(undefined)}>Остаться в рейтинге</Action>
           <button className="nx-inline" type="button" disabled={busy} onClick={() => {
             if (!leaveLeagueWeek) return;

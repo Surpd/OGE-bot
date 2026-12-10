@@ -265,7 +265,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   const pendingJump = useRef<string | null>(null);
   const pickerScroll = useRef<HTMLDivElement>(null);
   const { view, selected } = context;
-  const nodes = useMemo(() => practiceNodes(live), [live]);
+  const nodes = useMemo(() => practiceNodes(live, true), [live]);
   const progress = useMemo(() => live?.progress ?? projectPreview(state), [live, state]);
   const personalAvailable = live?.personalAvailable !== false;
   const motionEnabled = live?.motion ?? state.prefs.motion;
@@ -380,8 +380,10 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
         request.number = node?.number;
         if (node && !node.number) request.scenario_id = node.id;
         request.family_ids = activeFamilies.filter((family) => !family.familyIds).map(({ id }) => id);
-        const skillIds = activeFamilies.filter((family) => family.familyIds).map(({ id }) => id);
+        const skillIds = activeFamilies.filter((family) => family.familyIds && !family.mathType).map(({ id }) => id);
+        const typeIds = activeFamilies.filter((family) => family.mathType).map(({ id }) => id);
         if (skillIds.length) request.skill_ids = skillIds;
+        if (typeIds.length) request.type_ids = typeIds;
       }
       run(() => live.launch(request));
       return;
@@ -401,7 +403,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
     ? detail.topics.map((topic) => ({
       id: topic.id,
       title: topic.title,
-      families: detail.families.filter((family) => topic.skills.some(({ id }) => id === family.id)),
+      families: detail.families.filter((family) => (topic.types ?? topic.skills).some(({ id }) => id === family.id)),
     }))
     : [...legacyGroups].map(([title, families]) => ({ id: title, title, families }));
   const compositionOpen = compositionKey === key;

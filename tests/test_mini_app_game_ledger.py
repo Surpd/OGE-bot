@@ -267,3 +267,139 @@ async def test_long_archive_survives_interrupted_projection(game_db) -> None:
     assert await game_db.fetchval(
         "SELECT sum(points) FROM mini_app_xp WHERE owner=$1", owner,
     ) == 2200
+
+@pytest.mark.asyncio
+async def test_personal_quests_count_both_channels_after_cap_and_keep_periods(game_db):
+    from app.mini_app_quests import quests
+
+    owner = await learner(game_db)
+    await migrate_game(game_db)
+    monday = datetime(2025, 1, 6, tzinfo=MOSCOW)
+    await game_db.execute("UPDATE mini_app_quest_epoch SET started_at=$1", monday)
+    await game_db.execute(
+        """INSERT INTO mini_app_quest_sets VALUES
+           ($1,'daily',$2,ARRAY['independent_three','attempt_five']),
+           ($1,'weekly',$2,ARRAY['active_five','numbers_ten','independent_thirty'])""",
+        owner, monday.date(),
+    )
+    for n in range(10):
+        await answer(game_db, owner, f"cap-{n}", monday + timedelta(minutes=n, days=-1))
+    for n in range(10):
+        await answer(game_db, owner, f"cap-{n + 10}", monday + timedelta(minutes=n),
+                     bot=bool(n % 2), hint=False)
+    await answer(game_db, owner, "after-cap", monday + timedelta(hours=2), bot=False)
+    await answer(game_db, owner, "after-cap", monday + timedelta(hours=3))
+    async with game_db.acquire() as conn, conn.transaction():
+        await sync_game(conn, owner)
+        assert await conn.fetchval(
+            """SELECT points FROM mini_app_xp WHERE owner=$1 AND variant LIKE '%:after-cap'""",
+            owner,
+        ) == 0
+        assert await conn.fetchval(
+            """SELECT count(*) FROM mini_app_awards
+               WHERE owner=$1 AND award_id='daily:2025-01-06:independent_three'""", owner,
+        ) == 1
+        now = monday + timedelta(hours=23)
+        daily, weekly = await quests(conn, owner, now)
+        assert [meter["progress"] for meter in daily] == [3, 5]
+        assert [meter["progress"] for meter in weekly] == [1, 1, 11]
+        earned = await conn.fetchval(
+            """SELECT earned_at FROM mini_app_awards
+               WHERE owner=$1 AND award_id='daily:2025-01-06:independent_three'""", owner,
+        )
+        assert earned == monday + timedelta(minutes=2)
+        assert (await quests(conn, owner, now))[0] == daily
+        assert (await quests(conn, owner, monday + timedelta(days=1)))[0] != daily
+        assert (await quests(conn, owner, monday + timedelta(days=7)))[1] != weekly
+
+
+def test_quest_rotation_skips_unavailable_goals():
+    from app.mini_app_quests import select_goals
+
+    monday = datetime(2025, 1, 6, tzinfo=MOSCOW).date()
+    owner = UUID(int=1)
+    daily = [
+        select_goals(owner, "daily", monday + timedelta(days=n), prior_errors=0,
+                     yesterday_errors=0, challenge_available=False)
+        for n in range(5)
+    ]
+    assert all(len(set(goals)) == 2 for goals in daily)
+    assert all(left != right for left, right in zip(daily, daily[1:], strict=False))
+    assert all(not set(goals) & {"correct_one", "daily_success"} for goals in daily)
+    for n in range(4):
+        weekly = select_goals(owner, "weekly", monday + timedelta(weeks=n), prior_errors=0,
+                              yesterday_errors=0, challenge_available=False)
+        assert len(set(weekly)) == 3
+        assert "correct_three" not in weekly
+
+
+async def test_daily_correction_quest_stays_assigned_after_completion(game_db):
+    from app.mini_app_quests import quests
+
+    owner = await learner(game_db)
+    await migrate_game(game_db)
+    start = datetime(2025, 1, 6, tzinfo=MOSCOW)
+    start += timedelta(days=-(start.date().toordinal() + owner.int) % 4)
+    await game_db.execute("UPDATE mini_app_quest_epoch SET started_at=$1", start)
+    await answer(game_db, owner, "yesterday", start - timedelta(hours=2), correct=False)
+    await drain(game_db, owner)
+
+    async with game_db.acquire() as conn:
+        daily, _ = await quests(conn, owner, start)
+    assert [(meter["id"], meter["progress"]) for meter in daily] == [
+        ("independent_three", 0), ("correct_one", 0)
+    ]
+
+    completed = start + timedelta(hours=2)
+    await answer(game_db, owner, "yesterday", completed, bot=False, mode="mistakes")
+    await drain(game_db, owner)
+    async with game_db.acquire() as conn:
+        assert await conn.fetchval(
+            """SELECT earned_at FROM mini_app_awards
+               WHERE owner=$1 AND award_id=$2""", owner, f"daily:{start.date()}:correct_one",
+        ) == completed
+        daily, _ = await quests(conn, owner, completed)
+    assert [(meter["id"], meter["progress"]) for meter in daily] == [
+        ("independent_three", 0), ("correct_one", 1)
+    ]
+
+
+async def test_sunday_quests_account_for_earned_days_and_remaining_xp(game_db):
+    from app.mini_app_quests import quests
+
+    await migrate_game(game_db)
+    monday = datetime(2025, 1, 6, tzinfo=MOSCOW)
+    # Both owners are on the weekly rotation that ordinarily assigns 300 XP.
+    newcomer = UUID(int=(1 - monday.date().toordinal() // 7) % 3 + 3)
+    returning = UUID(int=newcomer.int + 3)
+    await game_db.execute(
+        "INSERT INTO users(id,telegram_user_id) VALUES($1,1),($2,2)", newcomer, returning,
+    )
+    sunday = monday + timedelta(days=6, hours=12)
+    await game_db.execute(
+        """INSERT INTO mini_app_activity
+             (owner,source_type,source,ordinal,variant,number,outcome,attempt,mode,channel,occurred)
+           VALUES ($1,'scenario','1',1,'one',6,'wrong',1,'scenario','bot',$2),
+                  ($1,'scenario','2',1,'two',7,'wrong',1,'scenario','mini_app',$3)""",
+        returning, monday, monday + timedelta(days=1),
+    )
+    await game_db.execute(
+        """INSERT INTO mini_app_xp
+             (owner,source_type,source,variant,points,independent,corrected,occurred)
+           VALUES ($1,'scenario','1','one',100,true,false,$2),
+                  ($1,'scenario','2','two',100,true,false,$3),
+                  ($1,'scenario','3','three',90,true,false,$4)""",
+        returning, monday, monday + timedelta(days=1), sunday - timedelta(hours=1),
+    )
+    async with game_db.acquire() as conn:
+        _, initial = await quests(conn, newcomer, sunday)
+        _, returning_goals = await quests(conn, returning, sunday)
+        assert [meter["id"] for meter in initial][::2] == ["active_one", "independent_thirty"]
+        assert [meter["id"] for meter in returning_goals][::2] == [
+            "active_three", "xp_three_hundred"
+        ]
+        await conn.execute(
+            "UPDATE mini_app_xp SET owner=$2 WHERE owner=$1", returning, newcomer,
+        )
+        _, unchanged = await quests(conn, newcomer, sunday)
+        assert [meter["id"] for meter in unchanged] == [meter["id"] for meter in initial]

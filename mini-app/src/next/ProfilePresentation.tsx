@@ -9,14 +9,14 @@ export function ProfileHeading({ onSettings }: { onSettings: () => void }) {
   </header>;
 }
 
-export function ProfileIdentity({ avatar, alias, title, xp, streak }: {
+export function ProfileIdentity({ avatar, alias, title, xp, streak, level }: {
   avatar: string; alias?: string; title?: string; xp: number; streak: number;
+  level?: { number: number; progress: number; target: number; remaining: number };
 }) {
-  const level = 1 + Math.floor(xp / 150);
   return <section className="sport-identity" aria-label="Игровой аккаунт">
     <img className="sport-avatar" src={`./bop/${avatar}.webp`} alt="" width="110" height="118" />
     <div className="sport-identity-name">
-      <p>Уровень {level}</p>
+      {level && <p>Уровень {level.number}</p>}
       <h2>{alias || title || "Участник клуба"}</h2>
       {alias && title && <span>{title}</span>}
     </div>
@@ -24,8 +24,8 @@ export function ProfileIdentity({ avatar, alias, title, xp, streak }: {
       <strong>{xp} <small>XP</small></strong>
       <span><ProductIcon name="streak" size={23} /><b>{streak}</b> дн. подряд</span>
     </div>
-    <MetricRail progress={xp % 150} target={150} label="Опыт текущего уровня" />
-    <p className="sport-level-caption">До уровня {level + 1} <strong>{150 - xp % 150} XP</strong></p>
+    {level && <MetricRail progress={level.progress} target={level.target} label="Опыт текущего уровня" />}
+    {level && <p className="sport-level-caption">{level.progress} из {level.target} XP · до уровня {level.number + 1} <strong>{level.remaining} XP</strong></p>}
   </section>;
 }
 

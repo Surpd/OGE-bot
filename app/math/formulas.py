@@ -17,6 +17,13 @@ from app.math.answer_policy import AnswerFormat, AnswerPolicy, decimal_places, f
 GENERATOR_VERSION = "0.3.0"
 WELL_VERSION = "oge12-well-1"
 R010_PRACTICE_VERSION = "oge12-kinetic-units-1"
+R005_EXAM_VERSION = "oge12-quadrilateral-targets-1"
+R002_EXAM_VERSION = "oge12-decimal-radius-1"
+R004_EXAM_VERSION = "oge12-temperature-exact-1"
+R005_BANK_VERSION = "oge12-quadrilateral-targets-2"
+R014_EXAM_VERSION = "oge12-well-tariffs-2"
+_CELSIUS_FORMULA = "C = 5·(F − 32)/9"
+_WELL_TARIFFS = ((6000, 4100), (6500, 4000))
 WELL_RING_COUNTS = range(5, 21)
 MAX_GENERATION_ATTEMPTS = 64
 MAX_CANDIDATES = 54
@@ -156,7 +163,8 @@ def _round_tenths(value: Fraction) -> Fraction:
 
 
 def _sample(
-    family: str, rng: random.Random, *, well_rings: int | None = None
+    family: str, rng: random.Random, *, well_rings: int | None = None,
+    decimal_radius: bool = False, well_tariff: tuple[int, int] = _WELL_TARIFFS[0],
 ) -> tuple[dict[str, Fraction], str, str, str, tuple[str, ...], tuple[str, ...]]:
     if family == R001:
         current = Fraction(rng.randint(1, 400), 20)
@@ -179,6 +187,9 @@ def _sample(
     if family == R002:
         omega = Fraction(rng.randint(2, 30))
         radius = Fraction(rng.randint(1, 80))
+        if decimal_radius:
+            omega = Fraction(rng.randint(1, 18), 2)
+            radius = Fraction(rng.randint(1, 36), 2)
         acceleration = omega * omega * radius
         values = {"a": acceleration, "omega": omega}
         formula = "a = ω²·R"
@@ -417,20 +428,20 @@ def _sample(
         )
     if family == R014:
         count = rng.randint(1, 100) if well_rings is None else well_rings
-        fixed, per_ring = Fraction(6000), Fraction(4100)
+        fixed, per_ring = map(Fraction, well_tariff)
         cost = fixed + per_ring * count
         return (
             {"a": fixed, "b": per_ring, "n": Fraction(count)},
             "C = a + b·n",
             "C",
-            f"Стоимость колодца C (в рублях) вычисляется по формуле C = a+b·n, где a — фиксированная часть, b — стоимость кольца, n — число колец. Найдите C для колодца из {count} колец, если a = 6000 руб. и b = 4100 руб.",  # noqa: E501
+            f"Стоимость колодца C (в рублях) вычисляется по формуле C = a+b·n, где a — фиксированная часть, b — стоимость кольца, n — число колец. Найдите C для колодца из {count} колец, если a = {fixed} руб. и b = {per_ring} руб.",  # noqa: E501
             (
                 "Разделите стоимость на фиксированную и зависящую от числа колец части.",
                 "Умножьте цену одного кольца на их число и прибавьте фиксированную стоимость.",
             ),
             (
                 "Формула: C = a+b·n.",
-                f"Подставим: C = 6000 + 4100·{count}.",
+                f"Подставим: C = {fixed} + {per_ring}·{count}.",
                 f"Получаем C = {_f(cost)} руб.",
             ),
         )
@@ -510,6 +521,19 @@ def _kinetic_units(condition: str) -> tuple[Fraction, str, Fraction, str] | None
 
 def _displayed_parameters(family: str, condition: str) -> dict[str, Fraction] | None:
     """Extract numeric givens from the student-facing condition, not model state."""
+    if family == R005 and (diagonal := re.search(
+        r"Найдите длину диагонали (d[₁₂]), если (d[₁₂]) = ([\d,.]+), "
+        r"sin\(α\) = ([1-9]\d*/[1-9]\d*), а S = ([\d,.]+)\.",
+        condition,
+    )) is not None:
+        target, known, length, sine, area = diagonal.groups()
+        if target == known:
+            return None
+        return {
+            known.translate(str.maketrans("₁₂", "12")): Fraction(length.replace(",", ".")),
+            "sin_alpha": Fraction(sine),
+            "S": Fraction(area.replace(",", ".")),
+        }
     if family == R010 and (units := _kinetic_units(condition)) is not None:
         mass, mass_unit, energy, energy_unit = units
         return {
@@ -621,13 +645,27 @@ def solve_rendered_condition(family_id: str, condition: str) -> Fraction | None:
         elif family_id == R003:
             result = Fraction(9, 5) * v["C"] + 32
         elif family_id == R004:
-            if "Ответ округлите до десятых." not in condition:
+            exact = (v["F"] - 32) * Fraction(5, 9)
+            if _CELSIUS_FORMULA in condition:
+                if "округлите" in condition.lower():
+                    return None
+                result = exact
+            elif "Ответ округлите до десятых." in condition:
+                result = _round_tenths(exact)
+            else:
                 return None
-            result = _round_tenths((v["F"] - 32) * Fraction(5, 9))
         elif family_id == R005:
-            result = 2 * v["S"] / (v["d1"] * v["d2"])
-            if not 0 < result <= 1:
+            if min(v.values()) <= 0:
                 return None
+            if "sin_alpha" in v:
+                known = v["d1"] if "d1" in v else v["d2"]
+                if v["sin_alpha"] > 1:
+                    return None
+                result = 2 * v["S"] / (known * v["sin_alpha"])
+            else:
+                result = 2 * v["S"] / (v["d1"] * v["d2"])
+                if not 0 < result <= 1:
+                    return None
         elif family_id == R006:
             result = 2 * v["S"] / v["d2"]
         elif family_id == R007:
@@ -705,7 +743,7 @@ def _formula_and_units_present(family: str, condition: str) -> bool:
         R001: (("p=i²·r",), ("вт", "а", "ом")),
         R002: (("a=ω²·r",), ("м/с²", "с⁻¹", "радиус")),
         R003: (("f=1,8·c+32",), ("°c", "фаренгейт")),
-        R004: (("f=1,8·c+32",), ("°f", "десятых")),
+        R004: (("f=1,8·c+32", "c=5·(f−32)/9"), ("°f",)),
         R005: (
             ("s=d₁·d₂·sin(α)/2", "s=d₁·d₂·sinα/2"),
             ("четырёхугольника", "d₁", "d₂"),
@@ -749,7 +787,7 @@ def _target_asked(family: str, condition: str) -> bool:
         R002: r"найдите\s*r",
         R003: r"(?:какая температура по фаренгейту|скольким градусам фаренгейта)",
         R004: r"(?:найдите\s*c|температуру по цельсию)",
-        R005: r"найдите\s*sin\s*\(?α\)?",
+        R005: r"найдите\s*(?:sin\s*\(?α\)?|длину диагонали d[₁₂])",
         R006: r"(?:найдите|вычислите)\s*d₁",
         R007: r"(?:найдите|вычислите)\s*(?:сторону\s*)?a\b",
         R008: r"найдите\s*h\b",
@@ -797,6 +835,12 @@ def _expected_solution_steps(family: str, condition: str) -> tuple[str, ...] | N
     if family == R004:
         fahrenheit = values["F"]
         exact = (fahrenheit - 32) * Fraction(5, 9)
+        if _CELSIUS_FORMULA in condition:
+            return (
+                f"Формула: {_CELSIUS_FORMULA}.",
+                f"Подставим: C = 5·({_f(fahrenheit)} − 32)/9.",
+                f"Получаем C = {_f(result)} °C.",
+            )
         return (
             "Формула: F = 1,8·C + 32.",
             f"Выразим C: C = (F − 32)/1,8 = ({_f(fahrenheit)} − 32)/1,8.",
@@ -804,8 +848,18 @@ def _expected_solution_steps(family: str, condition: str) -> tuple[str, ...] | N
             f"После округления до десятых: C = {_f(result)} °C.",
         )
     if family == R005:
-        area, d1, d2 = values["S"], values["d1"], values["d2"]
+        area = values["S"]
         formula = "S = d₁·d₂·sin(α)/2."
+        if "sin_alpha" in values:
+            target, given = ("d₂", "d₁") if "d1" in values else ("d₁", "d₂")
+            known = values["d1"] if "d1" in values else values["d2"]
+            sine = values["sin_alpha"]
+            return (
+                f"Формула: {formula}",
+                f"Выразим диагональ: {target} = 2S/({given}·sin(α)).",
+                f"Подставим: {target} = 2·{_f(area)}/({_f(known)}·({sine})) = {_f(result)}.",
+            )
+        d1, d2 = values["d1"], values["d2"]
         return (
             f"Формула: {formula}",
             "Выразим синус: sin(α) = 2S/(d₁·d₂).",
@@ -918,14 +972,13 @@ def validate_rendered_problem(problem: FormulaProblem) -> bool:
             or Fraction(problem.variables[key].replace(",", ".")) != value
         ):
             return False
-    expected_answer = (
-        _format_tenths(oracle_value) if problem.family_id == R004 else POLICY.format(oracle_value)
-    )
+    rounded = problem.family_id == R004 and problem.generator_version != R004_EXAM_VERSION
+    expected_answer = _format_tenths(oracle_value) if rounded else POLICY.format(oracle_value)
     expected_formula = {
         R001: "P = I²·R",
         R002: "a = ω²·R",
         R003: "F = 1,8·C + 32",
-        R004: "F = 1,8·C + 32",
+        R004: "F = 1,8·C + 32" if rounded else _CELSIUS_FORMULA,
         R005: "S = d₁·d₂·sin(α)/2",
         R006: "S = d₁·d₂/2",
         R007: "S = a·h/2",
@@ -945,13 +998,22 @@ def validate_rendered_problem(problem: FormulaProblem) -> bool:
         R006: "d1", R007: "a", R008: "h", R009: "h", R010: "v_nonnegative",
         R011: "m", R012: "F", R013: "W", R014: "C", R015: "C", R016: "S", R017: "c",
     }[problem.family_id]
+    if problem.family_id == R004 and expected_formula not in problem.condition:
+        return False
+    if problem.family_id == R005 and "sin_alpha" in values:
+        expected_target = "d2" if "d1" in values else "d1"
+        allowed = {R005_BANK_VERSION}
+        if expected_target == "d2":
+            allowed.add(R005_EXAM_VERSION)
+        if problem.generator_version not in allowed:
+            return False
     expected_steps = _expected_solution_steps(problem.family_id, problem.condition)
     return (
         problem.exact_value == oracle_value
         and problem.formula == expected_formula
         and problem.target == expected_target
         and problem.units == {"answer": _answer_unit(problem.family_id)}
-        and problem.constraints == _constraints(problem.family_id)
+        and problem.constraints == _constraints(problem.family_id, problem.generator_version)
         and expected_steps is not None
         and problem.correct_answer == expected_answer
         and problem.solution == expected_steps
@@ -997,22 +1059,94 @@ def _sample_kinetic_units(rng: random.Random) -> Sample:
     )
 
 
+def _sample_celsius(rng: random.Random) -> Sample:
+    celsius = 5 * rng.randint(-15, 20)
+    fahrenheit = Fraction(32 + 9 * (celsius // 5))
+    condition = (
+        f"Температуру C по шкале Цельсия вычисляют по формуле {_CELSIUS_FORMULA}, "
+        f"где F — температура по Фаренгейту. Найдите C, если F = {_f(fahrenheit)} °F."
+    )
+    return (
+        {"F": fahrenheit}, _CELSIUS_FORMULA, "C", condition,
+        ("Начните с разности F − 32.", "Умножьте разность на 5 и разделите на 9."),
+        (
+            f"Формула: {_CELSIUS_FORMULA}.",
+            f"Подставим: C = 5·({_f(fahrenheit)} − 32)/9.",
+            f"Получаем C = {celsius} °C.",
+        ),
+    )
+
+
+def _sample_quadrilateral(rng: random.Random, *, expanded: bool = False) -> Sample:
+    if rng.randrange(2):
+        return _sample(R005, rng)
+
+    denominator = rng.choice((2, 4, 5, 6, 8, 10, 12))
+    sine = Fraction(1, denominator)
+    known = denominator * rng.choice((Fraction(1, 2), Fraction(1), Fraction(2)))
+    unknown = Fraction(rng.randrange(6, 33), 2)
+    target_is_d1 = expanded and bool(rng.randrange(2))
+    if expanded:
+        sine = rng.choice((sine, Fraction(2, 5), Fraction(3, 5), Fraction(5, 8), Fraction(5, 7)))
+        if sine.numerator > 1:
+            known = Fraction(sine.denominator * rng.choice((1, 2)))
+    target, given = ("d₁", "d₂") if target_is_d1 else ("d₂", "d₁")
+    target_key, given_key = ("d1", "d2") if target_is_d1 else ("d2", "d1")
+    area = known * unknown * sine / 2
+    formula = "S = d₁·d₂·sin(α)/2"
+    condition = (
+        f"Площадь выпуклого четырёхугольника вычисляют по формуле {formula}, "
+        "где d₁ и d₂ — диагонали, а α — угол между ними. "
+        f"Найдите длину диагонали {target}, если {given} = {_f(known)}, "
+        f"sin(α) = {sine}, а S = {_f(area)}."
+    )
+    return (
+        {"S": area, given_key: known, "sin_alpha": sine},
+        formula,
+        target_key,
+        condition,
+        (
+            f"Выразите {target} из формулы площади.",
+            f"Разделите 2S на произведение {given} и sin(α).",
+        ),
+        (
+            f"Формула: {formula}.",
+            f"Выразим диагональ: {target} = 2S/({given}·sin(α)).",
+            f"Подставим: {target} = 2·{_f(area)}/({_f(known)}·({sine})) = {_f(unknown)}.",
+        ),
+    )
+
+
 def generate(
     family_id: str, seed: int, generator_version: str | None = None
 ) -> FormulaProblem:
     if generator_version is None:
         generator_version = WELL_VERSION if family_id == R014 else GENERATOR_VERSION
-    allowed = {R010: R010_PRACTICE_VERSION, R014: WELL_VERSION}
-    if generator_version not in {GENERATOR_VERSION, allowed.get(family_id)}:
+    allowed = {
+        R002: (R002_EXAM_VERSION,),
+        R004: (R004_EXAM_VERSION,),
+        R005: (R005_EXAM_VERSION, R005_BANK_VERSION),
+        R010: (R010_PRACTICE_VERSION,),
+        R014: (WELL_VERSION, R014_EXAM_VERSION),
+    }
+    if generator_version not in (GENERATOR_VERSION, *allowed.get(family_id, ())):
         raise ValueError(f"Unsupported OGE-12 generator version: {generator_version}")
     if family_id not in _GENERATORS:
         raise ValueError(f"Unknown OGE-12 family: {family_id}")
     if type(seed) is not int or seed < 0:
         raise ValueError("seed must be a non-negative integer")
-    generator = (
-        _sample_kinetic_units if generator_version == R010_PRACTICE_VERSION
-        else _GENERATORS[family_id]
-    )
+    generators: dict[str, Generator] = {
+        R002_EXAM_VERSION: lambda rng: _sample(R002, rng, decimal_radius=True),
+        R004_EXAM_VERSION: _sample_celsius,
+        R005_EXAM_VERSION: _sample_quadrilateral,
+        R005_BANK_VERSION: lambda rng: _sample_quadrilateral(rng, expanded=True),
+        R014_EXAM_VERSION: lambda rng: _sample(
+            R014, rng, well_rings=rng.choice(WELL_RING_COUNTS),
+            well_tariff=rng.choice(_WELL_TARIFFS),
+        ),
+        R010_PRACTICE_VERSION: _sample_kinetic_units,
+    }
+    generator = generators.get(generator_version, _GENERATORS[family_id])
     for attempt in range(MAX_GENERATION_ATTEMPTS):
         rng = random.Random(f"oge12:{generator_version}:{family_id}:{seed + attempt}")
         sample = (
@@ -1033,29 +1167,43 @@ def generate(
             or abs(exact) > POLICY.max_absolute_value
         ):
             continue
-        answer = _format_tenths(exact) if family_id == R004 else POLICY.format(exact)
+        rounded = family_id == R004 and generator_version != R004_EXAM_VERSION
+        answer = _format_tenths(exact) if rounded else POLICY.format(exact)
         fingerprint_values = [
             family_id,
-            sorted((key, _f(value)) for key, value in displayed.items()),
+            sorted((key, _exact_text(value)) for key, value in displayed.items()),
             formula,
             target,
         ]
         fingerprint = hashlib.sha256(
             json.dumps(fingerprint_values, separators=(",", ":")).encode()
         ).hexdigest()
+        reference_ids = SOURCE_IDS[family_id]
+        if generator_version == R010_PRACTICE_VERSION:
+            reference_ids = ()
+        elif family_id == R005 and target == "d2":
+            reference_ids = ("341054",)
+            if generator_version == R005_BANK_VERSION:
+                reference_ids += ("100ballnik-oge2027-12-100",)
+        elif family_id == R005 and target == "d1":
+            reference_ids = ("100ballnik-oge2027-12-099",)
+        elif generator_version == R002_EXAM_VERSION:
+            reference_ids = ("100ballnik-oge2027-12-075", "100ballnik-oge2027-12-086")
+        elif generator_version == R004_EXAM_VERSION:
+            reference_ids = ("100ballnik-oge2027-12-015", "100ballnik-oge2027-12-017")
+        elif generator_version == R014_EXAM_VERSION:
+            reference_ids = ("100ballnik-oge2027-12-001", "100ballnik-oge2027-12-002")
         problem = FormulaProblem(
             problem_id=str(uuid5(NAMESPACE_URL, f"oge12:{generator_version}:{family_id}:{seed}")),
             seed=seed,
             generator_version=generator_version,
             family_id=family_id,
-            reference_ids=(
-                () if generator_version == R010_PRACTICE_VERSION else SOURCE_IDS[family_id]
-            ),
-            variables={key: _f(value) for key, value in variables.items()},
+            reference_ids=reference_ids,
+            variables={key: _exact_text(value) for key, value in variables.items()},
             formula=formula,
             target=target,
             units={"answer": _answer_unit(family_id)},
-            constraints=_constraints(family_id),
+            constraints=_constraints(family_id, generator_version),
             condition=condition,
             exact_value=exact,
             correct_answer=answer,
@@ -1093,7 +1241,9 @@ def _answer_unit(family: str) -> str:
     }[family]
 
 
-def _constraints(family: str) -> tuple[str, ...]:
+def _constraints(family: str, version: str) -> tuple[str, ...]:
+    if version == R004_EXAM_VERSION:
+        return ("F − 32 кратно 9, температуры могут быть отрицательными",)
     return {
         R001: ("I ≠ 0", "P ≥ 0", "R ≥ 0"),
         R002: ("ω ≠ 0", "a ≥ 0", "R > 0"),

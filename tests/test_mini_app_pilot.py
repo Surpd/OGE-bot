@@ -210,7 +210,7 @@ def test_pilot_material_is_readable_cross_origin_by_owner_only(pilot, monkeypatc
         png = image.getvalue()
     monkeypatch.setattr("app.mini_app.saved_materials", lambda *_: ("", (png,)))
     pool = companion.pilot_repository._pool
-    pool.fetchrow.return_value = {"snapshot": '{"number": 15}', "user_id": 1}
+    pool.fetchrow.return_value = {"snapshot": '{"number": 15}', "user_id": 1, "material_pngs": None}
     route = f"{PILOT_PREFIX}/sessions/{uuid4()}/items/{uuid4()}/materials/0"
     headers = {"Origin": PILOT_ORIGIN}
     denied = client.get(route, headers=headers | auth(44))
