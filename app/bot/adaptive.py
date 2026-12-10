@@ -45,6 +45,13 @@ from app.adaptive.skills import adaptive_skill_id, title
 from app.adaptive.sources import scenario_variant
 from app.adaptive.store import overview
 from app.adaptive.taxonomy import load_taxonomy, skills_for_number, topics_for_number
+from app.adaptive.variant_rotation import (
+    ROTATION_VERSION,
+    VARIANT_ROTATION,
+    recent_content,
+    rotate_variant,
+    uses_variant_rotation,
+)
 from app.bot.bop_copy import LABELS, reply
 from app.bot.callbacks import answer_callback
 from app.bot.math_layout import Role, TrainingMessage, solution_message
@@ -66,6 +73,8 @@ from app.bot.visual_delivery import build_visual, visual_enabled
 from app.bot.visual_models import VisualCard, VisualEntry, VisualPractice, VisualSection
 from app.config import get_settings
 from app.math.inequalities import ALL_FAMILIES as OGE13_FAMILIES
+from app.math.inequalities import (
+)
 from app.math.inequalities import (
     PRACTICE_FAMILIES,
     PRACTICE_GENERATOR_VERSION,
@@ -568,7 +577,13 @@ async def _issue_task(
                 version = scope.get("generator_version", version)
             if version:
                 kwargs["generator_version"] = version
-            candidate = await asyncio.to_thread(generate, skill, seen, **kwargs)
+            if not exact and not repeat and uses_variant_rotation(scope, skill):
+                recent = await recent_content(store.pool, row["owner"], skill)
+                candidate = await asyncio.to_thread(
+                    rotate_variant, skill, seen, recent, partial(generate, skill, **kwargs),
+                )
+            else:
+                candidate = await asyncio.to_thread(generate, skill, seen, **kwargs)
             if candidate is None and not repeat and version:
                 reuse = finite_trial_reuse_history(skill, seen)
                 if reuse is not None:
@@ -695,6 +710,8 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
         "number": number, "topic_ids": topic_ids, "skill_ids": skill_ids,
         "eligible_families": list(eligible), "block_size": size,
     }
+    if 6 <= number <= 15:
+        scope[VARIANT_ROTATION] = ROTATION_VERSION
     if type_ids:
         scope["type_ids"] = type_ids
     if choice is not None and choice != (0, 0, BLOCK_SIZE, 0):

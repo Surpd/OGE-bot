@@ -6,6 +6,7 @@ import secrets
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
+from functools import partial
 from hashlib import sha256
 from random import Random
 from typing import Any
@@ -27,6 +28,13 @@ from app.adaptive.practice import (
 from app.adaptive.skills import adaptive_skill_id, title
 from app.adaptive.store import restore, sync
 from app.adaptive.taxonomy import skill_for_family
+from app.adaptive.variant_rotation import (
+    ROTATION_VERSION,
+    VARIANT_ROTATION,
+    recent_content,
+    rotate_variant,
+    uses_variant_rotation,
+)
 from app.bot.adaptive import _select, catalog
 from app.bot.mixed_training import _is_correct
 from app.bot.task_view import answer_instruction
@@ -349,6 +357,8 @@ async def build_plan(
             {"family_id": part.family, "reason": part.reason} for part in selection.reasons
         ]
         scope["plan_seed"] = str(seed)
+        if any(6 <= number <= 15 for number in eligible.values()):
+            scope[VARIANT_ROTATION] = ROTATION_VERSION
         if versions := practice_versions(eligible):
             scope["practice_versions"] = versions
     elif mode == "mixed":
@@ -527,7 +537,14 @@ async def issue(
                 )
                 seen = [record["variant"] for record in recent]
                 kwargs = {"generator_version": version} if version else {}
-                snapshot = await asyncio.to_thread(ordinary_question, family, seen, **kwargs)
+                if uses_variant_rotation(state, family):
+                    variants = await recent_content(conn, owner, family)
+                    snapshot = await asyncio.to_thread(
+                        rotate_variant, family, seen, variants,
+                        partial(ordinary_question, family, **kwargs),
+                    )
+                else:
+                    snapshot = await asyncio.to_thread(ordinary_question, family, seen, **kwargs)
                 if snapshot is None and version:
                     reuse = finite_trial_reuse_history(family, seen)
                     if reuse is not None:
