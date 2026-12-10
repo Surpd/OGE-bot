@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.math.answer_policy import (
     PRESCRIBED_NUMERATOR,
@@ -168,10 +168,42 @@ GENERATOR_SPECS = (
     ),
 )
 
-SPEC_BY_ID = {spec.family_id: spec for spec in GENERATOR_SPECS}
+MIXED_NOTATION_FAMILY = "OGE06-F010-MIXED-NOTATION"
+PARENTHESIZED_FRACTIONS_FAMILY = "OGE06-F011-PARENTHESIZED-FRACTIONS"
+EXAM_CONTENT_SPECS = (
+    GeneratorSpec(
+        MIXED_NOTATION_FAMILY,
+        "oge6.mixed_notation.add_two_terms",
+        ("343109",),
+        1,
+        "add(fraction,decimal)",
+        _numeric(MIXED_NOTATION_FAMILY, 2, max_value=10),
+        _manual(500, 100, 100, 100, 4),
+    ),
+    GeneratorSpec(
+        PARENTHESIZED_FRACTIONS_FAMILY,
+        "oge6.fractions.parenthesized_two_operations",
+        ("314288", "337385"),
+        1,
+        "divide(group(add(fraction,fraction)),group(fraction)) or "
+        "multiply(group(add(mixed_number,mixed_number)),integer)",
+        _numeric(PARENTHESIZED_FRACTIONS_FAMILY, 2, max_value=120),
+        _manual(1000, 100, 100, 90, 8),
+    ),
+)
+SPEC_BY_ID = {spec.family_id: spec for spec in (*GENERATOR_SPECS, *EXAM_CONTENT_SPECS)}
+FRACTION_SUBTRACTION_FAMILY = "OGE06-F001-SUB"
+_old_subtraction = SPEC_BY_ID[FRACTION_SUBTRACTION_FAMILY]
+EXAM_SUBTRACTION_SPEC = replace(
+    _old_subtraction,
+    policy=replace(
+        _old_subtraction.policy, version="2", max_decimal_places=2,
+        required_decimal_places=None, sign="any",
+    ),
+)
 ANSWER_POLICY_BY_SNAPSHOT = {
     (spec.family_id, spec.policy.policy_id, spec.policy.version): spec.policy
-    for spec in GENERATOR_SPECS
+    for spec in (*SPEC_BY_ID.values(), EXAM_SUBTRACTION_SPEC)
 }
 SELECTION_WEIGHT_TOTAL = sum(spec.selection_weight for spec in GENERATOR_SPECS)
 

@@ -76,6 +76,9 @@ class Start(Payload):
     skill_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
         default_factory=list, max_length=50,
     )
+    type_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
+        default_factory=list, max_length=50,
+    )
     level: Literal["basic", "intermediate", "advanced"] | None = None
     scenario_id: str | None = Field(default=None, min_length=1, max_length=30)
     record_id: str | None = Field(default=None, min_length=1, max_length=80)
@@ -272,11 +275,11 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
     async def start(request: Request, payload: Start) -> dict[str, Any]:
         repo, learner = repo_learner(request)
         data = payload.model_dump(exclude={"request_id"})
-        for key in ("topic_ids", "skill_ids", "level"):
+        for key in ("topic_ids", "skill_ids", "type_ids", "level"):
             if not data[key]:
                 del data[key]
         if payload.mode not in {"number", "custom"} and (payload.topic_ids
-                or payload.skill_ids or payload.level):
+                or payload.skill_ids or payload.type_ids or payload.level):
             raise HTTPException(422, detail="family_unavailable")
         if payload.mode == "written" and not settings.oge_part2_enabled:
             raise HTTPException(409, detail="written_training_available_in_bot")

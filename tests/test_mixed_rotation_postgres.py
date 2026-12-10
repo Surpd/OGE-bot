@@ -10,6 +10,7 @@ import pytest
 from aiogram import Bot
 from aiogram.types import BufferedInputFile, CallbackQuery, Chat, Message, User
 
+from app.adaptive.practice import session_catalog
 from app.adaptive.session import Session
 from app.bot import adaptive
 from app.config import get_settings
@@ -178,7 +179,16 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
     store = Session(repository, 1)
     monkeypatch.setattr(adaptive.secrets, "token_hex", lambda _: "mixed-dispatch")
 
-    def fail(*_):
+    failed_calls: list[tuple[str, str | None]] = []
+
+    def fail(
+        skill: str,
+        seen: list[str],
+        *,
+        probability_event: int | None = None,
+        generator_version: str | None = None,
+    ) -> None:
+        failed_calls.append((skill, generator_version))
         raise OSError("simulated transient generation failure")
 
     generate = adaptive.generate
@@ -188,7 +198,14 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
     assert failed["problem"] is None
     scope = adaptive._scope(failed)
     assert scope["mixed_rotation"] == {"seed": "mixed-dispatch"}
-    first_number, _, _ = await store.mixed_choices(failed, adaptive.catalog(), scope)
+    versions = scope["practice_versions"]
+    available = session_catalog(adaptive.catalog(), versions)
+    first_number, _, _ = await store.mixed_choices(failed, available, scope)
+    assert any(version is not None for _, version in failed_calls)
+    assert all(
+        available[family] == first_number and version == versions.get(family)
+        for family, version in failed_calls
+    )
     failed_payload = list(transport.calls)
     transport.calls.clear()
     monkeypatch.setattr(adaptive, "generate", generate)
@@ -204,7 +221,11 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
     )
     first = await store.current()
     assert first["problem"] is not None
-    assert adaptive.problem_data(first)["number"] == first_number
+    snapshot = adaptive.problem_data(first)
+    assert snapshot["number"] == first_number
+    pinned = versions.get(snapshot["family_id"])
+    if pinned is not None:
+        assert snapshot["generator_version"] == pinned
     initial = list(transport.calls)
     sequence = [first_number]
     terminal = []
@@ -239,6 +260,41 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
             "numbers": sequence, "technical_failure": failed_payload,
             "initial": initial, "transitions": transitions, "terminal": terminal,
         })
+    finally:
+        await bot.session.close()
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("mode", ["personal", "mixed", "number"])
+async def test_confirmed_bank_version_is_issued_and_resumed_in_bot(bank_pool, monkeypatch, mode):
+    from app.math.equations import EQUATION_EXAM_VERSION
+
+    monkeypatch.setenv("OGE_ADAPTIVE_ENABLED", "true")
+    get_settings.cache_clear()
+    monkeypatch.setattr(adaptive, "catalog", lambda: {"OGE09-L1": 9})
+    repository = PostgresRepository(bank_pool)
+    learner = User(id=1, is_bot=False, first_name="Иван")
+    transport = MixedCaptureSession(f"bank-{mode}")
+    bot = Bot(token="123456:offline-test", session=transport)
+    message = Message(
+        message_id=1, date=datetime.now(UTC), chat=Chat(id=learner.id, type="private"),
+        from_user=learner,
+    ).as_(bot)
+    try:
+        extra = {"number": 9, "practice": (0, -1, 5, 0)} if mode == "number" else {}
+        await adaptive.start(message, repository, strategy=mode, **extra)
+        store = Session(repository, learner.id)
+        issued = await store.current()
+        assert issued and issued["problem"]
+        scope = adaptive._scope(issued)
+        assert scope["practice_versions"]["OGE09-L1"] == EQUATION_EXAM_VERSION
+        snapshot = adaptive.problem_data(issued)
+        assert snapshot["generator_version"] == EQUATION_EXAM_VERSION
+        assert adaptive._is_correct(9, snapshot, snapshot["correct_answer"])
+        await store.start([])
+        resumed = await store.current()
+        assert resumed["problem"] == issued["problem"]
+        assert adaptive._scope(resumed) == scope
     finally:
         await bot.session.close()
         get_settings.cache_clear()

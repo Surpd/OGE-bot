@@ -65,9 +65,9 @@ async def recent_issues(
 
 def enabled(number: int) -> list[str]:
     if number == 6:
-        from app.math.registry import SPEC_BY_ID
+        from app.math.registry import GENERATOR_SPECS
 
-        return list(SPEC_BY_ID)
+        return [spec.family_id for spec in GENERATOR_SPECS]
     module = "oge07" if number == 7 else f"oge{number}"
     return list(import_module(f"app.math.{module}_scheduler").ENABLED_FAMILIES)
 

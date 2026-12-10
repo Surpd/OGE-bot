@@ -21,11 +21,16 @@ from app.math.diagram_font import diagram_font
 LEGACY_GENERATOR_VERSION = "0.2.0"
 GENERATOR_VERSION = "0.2.1"
 PRACTICE_GENERATOR_VERSION = "0.3.0"
+EXAM_PRACTICE_VERSION = "0.4.0"
+EXAM_BANK_VERSION = "0.5.0"
+EXAM_VERSIONS = frozenset({EXAM_PRACTICE_VERSION, EXAM_BANK_VERSION})
+VERSIONED_PRACTICE = frozenset({PRACTICE_GENERATOR_VERSION, *EXAM_VERSIONS})
 SUPPORTED_GENERATOR_VERSIONS = frozenset(
     {
         LEGACY_GENERATOR_VERSION,
         GENERATOR_VERSION,
         PRACTICE_GENERATOR_VERSION,
+        *EXAM_VERSIONS,
     }
 )
 ENABLED_FAMILIES: tuple[str, ...] = (
@@ -51,12 +56,24 @@ FAMILIES = (
     "OGE13-S03",
 )
 PRACTICE_FAMILIES = (*FAMILIES, *(f"OGE13-Q{i:02d}" for i in range(5, 11)))
+EXAM_PRACTICE_REFERENCES = {
+    "OGE13-Q01": ("311310",),
+    "OGE13-Q02": ("311309",),
+    "OGE13-Q03": ("311311",),
+    "OGE13-Q04": ("369736", "369833"),
+    "OGE13-Q06": ("338497", "356077"),
+}
+EXAM_BANK_REFERENCES = {
+    "OGE13-Q05": ("FIPI-2026-DEMO-13", "FIPI-2027-TRAINER-13-75", "FIPI-2027-TRAINER-13-78"),
+    "OGE13-S04": ("F763FF", "BAE28B", "64ED50"),
+}
 PRACTICE_LEVELS = {
     "basic": ("OGE13-Q01", "OGE13-Q04", "OGE13-Q06", "OGE13-Q07"),
     "intermediate": ("OGE13-Q02", "OGE13-Q03", "OGE13-Q04", "OGE13-Q05", "OGE13-Q07", "OGE13-Q08"),
     "advanced": ("OGE13-Q05", "OGE13-Q08", "OGE13-Q09", "OGE13-Q10"),
 }
-ALL_FAMILIES = PRACTICE_FAMILIES
+ALL_FAMILIES = (*PRACTICE_FAMILIES, "OGE13-S04")
+NO_SOLUTIONS_TEXT = "нет решений"
 REFERENCE_IDS = {
     "OGE13-L01": ("311409", "338590"),
     "OGE13-L02": ("314612", "107"),
@@ -167,7 +184,16 @@ class InequalityProblem:
                 content_mode="extended_practice",
                 choice_layout="reverse_graph" if self.family_id == "OGE13-Q05" else "text",
             )
+        elif self.generator_version in EXAM_VERSIONS:
+            snapshot["choice_layout"] = exam_practice_layout(self.family_id, self.seed)
+            snapshot["rendering_version"] = "svg-line-3"
         return snapshot
+
+
+def exam_practice_layout(family_id: str, seed: int) -> str:
+    if family_id == "OGE13-Q05":
+        return "reverse_graph"
+    return "graph" if family_id in {"OGE13-Q04", "OGE13-Q06", "OGE13-S04"} or seed % 2 else "text"
 
 
 def _interval_snapshot(item: Interval) -> dict[str, object]:
@@ -189,12 +215,14 @@ def _parse_displayed_number(raw: str) -> Fraction:
     return Fraction(raw.replace(",", "."))
 
 
-def _display(value: Fraction | None) -> str:
+def _display(value: Fraction | None, *, exact: bool = False) -> str:
     if value is None:
         return "∞"
     if value.denominator == 1:
         return str(value.numerator)
-    # All generated boundaries have terminating decimal expansions.
+    if exact and 100 % value.denominator:
+        return _fraction_text(value)
+    # Keep the decimal layout for legacy snapshots and short terminating decimals.
     scaled = value.numerator * 100 // value.denominator
     whole, rem = divmod(abs(scaled), 100)
     sign = "-" if scaled < 0 else ""
@@ -202,15 +230,15 @@ def _display(value: Fraction | None) -> str:
     return f"{sign}{whole},{frac}" if frac else f"{sign}{whole}"
 
 
-def format_set(items: IntervalSet) -> str:
+def format_set(items: IntervalSet, *, exact: bool = False) -> str:
     if not items:
         return "∅"
     parts = []
     for i in items:
         left = "(" if i.left is None or not i.left_closed else "["
         right = ")" if i.right is None or not i.right_closed else "]"
-        a = "−∞" if i.left is None else _display(i.left)
-        b = "+∞" if i.right is None else _display(i.right)
+        a = "−∞" if i.left is None else _display(i.left, exact=exact)
+        b = "+∞" if i.right is None else _display(i.right, exact=exact)
         parts.append(f"{left}{a};{b}{right}")
     return " ∪ ".join(parts)
 
@@ -366,9 +394,20 @@ def parse_answer(problem: InequalityProblem, answer: str) -> int | None:
     return None
 
 
-def _svg(items: IntervalSet, index: int) -> str:
+def _svg(
+    items: IntervalSet, index: int, *, exact: bool = False, empty_label: bool = False,
+) -> str:
     """Generate a small self-contained number line, using semantic coordinates."""
-    low, high, center, scale = -14, 14, 640, 36
+    center: float = 640
+    scale: float = 36
+    zoom = False
+    if exact:
+        bounds = sorted({x for item in items for x in (item.left, item.right) if x is not None})
+        zoom = any(b - a < 2 for a, b in zip(bounds, bounds[1:], strict=False))
+        if zoom:
+            midpoint, window_scale = _axis_window(bounds)
+            scale = float(window_scale)
+            center = 640 - float(midpoint * window_scale)
     parts = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="180" viewBox="0 0 1280 180">',
         '<rect width="1280" height="180" fill="white"/>',
@@ -376,10 +415,15 @@ def _svg(items: IntervalSet, index: int) -> str:
         '<path d="M 100 100 H 1180" stroke="#222" stroke-width="3"/>',
         '<path d="M 100 100 l 18 -10 v20 z M 1180 100 l -18 -10 v20 z" fill="#222"/>',
     ]
+    if not items and empty_label:
+        return "".join(parts[:3]) + (
+            '<text x="640" y="106" font-size="44" text-anchor="middle" '
+            f'font-family="sans-serif">{NO_SOLUTIONS_TEXT}</text></svg>'
+        )
     if not items:
         parts.append('<text x="610" y="108" font-size="32" font-family="sans-serif">∅</text>')
-    for tick in range(low, high + 1, 2):
-        x = center + tick * scale
+    for tick in () if zoom else range(-14, 15, 2):
+        x = 640 + tick * 36
         parts.append(
             f'<path d="M{x} 92v16" stroke="#555"/>'
             f'<text x="{x - 10}" y="142" font-size="22" '
@@ -421,12 +465,12 @@ def _svg(items: IntervalSet, index: int) -> str:
         if interval.left is not None:
             parts.append(
                 f'<text x="{lx - 24}" y="165" font-size="20" '
-                f'font-family="sans-serif">{_display(interval.left)}</text>'
+                f'font-family="sans-serif">{_display(interval.left, exact=exact)}</text>'
             )
         if interval.right is not None:
             parts.append(
                 f'<text x="{rx - 24}" y="165" font-size="20" '
-                f'font-family="sans-serif">{_display(interval.right)}</text>'
+                f'font-family="sans-serif">{_display(interval.right, exact=exact)}</text>'
             )
     return "".join(parts) + "</svg>"
 
@@ -767,10 +811,12 @@ def _distractors(solution: IntervalSet, rng: random.Random) -> tuple[IntervalSet
 def generate(
     family_id: str, seed: int, generator_version: str = GENERATOR_VERSION
 ) -> InequalityProblem:
-    if generator_version == PRACTICE_GENERATOR_VERSION and family_id in PRACTICE_FAMILIES:
+    if generator_version in EXAM_VERSIONS or (
+        generator_version == PRACTICE_GENERATOR_VERSION and family_id in PRACTICE_FAMILIES
+    ):
         from app.math.oge13_practice import generate_practice
 
-        return generate_practice(family_id, seed)
+        return generate_practice(family_id, seed, generator_version)
     if family_id not in FAMILIES:
         raise ValueError(f"Unsupported OGE13 family: {family_id}")
     if generator_version not in SUPPORTED_GENERATOR_VERSIONS:
@@ -837,7 +883,7 @@ def generate(
 
 def validate(problem: InequalityProblem) -> bool:
     """Run the independent visible-condition and option uniqueness audit."""
-    if problem.generator_version == PRACTICE_GENERATOR_VERSION:
+    if problem.generator_version in VERSIONED_PRACTICE:
         return validate_snapshot(problem.to_snapshot())
     try:
         solved = independent_solve(problem.condition, problem.family_id)
@@ -914,7 +960,7 @@ def _snapshot_options(snapshot: Mapping[str, object]) -> tuple[IntervalSet, ...]
     version = snapshot.get("generator_version")
     if not isinstance(version, str) or version not in SUPPORTED_GENERATOR_VERSIONS:
         raise ValueError(f"Unsupported OGE13 generator version in snapshot: {version}")
-    if version == PRACTICE_GENERATOR_VERSION:
+    if version in VERSIONED_PRACTICE:
         from app.math.oge13_practice import audit_practice_snapshot
 
         return audit_practice_snapshot(snapshot)
@@ -979,11 +1025,16 @@ def render_option_sheet_snapshot_png(
     options = _snapshot_options(snapshot)
     if snapshot.get("choice_layout") == "reverse_graph":
         correct = cast(int, snapshot["correct_option_number"])
-        return _render_option_sets_png((options[correct - 1],), reverse=True)
+        bank = snapshot.get("generator_version") == EXAM_BANK_VERSION
+        return _render_option_sets_png(
+            (options[correct - 1],), reverse=True, legible_labels=bank and legible_labels,
+        )
     return _render_option_sets_png(
         options,
         adaptive=mobile or snapshot["generator_version"] != LEGACY_GENERATOR_VERSION,
         legible_labels=legible_labels,
+        exact=snapshot["generator_version"] in EXAM_VERSIONS,
+        empty_label=snapshot.get("family_id") == "OGE13-S04",
     )
 
 
@@ -991,10 +1042,12 @@ def render_option_sheet_png(problem: InequalityProblem) -> bytes:
     """Render a verified number-line sheet or the target graph of a reverse problem."""
     if not validate(problem):
         raise ValueError("Cannot render an invalid OGE13 problem")
-    if problem.generator_version == PRACTICE_GENERATOR_VERSION and problem.family_id == "OGE13-Q05":
+    if problem.generator_version in VERSIONED_PRACTICE and problem.family_id == "OGE13-Q05":
         return _render_option_sets_png((problem.solution_set,), reverse=True)
     return _render_option_sets_png(
-        problem.options, adaptive=problem.generator_version != LEGACY_GENERATOR_VERSION
+        problem.options, adaptive=problem.generator_version != LEGACY_GENERATOR_VERSION,
+        exact=problem.generator_version in EXAM_VERSIONS,
+        empty_label=problem.family_id == "OGE13-S04",
     )
 
 
@@ -1010,6 +1063,8 @@ def _axis_window(bounds: list[Fraction]) -> tuple[Fraction, Fraction]:
 def _render_option_sets_png(
     options: tuple[IntervalSet, ...], *, adaptive: bool = True, reverse: bool = False,
     legible_labels: bool = False,
+    exact: bool = False,
+    empty_label: bool = False,
 ) -> bytes:
     """Render validated interval sets to a deterministic PNG."""
     if len(options) != (1 if reverse else 4) or any(
@@ -1081,6 +1136,10 @@ def _render_option_sets_png(
             if any((b - a) * scale < 90 for a, b in zip(bounds, bounds[1:], strict=False)):
                 center, scale = _axis_window(bounds)
         cy = 135 if reverse else 185 + index * 250
+        if not option and empty_label:
+            label(str(index + 1), 44, cy - 12)
+            label(NO_SOLUTIONS_TEXT, 640, cy - 26, endpoint=True)
+            continue
         # Each panel uses a linear axis; a shared scale is preferred.
         line(100, cy, 1180, cy, ink, 1)
         line(100, cy, 115, cy - 8, ink, 1)
@@ -1119,10 +1178,14 @@ def _render_option_sets_png(
                 line(1180, cy, 1168, cy + 7, blue, 3)
             if interval.left is not None:
                 ring(leftx, cy, interval.left_closed)
-                endpoints.append((leftx, _display(interval.left), interval.left_closed))
+                endpoints.append((
+                    leftx, _display(interval.left, exact=exact), interval.left_closed,
+                ))
             if interval.right is not None:
                 ring(rightx, cy, interval.right_closed)
-                endpoints.append((rightx, _display(interval.right), interval.right_closed))
+                endpoints.append((
+                    rightx, _display(interval.right, exact=exact), interval.right_closed,
+                ))
         # Keep close boundary labels readable by moving colliding labels to
         # separate lanes above the same number line.
         lane_right_edges: list[int] = []

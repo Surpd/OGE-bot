@@ -15,6 +15,7 @@ from app.math.oge11 import (
     ENABLED_FAMILIES,
     FAMILIES,
     GENERATOR_VERSION,
+    LINE_MATCH_EXAM_VERSION,
     LINE_RELATION_FAMILY,
     LINE_RELATION_PRACTICE_VERSION,
     RENDERER_VERSION,
@@ -563,3 +564,36 @@ def test_f06_practice_preserves_snapshot_and_detects_shifted_curve() -> None:
     selected = build_task11_candidate_batch(state, 17, limit=1, f06_version=version)[0]
     assert selected["generator_version"] == version
     assert from_snapshot(selected).generator_version == version
+
+
+@pytest.mark.parametrize(
+    ("seed", "source", "labels", "origin"),
+    [(0, "350202", ("1", "2", "3"), False), (1, "350104", ("А", "Б", "В"), True)],
+)
+def test_f06_exam_line_variants_match_documented_relations(
+    seed: int,
+    source: str,
+    labels: tuple[str, str, str],
+    origin: bool,
+) -> None:
+    task = generate(LINE_RELATION_FAMILY, seed, LINE_MATCH_EXAM_VERSION)
+    snapshot = task.to_snapshot()
+    assert task.graph_labels == labels
+    assert snapshot["reference_ids"] == [source]
+    assert snapshot["content_provenance"] == "source_analogue"
+    slopes = [graph.value(Fraction(1)) - graph.value(Fraction(0)) for graph in task.graphs]
+    intercepts = [graph.value(Fraction(0)) for graph in task.graphs]
+    assert len(set(slopes)) == 2 and len({abs(k) for k in slopes}) == 1
+    if origin:
+        assert 0 in intercepts and len(set(intercepts)) == 3
+        assert "+0" not in task.condition
+    else:
+        assert 0 not in intercepts and len(set(intercepts)) == 2
+    assert from_snapshot(snapshot) == task
+    replacement_source = "350104" if source == "350202" else "350202"
+    with pytest.raises(ValueError, match="source provenance"):
+        from_snapshot({**snapshot, "reference_ids": [replacement_source]})
+    options = build_task11_candidate_batch(
+        {"family_queue": [LINE_RELATION_FAMILY]}, seed, limit=1, f06_version=LINE_MATCH_EXAM_VERSION
+    )
+    assert from_snapshot(options[0]).generator_version == LINE_MATCH_EXAM_VERSION

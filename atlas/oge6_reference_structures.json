@@ -49,7 +49,7 @@
     },
     {
       "id": "oge6.fraction.subtract.two_terms",
-      "label": "Вычитание двух обыкновенных дробей, отрицательный результат",
+      "label": "Вычитание двух обыкновенных дробей",
       "prototype_ids": [
         "314265"
       ],
@@ -61,7 +61,14 @@
       "number_ranges": "каталожный пример: числители 3,9; знаменатели 2,5",
       "difficulty": "одно действие; контроль знака и общего знаменателя",
       "generator": "OGE06-F001-SUB",
-      "status": "confirmed_prototype; prevalence preliminary"
+      "status": "confirmed_prototype; prevalence preliminary",
+      "practice_version": "0.5.0",
+      "scoped_reference_ids": [
+        "314265",
+        "480286",
+        "100BALLNIK-2027-06-57"
+      ],
+      "practice_note": "Отрицательные и положительные значения, ответ до сотых. Снимки 0.2.1 сохранили прежнюю политику."
     },
     {
       "id": "oge6.fraction.multiply.two_terms",
@@ -97,23 +104,30 @@
     },
     {
       "id": "oge6.fraction.reciprocal_of_unit_fraction_sum",
-      "label": "Обратная величина суммы двух единичных дробей",
+      "label": "Обратная величина суммы или разности двух единичных дробей",
       "prototype_ids": [
-        "463020"
+        "463020",
+        "341664",
+        "316709"
       ],
       "source_urls": [
         "https://math-oge.sdamgia.ru/problem?id=463020",
+        "https://math-oge.sdamgia.ru/problem?id=341664",
+        "https://math-oge.sdamgia.ru/problem?id=316709",
         "https://math-oge.sdamgia.ru/test?theme=6&ttest=true"
       ],
       "source_context": "Банк каталога №6",
-      "sample": "1 : (1/30 + 1/42)",
-      "sample_answer": "17,5",
+      "sample": "1 : (1/30 + 1/42); 1 : (1/18 − 1/21); 1 : (1/5 − 1/30)",
+      "sample_answer": "17,5; 126; 6",
       "answer_format": "точное конечное десятичное число",
       "number_ranges": "каталожные знаменатели 30 и 42",
-      "difficulty": "два действия и скобки; сначала сумма, затем обратная величина",
+      "difficulty": "два действия и скобки: сумма или положительная разность, затем обратная величина",
       "generator": "OGE06-F003-UNIT-SUM",
       "status": "enabled_finite_bank",
-      "capacity": 8
+      "capacity": 8,
+      "practice_version": "0.4.0",
+      "practice_capacity": 80,
+      "practice_scope": "Обычная практика; ограничение на НОК до 120 и на ответ от 2,5 до 30; базовая версия пробника сохраняется."
     },
     {
       "id": "oge6.decimal.add.two_terms",
@@ -239,6 +253,29 @@
       "status": "enabled_finite_bank",
       "range_evidence": "prototype-only; five source examples, all decimal operands have one fractional digit",
       "capacity": 35
+    },
+    {
+      "id": "oge6.mixed_notation.add_two_terms",
+      "label": "Сложение обыкновенной и десятичной дробей",
+      "family_id": "OGE06-F010-MIXED-NOTATION",
+      "status": "generated",
+      "reference_ids": [
+        "343109"
+      ],
+      "structure": "add(ordinary_fraction, decimal)",
+      "note": "Прототип демонстрационных вариантов 2015 и 2017. Совместим с форматом числового ответа 2027."
+    },
+    {
+      "id": "oge6.fractions.parenthesized_two_operations",
+      "label": "Действия с дробями в скобках",
+      "family_id": "OGE06-F011-PARENTHESIZED-FRACTIONS",
+      "status": "generated",
+      "reference_ids": [
+        "314288",
+        "337385"
+      ],
+      "structure": "divide(group(add(fraction,fraction)),fraction) / multiply(group(add(mixed,mixed)),integer)",
+      "note": "Точные постановки открытого банка, зеркало Решу ОГЭ (архивная рубрика Д26)."
     }
   ],
   "coverage_gaps": [
@@ -260,8 +297,8 @@
       "candidate": "произвольные многошаговые смешанные выражения и скобки",
       "atlas_family": "F003",
       "status": "partially_covered",
-      "evidence": "Подтверждена только конкретная структура 1:(1/a+1/b), образец 463020.",
-      "action": "Не расширять за пределы подтверждённого прототипа; остальные формы зарегистрировать как gap."
+      "evidence": "Подтверждены только структуры 1:(1/a+1/b) и 1:(1/a−1/b), образцы 463020, 341664, 316709.",
+      "action": "Не расширять за пределы подтверждённых структур. Произвольные многошаговые условия требуют отдельной сверки."
     },
     {
       "candidate": "обыкновенная дробь + десятичная дробь в одной цепочке операций",

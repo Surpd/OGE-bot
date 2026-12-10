@@ -13,6 +13,7 @@ from app.bot.mixed_training import _builders
 from app.bot.presentation import send_text
 from app.bot.training_engine import recover_saved_training
 from app.bot.trainings import BY_NUMBER
+from app.math.practice_variants import scoped_snapshot, verified_versions
 from app.math.scenario_engine import (
     PracticeMode,
     PracticePlan,
@@ -32,6 +33,15 @@ from app.persistence.rotation_history import enabled
 from app.persistence.scenario_repository import ScenarioPostgresRepository
 
 
+def _verified_version(source: ReplaySource) -> str | None:
+    family = source.snapshot.get("family_id")
+    version = source.snapshot.get("generator_version")
+    if isinstance(family, str) and isinstance(version, str):
+        if verified_versions([family]).get(family) == version:
+            return version
+    return None
+
+
 def supports_similar(source: ReplaySource) -> bool:
     family = source.snapshot.get("family_id")
     if source.scenario_snapshot is not None:
@@ -47,17 +57,27 @@ def supports_similar(source: ReplaySource) -> bool:
     training = BY_NUMBER.get(source.number)
     if training is None or not training.available:
         return False
-    return isinstance(family, str) and family in enabled(source.number)
+    return isinstance(family, str) and (
+        family in enabled(source.number) or _verified_version(source) is not None
+    )
 
 
 def _candidates(source: ReplaySource, state: dict[str, object]) -> list[dict[str, object]]:
     fingerprint = source.snapshot["fingerprint"]
     recent = state.get("recent_fingerprints")
+    family = str(source.snapshot["family_id"])
+    if version := _verified_version(source):
+        fingerprints = recent if isinstance(recent, list) else []
+        seen = [entry for entry in fingerprints if isinstance(entry, str)]
+        result = scoped_snapshot(
+            family, secrets.randbelow(2**63), version, [*seen, str(fingerprint)],
+        )
+        return [result] if result is not None else []
     if source.number == 10:
         from app.math.probability import snapshot_event_mask
 
         state = {**state, "probability_event": snapshot_event_mask(source.snapshot)}
-    return targeted_candidates(source.number, str(source.snapshot["family_id"]), {
+    return targeted_candidates(source.number, family, {
         **state,
         "recent_fingerprints": [*(recent if isinstance(recent, list) else []), fingerprint],
     })

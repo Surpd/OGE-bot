@@ -4,6 +4,14 @@
   "task": 11,
   "source_method": "Original catalog get_file graph images opened and visually reviewed separately from page solutions; codes independently recomputed from formulas and visible graph features.",
   "fipi_2027_status": "draft; mirrored PDF; text and answer table reviewed; graph image not counted as visually audited evidence",
+  "fipi_2027_final": {
+    "source": "https://doc.fipi.ru/oge/demoversii-specifikacii-kodifikatory/2027/ma_9_2027.zip",
+    "family_id": "OGE11-F02",
+    "page": 11,
+    "formulas": ["y=1/x", "y=-x²-2", "y=x/2"],
+    "graph_kinds_by_letter": ["inverse", "linear", "quadratic"],
+    "independent_code": "132"
+  },
   "enabled_families": [
     "OGE11-F01",
     "OGE11-F02",
@@ -146,9 +154,42 @@
       "minimum_abs_coefficient": "1/2"
     }
   },
+  "exam_pool_extension_2026_12": {
+    "family_id": "OGE11-F10",
+    "generator_version": "0.5.0",
+    "method": "Original catalog SVG curve primitives identified within each SVG viewBox, then matched independently to the formula list. 369530 remains excluded because its explanation changes the formulas.",
+    "source_cases": {
+      "369732": {
+        "svg_ids": [
+          39504,
+          39503,
+          39502
+        ],
+        "formulas": [
+          "y=-x²-4",
+          "y=-2x-4",
+          "y=√x"
+        ],
+        "independent_code": "132"
+      },
+      "369800": {
+        "svg_ids": [
+          39506,
+          39507,
+          39505
+        ],
+        "formulas": [
+          "y=-x/2",
+          "y=-x²-2",
+          "y=√x"
+        ],
+        "independent_code": "321"
+      }
+    },
+    "domain": "Fixed square root on x≥0; ascending or descending line, with origin or nonzero intercept; vertical parabola with horizontal axis coordinate x=0."
+  },
   "excluded": {
     "F09": "research_only",
-    "F10": "research_only",
     "F11": "blocked"
   },
   "known_source_issue": {

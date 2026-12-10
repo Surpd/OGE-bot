@@ -4,6 +4,10 @@ import random
 
 from app.math.inequalities import (
     ENABLED_FAMILIES,
+    EXAM_BANK_REFERENCES,
+    EXAM_BANK_VERSION,
+    EXAM_PRACTICE_REFERENCES,
+    EXAM_PRACTICE_VERSION,
     GENERATOR_VERSION,
     PRACTICE_FAMILIES,
     PRACTICE_GENERATOR_VERSION,
@@ -34,9 +38,11 @@ def build_task13_candidate_batch(
 ) -> list[dict[str, object]]:
     if generator_version not in SUPPORTED_GENERATOR_VERSIONS:
         raise ValueError(f"Unsupported OGE13 generator version: {generator_version}")
-    available = (
-        PRACTICE_FAMILIES if generator_version == PRACTICE_GENERATOR_VERSION else ENABLED_FAMILIES
-    )
+    available = {
+        PRACTICE_GENERATOR_VERSION: PRACTICE_FAMILIES,
+        EXAM_PRACTICE_VERSION: tuple(EXAM_PRACTICE_REFERENCES),
+        EXAM_BANK_VERSION: tuple(EXAM_BANK_REFERENCES),
+    }.get(generator_version, ENABLED_FAMILIES)
     enabled = (
         available
         if family_ids is None

@@ -9,18 +9,22 @@ from app.math.probability import GRAPH_FAMILIES
 from app.math.probability_diagram import render_snapshot as render_probability_diagram
 
 
-def task13_choice_text(snapshot: Mapping[str, object]) -> str:
+def task13_choice_labels(snapshot: Mapping[str, object]) -> tuple[str, ...]:
     choices = snapshot.get("option_texts")
-    if not isinstance(choices, list) or (
-        task13_is_graph_choice(snapshot) and snapshot.get("choice_layout") != "reverse_graph"
-    ):
-        return ""
-    return "\n".join(f"{n}. {choice}" for n, choice in enumerate(choices, 1))
+    if task13_is_graph_choice(snapshot) and snapshot.get("choice_layout") != "reverse_graph":
+        return ()
+    if isinstance(choices, list) and len(choices) == 4 and all(isinstance(s, str) for s in choices):
+        return tuple(choices)
+    return ()
+
+
+def task13_choice_text(snapshot: Mapping[str, object]) -> str:
+    return "\n".join(f"{n}. {choice}" for n, choice in enumerate(task13_choice_labels(snapshot), 1))
 
 
 def task13_is_graph_choice(snapshot: Mapping[str, object]) -> bool:
-    if snapshot.get("choice_layout") in ("text", "reverse_graph"):
-        return snapshot.get("choice_layout") == "reverse_graph"
+    if snapshot.get("choice_layout") in ("text", "graph", "reverse_graph"):
+        return snapshot.get("choice_layout") != "text"
     return snapshot.get("family_id") not in ("OGE13-L01", "OGE13-Q01", "OGE13-Q02", "OGE13-Q03")
 
 

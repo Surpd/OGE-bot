@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from fractions import Fraction
 from math import isclose, isfinite, sqrt
 from typing import Any
@@ -26,7 +27,11 @@ def exact_answer_contract(n: int, p: tuple[int, ...], result: Fraction) -> None:
     elif n == 5:
         valid = result + 2 * (180 - a) == 180
     elif n == 6:
-        valid = 3 * result**2 == 4 * (3 * a * a)
+        valid = (
+            4 * result**2 == 3 * (12 * a * a)
+            if p[1:] == (1,)
+            else p[1:] == () and 3 * result**2 == 4 * (3 * a * a)
+        )
     elif n == 8:
         valid = 4 * result == 3 * (4 * a)
     elif n == 9:
@@ -36,7 +41,11 @@ def exact_answer_contract(n: int, p: tuple[int, ...], result: Fraction) -> None:
     elif n == 11:
         valid = 2 * result == p[2]
     elif n == 12:
-        valid = result == 4 * a
+        valid = (
+            result + a == 4 * a
+            if p[1:] == (1,)
+            else p[1:] == () and result == 4 * a
+        )
     elif n == 13:
         valid = result * a * a == p[2] * b * b
     elif n == 14:
@@ -49,7 +58,10 @@ def exact_answer_contract(n: int, p: tuple[int, ...], result: Fraction) -> None:
             else (result**2 * (a * a + b * b) == (a * a if kind == 1 else b * b))
         )
     elif n == 16:
-        valid = result * Fraction(b, a) == b
+        if p[2:] in {(1,), (2,)}:
+            valid = 0 < b < a and result / a == Fraction(b, a)
+        else:
+            valid = p[2:] == () and result * Fraction(b, a) == b
     elif n == 17:
         valid = result * p[2] == a * b
     elif n in (19, 20):
@@ -58,10 +70,68 @@ def exact_answer_contract(n: int, p: tuple[int, ...], result: Fraction) -> None:
         valid = 2 * result * p[3] == a * b * p[2]
     elif n == 22:
         valid = result * p[2] == p[1]
+    elif n == 23:
+        valid = 2 * result == 2 * a
     else:
         raise ValueError("Unknown exact answer contract")
     if not valid:
         raise ValueError("Exact triangle answer invariant failed")
+
+
+def audit_exam_variant_condition(n: int, p: tuple[int, ...], condition: str) -> None:
+    """Check the visible givens and requested quantity of the added constructions."""
+    if n == 6:
+        match = re.fullmatch(
+            r"Сторона равностороннего треугольника равна (\d+)√3\. Найдите его высоту\.",
+            condition,
+        )
+        expected = 2 * p[0]
+    elif n == 12:
+        match = re.fullmatch(
+            r"В треугольнике ABC точки D и E — середины сторон AC и BC соответственно\. "
+            r"Площадь треугольника CDE равна (\d+)\. Найдите площадь четырёхугольника ABED\.",
+            condition,
+        )
+        expected = p[0]
+    else:
+        raise ValueError("Unknown triangle exam variant")
+    if p[1:] != (1,) or match is None or int(match[1]) != expected:
+        raise ValueError("Visible triangle variant differs from the model")
+
+
+def audit_bank_condition(n: int, p: tuple[int, ...], condition: str) -> Fraction:
+    """Recover the visible givens and requested segment without using the renderer."""
+    if n == 23:
+        match = re.fullmatch(
+            r"В треугольнике ABC AC = (\d+), BM — медиана, BM = (\d+)\. Найдите AM\.",
+            condition,
+        )
+        if match is None or tuple(map(int, match.groups())) != (2 * p[0], p[1]):
+            raise ValueError("Visible median task differs from the model")
+        return Fraction(int(match[1]), 2)
+    if p[2:] in {(1,), (2,)}:
+        match = re.fullmatch(
+            r"В треугольнике ABC угол C равен 90°, (sin|cos) B = (\d+/\d+), AB = (\d+)\. "
+            r"Найдите (AC|BC)\.",
+            condition,
+        )
+        expected = ("sin", "AC") if p[2] == 1 else ("cos", "BC")
+        if (
+            match is None or (match[1], match[4]) != expected or int(match[3]) != p[0]
+            or Fraction(match[2]) != Fraction(p[1], p[0])
+        ):
+            raise ValueError("Visible trigonometric ratio or target differs from the model")
+        return Fraction(match[2]) * int(match[3])
+    match = re.fullmatch(
+        r"В треугольнике ABC угол C прямой, BC = (\d+), sin A = (\d+(?:,\d+)?)\. Найдите AB\.",
+        condition,
+    )
+    if (
+        match is None or int(match[1]) != p[1]
+        or Fraction(match[2].replace(",", ".")) != Fraction(p[1], p[0])
+    ):
+        raise ValueError("Visible inverse trigonometric task differs from the model")
+    return Fraction(int(match[1])) / Fraction(match[2].replace(",", "."))
 
 
 def validate(n: int, p: tuple[int, ...], scene: dict[str, Any], result: Fraction) -> None:
@@ -125,8 +195,13 @@ def validate(n: int, p: tuple[int, ...], scene: dict[str, Any], result: Fraction
         close(bc, ac)
         same(pts["H"], midpoint(a, c))
         close(dot(sub(b, pts["H"]), sub(c, a)), 0)
-        close(length(b, pts["H"]) ** 2, 3 * p[0] ** 2)
-        computed = ac
+        height = length(b, pts["H"])
+        if p[1:] == (1,):
+            close(ac ** 2, 12 * p[0] ** 2)
+            computed = height
+        else:
+            close(height ** 2, 3 * p[0] ** 2)
+            computed = ac
     elif n == 7:
         same(pts["M"], midpoint(a, c))
         close(length(b, pts["M"]), ac / 2)
@@ -163,7 +238,13 @@ def validate(n: int, p: tuple[int, ...], scene: dict[str, Any], result: Fraction
         same(pts["E"], midpoint(b, c))
         small = abs(cross(sub(pts["D"], c), sub(pts["E"], c))) / 2
         close(small, p[0])
-        computed = area
+        if p[1:] == (1,):
+            d, e = pts["D"], pts["E"]
+            computed = (
+                abs(cross(sub(b, a), sub(d, a))) + abs(cross(sub(e, b), sub(d, b)))
+            ) / 2
+        else:
+            computed = area
     elif n == 13:
         inside("M", "A", "B")
         inside("N", "B", "C")
@@ -185,9 +266,12 @@ def validate(n: int, p: tuple[int, ...], scene: dict[str, Any], result: Fraction
             kind = p[2] if len(p) > 2 else 0
             computed = ac / bc if kind == 2 else ac / ab if kind == 1 else bc / ab
         elif n == 16:
-            close(bc, p[1])
-            close(bc / ab, Fraction(p[1], p[0]))
-            computed = ab
+            leg = ac if p[2:] == (1,) else bc
+            close(leg, p[1])
+            close(leg / ab, Fraction(p[1], p[0]))
+            if len(p) == 3:
+                close(ab, p[0])
+            computed = leg if len(p) == 3 else ab
         elif n == 17:
             close(ac, p[0])
             close(bc / ac, Fraction(p[1], p[2]))
@@ -219,6 +303,12 @@ def validate(n: int, p: tuple[int, ...], scene: dict[str, Any], result: Fraction
         close(length(c, pts["H"]) ** 2, p[0] ** 2 * (p[2] ** 2 - p[1] ** 2))
         computed = sqrt(ac * ac - length(c, pts["H"]) ** 2) / ac
         close(computed, ac / ab)
+    elif n == 23:
+        inside("M", "A", "C")
+        same(pts["M"], midpoint(a, c))
+        close(ac, 2 * p[0])
+        close(length(b, pts["M"]), p[1])
+        computed = length(a, pts["M"])
     else:
         raise ValueError("Unknown coordinate model")
     for start, vertex, end in scene["right"]:

@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
+from app.adaptive.content_types import TYPES_BY_FAMILY
 from app.adaptive.taxonomy import get_skill, load_taxonomy, skill_for_family
 from app.math.first_rotation import topics
 from app.persistence.part2_bank import ATLAS
@@ -106,7 +107,12 @@ def title(skill: str) -> str:
     if skill in written():
         return str(written()[skill]["title"])
     name = family_name(skill)
-    return topics().get(skill, name) if name == "Тип из прежней версии" else name
+    if name != "Тип из прежней версии":
+        return name
+    if skill in topics():
+        return topics()[skill]
+    content_type = TYPES_BY_FAMILY.get(skill)
+    return content_type.title if content_type else name
 
 
 @dataclass(frozen=True)

@@ -24,13 +24,24 @@ from app.math.ast import (
 )
 from app.math.oracle import validate_rendered_problem
 from app.math.problem import Problem, create_problem
-from app.math.registry import GENERATOR_SPECS, SPEC_BY_ID, GeneratorSpec
+from app.math.registry import (
+    EXAM_SUBTRACTION_SPEC,
+    FRACTION_SUBTRACTION_FAMILY,
+    GENERATOR_SPECS,
+    MIXED_NOTATION_FAMILY,
+    PARENTHESIZED_FRACTIONS_FAMILY,
+    SPEC_BY_ID,
+    GeneratorSpec,
+)
 
 GENERATOR_VERSION = "0.2.1"
 FRACTION_ADDITION_PRACTICE_VERSION = "0.3.0"
+UNIT_SUM_EXAM_VERSION = "0.4.0"
+ARITHMETIC_EXAM_CONTENT_VERSION = "0.5.0"
 _FRACTION_ADDITION_FAMILY = "OGE06-F001-ADD"
+_UNIT_SUM_FAMILY = "OGE06-F003-UNIT-SUM"
 MAX_CONSTRUCTION_ATTEMPTS = 8
-SUPPORTED_FAMILIES = tuple(spec.family_id for spec in GENERATOR_SPECS)
+SUPPORTED_FAMILIES = tuple(SPEC_BY_ID)
 _FRACTION_DENOMINATORS = (2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 15, 20, 25, 30, 42, 50)
 _FINITE_DENOMINATORS = (2, 4, 5, 10, 20, 25, 50, 100)
 _FRACTION_ADD_ATOMS = tuple(
@@ -92,6 +103,22 @@ UNIT_SUM_PAIRS = tuple(
 )
 
 
+# Source-shaped sums can yield either an integer or a half-integer. For the
+# difference, use smaller denominators than the catalogue specimen to keep the
+# reciprocal and the mental arithmetic manageable.
+_UNIT_FRACTION_CASES = {
+    operator: tuple(
+        (a, b)
+        for a in range(2, 31)
+        for b in range(a + 1, 41)
+        if lcm(a, b) <= 120
+        and (value := Fraction(a * b, b + (a if operator == "+" else -a))).denominator in {1, 2}
+        and Fraction(5, 2) <= value <= 30
+    )
+    for operator in ("+", "-")
+}
+
+
 def _rng(family_id: str, seed: int) -> random.Random:
     return random.Random(f"{GENERATOR_VERSION}:{family_id}:{seed}")
 
@@ -134,6 +161,7 @@ def _make_problem(
     answer_suffix: str = "",
     condition_prefix: str = "Найдите значение выражения: ",
     generator_version: str = GENERATOR_VERSION,
+    reference_ids: tuple[str, ...] | None = None,
 ) -> Problem:
     problem = create_problem(
         problem_id=str(
@@ -146,7 +174,10 @@ def _make_problem(
         generator_version=generator_version,
         family_id=spec.family_id,
         reference_structure_id=spec.reference_structure_id,
-        reference_ids=spec.source_ids if generator_version == GENERATOR_VERSION else (),
+        reference_ids=(
+            reference_ids if reference_ids is not None
+            else spec.source_ids if generator_version == GENERATOR_VERSION else ()
+        ),
         subtype=subtype,
         expression=expression,
         answer_policy=spec.policy,
@@ -385,6 +416,41 @@ def _reciprocal_sum(seed: int, rng: random.Random, spec: GeneratorSpec) -> Probl
     )
 
 
+def _exam_reciprocal_of_unit_fractions(
+    seed: int, rng: random.Random, spec: GeneratorSpec,
+) -> Problem:
+    operator = rng.choice(("+", "-"))
+    a, b = rng.choice(_UNIT_FRACTION_CASES[operator])
+    left, right = Fraction(1, a), Fraction(1, b)
+    denominator = left + right if operator == "+" else left - right
+    common = lcm(a, b)
+    numerator = (denominator * common).numerator
+    reciprocal = 1 / denominator
+    inner = Binary(operator, FractionLiteral(1, a), FractionLiteral(1, b))
+    operation = "сумму" if operator == "+" else "разность"
+    mark = "+" if operator == "+" else "−"
+    return _make_problem(
+        spec,
+        seed,
+        Binary("/", Integer(1), Group(inner)),
+        hints=(
+            f"Сначала вычисли {operation} дробей в знаменателе.",
+            "Разделить 1 на полученную дробь значит умножить на обратную дробь.",
+        ),
+        solution=(
+            f"Общий знаменатель {common}: 1/{a} {mark} 1/{b} = {numerator}/{common}.",
+            f"Обращаем дробь: {common}/{numerator} = {spec.policy.format(reciprocal)}.",
+        ),
+        subtype=(
+            "reciprocal_of_sum_of_two_unit_fractions"
+            if operator == "+"
+            else "reciprocal_of_difference_of_two_unit_fractions"
+        ),
+        generator_version=UNIT_SUM_EXAM_VERSION,
+        reference_ids=("463020",) if operator == "+" else ("341664", "316709"),
+    )
+
+
 def _decimal_add(seed: int, rng: random.Random, spec: GeneratorSpec) -> Problem:
     target_units = rng.choice([n for n in range(67, 172) if n % 10])
     valid_splits = [
@@ -605,6 +671,108 @@ def _decimal_quotient_bar(seed: int, rng: random.Random, spec: GeneratorSpec) ->
     )
 
 
+def _mixed_notation(seed: int, rng: random.Random, spec: GeneratorSpec) -> Problem:
+    denominator = rng.choice((2, 4, 5, 10, 20, 25, 50))
+    numerator = rng.choice([n for n in range(1, denominator) if gcd(n, denominator) == 1])
+    fraction = Fraction(numerator, denominator)
+    decimal = _positive_tenths(rng, 1, 49)
+    answer = fraction + decimal
+    return _make_problem(
+        spec, seed, Binary("+", _fraction_atom(fraction), _decimal_atom(decimal, 1)),
+        hints=("Запишите обыкновенную дробь десятичной.",
+               "При сложении располагайте запятые друг под другом."),
+        solution=(f"{fraction} = {format_decimal(fraction)}.",
+                  f"{format_decimal(fraction)} + {format_decimal(decimal)} = "
+                  f"{spec.policy.format(answer)}."),
+        subtype="add_ordinary_and_decimal",
+        generator_version=ARITHMETIC_EXAM_CONTENT_VERSION,
+        reference_ids=("343109",),
+    )
+
+
+def _parenthesized_fractions(seed: int, rng: random.Random, spec: GeneratorSpec) -> Problem:
+    if rng.randrange(2):
+        denominator = rng.choice((6, 8, 12, 15, 20, 24, 30))
+        d1, d2 = rng.sample([d for d in range(2, denominator + 1) if denominator % d == 0], 2)
+        left = Fraction(rng.randrange(1, 2 * d1), d1)
+        right = Fraction(rng.randrange(1, 2 * d2), d2)
+        total = left + right
+        # Make the divisor's numerator a factor of the sum's numerator to allow cancellation.
+        candidates = [
+            (n, k)
+            for n in range(1, 8) if total.numerator % n == 0
+            for k in range(2, min(9, 90 // total.denominator, 120 * n // total.numerator) + 1)
+            if gcd(n, total.denominator * k) == 1 and n < total.denominator * k
+        ]
+        if not candidates:
+            raise RuntimeError("Divisor or answer exceeds the manual budget")
+        divisor_numerator, factor = rng.choice(candidates)
+        divisor = Fraction(divisor_numerator, total.denominator * factor)
+        expression = Binary("/", Group(Binary("+", _fraction_atom(left), _fraction_atom(right))),
+                            Group(_fraction_atom(divisor)))
+        answer = Fraction(total.numerator, divisor_numerator) * factor
+        subtype = "divide_sum_of_ordinary_fractions"
+        source = "314288"
+        final_hint = "Чтобы разделить на дробь, умножьте на обратную ей дробь."
+        last_step = (
+            f"{fraction_text(total)} · ({fraction_text(1 / divisor)}) "
+            f"= {spec.policy.format(answer)}."
+        )
+    else:
+        d1, d2 = rng.choice(((2, 4), (2, 5), (4, 5), (2, 10), (4, 10)))
+        a, b = rng.randint(1, 4), rng.randint(1, 4)
+        n1, n2 = rng.randrange(1, d1), rng.randrange(1, d2)
+        left, right = Fraction(a * d1 + n1, d1), Fraction(b * d2 + n2, d2)
+        total = left + right
+        factor = rng.randint(2, min(16, 120 // total))
+        expression = Binary("*", Group(Binary("+", MixedNumber(a, n1, d1), MixedNumber(b, n2, d2))),
+                            Integer(factor))
+        answer = total * factor
+        subtype = "multiply_sum_of_mixed_numbers"
+        source = "337385"
+        final_hint = "Умножайте число на результат в скобках. Перед умножением можно сократить."
+        last_step = f"{fraction_text(total)} · {factor} = {spec.policy.format(answer)}."
+    common = lcm(left.denominator, right.denominator)
+    numerator_left, numerator_right = int(left * common), int(right * common)
+    return _make_problem(
+        spec, seed, expression,
+        hints=("Сначала выполните сложение в скобках, приведя дроби к общему знаменателю.",
+               final_hint),
+        solution=(f"Сумма в скобках: {numerator_left}/{common} + {numerator_right}/{common} "
+                  f"= {fraction_text(total)}.", last_step),
+        subtype=subtype,
+        generator_version=ARITHMETIC_EXAM_CONTENT_VERSION,
+        reference_ids=(source,),
+    )
+
+
+def _exam_fraction_subtract(seed: int, rng: random.Random, spec: GeneratorSpec) -> Problem:
+    left_d, right_d = rng.sample((2, 4, 5, 10, 20, 25, 50), 2)
+    left_n = rng.choice([n for n in range(1, 2 * left_d) if gcd(n, left_d) == 1])
+    right_n = rng.choice([n for n in range(1, 2 * right_d) if gcd(n, right_d) == 1])
+    left, right = Fraction(left_n, left_d), Fraction(right_n, right_d)
+    denominator = lcm(left_d, right_d)
+    a, b = int(left * denominator), int(right * denominator)
+    result = left - right
+    return _make_problem(
+        spec, seed, Binary("-", _fraction_atom(left), _fraction_atom(right)),
+        hints=("Приведите дроби к наименьшему общему знаменателю.",
+               "Вычтите числители в исходном порядке и запишите точное значение."),
+        solution=(f"Получаем {a}/{denominator} − {b}/{denominator} = "
+                  f"{(a-b)}/{denominator}.", f"Ответ {spec.policy.format(result)}."),
+        subtype="fraction_difference_positive_or_negative",
+        generator_version=ARITHMETIC_EXAM_CONTENT_VERSION,
+        reference_ids=("314265", "480286", "100BALLNIK-2027-06-57"),
+    )
+
+
+_EXAM_BUILDERS = {
+    FRACTION_SUBTRACTION_FAMILY: _exam_fraction_subtract,
+    MIXED_NOTATION_FAMILY: _mixed_notation,
+    PARENTHESIZED_FRACTIONS_FAMILY: _parenthesized_fractions,
+}
+
+
 _BUILDERS = {
     "OGE06-F003-UNIT-SUM": _reciprocal_sum,
     "OGE06-F004-DEC-DIV": _decimal_quotient_bar,
@@ -628,20 +796,38 @@ def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSI
         generator_version == FRACTION_ADDITION_PRACTICE_VERSION
         and family_id == _FRACTION_ADDITION_FAMILY
     )
-    if generator_version != GENERATOR_VERSION and not practice:
+    varied_unit_fractions = (
+        generator_version == UNIT_SUM_EXAM_VERSION and family_id == _UNIT_SUM_FAMILY
+    )
+    exam_builder = (
+        _EXAM_BUILDERS.get(family_id)
+        if generator_version == ARITHMETIC_EXAM_CONTENT_VERSION else None
+    )
+    if generator_version == GENERATOR_VERSION:
+        if family_id not in _BUILDERS:
+            raise ValueError(f"Unsupported generator version: {generator_version} for {family_id}")
+    elif not (practice or varied_unit_fractions or exam_builder):
         raise ValueError(f"Unsupported generator version: {generator_version}")
     if type(seed) is not int or seed < 0 or seed >= 2**63:
         raise ValueError("seed must be an integer in [0, 2**63)")
-    spec = SPEC_BY_ID[family_id]
+    spec = (
+        EXAM_SUBTRACTION_SPEC
+        if exam_builder and family_id == FRACTION_SUBTRACTION_FAMILY
+        else SPEC_BY_ID[family_id]
+    )
     retry_rng = random.Random(f"{generator_version}:{family_id}:{seed}:manual-retry")
     attempted_seeds = [seed]
     attempted_seeds.extend(retry_rng.randrange(2**63) for _ in range(MAX_CONSTRUCTION_ATTEMPTS - 1))
     last_diagnostics: dict[str, int] = {}
     for attempt, construction_seed in enumerate(attempted_seeds, start=1):
         try:
-            if practice:
+            if exam_builder:
                 rng = random.Random(f"{generator_version}:{family_id}:{construction_seed}")
-                problem = _practice_fraction_add(construction_seed, rng, spec)
+                problem = exam_builder(construction_seed, rng, spec)
+            elif practice or varied_unit_fractions:
+                rng = random.Random(f"{generator_version}:{family_id}:{construction_seed}")
+                builder = _practice_fraction_add if practice else _exam_reciprocal_of_unit_fractions
+                problem = builder(construction_seed, rng, spec)
             else:
                 problem = _BUILDERS[family_id](
                     construction_seed, _rng(family_id, construction_seed), spec

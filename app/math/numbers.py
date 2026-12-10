@@ -15,6 +15,9 @@ from app.math.answer_policy import AnswerFormat, AnswerPolicy
 
 GENERATOR_VERSION = "0.4.0"
 FRAC_INTERVAL_PRACTICE_VERSION = "0.5.0"
+ROOT_BOUNDS_EXAM_VERSION = "0.6.0"
+ROOT_BOUNDS_FAMILY = "OGE07-C02"
+_ROOT_BOUNDS_RADICANDS = tuple(n for n in range(5, 400) if math.isqrt(n) ** 2 != n)
 FRAC_INTERVAL_FAMILY = "OGE07-C04"
 LEGACY_GENERATOR_VERSIONS = frozenset({"0.3.0"})
 # Keep numeric parameters stable for this explanation-only revision.
@@ -238,7 +241,43 @@ def _validate_practice_explanation(problem: Problem) -> bool:
     )
 
 
+def _exam_root_bounds(seed: int) -> Problem:
+    rng = random.Random(f"oge07:{ROOT_BOUNDS_FAMILY}:{seed}:{ROOT_BOUNDS_EXAM_VERSION}")
+    n = rng.choice(_ROOT_BOUNDS_RADICANDS)
+    lower = math.isqrt(n)
+    upper = lower + 1
+    closed = rng.choice((True, False))
+    condition = (
+        f"Какому промежутку принадлежит число √{n}?"
+        if closed
+        else f"Между какими двумя последовательными целыми числами заключено число √{n}?"
+    )
+    starts = [lower, lower - 1, lower + 1, lower - 2]
+    opts = [f"[{a}; {a + 1}]" if closed else f"между {a} и {a + 1}" for a in starts]
+    problem = _build(
+        ROOT_BOUNDS_FAMILY,
+        seed,
+        condition,
+        opts,
+        0,
+        (
+            "Сравните подкоренное число с квадратами соседних целых.",
+            f"{lower}²={lower**2} < {n} < {upper}²={upper**2}.",
+        ),
+        (
+            f"{lower**2} < {n} < {upper**2}, поэтому {lower} < √{n} < {upper}.",
+            "Ответ: вариант {answer_index}.",
+        ),
+        ROOT_BOUNDS_EXAM_VERSION,
+    )
+    if not audit_explanation(problem):
+        raise ValueError("Invalid visible OGE07 square-root bounds")
+    return problem
+
+
 def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSION) -> Problem:
+    if family_id == ROOT_BOUNDS_FAMILY and generator_version == ROOT_BOUNDS_EXAM_VERSION:
+        return _exam_root_bounds(seed)
     if family_id == FRAC_INTERVAL_FAMILY and generator_version == FRAC_INTERVAL_PRACTICE_VERSION:
         problem = _practice_fraction_interval(seed)
         if not audit_explanation(problem):
@@ -488,10 +527,13 @@ def audit_condition(
     practice = (
         family == FRAC_INTERVAL_FAMILY and generator_version == FRAC_INTERVAL_PRACTICE_VERSION
     )
+    bounded_roots = (
+        family == ROOT_BOUNDS_FAMILY and generator_version == ROOT_BOUNDS_EXAM_VERSION
+    )
     if (
         family not in FAMILIES
         or (
-            not practice
+            not practice and not bounded_roots
             and generator_version not in {GENERATOR_VERSION, *LEGACY_GENERATOR_VERSIONS}
         )
         or len(options) != 4
@@ -527,6 +569,21 @@ def audit_condition(
                     return False
                 lo, hi = map(_parse_number, bounds.groups())
                 truths.append(lo <= value <= hi)
+        elif bounded_roots:
+            item = _read_exam_root_bounds(condition)
+            if item is None:
+                return False
+            n, closed = item
+            expected_option = r"\[(\d+); (\d+)\]" if closed else r"между (\d+) и (\d+)"
+            parsed_bounds = [re.fullmatch(expected_option, option) for option in options]
+            if any(match is None for match in parsed_bounds):
+                return False
+            square_intervals = [
+                (int(match[1]), int(match[2])) for match in parsed_bounds if match is not None
+            ]
+            if any(right != left + 1 for left, right in square_intervals):
+                return False
+            truths = [left**2 < n < right**2 for left, right in square_intervals]
         elif family == "OGE07-C02":
             match = re.fullmatch(
                 r"Между какими двумя последовательными целыми числами заключено число √(\d+)\?",
@@ -618,6 +675,19 @@ def audit_condition(
         return False
 
 
+def _read_exam_root_bounds(condition: str) -> tuple[int, bool] | None:
+    closed = re.fullmatch(r"Какому промежутку принадлежит число √(\d+)\?", condition)
+    consecutive = re.fullmatch(
+        r"Между какими двумя последовательными целыми числами заключено число √(\d+)\?",
+        condition,
+    )
+    match = closed or consecutive
+    if match is None:
+        return None
+    n = int(match[1])
+    return (n, closed is not None) if n in _ROOT_BOUNDS_RADICANDS else None
+
+
 def _relation_holds(left: Fraction, operator: str, right: Fraction) -> bool:
     if operator == "<":
         return left < right
@@ -680,6 +750,22 @@ def audit_explanation(problem: Problem) -> bool:
                 ):
                     return False
             return True
+        if problem.generator_version == ROOT_BOUNDS_EXAM_VERSION:
+            item = _read_exam_root_bounds(problem.condition)
+            if item is None:
+                return False
+            radicand, _ = item
+            lower = math.isqrt(radicand)
+            upper = lower + 1
+            return (
+                problem.hints[1] == f"{lower}²={lower**2} < {radicand} < {upper}²={upper**2}."
+                and problem.solution
+                == (
+                    f"{lower**2} < {radicand} < {upper**2}, "
+                    f"поэтому {lower} < √{radicand} < {upper}.",
+                    f"Ответ: вариант {problem.correct_option_index}.",
+                )
+            )
         if family == "OGE07-C02":
             match = re.fullmatch(
                 r"Между какими двумя последовательными целыми числами заключено число √(\d+)\?",

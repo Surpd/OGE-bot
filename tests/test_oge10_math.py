@@ -10,6 +10,8 @@ import pytest
 from app.math.oge10_scheduler import build_task10_candidate_batch
 from app.math.probability import (
     ANSWER_POLICY,
+    COMPLEMENT,
+    COMPLEMENT_PRACTICE_VERSION,
     ENABLED_FAMILIES,
     counted_phrase,
     generate,
@@ -326,3 +328,45 @@ def test_oge10_scheduler_rotates_events_and_keeps_similar_target() -> None:
             assert all(
                 str(item["fingerprint"]).split(":")[-1] != old.fingerprint for item in similar
             )
+
+
+def test_complement_practice_preserves_counts_and_adds_visible_probability() -> None:
+    version = COMPLEMENT_PRACTICE_VERSION
+    count, probability = (generate(COMPLEMENT, seed, version) for seed in range(2))
+    original = generate(COMPLEMENT, 0)
+    assert "не выучил" in count.condition
+    assert count.seed == 0 and probability.seed == 1
+    assert validate_rendered_problem(count)
+    assert count.problem_id != original.problem_id
+    assert generate(COMPLEMENT, 0) == original
+    assert probability.reference_ids == ("325457", "325502")
+    assert "0,66" in probability.condition
+    assert probability.correct_answer == "0,34"
+    assert solve_rendered_condition(probability) == Fraction(17, 50)
+    assert "1 − 0,66 = 0,34" in probability.solution[-1]
+    assert not validate_rendered_problem(
+        replace(probability, condition=probability.condition.replace("0,66", "0,65"))
+    )
+    assert not validate_rendered_problem(
+        replace(probability, condition=probability.condition.replace("пишет хорошо", "не пишет"))
+    )
+    assert not validate_rendered_problem(replace(probability, reference_ids=("149",)))
+
+    candidates = build_task10_candidate_batch(
+        {"family_queue": [COMPLEMENT]}, 17, complement_version=version
+    )
+    assert [item["seed"] % 2 for item in candidates] == [1, 0, 1]
+    next_candidates = build_task10_candidate_batch(
+        {"family_queue": [COMPLEMENT], "recent_fingerprints": [candidates[0]["fingerprint"]]},
+        18,
+        complement_version=version,
+    )
+    assert [item["seed"] % 2 for item in next_candidates] == [0, 1, 0]
+    assert all(
+        item["generator_version"] == version
+        and isinstance(item["seed"], int)
+        and item["condition"] == generate(COMPLEMENT, item["seed"], version).condition
+        for item in candidates
+    )
+    old_items = build_task10_candidate_batch({"family_queue": [COMPLEMENT]}, 17)
+    assert old_items[0]["generator_version"] == original.generator_version
