@@ -353,6 +353,27 @@ async def test_mini_app_game_upgrade_preserves_legacy_data_with_feature_disabled
                     "SELECT points FROM mini_app_league_entries WHERE owner=$1 AND week=$2",
                     owner, week,
                 ) == 5
+            # A process can stop after committing the SQL and before recording its version.
+            versions = ["0046_mini_app_quests.sql", "0047_mini_app_league_consent.sql"]
+            epoch = await repo._pool.fetchval("SELECT started_at FROM mini_app_quest_epoch")
+            await repo._pool.execute(
+                "INSERT INTO mini_app_league_consent(owner,joined_at) VALUES($1,$2)",
+                owner, occurred,
+            )
+            await repo._pool.execute(
+                "DELETE FROM app_schema_migrations WHERE version=ANY($1::text[])", versions,
+            )
+            await main._run_schema_migrations(repo._pool)
+            assert await repo._pool.fetchval(
+                "SELECT count(*) FROM app_schema_migrations WHERE version=ANY($1::text[])",
+                versions,
+            ) == len(versions)
+            assert await repo._pool.fetchval(
+                "SELECT started_at FROM mini_app_quest_epoch"
+            ) == epoch
+            assert await repo._pool.fetchval(
+                "SELECT joined_at FROM mini_app_league_consent WHERE owner=$1", owner,
+            ) == occurred
     finally:
         get_settings.cache_clear()
         await _drop_test_database(admin, name)

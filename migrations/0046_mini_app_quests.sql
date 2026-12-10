@@ -1,12 +1,12 @@
 BEGIN;
 
-CREATE TABLE mini_app_quest_epoch (
+CREATE TABLE IF NOT EXISTS mini_app_quest_epoch (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     started_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
-INSERT INTO mini_app_quest_epoch DEFAULT VALUES;
+INSERT INTO mini_app_quest_epoch DEFAULT VALUES ON CONFLICT DO NOTHING;
 
-CREATE TABLE mini_app_quest_sets (
+CREATE TABLE IF NOT EXISTS mini_app_quest_sets (
     owner uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     period text NOT NULL CHECK (period IN ('daily','weekly')),
     starts_on date NOT NULL,
