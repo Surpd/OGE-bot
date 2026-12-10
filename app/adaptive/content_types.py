@@ -125,7 +125,7 @@ PRACTICE_TYPES = (
     _type(
         "oge09_topic_quadratic_equations",
         "quadratic_full",
-        "Приведённое квадратное уравнение",
+        "Полное квадратное уравнение",
         "K2 K3",
     ),
     _type(

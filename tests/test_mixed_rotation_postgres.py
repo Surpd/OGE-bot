@@ -10,6 +10,7 @@ import pytest
 from aiogram import Bot
 from aiogram.types import BufferedInputFile, CallbackQuery, Chat, Message, User
 
+from app.adaptive.practice import session_catalog
 from app.adaptive.session import Session
 from app.bot import adaptive
 from app.config import get_settings
@@ -178,7 +179,16 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
     store = Session(repository, 1)
     monkeypatch.setattr(adaptive.secrets, "token_hex", lambda _: "mixed-dispatch")
 
-    def fail(*_):
+    failed_calls: list[tuple[str, str | None]] = []
+
+    def fail(
+        skill: str,
+        seen: list[str],
+        *,
+        probability_event: int | None = None,
+        generator_version: str | None = None,
+    ) -> None:
+        failed_calls.append((skill, generator_version))
         raise OSError("simulated transient generation failure")
 
     generate = adaptive.generate
@@ -188,7 +198,14 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
     assert failed["problem"] is None
     scope = adaptive._scope(failed)
     assert scope["mixed_rotation"] == {"seed": "mixed-dispatch"}
-    first_number, _, _ = await store.mixed_choices(failed, adaptive.catalog(), scope)
+    versions = scope["practice_versions"]
+    available = session_catalog(adaptive.catalog(), versions)
+    first_number, _, _ = await store.mixed_choices(failed, available, scope)
+    assert any(version is not None for _, version in failed_calls)
+    assert all(
+        available[family] == first_number and version == versions.get(family)
+        for family, version in failed_calls
+    )
     failed_payload = list(transport.calls)
     transport.calls.clear()
     monkeypatch.setattr(adaptive, "generate", generate)
@@ -204,7 +221,11 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
     )
     first = await store.current()
     assert first["problem"] is not None
-    assert adaptive.problem_data(first)["number"] == first_number
+    snapshot = adaptive.problem_data(first)
+    assert snapshot["number"] == first_number
+    pinned = versions.get(snapshot["family_id"])
+    if pinned is not None:
+        assert snapshot["generator_version"] == pinned
     initial = list(transport.calls)
     sequence = [first_number]
     terminal = []
