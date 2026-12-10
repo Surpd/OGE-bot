@@ -15,6 +15,8 @@ from httpx import ASGITransport, AsyncClient
 from PIL import ImageFont
 
 from app import mini_app_awards, mini_app_sessions
+from app.adaptive.content_types import TYPES_BY_FAMILY
+from app.adaptive.practice import confirmed_versions, practice_catalog
 from app.adaptive.skills import adaptive_skill_id
 from app.bot.adaptive import catalog
 from app.config import Settings, get_settings, test_settings
@@ -492,19 +494,29 @@ async def test_same_daily_snapshot_and_first_result(api) -> None:
 
 
 def test_daily_rotation_balances_numbers_and_mathematical_types() -> None:
-    available = catalog()
+    available = practice_catalog(catalog())
+    mathematical_types = {
+        family: (
+            TYPES_BY_FAMILY[family].id if family in TYPES_BY_FAMILY else adaptive_skill_id(family)
+        )
+        for family in available
+    }
+    types_by_number = {
+        number: {mathematical_types[family] for family, n in available.items() if n == number}
+        for number in range(6, 20)
+    }
+    days = 14 * max(map(len, types_by_number.values()))
     start = date(2026, 12, 1)
     history: list[tuple[date, str]] = []
-    for offset in range(56):
+    for offset in range(days):
         day = start + timedelta(days=offset)
         family = mini_app_sessions.challenge_order(day, available, history)[0]
         history.append((day, family))
-    for offset in range(0, 56, 14):
+    for offset in range(0, days, 14):
         assert {available[family] for _, family in history[offset:offset + 14]} == set(range(6, 20))
-    for number in range(6, 20):
-        skills = {adaptive_skill_id(family) for family, n in available.items() if n == number}
-        played = [adaptive_skill_id(f) for _, f in history if available[f] == number]
-        assert len(set(played[:len(skills)])) == min(len(played), len(skills))
+    for number, expected in types_by_number.items():
+        played = [mathematical_types[f] for _, f in history if available[f] == number]
+        assert set(played[:len(expected)]) == expected
     new_number = {"OGE06-OLD": 6, "OGE07-NEW": 7}
     assert mini_app_sessions.challenge_order(
         start, new_number, [(start - timedelta(days=1), "OGE06-OLD")],
@@ -512,17 +524,23 @@ def test_daily_rotation_balances_numbers_and_mathematical_types() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("number", "input_type", "has_png"), [
-    (7, "choice", False), (11, "matching", True), (13, "choice", True), (16, "numeric", True),
+@pytest.mark.parametrize(("family", "input_type", "png_count"), [
+    ("OGE06-F010-MIXED-NOTATION", "numeric", 0),
+    ("OGE07-N02", "choice", 1),
+    ("OGE11-F10", "matching", 1),
+    ("OGE13-S04", "choice", 5),
+    ("OGE16-A01", "numeric", 1),
 ])
-async def test_daily_challenge_materials_are_frozen(api, monkeypatch, number, input_type, has_png):
+async def test_daily_challenge_materials_are_frozen(
+    api, monkeypatch, family, input_type, png_count,
+):
     client, pool, _ = api
-    available = catalog()
-    family = next(f for f, n in available.items() if n == number)
-    if number == 13:
-        family = "OGE13-S01"
+    expected_version = confirmed_versions(practice_catalog(catalog())).get(family)
     day = date(2200, 1, 1) + timedelta(days=uuid4().int % 2_000_000)
-    monkeypatch.setattr(mini_app_sessions, "catalog", lambda: {family: number})
+    monkeypatch.setattr(
+        mini_app_sessions, "challenge_order",
+        lambda _day, available, _history: [family] if family in available else [],
+    )
     monkeypatch.setattr(mini_app_sessions, "periods", lambda _: (day,))
     a, b = auth(learner()), auth(learner())
 
@@ -548,8 +566,8 @@ async def test_daily_challenge_materials_are_frozen(api, monkeypatch, number, in
     first = await begin(a)
     assert first["input"] == input_type
     assert not first["has_hint"]
-    assert bool(first["materials"]) is has_png
     original = [await image(url, a) for url in material_urls(first)]
+    assert len(original) == png_count
 
     def unavailable(*_args):
         raise AssertionError("The saved daily snapshot must survive a catalog or renderer change")
@@ -560,9 +578,12 @@ async def test_daily_challenge_materials_are_frozen(api, monkeypatch, number, in
     second = await begin(b)
     assert second["display_prompt"] == first["display_prompt"]
     assert [await image(url, b) for url in material_urls(second)] == original
-    assert await pool.fetchval(
-        "SELECT snapshot->>'family_id' FROM mini_app_daily_challenges WHERE day=$1", day,
-    ) == family
+    saved = json.loads(await pool.fetchval(
+        "SELECT snapshot FROM mini_app_daily_challenges WHERE day=$1", day,
+    ))
+    assert saved["family_id"] == family
+    if expected_version:
+        assert saved["generator_version"] == expected_version
 
 
 @pytest.mark.asyncio

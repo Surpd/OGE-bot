@@ -65,6 +65,7 @@ from app.bot.trainings import BY_NUMBER, PART2_TRAININGS, TRAININGS
 from app.bot.visual_delivery import build_visual, visual_enabled
 from app.bot.visual_models import VisualCard, VisualEntry, VisualPractice, VisualSection
 from app.config import get_settings
+from app.math.inequalities import ALL_FAMILIES as OGE13_FAMILIES
 from app.math.inequalities import (
     PRACTICE_FAMILIES,
     PRACTICE_GENERATOR_VERSION,
@@ -167,7 +168,7 @@ def generate(
     probability_event: int | None = None,
     generator_version: str | None = None,
 ) -> dict[str, Any] | None:
-    if skill in PRACTICE_FAMILIES and generator_version in SUPPORTED_GENERATOR_VERSIONS:
+    if skill in OGE13_FAMILIES and generator_version in SUPPORTED_GENERATOR_VERSIONS:
         assert generator_version is not None
         candidates = build_task13_candidate_batch(
             {"recent_fingerprints": seen},

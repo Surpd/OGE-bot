@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import asyncpg
 from fastapi import HTTPException
 
+from app.adaptive.content_types import TYPES_BY_FAMILY
 from app.adaptive.engine import CURRENT
 from app.adaptive.mixed_rotation import preview_plan
 from app.adaptive.planner import PlanResult, plan_scoped, recent_families
@@ -383,6 +384,11 @@ async def build_plan(
     return plan, scope
 
 
+def _challenge_type(family: str) -> str:
+    content_type = TYPES_BY_FAMILY.get(family)
+    return content_type.id if content_type else adaptive_skill_id(family)
+
+
 def challenge_order(
     day: date, available: dict[str, int], history: Iterable[tuple[date, str]],
 ) -> list[str]:
@@ -397,15 +403,15 @@ def challenge_order(
                 number = _number_from_snapshot({"family_id": family})
             except ValueError:
                 continue
-        skill = adaptive_skill_id(family)
+        content_type = _challenge_type(family)
         numbers[number] = max(played, numbers.get(number, date.min))
-        types[skill] = max(played, types.get(skill, date.min))
+        types[content_type] = max(played, types.get(content_type, date.min))
         families[family] = max(played, families.get(family, date.min))
     eligible = sorted(family for family, number in available.items() if 6 <= number <= 19)
     Random(day.isoformat()).shuffle(eligible)
     return sorted(eligible, key=lambda family: (
         numbers.get(available[family], date.min),
-        types.get(adaptive_skill_id(family), date.min),
+        types.get(_challenge_type(family), date.min),
         families.get(family, date.min),
     ))
 
@@ -435,16 +441,18 @@ async def daily_problem(
         """SELECT day,snapshot->>'family_id' AS family,snapshot->>'fingerprint' AS variant
            FROM mini_app_daily_challenges WHERE day<$1 ORDER BY day""", day,
     )
-    available = catalog()
+    available = practice_catalog(catalog())
+    versions = confirmed_versions(available)
     recent: dict[str, list[str]] = defaultdict(list)
     for row in history:
         if row["variant"] and row["day"] >= day - timedelta(days=56):
-            recent[adaptive_skill_id(row["family"])].append(row["variant"])
+            recent[_challenge_type(row["family"])].append(row["variant"])
     for family in challenge_order(day, available, ((r["day"], r["family"]) for r in history)):
         number = available[family]
         try:
             snapshot = await asyncio.to_thread(
-                ordinary_question, family, recent[adaptive_skill_id(family)],
+                ordinary_question, family, recent[_challenge_type(family)],
+                generator_version=versions.get(family),
             )
             if not snapshot or snapshot.get("family_id") != family:
                 continue
