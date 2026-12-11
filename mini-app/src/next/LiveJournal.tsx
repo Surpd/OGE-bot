@@ -6,6 +6,7 @@ import { ArrowRight } from "./icons";
 import { formatHistoryOutcome, type HistoryEntry } from "./live-progress-model";
 import { MaterialImage } from "./material-viewer";
 import type { PracticeCatalog, PracticeNode } from "./practice-model";
+import "./learning.css";
 
 type Cursor = { before_at: string; before_id: string };
 type JournalPage = { entries: HistoryEntry[]; total: number; next: Cursor | null };

@@ -311,7 +311,7 @@ def _label_mask(label: str, size: int, bold: bool) -> Image.Image:
     font = _label_font(size, bold)
     text = label.replace("-", "−")
     left, top, right, bottom = font.getbbox(text)
-    mask = Image.new("L", (right - left, bottom - top))
+    mask = Image.new("L", (math.ceil(right - left), math.ceil(bottom - top)))
     ImageDraw.Draw(mask).text((-left, -top), text, fill=255, font=font)
     return mask
 

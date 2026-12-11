@@ -383,7 +383,7 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
         locked = bool(detail.get("solution_locked"))
         if locked and not attempts and isinstance(raw := detail.get("submitted_answer"), str):
             attempts = [{"attempt_no": 1, "raw_answer": raw, "is_correct": None}]
-        accepted = next((attempt for attempt in attempts if attempt["is_correct"]), {})
+        accepted: dict[str, Any] = next((a for a in attempts if a["is_correct"]), {})
         can_review = outcome in {"solved", "failed", "skipped", "solution_viewed"} and not locked
         has_error = not locked and (
             outcome == "failed" or any(not attempt["is_correct"] for attempt in attempts)
