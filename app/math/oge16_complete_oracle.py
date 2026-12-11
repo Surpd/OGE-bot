@@ -192,7 +192,8 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
     )
     require(g["arc"] is None, "Unexpected arc annotation")
     source = snapshot["provenance"]["task_id"]
-    version = snapshot["generator_version"]
+    # Bare mathematical models use the original family contract.
+    version = snapshot.get("generator_version", "oge16-circles-3")
     require(version != "oge16-circles-5" or key in {"B01", "B02", "B03", "B04"},
             "Wrong metric family")
     expected_source: str
@@ -689,7 +690,7 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         raise ValueError("Unknown complete family")
     require(source == expected_source, "Source mismatch")
     if source in {"EF5960", "1AE9FC", "B0A54A", "994045", "F216F4"}:
-        require(snapshot["generator_version"] == "oge16-circles-4", "Unpinned exam variant")
+        require(version == "oge16-circles-4", "Unpinned exam variant")
     hidden = {
         "B01": ["T", "L"],
         "B02": ["P"],
