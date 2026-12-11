@@ -53,8 +53,13 @@ def content_axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
         return variation_09_12.axes(family, snapshot)
     if number <= 15:
         return variation_13_15.axes(family, snapshot)
-    module = {16: variation_16, 17: variation_17, 18: variation_18, 19: variation_19}[number]
-    return module.axes(family, snapshot)
+    if number == 16:
+        return variation_16.axes(family, snapshot)
+    if number == 17:
+        return variation_17.axes(family, snapshot)
+    if number == 18:
+        return variation_18.axes(family, snapshot)
+    return variation_19.axes(family, snapshot)
 
 
 def _selection_axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
