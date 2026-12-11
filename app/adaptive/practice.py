@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 
-from app.adaptive.content_types import TYPES_BY_ID
+from app.adaptive.content_types import TYPES_BY_ID, practice_topic_id
 from app.adaptive.taxonomy import load_taxonomy, skill_for_family
 from app.config import get_settings
 from app.math.inequalities import (
@@ -17,6 +17,8 @@ from app.math.inequalities import (
 )
 from app.math.numbers import FRAC_INTERVAL_FAMILY
 from app.math.oge8 import R08
+from app.math.oge18 import OBLIQUE_FAMILY
+from app.math.oge19_scheduler import FAMILY_THEMES
 from app.math.practice_variants import authored_versions, verified_versions
 
 # Old Mini App selections and Telegram topic bits still resolve to their categories.
@@ -31,6 +33,15 @@ _TOPIC_EXPANSIONS = {
     "oge11_functions": (
         "oge11_topic_mixed", "oge11_topic_linear", "oge11_topic_parabolas",
         "oge11_topic_hyperbolas",
+    ),
+    "oge18_topic_lengths": ("oge18_topic_distances", "oge18_topic_elements"),
+    "oge16_circles": (
+        "oge16_topic_angles", "oge16_topic_chords", "oge16_topic_tangents",
+        "oge16_topic_incircle", "oge16_topic_circumcircle",
+    ),
+    "oge17_quadrilaterals": (
+        "oge17_topic_parallelograms", "oge17_topic_rhombi", "oge17_topic_rectangles",
+        "oge17_topic_trapezoids",
     ),
     "oge15_triangles": (
         "oge15_topic_angles_and_lines", "oge15_topic_similarity", "oge15_topic_right",
@@ -79,7 +90,10 @@ def confirmed_versions(available: Mapping[str, int]) -> dict[str, str]:
 
 
 # These families offered an opt-in author mode before their verified versions.
-_PRESERVED_AUTHOR_CHOICES = frozenset({"OGE06-F001-ADD", FRAC_INTERVAL_FAMILY, "OGE09-K3"})
+_PRESERVED_AUTHOR_CHOICES = frozenset({
+    "OGE06-F001-ADD", FRAC_INTERVAL_FAMILY, "OGE09-K3", "OGE17-T05", OBLIQUE_FAMILY,
+    *FAMILY_THEMES,
+})
 
 
 def practice_versions(available: Mapping[str, int]) -> dict[str, str]:
@@ -146,7 +160,8 @@ def select_families(
         if level is not None and family not in PRACTICE_LEVELS[level]:
             continue
         skill = skill_for_family(family)
-        matches_topic = skill is not None and skill.topic_id in topics
+        topic = practice_topic_id(family, skill.topic_id) if skill is not None else None
+        matches_topic = topic in topics
         matches_skill = skill is not None and skill.id in skills
         type_id = requested_types.get(family)
         if (topics or skills or families or types) and not (
@@ -154,7 +169,8 @@ def select_families(
         ):
             continue
         if skill is not None:
-            seen_topics.add(skill.topic_id)
+            assert topic is not None
+            seen_topics.add(topic)
             seen_skills.add(skill.id)
         if type_id:
             seen_types.add(type_id)

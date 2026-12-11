@@ -4,11 +4,11 @@
       "family_id": "OGE16-A01",
       "exam_number": 16,
       "name": "Два диаметра: равные углы при основаниях",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "116",
@@ -102,7 +102,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -110,11 +109,11 @@
       "family_id": "OGE16-A02",
       "exam_number": 16,
       "name": "Центральный и вписанный углы",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "311956",
@@ -193,7 +192,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -201,11 +199,11 @@
       "family_id": "OGE16-A03",
       "exam_number": 16,
       "name": "Два диаметра: прямой и обратный вопрос",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "311517",
@@ -284,7 +282,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -292,11 +289,11 @@
       "family_id": "OGE16-A04",
       "exam_number": 16,
       "name": "Точки по разные стороны диаметра",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "339419",
@@ -360,7 +357,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -368,11 +364,11 @@
       "family_id": "OGE16-A05",
       "exam_number": 16,
       "name": "Центр на стороне треугольника: угол",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "341673",
@@ -489,7 +485,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -497,11 +492,11 @@
       "family_id": "OGE16-A06",
       "exam_number": 16,
       "name": "Центр на стороне треугольника: длина",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "348961",
@@ -517,16 +512,25 @@
             }
           ],
           "implemented_subtype": true
+        },
+        {
+          "task_id": "EF5960",
+          "url": "https://sdamgia.online/oge/matematika/zadanie-16/katet-treugolnika-po-radiusu-opisannoy-okruzhnosti-fipi-ef5960",
+          "provenance": "current_fipi_bank_mirror",
+          "verification_status": "SOURCE_TEXT_AND_MATHEMATICAL_STRUCTURE_CHECKED",
+          "last_checked_at": "2026-12-11",
+          "visual_observation": "Диаметр и известный катет → второй катет. В подтверждённой обратной записи дан AC, ищется BC.",
+          "implemented_subtype": true
         }
       ],
       "mathematical_structure": "missing=sqrt((2R)^2-leg^2)",
       "question_intent": "Диаметр и Пифагор",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "10 exact finite scales per geometric subtype. Source statements and positive short answers are checked by the independent coordinate and raster oracles.",
+        "mathematical_capacity": 20,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "app/math/oge16_complete.py: deterministic source variants and exact scales; v4 preserves v3 fingerprints and renderer contracts. Legacy snapshots remain readable.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -558,6 +562,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_current_source_variation"
         }
       ],
       "difficulty": "unassessed",
@@ -565,7 +573,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -573,11 +580,11 @@
       "family_id": "OGE16-B01",
       "exam_number": 16,
       "name": "Касательная по радиусу и внешнему отрезку",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "340174",
@@ -598,11 +605,11 @@
       "mathematical_structure": "tangent²=(r+b)²-r²",
       "question_intent": "Касательная по радиусу и внешнему отрезку",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "Четыре прямоугольных треугольника с разными отношениями внешнего отрезка к радиусу. Радиус перпендикулярен касательной. До десяти целочисленных масштабов каждой конфигурации.",
+        "mathematical_capacity": 40,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "Версия oge16-circles-5. Точные подобные фигуры внутри нескольких пропорций. Прежняя форма сохранена.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -634,6 +641,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_metric_profiles_vary_shape_and_keep_previous_pool"
         }
       ],
       "difficulty": "one or two theorem applications; bounded arithmetic",
@@ -641,7 +652,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -649,11 +659,11 @@
       "family_id": "OGE16-B02",
       "exam_number": 16,
       "name": "Угол между двумя касательными",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "340337",
@@ -669,16 +679,25 @@
             }
           ],
           "implemented_subtype": true
+        },
+        {
+          "task_id": "EC1F63",
+          "url": "https://sdamgia.online/oge/matematika/zadanie-16/ugol-mezhdu-khordoy-i-radiusom-po-dvum-kasatelnym-fipi-ec1f63",
+          "provenance": "current_fipi_bank_mirror",
+          "verification_status": "SOURCE_TEXT_AND_MATHEMATICAL_STRUCTURE_CHECKED",
+          "last_checked_at": "2026-12-11",
+          "implemented_subtype": true,
+          "visual_observation": "Две касательные образуют данный угол; требуется угол между хордой и радиусом, проведённым к концу хорды."
         }
       ],
       "mathematical_structure": "base_angle=external_angle/2",
       "question_intent": "Две касательные из одной точки",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "Целые углы между касательными от 72° до 90° или от 104° до 122°, с шагом 2°.",
+        "mathematical_capacity": 20,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "Версия oge16-circles-5. Прежняя геометрия для острого и прямого угла; добавлена тупая конфигурация.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -710,6 +729,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_obtuse_tangents_are_rotated_and_audited"
         }
       ],
       "difficulty": "unassessed",
@@ -717,7 +740,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -725,11 +747,11 @@
       "family_id": "OGE16-B03",
       "exam_number": 16,
       "name": "Хорда по радиусу и расстоянию до центра",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "340587",
@@ -750,11 +772,11 @@
       "mathematical_structure": "chord=2*sqrt(r²-d²)",
       "question_intent": "Длина хорды через расстояние до центра",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "Четыре отношения расстояния к радиусу. Тройки (d; c/2; R): (5; 12; 13), (4; 3; 5), (8; 15; 17) и (12; 5; 13). Ближняя хорда длиннее дальней той же окружности. До десяти целочисленных масштабов каждой конфигурации.",
+        "mathematical_capacity": 40,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "Версия oge16-circles-5. Точные подобные фигуры внутри нескольких пропорций. Прежняя форма сохранена.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -786,6 +808,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_metric_profiles_vary_shape_and_keep_previous_pool"
         }
       ],
       "difficulty": "one or two theorem applications; bounded arithmetic",
@@ -793,7 +819,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -801,11 +826,11 @@
       "family_id": "OGE16-B04",
       "exam_number": 16,
       "name": "Касательная и секущая: степень точки",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "356543",
@@ -826,11 +851,11 @@
       "mathematical_structure": "tangent²=external*whole",
       "question_intent": "Касательная и секущая: степень точки",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "Три отношения внешней части к полной секущей: 1/4, 1/9 и 4/9. Во всех случаях 0 < AB < AC, а AK² = AB·AC. До десяти целочисленных масштабов каждой конфигурации.",
+        "mathematical_capacity": 30,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "Версия oge16-circles-5. Точные подобные фигуры внутри нескольких пропорций. Прежняя форма сохранена.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -862,6 +887,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_metric_profiles_vary_shape_and_keep_previous_pool"
         }
       ],
       "difficulty": "unassessed",
@@ -869,7 +898,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -877,11 +905,11 @@
       "family_id": "OGE16-B05",
       "exam_number": 16,
       "name": "Угол касательной с хордой",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "369504",
@@ -945,7 +973,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -953,11 +980,11 @@
       "family_id": "OGE16-C01",
       "exam_number": 16,
       "name": "Окружность в квадрате: площадь, диагональ, радиус",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "324364",
@@ -1089,7 +1116,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1097,11 +1123,11 @@
       "family_id": "OGE16-C02",
       "exam_number": 16,
       "name": "Окружность в трапеции: высота",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "355413",
@@ -1132,16 +1158,25 @@
             }
           ],
           "implemented_subtype": true
+        },
+        {
+          "task_id": "1AE9FC",
+          "url": "https://sdamgia.online/oge/matematika/zadanie-16/vysota-trapetsii-po-radiusu-vpisannoy-okruzhnosti-fipi-1ae9fc",
+          "provenance": "current_fipi_bank_mirror",
+          "verification_status": "SOURCE_TEXT_AND_MATHEMATICAL_STRUCTURE_CHECKED",
+          "last_checked_at": "2026-12-11",
+          "visual_observation": "Радиус → высота прямоугольной трапеции. Высота равна диаметру и боковой стороне, перпендикулярной основаниям.",
+          "implemented_subtype": true
         }
       ],
       "mathematical_structure": "height=2r",
       "question_intent": "Высота трапеции с вписанной окружностью",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 20,
+        "engineering_bounds": "10 exact finite scales per geometric subtype. Source statements and positive short answers are checked by the independent coordinate and raster oracles.",
+        "mathematical_capacity": 30,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "app/math/oge16_complete.py: deterministic source variants and exact scales; v4 preserves v3 fingerprints and renderer contracts. Legacy snapshots remain readable.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -1173,6 +1208,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_current_source_variation"
         }
       ],
       "difficulty": "unassessed",
@@ -1180,7 +1219,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1188,11 +1226,11 @@
       "family_id": "OGE16-C03",
       "exam_number": 16,
       "name": "Окружность в треугольнике: площадь",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "356329",
@@ -1256,7 +1294,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1264,11 +1301,11 @@
       "family_id": "OGE16-C04",
       "exam_number": 16,
       "name": "Равносторонний треугольник: r, h, a",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "356488",
@@ -1389,7 +1426,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1397,11 +1433,11 @@
       "family_id": "OGE16-C05",
       "exam_number": 16,
       "name": "Описанные четырёхугольник и трапеция: сторона",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "356579",
@@ -1495,7 +1531,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1503,11 +1538,11 @@
       "family_id": "OGE16-C06",
       "exam_number": 16,
       "name": "Ромб: диагональ, тангенс и радиус",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "472385",
@@ -1575,7 +1610,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1583,11 +1617,11 @@
       "family_id": "OGE16-D01",
       "exam_number": 16,
       "name": "Вписанные четырёхугольник и трапеция: угол",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "356438",
@@ -1666,7 +1700,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1674,11 +1707,11 @@
       "family_id": "OGE16-D02",
       "exam_number": 16,
       "name": "Описанная окружность равностороннего треугольника",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "356533",
@@ -1698,16 +1731,25 @@
             }
           ],
           "implemented_subtype": true
+        },
+        {
+          "task_id": "B0A54A",
+          "url": "https://sdamgia.online/oge/matematika/zadanie-16/radius-opisannoy-okruzhnosti-ravnostoronnego-treugolnika-fipi-b0a54a",
+          "provenance": "current_fipi_bank_mirror",
+          "verification_status": "SOURCE_TEXT_AND_MATHEMATICAL_STRUCTURE_CHECKED",
+          "last_checked_at": "2026-12-11",
+          "visual_observation": "Сторона равностороннего треугольника → радиус описанной окружности, R = a/√3.",
+          "implemented_subtype": true
         }
       ],
       "mathematical_structure": "a=R*sqrt(3)",
       "question_intent": "Правильный треугольник и описанная окружность",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "10 exact finite scales per geometric subtype. Source statements and positive short answers are checked by the independent coordinate and raster oracles.",
+        "mathematical_capacity": 20,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "app/math/oge16_complete.py: deterministic source variants and exact scales; v4 preserves v3 fingerprints and renderer contracts. Legacy snapshots remain readable.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -1739,6 +1781,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_current_source_variation"
         }
       ],
       "difficulty": "unassessed",
@@ -1746,7 +1792,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1754,11 +1799,11 @@
       "family_id": "OGE16-D03",
       "exam_number": 16,
       "name": "Описанная окружность квадрата",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "369738",
@@ -1778,16 +1823,25 @@
             }
           ],
           "implemented_subtype": true
+        },
+        {
+          "task_id": "994045",
+          "url": "https://sdamgia.online/oge/matematika/zadanie-16/radius-opisannoy-okruzhnosti-kvadrata-fipi-994045",
+          "provenance": "current_fipi_bank_mirror",
+          "verification_status": "SOURCE_TEXT_AND_MATHEMATICAL_STRUCTURE_CHECKED",
+          "last_checked_at": "2026-12-11",
+          "visual_observation": "Сторона квадрата → радиус описанной окружности через половину диагонали.",
+          "implemented_subtype": true
         }
       ],
       "mathematical_structure": "side=R*sqrt(2)",
       "question_intent": "Квадрат и описанная окружность",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "10 exact finite scales per geometric subtype. Source statements and positive short answers are checked by the independent coordinate and raster oracles.",
+        "mathematical_capacity": 20,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "app/math/oge16_complete.py: deterministic source variants and exact scales; v4 preserves v3 fingerprints and renderer contracts. Legacy snapshots remain readable.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -1819,6 +1873,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_current_source_variation"
         }
       ],
       "difficulty": "unassessed",
@@ -1826,7 +1884,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1834,11 +1891,11 @@
       "family_id": "OGE16-D04",
       "exam_number": 16,
       "name": "Радиус по теореме синусов",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "450514",
@@ -1858,16 +1915,25 @@
             }
           ],
           "implemented_subtype": true
+        },
+        {
+          "task_id": "F216F4",
+          "url": "https://sdamgia.online/oge/matematika/zadanie-16/radius-opisannoy-okruzhnosti-po-storone-i-protivolezhashchemu-uglu-fipi-f216f4",
+          "provenance": "current_fipi_bank_mirror",
+          "verification_status": "SOURCE_TEXT_AND_MATHEMATICAL_STRUCTURE_CHECKED",
+          "last_checked_at": "2026-12-11",
+          "visual_observation": "Тупой угол 120° и сторона напротив → радиус по теореме синусов. Вершина C находится на меньшей дуге AB.",
+          "implemented_subtype": true
         }
       ],
       "mathematical_structure": "R=a/(2 sin(angle))",
       "question_intent": "Теорема синусов: радиус описанной окружности",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "10 exact finite scales per geometric subtype. Source statements and positive short answers are checked by the independent coordinate and raster oracles.",
+        "mathematical_capacity": 20,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "app/math/oge16_complete.py: deterministic source variants and exact scales; v4 preserves v3 fingerprints and renderer contracts. Legacy snapshots remain readable.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -1899,6 +1965,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_current_source_variation"
         }
       ],
       "difficulty": "unassessed",
@@ -1906,7 +1976,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1914,11 +1983,11 @@
       "family_id": "OGE16-D05",
       "exam_number": 16,
       "name": "Центр окружности в середине стороны квадрата",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "462105",
@@ -1982,7 +2051,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     },
@@ -1990,11 +2058,11 @@
       "family_id": "OGE16-D06",
       "exam_number": 16,
       "name": "Прямоугольник: диаметр и синус угла",
-      "status": "research_only",
-      "status_reason": "All confirmed question variants implemented and checked; public enablement prohibited by user instruction",
-      "implementation_status": "implemented_closed",
-      "gate_status": "READY_CLOSED",
-      "public_enabled": false,
+      "status": "supported_and_public",
+      "status_reason": "Source-backed family available in the active №16 catalog.",
+      "implementation_status": "public_enabled",
+      "gate_status": "ENABLED",
+      "public_enabled": true,
       "sources": [
         {
           "task_id": "472378",
@@ -2058,7 +2126,6 @@
         "323356: erroneous classification; not a circle task"
       ],
       "risks": [
-        "Public issuance remains disabled pending a separate user release decision",
         "Coverage is the 23 confirmed registry constructions, not every unknown bank task"
       ]
     }
@@ -2068,6 +2135,16 @@
       "task_id": "323356",
       "status": "EXCLUDE",
       "reason": "right isosceles triangle area; no circle"
+    },
+    {
+      "task_id": "474086",
+      "status": "HOLD",
+      "reason": "Образавр: авторская тренировочная задача на расстояние до хорды, не подтверждение актуального экзаменационного образца."
+    },
+    {
+      "task_id": "324332",
+      "status": "HOLD",
+      "reason": "РЕШУ ОГЭ: архивная категория Д10, диаметр по хорде и расстоянию. Ожидается подтверждение действующим банком."
     }
   ]
 }

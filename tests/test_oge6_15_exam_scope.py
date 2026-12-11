@@ -63,7 +63,7 @@ def test_common_picker_covers_all_numbers_and_stable_skill_bits() -> None:
 def test_pinned_confirmed_variants_issue_fresh_without_expanding_mock_catalog() -> None:
     ordinary = practice_catalog(catalog())
     versions = verified_versions(ordinary)
-    assert {ordinary[family] for family in versions} == set(range(6, 16)) - {13}
+    assert {ordinary[family] for family in versions} == set(range(6, 20)) - {13}
     for family, version in versions.items():
         assert practice_versions(ordinary)[family] == version
         before = scoped_snapshot(family, 360, version, [])
@@ -85,7 +85,7 @@ def test_personal_and_mixed_scope_pins_current_versions_without_rewriting_old_bl
     base = catalog()
     ordinary = practice_catalog(base)
     confirmed = confirmed_versions(ordinary)
-    assert {ordinary[family] for family in confirmed} == set(range(6, 16))
+    assert {ordinary[family] for family in confirmed} == set(range(6, 20))
     assert session_catalog(base, None) == base
     assert session_catalog(base, {"OGE07-N02": N02_EXAM_VERSION}) == {**base, "OGE07-N02": 7}
     assert session_catalog(base, confirmed) == ordinary

@@ -7,23 +7,29 @@ import json
 import random
 from functools import lru_cache
 
-from app.math.oge16_circles import ENABLED_FAMILIES, FAMILIES, generate
-from app.math.oge16_complete import SOURCE_VARIANTS, content, parameters
+from app.math.oge16_circles import ENABLED_FAMILIES, FAMILIES, GENERATOR_VERSION, generate
+from app.math.oge16_complete import content, parameters, source_period
 
 
-@lru_cache(maxsize=23)
-def finite_pool(family: str) -> tuple[tuple[str, int], ...]:
+@lru_cache(maxsize=46)
+def finite_pool(
+    family: str, generator_version: str = GENERATOR_VERSION
+) -> tuple[tuple[str, int], ...]:
     """Enumerate mathematical variants once, without rendering any PNG."""
     result: dict[str, int] = {}
-    for seed in range(10 * len(SOURCE_VARIANTS[family[6:]])):
-        text, _, _, _, _ = content(family, parameters(family, seed))
+    for seed in range(source_period(family, generator_version)):
+        text, _, _, _, _ = content(family, parameters(family, seed, generator_version))
         fingerprint = hashlib.sha256(json.dumps([family, text]).encode()).hexdigest()
         result.setdefault(fingerprint, seed)
     return tuple(result.items())
 
 
 def build_task16_candidate_batch(
-    state: dict[str, object], seed: int, *, enabled_families: tuple[str, ...] | None = None
+    state: dict[str, object],
+    seed: int,
+    *,
+    enabled_families: tuple[str, ...] | None = None,
+    generator_version: str = GENERATOR_VERSION,
 ) -> list[dict[str, object]]:
     families = ENABLED_FAMILIES if enabled_families is None else enabled_families
     if any(f not in FAMILIES for f in families):
@@ -51,11 +57,11 @@ def build_task16_candidate_batch(
     if isinstance(external, list) and preference is None:
         seen = recent.union(external)
         for index, candidate in enumerate(queue):
-            if any(fp not in seen for fp, _ in finite_pool(candidate)):
+            if any(fp not in seen for fp, _ in finite_pool(candidate, generator_version)):
                 queue.insert(0, queue.pop(index))
                 break
     family = queue[0]
-    pool = finite_pool(family)
+    pool = finite_pool(family, generator_version)
     available = [(fp, s) for fp, s in pool if fp not in recent]
     cycle = not available
     choices = available or list(pool)
@@ -65,9 +71,9 @@ def build_task16_candidate_batch(
     if isinstance(other, list):
         choices = [pair for pair in choices if pair[0] not in other] or choices
     chosen_fp, base_seed = rng.choice(choices)
-    period = 10 * len(SOURCE_VARIANTS[family[6:]])
+    period = source_period(family, generator_version)
     actual_seed = base_seed + period * rng.randrange((2**63 - period) // period)
-    snapshot = generate(family, actual_seed).to_snapshot()
+    snapshot = generate(family, actual_seed, generator_version).to_snapshot()
     assert snapshot["fingerprint"] == chosen_fp
     snapshot.update(
         {

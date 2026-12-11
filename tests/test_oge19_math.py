@@ -9,11 +9,16 @@ import pytest
 from app.math.oge19 import (
     ANSWER_POLICY_ID,
     ANSWER_POLICY_VERSION,
+    BANK_VERSION,
+    EXAM_BANK_VERSION,
     EXAM_FORMAT,
+    EXAM_STATEMENTS_BY_ID,
+    EXAM_VARIATION_VERSION,
     GENERATOR_VERSION,
     INCOMPATIBLE_PROPOSITION_PAIRS,
     LEGACY_ANSWER_POLICY_ID,
     LEGACY_ANSWER_POLICY_VERSION,
+    PRACTICE_GENERATOR_VERSION,
     STATEMENTS,
     STATEMENTS_BY_ID,
     Statement,
@@ -21,6 +26,7 @@ from app.math.oge19 import (
     answer_mask,
     check_answer,
     generate,
+    proposition_key,
     restore,
     validate_snapshot,
 )
@@ -381,3 +387,57 @@ def test_circles_queue_continues_when_fresh_claims_cannot_form_a_triple():
             "recent_proposition_ids": item["_recent_proposition_ids_after"],
             "correct_position_counts": item["_correct_position_counts_after"],
         }
+
+def test_revised_claim_only_changes_new_exam_snapshots() -> None:
+    claim_ids = ("OGE19-A094", "OGE19-A060", "OGE19-A012")
+    first = STATEMENTS_BY_ID[claim_ids[0]]
+    corrected = EXAM_STATEMENTS_BY_ID[claim_ids[0]]
+    assert "соединяющей центры" in first.explanation
+    assert "диаметром OP" in corrected.explanation
+    assert first.is_true and corrected.is_true
+    false_one = STATEMENTS_BY_ID[claim_ids[1]]
+    false_two = STATEMENTS_BY_ID[claim_ids[2]]
+    earlier = Triple((first, false_one, false_two), "1", 1, PRACTICE_GENERATOR_VERSION).snapshot()
+    latest = Triple((corrected, false_one, false_two), "1", 1, EXAM_VARIATION_VERSION).snapshot()
+    assert earlier["bank_version"] == BANK_VERSION
+    assert latest["bank_version"] == EXAM_BANK_VERSION
+    assert restore(earlier).snapshot() == earlier
+    assert restore(latest).snapshot() == latest
+    stale = Triple((first, false_one, false_two), "1", 1, EXAM_VARIATION_VERSION).snapshot()
+    with pytest.raises(ValueError, match="claim differs"):
+        validate_snapshot(stale)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("A010", "A165"), ("A035", "A102"), ("A037", "A103"), ("A145", "A160")],
+)
+def test_equivalent_exam_claims_share_one_history_key(first: str, second: str) -> None:
+    a = EXAM_STATEMENTS_BY_ID[f"OGE19-{first}"]
+    b = EXAM_STATEMENTS_BY_ID[f"OGE19-{second}"]
+    assert a.proposition_id != b.proposition_id
+    assert proposition_key(a.proposition_id) == proposition_key(b.proposition_id)
+    other = EXAM_STATEMENTS_BY_ID["OGE19-A060" if a.is_true else "OGE19-A001"]
+    claims = (a, b, other)
+    stale = Triple(claims, answer_mask(claims), 2, EXAM_VARIATION_VERSION).snapshot()
+    with pytest.raises(ValueError, match="Incompatible exam statements"):
+        validate_snapshot(stale)
+
+
+def test_v7_and_v8_explanations_restore_with_their_original_bank() -> None:
+    from app.math.oge19 import PREVIOUS_EXAM_BANK_VERSION, PREVIOUS_EXAM_VARIATION_VERSION
+
+    first = STATEMENTS_BY_ID["OGE19-A104"]
+    updated = EXAM_STATEMENTS_BY_ID[first.id]
+    others = (STATEMENTS_BY_ID["OGE19-A060"], STATEMENTS_BY_ID["OGE19-A012"])
+    old = Triple((first, *others), "1", 1, PREVIOUS_EXAM_VARIATION_VERSION).snapshot()
+    new = Triple((updated, *others), "1", 1, EXAM_VARIATION_VERSION).snapshot()
+    assert old["bank_version"] == PREVIOUS_EXAM_BANK_VERSION
+    assert new["bank_version"] == EXAM_BANK_VERSION
+    assert restore(old).snapshot() == old
+    assert restore(new).snapshot() == new
+    assert first.statement == updated.statement
+    assert first.explanation != updated.explanation
+    stale = Triple((first, *others), "1", 1, EXAM_VARIATION_VERSION).snapshot()
+    with pytest.raises(ValueError, match="claim differs"):
+        validate_snapshot(stale)
