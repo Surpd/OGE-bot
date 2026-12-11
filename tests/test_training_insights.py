@@ -481,11 +481,12 @@ async def test_postgres_projection_only_fetches_requested_bounded_page():
             if "GROUPING SETS" in query:
                 assert args == (123,)
                 return [{"number": None, "family_id": None, **dict.fromkeys(METRICS, 0)}]
-            assert args == (123, 6, 6)
+            assert args == (123, 7, 6)
             assert "LIMIT $2 OFFSET $3" in query
             assert "->>'condition'" not in query
             return [{"id": "old", "number": 9, "family_id": "OGE09-F001",
-                     "condition": "x+1=2", "outcome": "solved", "issued_at": datetime.now(UTC)}]
+                     "outcome": "solved", "issued_at": datetime.now(UTC), "question_family": None,
+                     "story_code": None, "has_error": False}]
 
     pool = Pool()
     repository = SimpleNamespace(_pool=pool)
@@ -807,3 +808,20 @@ def test_filtered_journal_record_roundtrip(page):
     assert decode_return_page(origin) == page
     assert f"progress:filter:{origin}" in actions
     assert len(item.encode()) + 8 <= 64
+
+
+
+def test_history_names_cover_the_current_catalog_and_practical_types():
+    from app.adaptive.practice import practice_catalog
+    from app.bot.adaptive import catalog
+    from app.persistence.training_insights import history_family_name
+
+    families = practice_catalog(catalog())
+    assert {"OGE07-N02", "OGE07-N03", "OGE07-N05"} <= families.keys()
+    for family in families:
+        name = history_family_name(family)
+        assert name != "Тип из прежней версии" and name != family
+    assert history_family_name("OGE15:TYRES", "TYRES-SIDEWALL", "TYRES") == (
+        "Высота боковины шины"
+    )
+    assert history_family_name("OGE15:TYRES", story="TYRES") == "Шины"

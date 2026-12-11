@@ -638,7 +638,9 @@ test("серверная практика показывает реакции и
   await field.fill("5");
   await page.getByRole("button", { name: "Проверить" }).click();
   await expect(page.locator('[data-bop-event="repair"]')).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.getByRole("button", { name: "К результату" }).click();
+  await expect(page.locator(".ln-server-result h1")).toBeInViewport({ ratio: 1 });
   const details = page.locator(".ln-server-result-details");
   const exit = page.getByRole("button", { name: "К практике" });
   await page.setViewportSize({ width: 346, height: 530 });
@@ -655,12 +657,12 @@ test("серверная практика показывает реакции и
   await expect(repaired.getByText("Серия 2 из 3", { exact: true })).toBeVisible();
   await expect(repaired.locator('[data-fill="previous"]')).toHaveCount(0);
   await expect(repaired.locator('[data-fill="current"]')).toHaveCount(2);
-  await expect(repaired.getByText("2 за тренировку", { exact: true })).toBeVisible();
+  await expect(repaired.getByText("В начале 2 → в конце 2", { exact: true })).toBeVisible();
   await expect(repaired.getByText(/Серия прервана и восстановлена.*2 из 3/)).toBeVisible();
   const retained = details.getByRole("listitem").filter({ hasText: "Линейное уравнение" });
   await expect(retained.locator('[data-fill="previous"]')).toHaveCount(1);
   await expect(retained.locator('[data-fill="current"]')).toHaveCount(1);
-  await expect(retained.getByText("1 раньше · 1 за тренировку", { exact: true })).toBeVisible();
+  await expect(retained.getByText("В начале 1 → в конце 2", { exact: true })).toBeVisible();
   await expect(page.getByText("Решено с подсказкой — 1")).toBeVisible();
   await capture(page, "09-live-learning-result-fixture");
   const resultAwards = page.getByRole("button", { name: /Открыта награда/ });
@@ -671,6 +673,8 @@ test("серверная практика показывает реакции и
   await resultAwards.first().click();
   const reveal = page.getByRole("dialog", { name: "Новая награда" });
   await expect(reveal).toBeVisible({ timeout: 15_000 });
+  await expect(reveal).toContainText("За 1 тренировку хотя бы с одним верным ответом.");
+  await expect(reveal.locator(".bop-beat")).toHaveCount(0);
   await capture(page, "award-reveal-fixture");
   await reveal.getByRole("button", { name: "Готово" }).click();
   await expect(reveal).toBeHidden();

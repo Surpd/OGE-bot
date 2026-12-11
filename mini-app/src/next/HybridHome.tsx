@@ -115,7 +115,7 @@ function Bar({ meter, label, animate, segmented }: {
     <div className="hybrid-meter" data-segmented={!!segmented} data-motion={animate ? "on" : "off"}
       style={{ "--fill": fill + "%" } as CSSProperties}
       role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={meter.target}
-      aria-valuenow={value} aria-valuetext={`${meter.progress} из ${meter.target}`}
+      aria-valuenow={value} aria-valuetext={`${value} из ${meter.target}`}
     >
       {segmented ? Array.from({ length: meter.target }, (_, index) => (
         <span key={index} data-filled={index < value} />
@@ -165,21 +165,24 @@ export function TrainingTile({ training, onStart, onComposition, motion }: {
   );
 }
 
-export function GoalTile({ goal, motion }: { goal?: Meter; motion?: boolean }) {
+export function GoalTile({ goal, motion, onEdit }: { goal?: Meter; motion?: boolean; onEdit?: () => void }) {
   const animate = useAnimate(motion);
   const value = goal?.progress ?? 0;
   const state = !goal?.target ? "unavailable" : value === 0 ? "empty"
     : value > goal.target ? "exceeded" : value === goal.target ? "complete" : "partial";
   return (
     <section className="hybrid-goal" data-state={state}>
-      <h2>Цель дня</h2>
+      <h2>{onEdit ? <button className="hybrid-goal-edit" type="button" aria-haspopup="dialog" onClick={onEdit}>
+        {goal && value >= goal.target ? "Цель дня выполнена" : "Цель дня"}
+      </button> : "Цель дня"}</h2>
       {goal && goal.target > 0 ? (
         <>
           <div className="hybrid-goal-value" aria-hidden="true">
-            <Ratio value={value} max={goal.target} />
+            <Ratio value={Math.min(value, goal.target)} max={goal.target} />
             {(state === "complete" || state === "exceeded") && <Check size={18} />}
           </div>
           <Bar meter={goal} label="Цель дня" animate={animate} segmented={goal.target <= 15} />
+          {value > goal.target && <small className="hybrid-goal-total">С ответом за день — {itemCount(value)}</small>}
         </>
       ) : <span className="hybrid-label">Нет данных</span>}
     </section>
@@ -198,7 +201,7 @@ export function ProgressTile({ progress, onOpen, motion }: { progress?: Study; m
           <>
             <StudyCount value={progress.confirmed} max={progress.total} animate={animate}
               from={progress.confirmed - (progress.change?.value ?? 0)} />
-            <span className="hybrid-label">Типов закреплено</span>
+            <span className="hybrid-label">Навыков закреплено</span>
             {!!progress.total && (
               <span className="hybrid-progress-track" aria-hidden="true"
                 style={{ "--fill": `${100 * Math.min(progress.total, progress.confirmed) / progress.total}%` } as CSSProperties}>
@@ -245,7 +248,7 @@ export function DailyTile({ daily, onOpen }: { daily?: Daily } & ActionProps) {
 }
 
 export function ChallengesTile({ challenges, onOpen }: { challenges?: Challenges } & ActionProps) {
-  const meters = [["День", challenges?.daily], ["Неделя", challenges?.weekly]] as const;
+  const meters = [["Сегодня", challenges?.daily], ["Неделя", challenges?.weekly]] as const;
   return (
     <Tile name="challenges" title="Испытания" art={<ProductIcon name="challenges" size={50} />} onOpen={onOpen}>
       <span className="hybrid-tile-metrics">
@@ -330,9 +333,11 @@ export function TrainingComposition({ training, open, onOpenChange, onStart }: {
   );
 }
 
-export default function HybridHome({ data, go, onPersonal, motion = true }: {
-  data: HybridHomeData; go: (screen: NextScreen) => void; onPersonal: () => void; motion?: boolean;
+export default function HybridHome({ data, go, onPersonal, onGoal, motion = true }: {
+  data: HybridHomeData; go: (screen: NextScreen) => void; onPersonal: () => void; onGoal?: (goal: number) => Promise<void>; motion?: boolean;
 }) {
+  const [editingGoal, setEditingGoal] = useState(false);
+  const [savingGoal, setSavingGoal] = useState(false);
   const [composition, setComposition] = useState(false);
   const start = () => { setComposition(false); onPersonal(); };
   return (
@@ -346,7 +351,18 @@ export default function HybridHome({ data, go, onPersonal, motion = true }: {
           <TrainingTile training={data.training} onStart={start} onComposition={() => setComposition(true)} motion={motion} />
         </div>
       </div>
-      <GoalTile goal={data.goal} motion={motion} />
+      <GoalTile goal={data.goal} motion={motion} onEdit={onGoal ? () => setEditingGoal(true) : undefined} />
+      {onGoal && <Sheet title="Цель дня" open={editingGoal} onOpenChange={setEditingGoal}>
+        <p>Засчитываются задания, на которые ты ответил в боте или приложении. Несколько попыток в одном задании считаются один раз.</p>
+        <div className="nx-goal-choices">
+          {[3, 5, 10].map((n) => <button key={n} type="button" disabled={savingGoal} aria-pressed={data.goal?.target === n}
+            onClick={async () => {
+              setSavingGoal(true);
+              try { await onGoal(n); setEditingGoal(false); }
+              finally { setSavingGoal(false); }
+            }}>{itemCount(n)}</button>)}
+        </div>
+      </Sheet>}
       <ProgressTile progress={data.progress} onOpen={() => go("progress")} motion={motion} />
       <section className="hybrid-events" aria-label="События">
         <h2>События</h2>

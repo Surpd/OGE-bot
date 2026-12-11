@@ -137,7 +137,15 @@ async def read_item(conn: asyncpg.Connection, session: asyncpg.Record) -> asyncp
     return await conn.fetchrow(
         """SELECT p.*,(SELECT count(*) FROM attempts WHERE problem_id=p.id) AS attempts,
            EXISTS(SELECT FROM mini_app_xp WHERE owner=p.user_id AND source_type='ordinary'
-                  AND source=p.id::text AND independent) AS independent
+                  AND source=p.id::text AND independent) AS independent,
+           (SELECT reason FROM adaptive_evidence WHERE owner=p.user_id AND source='ordinary'
+              AND task=p.id::text AND reason IN ('gap_closed','skill_confirmed')
+              ORDER BY ordinal DESC LIMIT 1) AS milestone,
+           coalesce((SELECT prev.outcome='solved' AND prev.hints_used=0 AND
+                (SELECT count(*) FROM attempts WHERE problem_id=prev.id)=1
+                FROM issued_problems prev WHERE prev.session_id=p.session_id
+                AND prev.user_id=p.user_id AND prev.issued_at<p.issued_at
+                ORDER BY prev.issued_at DESC,prev.id DESC LIMIT 1),false) AS previous_independent
            FROM issued_problems p WHERE p.user_id=$1 AND p.id=$2 AND p.session_id=$3""",
         session["user_id"], session["active_problem_id"], session["id"],
     )
@@ -180,8 +188,22 @@ async def session_game(
                LEFT JOIN problems p ON q.source='ordinary' AND q.task=p.id::text
                WHERE q.owner=$1
                  AND (p.id IS NOT NULL OR q.source='completion' AND q.task=$2::uuid::text)
+           ), credit AS (
+               SELECT a.source,x.source AS credited_source,x.source_type,x.points
+               FROM mini_app_activity a JOIN problems p ON a.source=p.id::text
+               JOIN mini_app_xp x ON x.owner=a.owner AND x.variant=a.variant
+               WHERE a.owner=$1 AND a.source_type='ordinary' AND a.outcome='correct'
+                 AND a.assisted IS NOT NULL AND NOT coalesce(a.solution_before,false)
            )
-           SELECT (SELECT coalesce(sum(x.points),0) FROM problems p JOIN mini_app_xp x
+           SELECT CASE WHEN NOT $3 THEN ARRAY['mode'] ELSE array_remove(ARRAY[
+                    CASE WHEN EXISTS(SELECT FROM credit WHERE credited_source=source
+                           AND source_type='ordinary' AND points=0) THEN 'daily_limit' END,
+                    CASE WHEN EXISTS(SELECT FROM credit WHERE
+                           (source_type,credited_source)<>('ordinary',source))
+                         THEN 'repeat' END,
+                    CASE WHEN NOT EXISTS(SELECT FROM problems WHERE outcome='solved')
+                         THEN 'no_solution' END],NULL) END AS xp_reasons,
+                  (SELECT coalesce(sum(x.points),0) FROM problems p JOIN mini_app_xp x
                    ON x.owner=$1 AND x.source_type='ordinary' AND x.source=p.id::text) AS xp,
                   ($3 AND EXISTS(SELECT FROM pending WHERE outcome='solved')) AS xp_pending,
                   EXISTS(SELECT FROM pending) AS game_pending,
@@ -207,12 +229,13 @@ async def session_learning(conn: asyncpg.Connection, row: asyncpg.Record) -> lis
         family = adaptive_skill_id(fact["family_id"])
         summary = families.setdefault(family, {
             "family_id": family, "title": title(family), "target": CURRENT.practice_count,
-            "steps": [], "with_hint": 0, "without_hint": 0, "retried": 0,
+            "steps": [], "with_hint": 0, "without_hint": 0, "retried": 0, "independent": 0,
         })
         if fact["outcome"] == "correct":
             if fact["used_hint"] is not None:
                 summary["with_hint" if fact["used_hint"] else "without_hint"] += 1
             summary["retried"] += int(fact["attempt"] > 1)
+            summary["independent"] += int(fact["attempt"] == 1 and fact["used_hint"] is False)
         if fact["mini_app_delta"]:
             delta = json.loads(fact["mini_app_delta"])
             summary["steps"].append({**delta, "reason": fact["reason"]})
@@ -272,6 +295,7 @@ def present_item(
         "prompt": prompt_text(number, snapshot), **presentation,
         "context": state.get("context", ""), "materials": materials,
         "instruction": instruction, **input_spec(number, snapshot), "attempts": attempts,
+        "milestone": item["milestone"], "previous_independent": item["previous_independent"],
         "hints_used": hint_count, "has_hint": not scored and hint_count < len(hints),
         "hint": hint, "display_hint": math_text(hint, snapshot) if hint else None,
         "outcome": outcome, "draft": state.get("draft", ""),

@@ -22,6 +22,7 @@ from app.bot.adaptive import catalog
 from app.config import Settings, get_settings, test_settings
 from app.main import _run_schema_migrations, create_app
 from app.math.diagram_font import diagram_font
+from app.math.oge07_graph import FONT_GENERATOR_VERSION
 from app.mini_app import PREFIX
 from app.mini_app_auth import AUTH_MAX_AGE_SECONDS, telegram_learner
 from app.mini_app_awards import achievement_progress, earn, mark_seen
@@ -604,6 +605,16 @@ async def test_saved_apartment_png_requires_owner(api) -> None:
     assert image.status_code == 200, image.text[:150] if image.status_code != 200 else ""
     assert image.content.startswith(bytes.fromhex("89504e470d0a1a0a"))
     assert (await client.get(url, headers=auth(learner()))).status_code == 404
+    page = (await client.get("journal?story=FLAT&number=1", headers=headers)).json()
+    assert page["total"] == 1
+    entry = page["entries"][0]
+    assert entry["family_name"] != "Тип из прежней версии"
+    journal = (await client.get(f"journal/{entry['record_id']}", headers=headers)).json()
+    assert journal["display_prompt"] == session["item"]["display_prompt"]
+    assert journal["materials"] and journal["context"]
+    original_url = "http://localhost" + journal["materials"][0]["url"]
+    original = await client.get(original_url, headers=headers)
+    assert original.content == image.content
     resumed = (await client.get(f"sessions/{session['id']}", headers=headers)).json()
     assert resumed == session
 
@@ -682,6 +693,12 @@ async def test_exam_withholds_grades_while_active(api) -> None:
     assert graded.status_code == 200, graded.text
     assert graded.json()["item"]["outcome"] == "submitted"
     assert graded.json()["item"]["feedback"] is None
+    journal_page = (await client.get("journal", headers=headers)).json()
+    assert journal_page["entries"][0]["outcome"] == "submitted"
+    archived = (await client.get(f"journal/o:{item}", headers=headers)).json()
+    assert not archived["solution"] and archived["correct_answer"] is None
+    assert archived["attempts"][0]["answer"] == answer
+    assert archived["attempts"][0]["correct"] is None
     assert (await training_insights(repository, user, "numbers"))["total"]["correct"] == 0
     assert (await client.post(
         f"{path}/hint", headers=headers, json=action(item),
@@ -1020,7 +1037,7 @@ async def test_verified_rational_graph_persists_in_number_practice(api):
     snapshot = json.loads(await pool.fetchval(
         "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
     ))
-    assert snapshot["generator_version"] == "1.3.0"
+    assert snapshot["generator_version"] == FONT_GENERATOR_VERSION
     route = f"sessions/{session['id']}"
     answered = await client.post(
         f"{route}/answer", headers=headers,
@@ -1031,6 +1048,38 @@ async def test_verified_rational_graph_persists_in_number_practice(api):
     assert resumed.is_success and resumed.json()["item"]["id"] == item["id"]
     replayed_image = await client.get(graph_url, headers=headers)
     assert replayed_image.content == graph.content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("number", "type_id", "skill_id"), [
+    (7, "oge07_type_point_value", "oge07_compare_rational_numbers"),
+    (9, "oge09_type_linear", "oge09_linear_equations"),
+])
+async def test_task_type_statistics_and_skill_streak_are_distinct(
+    api, number, type_id, skill_id,
+):
+    client, pool, _ = api
+    headers = auth(learner())
+    started = await client.post("sessions", headers=headers, json={
+        "request_id": str(uuid4()), "mode": "number", "number": number,
+        "type_ids": [type_id], "count": 1,
+    })
+    assert started.is_success, started.text
+    session = started.json()
+    item = session["item"]
+    canonical = await pool.fetchval(
+        "SELECT snapshot->>'correct_answer' FROM issued_problems WHERE id=$1", UUID(item["id"]),
+    )
+    answered = await client.post(
+        f"sessions/{session['id']}/answer", headers=headers,
+        json=action(item["id"], answer=canonical, attempt=0),
+    )
+    assert answered.is_success, answered.text
+    loaded = await client.get("bootstrap", headers=headers)
+    assert loaded.is_success, loaded.text
+    progress = loaded.json()["progress"]
+    assert progress["types"] == {type_id: {"answered_tasks": 1, "correct": 1}}
+    assert progress["skills"][skill_id]["practice"] == 1
 
 
 @pytest.mark.asyncio
@@ -1069,3 +1118,119 @@ async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mo
         json=action(item["id"], answer=snapshot["correct_answer"], attempt=0),
     )
     assert submitted.is_success, submitted.text
+
+
+@pytest.mark.asyncio
+async def test_journal_filters_the_archive_and_reads_original_graph(api) -> None:
+    client, pool, _ = api
+    user = learner()
+    headers = auth(user)
+    other = auth(learner())
+    started = await client.post("sessions", headers=headers, json={
+        "request_id": str(uuid4()), "mode": "custom", "number": 7,
+        "family_ids": ["OGE07-N03"], "count": 1,
+    })
+    assert started.status_code == 200, started.text
+    session = started.json()
+    item = session["item"]
+    item_id = item["id"]
+    task = f"journal/o:{item_id}"
+    issued = (await client.get(task, headers=headers)).json()
+    assert issued["correct_answer"] is None and not issued["solution"]
+    assert item["display_prompt"] == issued["display_prompt"]
+    live_image = await client.get("http://localhost" + item["materials"][0]["url"], headers=headers)
+    saved_url = "http://localhost" + issued["materials"][0]["url"]
+    saved_image = await client.get(saved_url, headers=headers)
+    assert live_image.content == saved_image.content and saved_image.content.startswith(b"\x89PNG")
+    assert (await client.get(task, headers=other)).status_code == 404
+    assert (await client.get(saved_url, headers=other)).status_code == 404
+
+    owner = await pool.fetchval("SELECT id FROM users WHERE telegram_user_id=$1", user)
+    snapshot = json.loads(await pool.fetchval(
+        "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item_id),
+    ))
+    correct = snapshot["correct_answer"]
+    wrong = next(value for value in ("1", "2", "3", "4") if value != correct)
+    path = f"sessions/{session['id']}"
+    for index, submitted in enumerate((wrong, correct)):
+        answer = await client.post(
+            path + "/answer", headers=headers,
+            json=action(item_id, answer=submitted, attempt=index),
+        )
+        assert answer.status_code == 200, answer.text
+
+    await pool.execute(
+        """INSERT INTO issued_problems(user_id,family_id,generator_version,fingerprint,snapshot)
+           SELECT $1,'OGE07-N05','test','newer-'||i,'{}' FROM generate_series(1,7) i""",
+        owner,
+    )
+    first = (await client.get("journal", headers=headers)).json()
+    assert first["total"] == 8 and len(first["entries"]) == 6 and first["next"]
+    rest = (await client.get("journal", headers=headers, params=first["next"])).json()
+    assert rest["total"] == 8 and len(rest["entries"]) == 2 and rest["next"] is None
+    ids = {row["record_id"] for row in first["entries"] + rest["entries"]}
+    assert len(ids) == 8 and f"o:{item_id}" in ids
+    filtered = (await client.get(
+        "journal", headers=headers, params=[("number", 7), ("family", "OGE07-N03")],
+    )).json()
+    assert filtered["total"] == 1 and filtered["entries"][0]["record_id"] == f"o:{item_id}"
+    assert filtered["entries"][0]["family_name"] != "Тип из прежней версии"
+    typed = await client.get(
+        "journal", headers=headers, params={
+            "number": 7, "topic": TYPES_BY_FAMILY["OGE07-N03"].topic_id,
+            "type_id": TYPES_BY_FAMILY["OGE07-N03"].id,
+        },
+    )
+    assert typed.status_code == 200 and typed.json()["total"] == 8
+    errors = (await client.get("journal?section=errors", headers=headers)).json()
+    assert errors["total"] == 1 and errors["entries"][0]["record_id"] == f"o:{item_id}"
+    details = (await client.get(task, headers=headers)).json()
+    assert details["outcome"] == "solved" and details["has_error"]
+    assert [attempt["answer"] for attempt in details["attempts"]] == [wrong, correct]
+    assert [attempt["correct"] for attempt in details["attempts"]] == [False, True]
+    assert details["correct_answer"] and details["solution"]
+    assert (await client.get("journal", headers=other)).json()["total"] == 0
+    advance = await client.post(path + "/next", headers=headers, json=action(item_id))
+    assert advance.status_code == 200, advance.text
+    replayed = await client.post("sessions", headers=headers, json={
+        "request_id": str(uuid4()), "mode": "mistakes", "record_id": f"o:{item_id}",
+    })
+    assert replayed.status_code == 200, replayed.text
+    assert replayed.json()["item"]["display_prompt"] == item["display_prompt"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["daily_limit", "repeat"])
+async def test_real_session_explains_zero_xp_without_changing_learning_result(api, reason):
+    from app.adaptive.sources import item as learning_item
+    from app.mini_app_economy import xp_variant
+
+    client, pool, _ = api
+    headers = auth(learner())
+    started = await client.post("sessions", headers=headers, json={
+        "request_id": str(uuid4()), "mode": "number", "number": 6, "count": 1,
+    })
+    assert started.status_code == 200, started.text
+    session = started.json()
+    item_id = session["item"]["id"]
+    owner, snapshot = await pool.fetchrow(
+        "SELECT user_id,snapshot FROM issued_problems WHERE id=$1", UUID(item_id),
+    )
+    async with pool.acquire() as db:
+        source = await learning_item(db, owner, "ordinary", item_id)
+        variant = xp_variant(source) if reason == "repeat" else "previous-variant"
+        await db.execute("""INSERT INTO mini_app_xp
+            (owner,source,variant,points,independent,corrected,occurred)
+            VALUES($1,$2,$3,$4,true,false,now())""",
+            owner, str(uuid4()), variant, 10 if reason == "repeat" else 100)
+    path = f"sessions/{session['id']}"
+    answered = await client.post(f"{path}/answer", headers=headers, json=action(
+        item_id, attempt=0, answer=json.loads(snapshot)["correct_answer"],
+    ))
+    assert answered.status_code == 200, answered.text
+    finished = await client.post(f"{path}/next", headers=headers, json=action(item_id))
+    assert finished.status_code == 200, finished.text
+    reopened = await client.get(path, headers=headers)
+    for result in (finished.json()["result"], reopened.json()["result"]):
+        assert result["correct"] == 1 and result["xp"] == 0
+        assert result["xp_reasons"] == [reason]

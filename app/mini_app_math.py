@@ -175,12 +175,13 @@ def math_text(text: str, snapshot: dict[str, Any]) -> str:
     """Adapt the saved notation for KaTeX without changing the saved task."""
     if text == "∅":
         return r"\(\varnothing\)"
+    if snapshot.get("family_id") == "OGE07-C03" and snapshot.get("generator_version") == "0.4.0":
+        # Older saved closed-interval explanations used strict endpoints.
+        text = re.sub(r"(\d+) < n < (\d+)", r"\1 ≤ n ≤ \2", text)
     text = typeset_family_text(text, snapshot)
     return "".join(
         rf"\({span.latex}\)"
-        if span.latex and not span.explicit and any(
-            mark in span.source for mark in "²³^√∞∪∩≤≥≠=></·×∠+−-*:;"
-        ) else span.source
+        if span.latex and not span.explicit else span.source
         for span in math_spans(text)
     )
 

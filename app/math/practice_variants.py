@@ -39,6 +39,9 @@ from app.math.numbers import (
     ROOT_BOUNDS_FAMILY,
 )
 from app.math.oge07_graph import (
+    FONT_GENERATOR_VERSION as NUMBER_LINE_VERSION,
+)
+from app.math.oge07_graph import (
     N02_EXAM_VERSION,
     N02_FAMILY,
     N03_EXAM_VERSION,
@@ -428,6 +431,24 @@ _FINAL_VARIANTS: dict[str, tuple[str, _Candidates]] = {
         )
         for family in (DRAW_CATEGORY, COMPLEMENT, EMPIRICAL)
     },
+    N02_FAMILY: (
+        NUMBER_LINE_VERSION,
+        partial(
+            build_task7_candidate_batch, family_ids=(N02_FAMILY,), n02_version=NUMBER_LINE_VERSION,
+        ),
+    ),
+    N03_FAMILY: (
+        NUMBER_LINE_VERSION,
+        partial(
+            build_task7_candidate_batch, family_ids=(N03_FAMILY,), n03_version=NUMBER_LINE_VERSION,
+        ),
+    ),
+    N05_FAMILY: (
+        NUMBER_LINE_VERSION,
+        partial(
+            build_task7_candidate_batch, family_ids=(N05_FAMILY,), n05_version=NUMBER_LINE_VERSION,
+        ),
+    ),
 }
 
 _OLDER_VERIFIED_VARIANTS: dict[tuple[str, str], _Candidates] = {

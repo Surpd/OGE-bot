@@ -108,7 +108,7 @@ function Metric({
     <div className="club-metric">
       <span>{label}</span>
       <b>
-        {progress} / {target}
+        {Math.min(progress, target)} / {target}
       </b>
       <progress value={Math.min(progress, target)} max={target} />
     </div>
@@ -439,6 +439,7 @@ export default function LiveApp() {
                   data={liveHybridData(data, session, device.prefs.count, busy, [], recommendationChanged)}
                   go={jump}
                   onPersonal={personal}
+                  onGoal={(daily_goal) => preference({ daily_goal })}
                   motion={data.preferences.motion}
                 />
               )}

@@ -70,7 +70,7 @@ PRACTICE_TYPES = (
         "Дроби в разных формах записи",
         "F006-MIXED-MINUS-DECIMAL F010-MIXED-NOTATION",
     ),
-    _type("oge07_topic_rationals", "interval", "Между какими числами лежит дробь", "C04"),
+    _type("oge07_topic_rationals", "interval", "Дробь, принадлежащая промежутку", "C04"),
     _type(
         "oge07_topic_rationals",
         "point_value",

@@ -3,7 +3,6 @@ import { CollectionScore, FavoriteRack } from "./ProfilePresentation";
 import { MetricRail } from "./ArenaPresentation";
 import { ClubMedal } from "./ClubGallery";
 import { Sheet, Action } from "./controls";
-import { BopBeat } from "./BopBeat";
 import type { LiveAward } from "./api";
 import { describeAward } from "./live-award-model";
 function collectionSeries(awards: LiveAward[]) {
@@ -150,6 +149,22 @@ export default function LiveCollection({
     </section>
   );
 }
+function awardCondition(award: LiveAward, fallback: string) {
+  if (award.quest_title) return award.quest_title;
+  const [series] = award.id.split(/[:-]/);
+  const target = award.target;
+  const plural = new Intl.PluralRules("ru").select(target);
+  const form = (one: string, few: string, many: string) => plural === "one" ? one : plural === "few" ? few : many;
+  const conditions: Record<string, string> = {
+    independent: `За ${target} ${form("решение", "решения", "решений")} с первой попытки без подсказки.`,
+    runs: `За ${target} ${form("тренировку", "тренировки", "тренировок")} хотя бы с одним верным ответом.`,
+    corrections: `За исправление ошибок прошлых дней в ${target} ${form("задании", "заданиях", "заданиях")}.`,
+    xp: `Накоплено ${target} XP.`, level: `Достигнут уровень ${target}.`,
+    streak: `Учебных дней подряд — ${target}.`, daily: `Успешных вызовов дня — ${target}.`,
+    exam: `Первичных баллов за пробник — ${target}.`, season: `За сезон набрано ${target} XP.`,
+  };
+  return conditions[series] ?? fallback;
+}
 export function NewAward({
   award,
   awards,
@@ -177,7 +192,7 @@ export function NewAward({
         <ClubMedal {...art} title={art.resultTitle} />
       </div>
       <h2>{art.resultTitle}</h2>
-      <BopBeat event="award" />
+      <p>{awardCondition(award, art.condition)}</p>
       <Action onPress={close}>Готово</Action>
       <button className="nx-inline" onClick={openCollection}>Открыть коллекцию</button>
     </Sheet>

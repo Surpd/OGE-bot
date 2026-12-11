@@ -15,6 +15,8 @@ from app.math.numbers import (
     POLICY,
     ROOT_BOUNDS_EXAM_VERSION,
     ROOT_BOUNDS_FAMILY,
+    ROOT_INTERVAL_FAMILY,
+    ROOT_INTERVAL_VERSION,
     audit_condition,
     audit_explanation,
     generate,
@@ -24,17 +26,13 @@ from app.math.numbers import (
 )
 from app.math.numbers import LEGACY_GENERATOR_VERSIONS as TEXT_LEGACY_GENERATOR_VERSIONS
 from app.math.oge07_graph import (
-    EXAM_GRAPH_VERSIONS,
     GRAPH_SOURCES,
-    LEGACY_VERSION,
     GraphModel,
     GraphProblem,
     _build_graph_problem,
     audit_graph_explanation,
     audit_graph_problem,
-)
-from app.math.oge07_graph import (
-    GENERATOR_VERSION as GRAPH_GENERATOR_VERSION,
+    supports_graph_version,
 )
 
 
@@ -89,10 +87,13 @@ def validate_task7_snapshot(value: object) -> bool:
             varied_interval = (
                 family == FRAC_INTERVAL_FAMILY and version == FRAC_INTERVAL_EXAM_VERSION
             )
-            if not (practice or bounded_roots or varied_interval) and generator_version not in {
-                TEXT_GENERATOR_VERSION,
-                *TEXT_LEGACY_GENERATOR_VERSIONS,
-            }:
+            closed_roots = family == ROOT_INTERVAL_FAMILY and version == ROOT_INTERVAL_VERSION
+            if (
+                not (practice or bounded_roots or varied_interval or closed_roots)
+                and generator_version not in {
+                    TEXT_GENERATOR_VERSION, *TEXT_LEGACY_GENERATOR_VERSIONS,
+                }
+            ):
                 return False
             expected_problem = generate(family, seed, str(generator_version))
             expected = expected_problem.to_snapshot()
@@ -112,8 +113,7 @@ def validate_task7_snapshot(value: object) -> bool:
         version = snapshot.get("generator_version")
         if not isinstance(version, str):
             return False
-        exam_version = EXAM_GRAPH_VERSIONS.get(family) == version
-        if version not in (GRAPH_GENERATOR_VERSION, LEGACY_VERSION) and not exam_version:
+        if not supports_graph_version(family, version):
             return False
         png_value = snapshot.get("graph_png_base64")
         model_value = snapshot.get("graph_model")
@@ -133,7 +133,7 @@ def validate_task7_snapshot(value: object) -> bool:
             png_sha256=str(snapshot.get("graph_png_sha256", "")),
             hints=tuple(cast(list[str], snapshot.get("hints", []))),
             solution=tuple(cast(list[str], snapshot.get("solution", []))),
-            generator_version=version if exam_version else None,
+            generator_version=version,
         )
         expected_graph = _build_graph_problem(family, seed, png, version)
         expected = expected_graph.to_snapshot()

@@ -21,6 +21,7 @@ type SkillResult = {
   with_hint: number;
   without_hint: number;
   retried: number;
+  independent?: number;
 };
 
 export type ServerSolveItem = {
@@ -48,6 +49,8 @@ export type ServerSolveItem = {
   choices?: string[];
   attempts: number;
   hints_used: number;
+  milestone?: string | null;
+  previous_independent?: boolean;
   has_hint?: boolean;
   hint?: string;
   display_hint?: string;
@@ -82,6 +85,7 @@ export type ServerSolveSession = {
     independent: number;
     xp: number;
     xp_pending?: boolean;
+    xp_reasons?: ("mode" | "daily_limit" | "repeat" | "no_solution")[];
     game_pending?: boolean;
     award_ids?: string[];
     exam_score?: number;
@@ -409,7 +413,7 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
       {!scored && item.attempts === 1 && !terminal && !written && (
         <div className="ln-solve-reaction">
           <p className="ln-feedback" role="status">Пока неверно. Осталась одна попытка.</p>
-          <div className="ln-solve-pose"><BopBeat event="difficulty" /></div>
+          <div className="ln-solve-pose"><BopBeat event="difficulty" sequence={session.position} /></div>
         </div>
       )}
       {terminal && (
@@ -417,8 +421,12 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
           <p className={item.outcome === "failed" ? "ln-verdict ln-wrong" : "ln-verdict ln-correct"} role="status">
             {item.outcome === "submitted" ? "Ответ сохранён" : item.outcome === "solved" ? "Верно" : item.outcome === "failed" ? "Попытки закончились" : item.outcome === "solution_viewed" ? "Открыт разбор" : "Пропущено"}
           </p>
-          {!scored && item.outcome !== "skipped" && (
-            <div className="ln-solve-pose"><BopBeat event={item.outcome === "solved" ? item.attempts > 1 ? "repair" : "correct" : "review"} /></div>
+          {!scored && item.outcome !== "skipped" && (item.outcome !== "solved" || item.milestone
+            || item.hints_used > 0 || item.attempts > 1 || session.position % 3 !== 0) && (
+            <div className="ln-solve-pose"><BopBeat sequence={session.position} event={item.outcome !== "solved" ? "review"
+              : item.milestone === "gap_closed" ? "recovery" : item.milestone === "skill_confirmed" ? "mastery"
+              : item.hints_used > 0 ? "assisted" : item.attempts > 1 ? "repair"
+              : item.previous_independent ? "streak" : "correct"} /></div>
           )}
         </div>
       )}
@@ -581,9 +589,7 @@ function SkillSeries({ path, target }: { path: number[]; target: number }) {
         </span>
         <span>Серия {count} из {target}</span>
       </div>
-      {(retained > 0 || count > 0) && (
-        <small>{retained > 0 && `${retained} раньше`}{retained > 0 && count > retained && " · "}{count > retained && `${count - retained} за тренировку`}</small>
-      )}
+      <small>В начале {Math.min(path[0], target)} → в конце {count}</small>
       {interruption && <small>{interruption} · до сброса {Math.min(lastLost, target)} из {target}</small>}
     </div>
   );
@@ -617,6 +623,7 @@ function SkillProgress({ skill }: { skill: SkillResult }) {
       {sequences.map((path, index) => (
         <SkillSeries key={index} path={path} target={skill.target} />
       ))}
+      {skill.independent != null && skill.independent > 0 && <small>Самостоятельно — {skill.independent}</small>}
       {skill.with_hint > 0 && <small>Решено с подсказкой — {skill.with_hint}</small>}
       {skill.retried > 0 && <small>Решено со второй попытки — {skill.retried} · в серию не входит</small>}
     </li>
@@ -676,7 +683,7 @@ export function ServerSolve(props: ServerSolveProps) {
                 </>
               )}
             </div>
-            <div className="ln-result-pose"><BopBeat event={masteryCount > 0 ? "mastery" : strong ? "strong" : "finish"} /></div>
+            <div className="ln-result-pose"><BopBeat sequence={parseInt(session.id.slice(-4), 16) || 0} event={masteryCount > 0 ? "mastery" : strong ? "strong" : "finish"} /></div>
           </div>
           {!hasWrittenResult && (
             <div className="ln-result-stats ln-server-result-stats">
@@ -684,6 +691,10 @@ export function ServerSolve(props: ServerSolveProps) {
               {!scoredResult && <div aria-live="polite">
                 <strong>{result.xp_pending ? "…" : "+" + result.xp}</strong>
                 <small>{result.xp_pending ? "XP начисляются" : "Получено XP"}</small>
+                {!result.xp_pending && result.xp === 0 && result.xp_reasons?.map((reason) => <small key={reason}>{{
+                  mode: "В этом режиме XP не начисляется", daily_limit: "Достигнут дневной лимит XP",
+                  repeat: "Вариант уже учтён для XP", no_solution: "Нет верных решений",
+                }[reason]}</small>)}
               </div>}
             </div>
           )}
@@ -704,7 +715,7 @@ export function ServerSolve(props: ServerSolveProps) {
         <details key={session.id} className="ln-server-result-details">
           <summary><ChevronRight size={17} aria-hidden="true" /> Подробности тренировки</summary>
           {!scoredResult && (details.length > 0 || legacyChanges.length > 0) && (
-            <ul className="ln-skill-changes" aria-label="Изменения по типам">
+            <ul className="ln-skill-changes" aria-label="Изменения по навыкам">
               {details.map((skill) => <SkillProgress key={skill.family_id} skill={skill} />)}
               {legacyChanges.map((change) => (
                 <li key={change.family_id}>

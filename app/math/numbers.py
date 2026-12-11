@@ -17,9 +17,11 @@ GENERATOR_VERSION = "0.4.0"
 FRAC_INTERVAL_PRACTICE_VERSION = "0.5.0"
 ROOT_BOUNDS_EXAM_VERSION = "0.6.0"
 FRAC_INTERVAL_EXAM_VERSION = "0.7.0"
+ROOT_INTERVAL_VERSION = "0.8.0"
 ROOT_BOUNDS_FAMILY = "OGE07-C02"
 _ROOT_BOUNDS_RADICANDS = tuple(n for n in range(5, 400) if math.isqrt(n) ** 2 != n)
 FRAC_INTERVAL_FAMILY = "OGE07-C04"
+ROOT_INTERVAL_FAMILY = "OGE07-C03"
 LEGACY_GENERATOR_VERSIONS = frozenset({"0.3.0"})
 # Keep numeric parameters stable for this explanation-only revision.
 _PARAMETER_STREAM_VERSION = "0.2.0"
@@ -318,7 +320,10 @@ def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSI
             raise RuntimeError("Rendered fraction interval practice failed its audit")
         return problem
     if (
-        generator_version not in {GENERATOR_VERSION, *LEGACY_GENERATOR_VERSIONS}
+        (
+            generator_version not in {GENERATOR_VERSION, *LEGACY_GENERATOR_VERSIONS}
+            and (family_id, generator_version) != (ROOT_INTERVAL_FAMILY, ROOT_INTERVAL_VERSION)
+        )
         or family_id not in FAMILIES
     ):
         raise ValueError("Unsupported OGE07 family or generator version")
@@ -451,6 +456,7 @@ def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSI
         rng.shuffle(vals)
         idx = vals.index(target)
         opts = [f"√{n}" for n in vals]
+        relation = "≤" if generator_version == ROOT_INTERVAL_VERSION else "<"
         return _build(
             family_id,
             seed,
@@ -459,10 +465,11 @@ def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSI
             idx,
             (
                 "Для неотрицательного √n сравните подкоренное выражение с квадратами концов.",
-                f"{a * a} < n < {b * b}.",
+                f"{a * a} {relation} n {relation} {b * b}.",
             ),
             (
-                f"Только подкоренное выражение {target} удовлетворяет {a * a} < n < {b * b}.",
+                f"Только подкоренное выражение {target} удовлетворяет "
+                f"{a * a} {relation} n {relation} {b * b}.",
                 f"Ответ: √{target}.",
             ),
             generator_version,
@@ -572,6 +579,7 @@ def audit_condition(
             and not bounded_roots
             and not varied_closed
             and generator_version not in {GENERATOR_VERSION, *LEGACY_GENERATOR_VERSIONS}
+            and (family, generator_version) != (ROOT_INTERVAL_FAMILY, ROOT_INTERVAL_VERSION)
         )
         or len(options) != 4
         or answer not in range(1, 5)
@@ -646,7 +654,7 @@ def audit_condition(
             if any(v is None for v in values):
                 return False
             radicands = [int(v[1]) for v in values if v is not None]
-            if generator_version in LEGACY_GENERATOR_VERSIONS:
+            if generator_version in {*LEGACY_GENERATOR_VERSIONS, ROOT_INTERVAL_VERSION}:
                 truths = [lo_c03 * lo_c03 <= n <= hi_c03 * hi_c03 for n in radicands]
             else:
                 correct_radicand = radicands[answer - 1]
@@ -855,8 +863,10 @@ def audit_explanation(problem: Problem) -> bool:
             if not match:
                 return False
             lower, upper = map(int, match.groups())
-            legacy = problem.generator_version in LEGACY_GENERATOR_VERSIONS
-            relation = "≤" if legacy else "<"
+            closed = problem.generator_version in {
+                *LEGACY_GENERATOR_VERSIONS, ROOT_INTERVAL_VERSION,
+            }
+            relation = "≤" if closed else "<"
             hint = re.fullmatch(rf"(\d+) {relation} n {relation} (\d+)\.", problem.hints[1])
             solution = re.fullmatch(
                 rf"Только подкоренное выражение (\d+) удовлетворяет "
@@ -873,10 +883,10 @@ def audit_explanation(problem: Problem) -> bool:
                 == (int(solution[1]), lower * lower, upper * upper)
                 and (
                     lower * lower <= int(solution[1]) <= upper * upper
-                    if legacy
+                    if closed
                     else lower * lower < int(solution[1]) < upper * upper
                 )
-                and (legacy or math.isqrt(int(answer[1])) ** 2 != int(answer[1]))
+                and (closed or math.isqrt(int(answer[1])) ** 2 != int(answer[1]))
                 and answer[1] == solution[1]
                 and problem.options[problem.correct_option_index - 1] == f"√{answer[1]}"
             )

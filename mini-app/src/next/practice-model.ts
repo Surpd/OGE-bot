@@ -66,6 +66,7 @@ export interface LivePractice {
   progress: {
     families: Record<string, PracticeEvidence>;
     skills?: Record<string, PracticeEvidence>;
+    types?: Record<string, { answered_tasks: number; correct: number }>;
     written?: Record<string, WrittenPracticeEvidence>;
   };
   recommendedNode?: string;
@@ -251,6 +252,30 @@ export function evidenceFor(progress: LivePractice["progress"], id: string) {
   return progress.skills?.[id] ?? progress.families[id];
 }
 
+export function typeResultLabel(progress: LivePractice["progress"], typeId: string): string {
+  const stats = progress.types?.[typeId];
+  return stats?.answered_tasks
+    ? `Решено верно ${stats.correct} из ${stats.answered_tasks}`
+    : "Ещё нет ответов";
+}
+
+export function masterySummary(progress: LivePractice["progress"], ids: string[]) {
+  const unique = [...new Set(ids)];
+  const confirmed = unique.filter((id) => evidenceFor(progress, id)?.stage === "confirmed").length;
+  const started = unique.some((id) => {
+    const row = evidenceFor(progress, id);
+    return !!row && (row.attempts > 0 || row.stage !== "unchecked");
+  });
+  return { confirmed, total: unique.length, started };
+}
+
+export function masteryIds(node: PracticeNode, topicId?: string): string[] {
+  return node.topics
+    ? node.topics.filter(({ id }) => !topicId || id === topicId)
+      .flatMap(({ skills }) => skills.map(({ id }) => id))
+    : node.families.filter(({ available }) => available).map(({ id }) => id);
+}
+
 export function summarizeNode(
   node: PracticeNode,
   progress: LivePractice["progress"],
@@ -265,18 +290,12 @@ export function summarizeNode(
       label: total ? `${written?.first_full ?? 0}/${total} на 2 балла` : "Письменное решение",
     };
   }
-  const completed = eligible.filter(({ id }) => evidenceFor(progress, id)?.stage === "confirmed").length;
-  const started = eligible.some(({ id }) => {
-    const row = evidenceFor(progress, id);
-    return !!row && (row.attempts > 0 || row.stage !== "unchecked");
-  });
+  const { confirmed: completed, total, started } = masterySummary(progress, masteryIds(node));
   return {
-    status: completed === eligible.length ? "mastered" : started ? "in-progress" : "unstarted",
-    label: node.topics
-      ? `Закреплено ${completed} из ${eligible.length} навыков`
-      : `${completed}/${eligible.length} типов закреплено`,
+    status: total && completed === total ? "mastered" : started ? "in-progress" : "unstarted",
+    label: `Закреплено ${completed} из ${total} навыков`,
     completed,
-    total: eligible.length,
+    total,
   };
 }
 

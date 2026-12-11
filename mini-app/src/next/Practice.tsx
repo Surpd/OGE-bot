@@ -8,7 +8,8 @@ import { companionEntry } from "./api";
 import { Sheet } from "./controls";
 import type { Launch, NextScreen } from "./model";
 import {
-  evidenceFor, findNodes, launchPersonalPractice, nodeChildren, practiceContext, practiceHash,
+  evidenceFor, findNodes, launchPersonalPractice, masteryIds, masterySummary,
+  nodeChildren, practiceContext, practiceHash, typeResultLabel,
   practiceNodes, previewCards, previewMistakes, previewMixed, projectPreview,
   storyIcons, summarizeNode, territories,
   type LivePractice, type PracticeFamily, type PracticeNode, type PracticeRequest,
@@ -182,29 +183,29 @@ function detailLabel(family: PracticeFamily, node: PracticeNode | undefined, liv
       .filter(Boolean).join(" · ") || "Нет оценённых работ";
   }
   if (unavailable) return unavailable;
+  if (family.mathType) return typeResultLabel(progress, family.id);
   const status = evidence ? evidenceLabels[evidence.stage] ?? "В работе" : "Нет данных";
   return evidence?.practice ? `${status} · ${evidence.practice}/${evidence.target} подряд` : status;
 }
 
-function TopicChoice({ title, members, progress, selected, written, onSelect }: {
+function TopicChoice({ title, skills, progress, selected, written, onSelect }: {
   title: string;
-  members: PracticeFamily[];
+  skills: string[];
   progress: LivePractice["progress"];
   selected: boolean;
   written?: string;
   onSelect: () => void;
 }) {
   const writtenProgress = written ? progress.written?.[written] : undefined;
-  const total = written ? writtenProgress?.first_graded ?? 0 : members.length;
-  const completed = written
-    ? writtenProgress?.first_full ?? 0
-    : members.filter(({ id }) => evidenceFor(progress, id)?.stage === "confirmed").length;
+  const mastery = masterySummary(progress, skills);
+  const total = written ? writtenProgress?.first_graded ?? 0 : mastery.total;
+  const completed = written ? writtenProgress?.first_full ?? 0 : mastery.confirmed;
   return <button className="pp-topic-choice" type="button" aria-pressed={selected} onClick={onSelect}>
     <span className="pp-topic-mark" aria-hidden="true"><Check size={15} /></span>
     <strong>{title}</strong>
     <span className="pp-topic-progress" role="img" aria-label={written
       ? `${completed} из ${total} первых работ на 2 балла`
-      : `Закреплено ${completed} из ${total}`}>
+      : `Закреплено ${completed} из ${total} навыков`}>
       <span className="pp-topic-meter"><i style={{ width: total ? `${100 * completed / total}%` : 0 }} /></span>
       <span aria-hidden="true">{completed}/{total}</span>
     </span>
@@ -442,7 +443,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
           <span>{entry.number ? "№" + entry.number : "№1–5"}</span><strong>{entry.title}</strong><ChevronRight size={18}/>
         </button>) : <p role="status">Таких тем нет. Попробуй другой запрос.</p>}
       </section> : <>
-        <p className="pp-map-legend"><span>{live?.catalog.numbers.some((entry) => entry.topics) ? "Закреплено навыков" : "Закреплено / всего типов"}</span><span className="pp-legend-branch">Персональная</span></p>
+        <p className="pp-map-legend"><span>Закреплено навыков</span><span className="pp-legend-branch">Персональная</span></p>
         <div className="pp-map">
           {territories.map((territory) => <MapTerritory key={territory.id} territory={territory} nodes={nodeChildren(nodes, territory)} progress={progress} open={(id) => changeContext({ view, selected: id })} recommend={recommendedNode} personal={personal} resumePersonal={resumePersonal} busy={busy} live={!!live} />)}
         </div>
@@ -496,7 +497,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
           </label>}
           {!custom && !compositionOpen && !!shownFamilies.length && <div className="pp-topic-list" role="group" aria-label="Учебные темы">
             <TopicChoice title={node?.number ? "Весь номер" : "Весь сюжет"}
-              members={shownFamilies} progress={progress} selected={draft.selected === null}
+              skills={detail ? masteryIds(detail) : []} progress={progress} selected={draft.selected === null}
               written={node && (node.number ?? 0) >= 20 ? node.id : undefined}
               onSelect={() => changeDraft({ ...draft, selected: null })} />
             {topicGroups.map(({ id, title, families }) => {
@@ -504,7 +505,8 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
               if (!members.length) return null;
               const selectedTopic = draft.selected !== null && checked.length === members.length &&
                 members.every(({ id: memberId }) => checkedSet.has(memberId));
-              return <TopicChoice key={id} title={title} members={members} progress={progress} selected={selectedTopic}
+              return <TopicChoice key={id} title={title} skills={detail?.topics
+                  ? masteryIds(detail, id) : members.map(({ id }) => id)} progress={progress} selected={selectedTopic}
                 onSelect={() => changeDraft({ ...draft, selected: members.map(({ id: memberId }) => memberId) })} />;
             })}
           </div>}

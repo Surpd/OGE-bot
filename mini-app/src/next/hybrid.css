@@ -967,3 +967,8 @@
   .nx-screen-home .hybrid-season { grid-column: auto; }
   .nx-screen-home .hybrid-row-club > .hybrid-league:last-child { grid-column: span 2; }
 }
+
+.hybrid-goal { position: relative; }
+.hybrid-goal-edit { background: transparent; padding: 0; border: 0; font: inherit; color: inherit; text-align: inherit; }
+.hybrid-goal-edit::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
+.hybrid-goal-total { grid-column: 1 / -1; }
