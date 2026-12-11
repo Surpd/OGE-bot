@@ -252,6 +252,13 @@ def generate(
         source = ("356089", "356079", "356099")[p[2]]
     if n == 16 and len(p) == 3:
         source = "FIPI-2026-DEMO-15" if p[2] == 1 else "FIPI-2027-TRAINER-15-196"
+    if n == 17 and p[3:] == (1,):
+        source = "A915AF"
+    fingerprint_key = [family_id, content_key(n, p)]
+    if n == 13 and p[3:] == (1,):
+        # Same mathematical condition as the existing F12 task with relabelled vertices.
+        source = "341524"
+        fingerprint_key = ["OGE15-F12", (p[2] // 4,)]
     snapshot = {
         "problem_id": str(uuid5(NAMESPACE_URL, f"{family_id}:{seed}:{generator_version}")),
         "family_id": family_id,
@@ -267,7 +274,7 @@ def generate(
         "answer_policy_version": POLICY.version,
         "attempt_index": 0,
         "fingerprint": hashlib.sha256(
-            json.dumps([family_id, content_key(n, p)]).encode()
+            json.dumps(fingerprint_key).encode()
         ).hexdigest(),
         "provenance": {
             "task_id": source,

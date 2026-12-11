@@ -201,9 +201,37 @@ EXAM_SUBTRACTION_SPEC = replace(
         required_decimal_places=None, sign="any",
     ),
 )
+VARIED_ARITHMETIC_SPECS = {
+    family: replace(
+        SPEC_BY_ID[family],
+        policy=replace(
+            SPEC_BY_ID[family].policy,
+            version="3",
+            max_decimal_places=2,
+            required_decimal_places=None,
+            sign="any" if family.endswith("SUB") else "positive",
+        ),
+        manual_limits=(
+            _manual(2500, 100, 100, 200, 6)
+            if "DEC-" in family or "MIXED-MINUS" in family
+            else SPEC_BY_ID[family].manual_limits
+        ),
+    )
+    for family in (
+        "OGE06-F001-ADD",
+        "OGE06-F001-SUB",
+        "OGE06-F002-MUL",
+        "OGE06-F002-DIV",
+        "OGE06-F004-DEC-ADD",
+        "OGE06-F004-DEC-SUB",
+        "OGE06-F004-DEC-MUL",
+        "OGE06-F004-DEC-DIV",
+        "OGE06-F006-MIXED-MINUS-DECIMAL",
+    )
+}
 ANSWER_POLICY_BY_SNAPSHOT = {
     (spec.family_id, spec.policy.policy_id, spec.policy.version): spec.policy
-    for spec in (*SPEC_BY_ID.values(), EXAM_SUBTRACTION_SPEC)
+    for spec in (*SPEC_BY_ID.values(), EXAM_SUBTRACTION_SPEC, *VARIED_ARITHMETIC_SPECS.values())
 }
 SELECTION_WEIGHT_TOTAL = sum(spec.selection_weight for spec in GENERATOR_SPECS)
 

@@ -54,8 +54,8 @@ const shortDate = new Intl.DateTimeFormat("ru-RU", {
 const plurals = new Intl.PluralRules("ru-RU");
 const taskForms: Record<string, string> = { one: "задание", few: "задания" };
 const masteryForms: Record<string, string> = {
-  one: "тип закреплён",
-  few: "типа закреплено",
+  one: "навык закреплён",
+  few: "навыка закреплено",
 };
 
 function taskCount(count: number) {
@@ -272,7 +272,7 @@ export default function HomeArt({
               {mastery.confirmed}
             </motion.strong>{" "}
             {masteryForms[plurals.select(mastery.confirmed)] ??
-              "типов закреплено"}
+              "навыков закреплено"}
           </span>
           <small className="home-art-progress-note">
             {mastery.delta > 0 ? "+" : ""}

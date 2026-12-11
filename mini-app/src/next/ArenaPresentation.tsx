@@ -1,3 +1,4 @@
+import { describeAward } from "./live-award-model";
 import type { LiveAward } from "./api";
 import type { ReactNode } from "react";
 import { ProductIcon, type ProductIconName } from "./icons";
@@ -51,7 +52,7 @@ export function ChallengeTrack({ title, period, progress, target, icon, reward }
     <div><p>{period}</p><h3>{title}</h3></div>
     <strong>{progress}<small>/{target}</small></strong>
     <MetricRail progress={progress} target={target} label={title} />
-    <span className="sport-status">{complete ? "Выполнено" : "В процессе"}{reward && (reward.earned ? " · Награда получена" : " · Награда за выполнение")}</span>
+    <span className="sport-status">{complete ? "Выполнено" : "В процессе"}{reward && ` · ${reward.earned ? "Получено" : "Награда"} «${describeAward(reward, [reward]).resultTitle}»`}</span>
   </article>;
 }
 

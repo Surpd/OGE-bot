@@ -47,7 +47,11 @@ def exact_answer_contract(n: int, p: tuple[int, ...], result: Fraction) -> None:
             else p[1:] == () and result == 4 * a
         )
     elif n == 13:
-        valid = result * a * a == p[2] * b * b
+        valid = (
+            a == 2 * b and result == p[2]
+            if p[3:] == (1,)
+            else result * a * a == p[2] * b * b
+        )
     elif n == 14:
         valid = result**2 == (b * b if len(p) > 2 and p[2] == 1 else a * a + b * b)
     elif n == 15:
@@ -109,6 +113,44 @@ def audit_bank_condition(n: int, p: tuple[int, ...], condition: str) -> Fraction
         if match is None or tuple(map(int, match.groups())) != (2 * p[0], p[1]):
             raise ValueError("Visible median task differs from the model")
         return Fraction(int(match[1]), 2)
+    if n == 13:
+        if p[3:] == (1,):
+            match = re.fullmatch(
+                r"В треугольнике ABC отрезок MN — средняя линия, параллельная AC\. "
+                r"Площадь треугольника MBN равна (\d+)\. Найдите площадь треугольника ABC\.",
+                condition,
+            )
+            if match is None or 4 * int(match[1]) != p[2]:
+                raise ValueError("Visible similarity task differs from the model")
+            return Fraction(4 * int(match[1]))
+        match = re.fullmatch(
+            r"Прямая, параллельная стороне AC треугольника ABC, пересекает AB и "
+            r"BC в точках M и N\. AC = (\d+), MN = (\d+)\. Площадь ABC равна (\d+)\. "
+            r"Найдите площадь MBN\.",
+            condition,
+        )
+        if match is None or tuple(map(int, match.groups())) != p:
+            raise ValueError("Visible similarity task differs from the model")
+        return int(match[3]) * Fraction(int(match[2]), int(match[1])) ** 2
+    if n == 17:
+        if p[3:] == (1,):
+            match = re.fullmatch(
+                r"В треугольнике ABC угол C равен 90°, tg B = (\d+/\d+), BC = (\d+)\. Найдите AC\.",
+                condition,
+            )
+            if match is None or int(match[2]) != p[0] or Fraction(match[1]) != Fraction(p[1], p[2]):
+                raise ValueError("Visible tangent task differs from the model")
+            return int(match[2]) * Fraction(match[1])
+        match = re.fullmatch(
+            r"В треугольнике ABC угол C равен 90°, AC = (\d+), "
+            r"tg A = (\d+(?:,\d+)?)\. Найдите BC\.",
+            condition,
+        )
+        if match is None or int(match[1]) != p[0] or (
+            Fraction(match[2].replace(",", ".")) != Fraction(p[1], p[2])
+        ):
+            raise ValueError("Visible tangent task differs from the model")
+        return int(match[1]) * Fraction(match[2].replace(",", "."))
     if p[2:] in {(1,), (2,)}:
         match = re.fullmatch(
             r"В треугольнике ABC угол C равен 90°, (sin|cos) B = (\d+/\d+), AB = (\d+)\. "
@@ -252,7 +294,10 @@ def validate(n: int, p: tuple[int, ...], scene: dict[str, Any], result: Fraction
         close(ac, p[0])
         close(length(pts["M"], pts["N"]), p[1])
         close(area, p[2])
-        computed = abs(cross(sub(pts["M"], b), sub(pts["N"], b))) / 2
+        small_area = abs(cross(sub(pts["M"], b), sub(pts["N"], b))) / 2
+        if p[3:] == (1,):
+            close(small_area * 4, area)
+        computed = area if p[3:] == (1,) else small_area
     elif n in (14, 15, 16, 17, 18, 19):
         close(dot(sub(a, c), sub(b, c)), 0)
         close(ab * ab, ac * ac + bc * bc)
@@ -273,9 +318,9 @@ def validate(n: int, p: tuple[int, ...], scene: dict[str, Any], result: Fraction
                 close(ab, p[0])
             computed = leg if len(p) == 3 else ab
         elif n == 17:
-            close(ac, p[0])
-            close(bc / ac, Fraction(p[1], p[2]))
-            computed = bc
+            given, computed = (bc, ac) if p[3:] == (1,) else (ac, bc)
+            close(given, p[0])
+            close(computed / given, Fraction(p[1], p[2]))
         elif n == 18:
             close(aa, p[0])
             computed = bb

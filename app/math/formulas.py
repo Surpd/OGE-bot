@@ -21,6 +21,7 @@ R005_EXAM_VERSION = "oge12-quadrilateral-targets-1"
 R002_EXAM_VERSION = "oge12-decimal-radius-1"
 R004_EXAM_VERSION = "oge12-temperature-exact-1"
 R005_BANK_VERSION = "oge12-quadrilateral-targets-2"
+R005_QUADRILATERAL_VERSION = "oge12-quadrilateral-targets-3"
 R014_EXAM_VERSION = "oge12-well-tariffs-2"
 _CELSIUS_FORMULA = "C = 5·(F − 32)/9"
 _WELL_TARIFFS = ((6000, 4100), (6500, 4000))
@@ -1002,7 +1003,7 @@ def validate_rendered_problem(problem: FormulaProblem) -> bool:
         return False
     if problem.family_id == R005 and "sin_alpha" in values:
         expected_target = "d2" if "d1" in values else "d1"
-        allowed = {R005_BANK_VERSION}
+        allowed = {R005_BANK_VERSION, R005_QUADRILATERAL_VERSION}
         if expected_target == "d2":
             allowed.add(R005_EXAM_VERSION)
         if problem.generator_version not in allowed:
@@ -1077,7 +1078,9 @@ def _sample_celsius(rng: random.Random) -> Sample:
     )
 
 
-def _sample_quadrilateral(rng: random.Random, *, expanded: bool = False) -> Sample:
+def _sample_quadrilateral(
+    rng: random.Random, *, expanded: bool = False, fractional_divisor: bool = False,
+) -> Sample:
     if rng.randrange(2):
         return _sample(R005, rng)
 
@@ -1090,6 +1093,10 @@ def _sample_quadrilateral(rng: random.Random, *, expanded: bool = False) -> Samp
         sine = rng.choice((sine, Fraction(2, 5), Fraction(3, 5), Fraction(5, 8), Fraction(5, 7)))
         if sine.numerator > 1:
             known = Fraction(sine.denominator * rng.choice((1, 2)))
+    if fractional_divisor and not target_is_d1 and rng.randrange(2):
+        sine = rng.choice((Fraction(3, 7), Fraction(2, 5), Fraction(3, 11)))
+        known = Fraction(rng.choice((4, 6, 8, 12)))
+        unknown = Fraction(sine.denominator * rng.choice((1, 2)))
     target, given = ("d₁", "d₂") if target_is_d1 else ("d₂", "d₁")
     target_key, given_key = ("d1", "d2") if target_is_d1 else ("d2", "d1")
     area = known * unknown * sine / 2
@@ -1125,7 +1132,7 @@ def generate(
     allowed = {
         R002: (R002_EXAM_VERSION,),
         R004: (R004_EXAM_VERSION,),
-        R005: (R005_EXAM_VERSION, R005_BANK_VERSION),
+        R005: (R005_EXAM_VERSION, R005_BANK_VERSION, R005_QUADRILATERAL_VERSION),
         R010: (R010_PRACTICE_VERSION,),
         R014: (WELL_VERSION, R014_EXAM_VERSION),
     }
@@ -1140,6 +1147,9 @@ def generate(
         R004_EXAM_VERSION: _sample_celsius,
         R005_EXAM_VERSION: _sample_quadrilateral,
         R005_BANK_VERSION: lambda rng: _sample_quadrilateral(rng, expanded=True),
+        R005_QUADRILATERAL_VERSION: lambda rng: _sample_quadrilateral(
+            rng, expanded=True, fractional_divisor=True,
+        ),
         R014_EXAM_VERSION: lambda rng: _sample(
             R014, rng, well_rings=rng.choice(WELL_RING_COUNTS),
             well_tariff=rng.choice(_WELL_TARIFFS),
@@ -1183,8 +1193,10 @@ def generate(
             reference_ids = ()
         elif family_id == R005 and target == "d2":
             reference_ids = ("341054",)
-            if generator_version == R005_BANK_VERSION:
+            if generator_version in (R005_BANK_VERSION, R005_QUADRILATERAL_VERSION):
                 reference_ids += ("100ballnik-oge2027-12-100",)
+            if generator_version == R005_QUADRILATERAL_VERSION:
+                reference_ids += ("FIPI-2AFEF1",)
         elif family_id == R005 and target == "d1":
             reference_ids = ("100ballnik-oge2027-12-099",)
         elif generator_version == R002_EXAM_VERSION:

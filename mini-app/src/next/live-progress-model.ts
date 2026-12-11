@@ -54,7 +54,7 @@ export function formatHistoryOutcome(entry: HistoryEntry) {
   }
   return ({
     issued: "Выдано", failed: "Неверно", skipped: "Пропущено",
-    solution_viewed: "Открыт разбор", pending: "Ожидает проверки",
+    solution_viewed: "Открыт разбор", pending: "Ожидает проверки", submitted: "Ответ принят",
   } as Record<string, string>)[entry.outcome] ?? "Результат не указан";
 }
 

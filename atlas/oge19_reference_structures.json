@@ -1,11 +1,80 @@
 {
-  "question_sources": {"find_true": "FIPI demonstrations 2025, 2026 and 2027, question 19", "find_false": "training extension", "individual_statements": "app/math/oge19_bank.json"},
+  "question_sources": {
+    "find_true": {
+      "one_true": {
+        "source": "ФИПИ, утверждённая демоверсия ОГЭ 2027, №19, ответ 1",
+        "url": "https://doc.fipi.ru/oge/demoversii-specifikacii-kodifikatory/2027/ma_9_2027.zip"
+      },
+      "two_true": {
+        "source": "ФИПИ, Навигатор подготовки к ОГЭ 2026 по математике, стр. 9, верны 1 и 3",
+        "url": "https://doc.fipi.ru/navigator-podgotovki/navigator-oge/MR_matematika_oge_2026.pdf#page=9"
+      },
+      "scope": "Официальные примеры подтверждают обе формы; их доля в реальных КИМ 2027 не установлена."
+    },
+    "find_false": "training extension",
+    "individual_statements": "app/math/oge19_bank.json"
+  },
+  "practice_version": "oge19-triples-8",
+  "practice_rules": {
+    "size": 3,
+    "correct_counts": [
+      1,
+      2
+    ],
+    "question_kind": "find_true",
+    "recent_atomic_window": 30,
+    "exclude_equivalent_triples": true,
+    "source_matrix": "specs/research/oge19/SOURCE_MATRIX.json"
+  },
   "families": [
-    {"family_id": "OGE19-MIXED", "exam_number": 19, "name": "Все темы", "status": "public_enabled", "sources": []},
-    {"family_id": "OGE19-TRIANGLES", "exam_number": 19, "name": "Треугольники", "status": "public_enabled", "sources": []},
-    {"family_id": "OGE19-QUADRILATERALS", "exam_number": 19, "name": "Четырёхугольники", "status": "public_enabled", "sources": []},
-    {"family_id": "OGE19-CIRCLES", "exam_number": 19, "name": "Окружности", "status": "public_enabled", "sources": []},
-    {"family_id": "OGE19-LINES-ANGLES", "exam_number": 19, "name": "Прямые и углы", "status": "public_enabled", "sources": []},
-    {"family_id": "OGE19-AREAS-METRICS", "exam_number": 19, "name": "Площади и метрические свойства", "status": "public_enabled", "sources": []}
-  ]
+    {
+      "family_id": "OGE19-MIXED",
+      "exam_number": 19,
+      "name": "Все темы",
+      "status": "public_enabled",
+      "sources": []
+    },
+    {
+      "family_id": "OGE19-TRIANGLES",
+      "exam_number": 19,
+      "name": "Треугольники",
+      "status": "public_enabled",
+      "sources": []
+    },
+    {
+      "family_id": "OGE19-QUADRILATERALS",
+      "exam_number": 19,
+      "name": "Четырёхугольники",
+      "status": "public_enabled",
+      "sources": []
+    },
+    {
+      "family_id": "OGE19-CIRCLES",
+      "exam_number": 19,
+      "name": "Окружности",
+      "status": "public_enabled",
+      "sources": []
+    },
+    {
+      "family_id": "OGE19-LINES-ANGLES",
+      "exam_number": 19,
+      "name": "Прямые и углы",
+      "status": "public_enabled",
+      "sources": []
+    },
+    {
+      "family_id": "OGE19-AREAS-METRICS",
+      "exam_number": 19,
+      "name": "Площади и метрические свойства",
+      "status": "public_enabled",
+      "sources": []
+    }
+  ],
+  "statement_bank_version": "oge19-claims-8",
+  "reviewed_explanations": {
+    "OGE19-A051": "Три конкретных направления опровергают ограничение двумя прямыми.",
+    "OGE19-A068": "Равенство треугольников по трём сторонам.",
+    "OGE19-A104": "Проверка положения центра относительно всех трёх сторон по дугам острых углов.",
+    "OGE19-A148": "Контрпример с одной заданной окружностью и координатами концов хорды."
+  }
 }

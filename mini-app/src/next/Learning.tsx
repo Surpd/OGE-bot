@@ -626,7 +626,7 @@ export function Result({
                 <span>{before === after
                   ? "Первая попытка"
                   : `Серия ${before}/${target} → ${after}/${target}`}</span>
-                {after === target && <small className="ln-mastered">Тип закреплён</small>}
+                {after === target && <small className="ln-mastered">Навык закреплён</small>}
               </li>
             ))}
           </ul>

@@ -167,8 +167,9 @@ def test_atlas_schema_minimum_backlog_and_source_evidence():
     atlas = json.loads(Path("atlas/oge17_reference_structures.json").read_text())
     schema = json.loads(Path("specs/family.schema.json").read_text())
     assert len(atlas["families"]) == len(FAMILIES)
-    assert len(atlas["backlog"]) == 27 - len(FAMILIES)
-    ids = [f["family_id"] for f in atlas["families"] + atlas["backlog"]]
+    assert len(atlas["backlog"]) == 27 - len(FAMILIES) - len(atlas["scoped_families"])
+    records = atlas["families"] + atlas["scoped_families"] + atlas["backlog"]
+    ids = [f["family_id"] for f in records]
     assert len(set(ids)) == 27
     for family in atlas["families"]:
         assert set(schema["required"]) <= family.keys()

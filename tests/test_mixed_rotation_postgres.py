@@ -266,12 +266,23 @@ async def test_mixed_dispatch_retries_same_number_and_emits_real_payloads(bank_p
 
 
 @pytest.mark.parametrize("mode", ["personal", "mixed", "number"])
-async def test_confirmed_bank_version_is_issued_and_resumed_in_bot(bank_pool, monkeypatch, mode):
-    from app.math.equations import EQUATION_EXAM_VERSION
+@pytest.mark.parametrize("position", [9, 18])
+async def test_confirmed_bank_version_is_issued_and_resumed_in_bot(
+    bank_pool, monkeypatch, mode, position,
+):
+    from app.adaptive.content_types import types_for_number
+    from app.math.equations import EQUATION_VARIATION_VERSION
+    from app.math.oge18 import GRID_EXAM_VERSION, GRID_REVIEW_VERSION
+
+    stock = {9: {"OGE09-L1": 9}, 18: {"OGE18-D06": 18}}[position]
+    versions = (
+        {"OGE09-L1": EQUATION_VARIATION_VERSION}
+        if position == 9 else {"OGE18-D06": GRID_REVIEW_VERSION, "OGE18-H02": GRID_EXAM_VERSION}
+    )
 
     monkeypatch.setenv("OGE_ADAPTIVE_ENABLED", "true")
     get_settings.cache_clear()
-    monkeypatch.setattr(adaptive, "catalog", lambda: {"OGE09-L1": 9})
+    monkeypatch.setattr(adaptive, "catalog", lambda: stock)
     repository = PostgresRepository(bank_pool)
     learner = User(id=1, is_bot=False, first_name="Иван")
     transport = MixedCaptureSession(f"bank-{mode}")
@@ -281,16 +292,25 @@ async def test_confirmed_bank_version_is_issued_and_resumed_in_bot(bank_pool, mo
         from_user=learner,
     ).as_(bot)
     try:
-        extra = {"number": 9, "practice": (0, -1, 5, 0)} if mode == "number" else {}
+        target = next(
+            i for i, item in enumerate(types_for_number(position))
+            if next(iter(stock)) in item.family_ids
+        )
+        extra = (
+            {"number": position, "practice": (0, -(1 << target), 5, 0)}
+            if mode == "number" else {}
+        )
         await adaptive.start(message, repository, strategy=mode, **extra)
         store = Session(repository, learner.id)
         issued = await store.current()
         assert issued and issued["problem"]
         scope = adaptive._scope(issued)
-        assert scope["practice_versions"]["OGE09-L1"] == EQUATION_EXAM_VERSION
         snapshot = adaptive.problem_data(issued)
-        assert snapshot["generator_version"] == EQUATION_EXAM_VERSION
-        assert adaptive._is_correct(9, snapshot, snapshot["correct_answer"])
+        family = snapshot["family_id"]
+        assert family in (set(stock) if mode == "number" else set(versions))
+        assert scope["practice_versions"][family] == versions[family]
+        assert snapshot["generator_version"] == versions[family]
+        assert adaptive._is_correct(position, snapshot, snapshot["correct_answer"])
         await store.start([])
         resumed = await store.current()
         assert resumed["problem"] == issued["problem"]

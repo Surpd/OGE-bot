@@ -89,6 +89,9 @@ async def load_original_source(
         row = await pool.fetchrow(
             """SELECT p.family_id,p.generator_version,p.seed,p.fingerprint,p.snapshot,
                       p.outcome,COALESCE(bool_or(NOT a.is_correct),false) AS has_error,
+                      bool_or(s.mode='mini_app' AND s.state->>'mode' IN ('exam','challenge')
+                             AND s.state->>'status' IS DISTINCT FROM 'completed')
+                           AS solution_locked,
                       bool_or(s.mode='mini_app' AND s.state->>'mode' IN ('challenge','mistakes'))
                            AS reused_snapshot,
                       max(CASE WHEN s.mode ~ '^task[0-9]{1,2}$'
@@ -100,7 +103,9 @@ async def load_original_source(
                GROUP BY p.id""",
             telegram_user_id, source_id,
         )
-        if row is None or (require_error and not (row["has_error"] or row["outcome"] == "failed")):
+        if row is None or (require_error and (
+            row["solution_locked"] or not (row["has_error"] or row["outcome"] == "failed")
+        )):
             raise ValueError("Only confirmed incorrect answers can be repeated")
         snapshot = _object(row["snapshot"])
         snapshot = await asyncio.to_thread(
@@ -343,7 +348,7 @@ def _restore_and_validate(
             raise ValueError("The original graphic cannot be restored exactly")
         snapshot = restored
     _validate_known_snapshot(snapshot, family_id, problem_id)
-    if seed is not None and snapshot.get("seed") != seed:
+    if seed is not None and snapshot.get("seed", snapshot.get("scenario_seed")) != seed:
         raise ValueError("Original seed does not match its snapshot")
     return snapshot
 

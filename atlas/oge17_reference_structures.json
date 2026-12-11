@@ -3,8 +3,8 @@
     "exam_number": 17,
     "candidate_families": 27,
     "catalog_prototypes": 45,
-    "implemented": 16,
-    "public_enabled": 0,
+    "implemented": 19,
+    "public_enabled": 19,
     "source_originals_checked": 18,
     "research_ref": "origin/docs/geometry-15-19-codex-handoff",
     "base_main": "3ed8740",
@@ -1616,7 +1616,7 @@
       ],
       "status": "research_only",
       "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
+      "reason": "Подтверждена постановка с двумя длинами; действующая политика №17 принимает одно число."
     },
     {
       "family_id": "OGE17-R05",
@@ -1626,7 +1626,7 @@
       ],
       "status": "research_only",
       "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
+      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
     },
     {
       "family_id": "OGE17-R06",
@@ -1636,7 +1636,7 @@
       ],
       "status": "research_only",
       "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
+      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
     },
     {
       "family_id": "OGE17-R07",
@@ -1644,46 +1644,15 @@
       "source_ids": [
         "472369"
       ],
-      "status": "research_only",
-      "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
-    },
-    {
-      "family_id": "OGE17-P02",
-      "name": "Углы диагонали со сторонами",
-      "source_ids": [
-        "141",
-        "311911"
-      ],
-      "status": "research_only",
-      "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
+      "status": "covered_by_variant",
+      "gate": "SCOPED",
+      "reason": "Форма по меньшей диагонали входит в R03, версия oge17-quadrilaterals-3."
     },
     {
       "family_id": "OGE17-P04",
       "name": "Биссектриса и параллельные стороны",
       "source_ids": [
         "340156"
-      ],
-      "status": "research_only",
-      "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
-    },
-    {
-      "family_id": "OGE17-P05",
-      "name": "Две высоты по площади и сторонам",
-      "source_ids": [
-        "356767"
-      ],
-      "status": "research_only",
-      "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
-    },
-    {
-      "family_id": "OGE17-T01",
-      "name": "Углы равнобедренной трапеции через диагональ",
-      "source_ids": [
-        "193"
       ],
       "status": "research_only",
       "gate": "HOLD",
@@ -1698,7 +1667,7 @@
       ],
       "status": "research_only",
       "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
+      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
     },
     {
       "family_id": "OGE17-T09",
@@ -1708,7 +1677,7 @@
       ],
       "status": "research_only",
       "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
+      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
     },
     {
       "family_id": "OGE17-T10",
@@ -1718,7 +1687,87 @@
       ],
       "status": "research_only",
       "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
+      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
     }
-  ]
+  ],
+  "scoped_families": [
+    {
+      "family_id": "OGE17-P02",
+      "name": "Угол параллелограмма по углам при диагонали",
+      "status": "enabled_scoped",
+      "generator_version": "oge17-quadrilaterals-3",
+      "sources": [
+        {
+          "task_id": "315031",
+          "url": "https://math-oge.sdamgia.ru/problem?id=315031"
+        },
+        {
+          "task_id": "315038",
+          "url": "https://math-oge.sdamgia.ru/problem?id=315038"
+        }
+      ],
+      "question": "Диагональ делит острый или тупой угол на две заданные части; ищется противоположный по величине угол.",
+      "model": "Сумма частей α+β; искомый угол при соседней вершине равен 180°−α−β.",
+      "oracle": "Углы лучей и внутренняя величина независимо проверяются через скалярное и векторное произведения.",
+      "answer_format": "Одно положительное число, не более одного знака после запятой."
+    },
+    {
+      "family_id": "OGE17-P05",
+      "name": "Большая высота параллелограмма по площади",
+      "status": "enabled_scoped",
+      "generator_version": "oge17-quadrilaterals-3",
+      "sources": [
+        {
+          "task_id": "356767",
+          "url": "https://math-oge.sdamgia.ru/problem?id=356767"
+        }
+      ],
+      "question": "По двум сторонам и площади находится большая высота.",
+      "model": "S/b и S/a; при a<b большая высота равна S/a. Параметры обеспечивают целый ответ и невырожденную фигуру.",
+      "oracle": "Оракул восстанавливает площадь через определитель и высоту через площадь и фактическую длину стороны.",
+      "answer_format": "Одно положительное число, не более одного знака после запятой."
+    },
+    {
+      "family_id": "OGE17-T01",
+      "name": "Углы равнобедренной трапеции через диагональ",
+      "status": "enabled_scoped",
+      "generator_version": "oge17-quadrilaterals-3",
+      "sources": [
+        {
+          "task_id": "315099",
+          "url": "https://math-oge.sdamgia.ru/problem?id=315099"
+        },
+        {
+          "task_id": "193",
+          "url": "https://math-oge.sdamgia.ru/problem?id=193"
+        }
+      ],
+      "question": "Известны углы диагонали с основанием и боковой стороной. Ищется больший угол или угол при большем основании.",
+      "model": "Сложить данные углы, используя параллельность оснований. При необходимости вычесть из 180°.",
+      "oracle": "Оракул измеряет углы между рёбрами и диагональю и проверяет равнобедренность по боковым сторонам.",
+      "answer_format": "Одно положительное число, не более одного знака после запятой."
+    }
+  ],
+  "scoped_variants": {
+    "OGE17-R02": {
+      "source_id": "356900",
+      "question": "Меньший угол ромба по тупому.",
+      "generator_version": "oge17-quadrilaterals-3"
+    },
+    "OGE17-R03": {
+      "source_id": "472369",
+      "question": "Угол стороны с меньшей диагональю по острому углу.",
+      "generator_version": "oge17-quadrilaterals-3"
+    },
+    "OGE17-P06": {
+      "source_id": "356891",
+      "question": "Меньший угол параллелограмма по тупому.",
+      "generator_version": "oge17-quadrilaterals-3"
+    },
+    "OGE17-T07": {
+      "source_id": "401081",
+      "question": "Меньший угол равнобедренной трапеции по тупому.",
+      "generator_version": "oge17-quadrilaterals-3"
+    }
+  }
 }

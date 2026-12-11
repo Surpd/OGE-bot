@@ -12,7 +12,7 @@ import asyncpg
 from aiogram import Bot, Dispatcher
 from aiogram.types import Update
 from fastapi import FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.admin.identities import LearnerProfiles
 from app.admin.repository import AdminRepository
@@ -296,6 +296,17 @@ def create_app(
                 await pool.close()
 
     application = FastAPI(title="OGE Trainer", lifespan=lifespan)
+
+    @application.get("/atlas/training-06-15", include_in_schema=False)
+    async def training_gallery() -> FileResponse:
+        gallery = Path(__file__).resolve().parent.parent / "atlas" / "training-06-15.html"
+        return FileResponse(gallery, media_type="text/html")
+
+    @application.get("/atlas/training-16-19", include_in_schema=False)
+    async def geometry_training_gallery() -> FileResponse:
+        gallery = Path(__file__).resolve().parent.parent / "atlas" / "training-16-19.html"
+        return FileResponse(gallery, media_type="text/html")
+
     if settings.mini_app_enabled or pilot_url:
         from app.companion.storage import TestRepository
         from app.mini_app import PREFIX, router

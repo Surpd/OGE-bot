@@ -160,3 +160,35 @@ test("обычная ссылка открывает кандидат, техн�
   await page.goForward();
   await expect(page.locator("main.nx-screen-home h1")).toBeVisible();
 });
+
+test("дневная цель и счётчики испытаний отражают независимые результаты", async ({ page }) => {
+  await page.setViewportSize({ width: 346, height: 530 });
+  let target = 5, progress = 0;
+  const daily_challenges = [{ progress: 3, target: 3 }, { progress: 0, target: 1 }];
+  const weekly_challenges = [{ progress: 5, target: 5 }, { progress: 3, target: 3 }, { progress: 0, target: 3 }];
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: {
+    ...serverData, arena: { ...serverData.arena, daily_goal: { progress, target }, daily_challenges, weekly_challenges },
+  } }));
+  await page.route("**/api/mini-app/v1/preferences", (route) => {
+    target = route.request().postDataJSON().daily_goal;
+    return route.fulfill({ json: { saved: true } });
+  });
+  await page.goto("/next.html?mode=server#home");
+  const goal = page.locator(".hybrid-goal");
+  for (const [actual, state] of [[0, "empty"], [3, "partial"], [5, "complete"], [23, "exceeded"]] as const) {
+    progress = actual;
+    await page.reload();
+    await expect(goal).toHaveAttribute("data-state", state);
+    await expect(goal.getByRole("meter")).toHaveAttribute("aria-valuenow", String(Math.min(actual, target)));
+  }
+  await expect(goal).toContainText("23 задания");
+  await expect(goal.locator(".hybrid-ratio")).toHaveText("5/5");
+  await goal.getByRole("button", { name: "Цель дня выполнена" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "10 заданий" }).click();
+  await expect(goal.locator(".hybrid-ratio")).toHaveText("10/10");
+  const quests = page.locator(".hybrid-challenges");
+  await expect(quests).toContainText("Сегодня1/2");
+  await expect(quests).toContainText("Неделя2/3");
+  await quests.click();
+  await expect(page.locator(".sport-challenge")).toHaveCount(5);
+});

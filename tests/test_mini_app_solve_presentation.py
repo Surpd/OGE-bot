@@ -30,6 +30,17 @@ def test_math_presentation_keeps_known_notation_and_explicit_math() -> None:
     assert r"\(x^2 = 4\)" in formatted
 
 
+def test_math_presentation_uses_the_same_font_for_points_and_signed_decimals() -> None:
+    source = "Точки A, B, C и D. Координаты: −0,335; 0,649; −0,714; 0,152."
+    assert math_text(source, {"family_id": "OGE07-N03"}) == (
+        r"Точки \(A\), \(B\), \(C\) и \(D\). Координаты: "
+        r"\(-0{,}335\); \(0{,}649\); \(-0{,}714\); \(0{,}152\)."
+    )
+    saved = {"family_id": "OGE07-C03", "generator_version": "0.4.0", "hints": ["49 < n < 64."]}
+    assert math_text(saved["hints"][0], saved) == r"\(49 \leq n \leq 64\)."
+    assert saved["hints"] == ["49 < n < 64."]
+
+
 def test_calculation_prompt_gives_a_standalone_fraction_display_style() -> None:
     snapshot = {"family_id": "OGE08-X", "condition": "Вычислите: √16/2"}
     result = solve_presentation(8, snapshot, "/materials")

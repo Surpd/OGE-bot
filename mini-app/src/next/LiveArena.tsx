@@ -141,7 +141,7 @@ function Challenges({ game, awards }: { game: ArenaData; awards: LiveAward[] }) 
       <p>Сейчас активных испытаний нет.</p>}
     {game.daily_challenges.map((meter, index) => <ChallengeTrack
       key={meter.id ?? index}
-      period="Сегодня"
+      period="Сегодня · до 00:00 МСК"
       title={meter.title ?? "Решить самостоятельно"}
       icon={meter.id === "correct_one" ? "errors" : "challenges"}
       reward={awards.find(({ id }) => id === `daily:${game.day}:${meter.id}`)}
@@ -149,7 +149,7 @@ function Challenges({ game, awards }: { game: ArenaData; awards: LiveAward[] }) 
     />)}
     {game.weekly_challenges.map((meter, index) => <ChallengeTrack
       key={meter.id ?? index}
-      period="На этой неделе"
+      period={`На этой неделе · до ${eventDate.format(moscowMidnight(game.league.ends_on))}, 00:00 МСК`}
       title={meter.title ?? "Исправить ошибки"}
       icon={meter.id === "correct_three" ? "errors" : "challenges"}
       reward={awards.find(({ id }) => id === `weekly:${game.league.ends_on}:${meter.id}`)}

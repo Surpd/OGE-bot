@@ -1,5 +1,4 @@
-"""Exact, deterministic generators and an independent visible-text oracle for OGE task 8.
-"""
+"""Exact, deterministic generators and an independent visible-text oracle for OGE task 8."""
 
 from __future__ import annotations
 
@@ -24,6 +23,7 @@ PERFECT_SQUARE_EXAM_VERSION = "0.7.0"
 RADICAL_DISTRIBUTION_EXAM_VERSION = "0.8.0"
 BINOMIAL_SQUARE_EXAM_VERSION = "0.9.0"
 POWER_SUBSTITUTION_EXAM_VERSION = "0.10.0"
+NESTED_POWER_EXAM_VERSION = "0.11.0"
 SEEDS_PER_FAMILY = 4
 MAX_GENERATION_ATTEMPTS = 64
 
@@ -61,9 +61,10 @@ FINITE_DECIMAL_POLICY = AnswerPolicy(
 POLICIES_BY_SNAPSHOT = {
     (family, POLICY.policy_id, POLICY.version): POLICY for family in ALL_FAMILIES
 }
-POLICIES_BY_SNAPSHOT[(R09, FINITE_DECIMAL_POLICY.policy_id, FINITE_DECIMAL_POLICY.version)] = (
-    FINITE_DECIMAL_POLICY
-)
+for family in (R02, R09):
+    POLICIES_BY_SNAPSHOT[
+        (family, FINITE_DECIMAL_POLICY.policy_id, FINITE_DECIMAL_POLICY.version)
+    ] = FINITE_DECIMAL_POLICY
 
 
 @dataclass(frozen=True, slots=True)
@@ -649,6 +650,48 @@ def _perfect_square_under_root(seed: int, rng: random.Random) -> Oge8Problem:
     )
 
 
+def _nested_power_variants(seed: int, rng: random.Random) -> Oge8Problem:
+    mode = rng.randrange(3)
+    base = rng.choice((2, 4, 5, 10))
+    remaining = rng.choice((-2, -1, 0, 1, 2, 3))
+    if base == 4 and remaining == -2:
+        remaining = -1
+    inner, outer = rng.randint(2, 3), rng.randint(2, 3)
+    if mode == 0:
+        exponent = remaining - inner * outer
+        expression = f"{base}**({exponent})*({base}**{inner})**{outer}"
+        work = f"{exponent} + {inner} · {outer} = {remaining}."
+        subtype, source = "nested_power_product", "355406"
+    elif mode == 1:
+        exponent = inner * outer + remaining
+        expression = f"{base}**{exponent}/({base}**{inner})**{outer}"
+        work = f"{exponent} − {inner} · {outer} = {remaining}."
+        subtype, source = "nested_power_denominator", "474139"
+    else:
+        outer = -outer
+        exponent = inner * outer - remaining
+        expression = f"({base}**{inner})**({outer})/{base}**({exponent})"
+        work = f"{inner} · ({outer}) − ({exponent}) = {remaining}."
+        subtype, source = "nested_power_negative_quotient", "479793"
+    answer = Fraction(base) ** remaining
+    return _build(
+        R02,
+        seed,
+        expression,
+        (mode, base, inner, outer, exponent),
+        (
+            "Сначала перемножьте показатели вложенной степени.",
+            "При умножении степеней складывайте показатели, при делении вычитайте.",
+        ),
+        (work, f"Ответ: {FINITE_DECIMAL_POLICY.format(answer)}."),
+        subtype,
+        answer,
+        generator_version=NESTED_POWER_EXAM_VERSION,
+        reference_ids=(source,),
+        policy=FINITE_DECIMAL_POLICY,
+    )
+
+
 _NEW_EXAM_BUILDERS = {
     (R07, RADICAL_DISTRIBUTION_EXAM_VERSION): _radical_distribution,
     (R10, LITERAL_POWERS_EXAM_VERSION): _literal_powers,
@@ -668,6 +711,10 @@ _EXAM_BUILDERS = {
 
 
 def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSION) -> Oge8Problem:
+    if (family_id, generator_version) == (R02, NESTED_POWER_EXAM_VERSION):
+        return _nested_power_variants(
+            seed, random.Random(f"oge8:{generator_version}:{family_id}:{seed}"),
+        )
     new_builder = _NEW_EXAM_BUILDERS.get((family_id, generator_version))
     if new_builder is not None:
         return new_builder(seed, random.Random(f"oge8:{generator_version}:{family_id}:{seed}"))
@@ -839,6 +886,7 @@ def verify_problem(problem: Oge8Problem) -> bool:
             or family_version == (R08, BINOMIAL_SQUARE_EXAM_VERSION)
             or family_version in _EXAM_BUILDERS
             or family_version in _NEW_EXAM_BUILDERS
+            or family_version == (R02, NESTED_POWER_EXAM_VERSION)
         ):
             return problem == generate(problem.family_id, problem.seed, problem.generator_version)
         exact = _oracle_text(problem.condition)
@@ -846,7 +894,8 @@ def verify_problem(problem: Oge8Problem) -> bool:
             exact == problem.exact_value
             and problem.condition == f"Вычислите: {problem.expression}"
             and POLICY.format(exact) == problem.correct_answer
-            and problem.fingerprint == hashlib.sha256(
+            and problem.fingerprint
+            == hashlib.sha256(
                 (
                     f"{problem.family_id}|{POLICY.policy_id}|{problem.condition}|"
                     f"{problem.correct_answer}"

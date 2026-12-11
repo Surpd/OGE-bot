@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -93,6 +94,10 @@ def family_names() -> dict[str, str]:
         "OGE08-R04": "Произведение квадратных корней",
         "OGE08-R08": "Квадрат суммы с квадратным корнем",
     })
+    from app.adaptive.content_types import TYPES_BY_FAMILY
+
+    for family, content_type in TYPES_BY_FAMILY.items():
+        names.setdefault(family, content_type.title)
     return names
 
 
@@ -100,6 +105,9 @@ def family_name(family: str) -> str:
     names = family_names()
     if family.startswith("OGE15:"):
         return _STORY_NAMES.get(family.partition(":")[2], "Практическое задание")
+    story = family.partition("-")[0]
+    if story in _STORY_NAMES:
+        return _STORY_NAMES[story]
     if family in names:
         return names[family]
     # Runtime generators may split a registry family into operation variants.
@@ -351,6 +359,21 @@ _SCENARIO_EVENTS = """, scenario_events AS (
 _METRICS_SELECT = ', '.join(f'COALESCE(sum({metric}),0)::bigint AS {metric}' for metric in METRICS)
 
 
+def history_family_name(
+    family: str, question_family: str | None = None, story: str | None = None,
+) -> str:
+    from app.adaptive.content_types import TYPES_BY_FAMILY
+    from app.adaptive.skills import title
+
+    family_id = question_family or family
+    if content_type := TYPES_BY_FAMILY.get(family_id):
+        return content_type.title
+    name = title(family_id)
+    if name == "Тип из прежней версии" and story:
+        return _STORY_NAMES.get(story, "Практическое задание")
+    return name
+
+
 def _page(page: str, page_size: int) -> tuple[str, int, int]:
     section, _, value = page.partition(":")
     if section not in {"summary", "numbers", "families", "history", "errors", "number"}:
@@ -365,7 +388,10 @@ def _unified_metrics_cte() -> str:
 
 async def _postgres_insights(repository: Any, user_id: int, page: str,
                              page_size: int,
-                             number_filter: int | None = None) -> dict[str, Any]:
+                             number_filter: int | None,
+                             history_families: tuple[str, ...],
+                             history_story: str | None,
+                             history_before: tuple[datetime, str] | None) -> dict[str, Any]:
     section, offset, limit = _page(page, page_size)
     result = summarize([])
     result.update(page_offset=offset, page_total=0, paginated=True)
@@ -407,13 +433,21 @@ async def _postgres_insights(repository: Any, user_id: int, page: str,
     history_cte = _BASE + _SCENARIO_EVENTS + ", history_rows AS ("
     history_cte += """
       SELECT 'o:'||p.id::text AS record_id, p.id, p.number, p.family_id,
-             i.snapshot->>'story_code' AS story_code, p.outcome, p.issued_at,
-             EXISTS (SELECT 1 FROM attempts_all a WHERE a.problem_id=p.id
-                     AND a.user_id=p.user_id AND a.source='ordinary'
-                     AND NOT a.is_correct) AS has_error,
+             i.snapshot->>'story_code' AS story_code,
+             CASE WHEN scoring.locked AND (
+                p.outcome IN ('solved','failed') OR s.state->'exam_entries' ? (p.id::text)
+             ) THEN 'submitted' ELSE p.outcome END AS outcome, p.issued_at,
+             NOT scoring.locked AND EXISTS (
+                 SELECT 1 FROM attempts_all a WHERE a.problem_id=p.id
+                   AND a.user_id=p.user_id AND a.source='ordinary'
+                   AND NOT a.is_correct) AS has_error,
              p.source, p.user_id, NULL::uuid AS scenario_session_id,
              NULL::text AS question_family
       FROM relevant p JOIN issued_problems i ON i.id=p.id
+      LEFT JOIN sessions s ON s.id=i.session_id
+      CROSS JOIN LATERAL (SELECT COALESCE(
+           s.mode='mini_app' AND s.state->>'mode' IN ('exam','challenge')
+           AND s.state->>'status' IS DISTINCT FROM 'completed', false) AS locked) scoring
       WHERE p.source='ordinary'
       UNION ALL
       SELECT 'm:'||problem.id::text, problem.id, problem.number::int,
@@ -437,18 +471,36 @@ async def _postgres_insights(repository: Any, user_id: int, page: str,
         ON scenario.id=event.scenario_id
     ) """
     filters = []
+    filter_args: list[Any] = [user_id]
     if section == "errors":
-        filters.append("has_error")
+        filters.append("(has_error OR outcome='failed')")
     if number_filter is not None:
-        filters.append("number=$2")
-    where = " WHERE " + " AND ".join(filters) if filters else ""
-    filter_args = (user_id, number_filter) if number_filter is not None else (user_id,)
+        filter_args.append(number_filter)
+        filters.append(f"number=${len(filter_args)}")
+    if history_families:
+        filter_args.append(list(history_families))
+        family = "COALESCE(question_family,family_id)"
+        filters.append(
+            f"EXISTS (SELECT FROM unnest(${len(filter_args)}::text[]) f(id) "
+            f"WHERE {family}=f.id OR starts_with({family},f.id||'-'))"
+        )
+    if history_story is not None:
+        filter_args.append(history_story)
+        filters.append(f"story_code=${len(filter_args)}")
+
+    def where() -> str:
+        return " WHERE " + " AND ".join(filters) if filters else ""
+
     result["page_total"] = await repository._pool.fetchval(
-        history_cte + "SELECT count(*) FROM history_rows" + where, *filter_args)
+        history_cte + "SELECT count(*) FROM history_rows" + where(), *filter_args)
+    if history_before is not None:
+        position = len(filter_args) + 1
+        filters.append(f"(issued_at,record_id)<(${position},${position + 1})")
+        filter_args.extend(history_before)
     limit_position = len(filter_args) + 1
     offset_position = len(filter_args) + 2
     rows = await repository._pool.fetch(
-        history_cte + ", page AS (SELECT * FROM history_rows" + where +
+        history_cte + ", page AS (SELECT * FROM history_rows" + where() +
         f" ORDER BY issued_at DESC,record_id DESC "
         f"LIMIT ${limit_position} OFFSET ${offset_position})" + """
         SELECT page.record_id,page.id,page.number,page.family_id,page.story_code,
@@ -468,9 +520,13 @@ async def _postgres_insights(repository: Any, user_id: int, page: str,
         ) correct ON page.outcome='solved'
         ORDER BY page.issued_at DESC,page.record_id DESC
         """,
-        *filter_args, limit, offset)
+        *filter_args, limit + 1, offset)
+    result["has_more"] = len(rows) > limit
     result[section] = [
-        {**dict(row), "family_name": family_name(row["family_id"])} for row in rows
+        {**dict(row), "family_name": history_family_name(
+            row["family_id"], row["question_family"], row["story_code"]
+        ), "has_error": row["has_error"] or row["outcome"] == "failed"}
+        for row in rows[:limit]
     ]
     return result
 
@@ -508,14 +564,19 @@ async def _memory_records(repository: Any, telegram_user_id: int) -> list[dict[s
 
 async def training_insights(repository: Any, telegram_user_id: int,
                             page: str = "summary", page_size: int = 6,
-                            *, number_filter: int | None = None) -> dict[str, Any]:
+                            *, number_filter: int | None = None,
+                            history_families: tuple[str, ...] = (),
+                            history_story: str | None = None,
+                            history_before: tuple[datetime, str] | None = None,
+                            ) -> dict[str, Any]:
     """Read-only, user-scoped summary and bounded history across all available numbers."""
     if hasattr(repository, "_pool"):
         normalized_page = (
             "errors:" + page.rpartition(":")[2] if page.startswith("numerr:") else page
         )
         result = await _postgres_insights(
-            repository, telegram_user_id, normalized_page, page_size, number_filter
+            repository, telegram_user_id, normalized_page, page_size, number_filter,
+            history_families, history_story, history_before,
         )
         if page == "summary":
             from app.config import get_settings
@@ -571,13 +632,18 @@ async def training_record_detail(repository: Any, telegram_user_id: int,
                      THEN (p.snapshot->>'number')::int
                      ELSE 0 END AS number,p.family_id,p.outcome,p.issued_at,
                      p.snapshot->>'condition' AS condition,p.snapshot,
-                     p.snapshot->>'story_code' AS story_code
+                     p.snapshot->>'story_code' AS story_code,
+                     COALESCE(s.mode='mini_app' AND s.state->>'mode' IN ('exam','challenge')
+                              AND s.state->>'status' IS DISTINCT FROM 'completed', false)
+                       AS solution_locked,
+                     s.state->'exam_entries'->(p.id::text)->>'raw' AS submitted_answer
                    FROM issued_problems p JOIN users u ON u.id=p.user_id
+                   LEFT JOIN sessions s ON s.id=p.session_id
                    WHERE u.telegram_user_id=$1 AND p.id=$2""", telegram_user_id, problem_id)
             if row is None:
                 return None
             attempts = await repository._pool.fetch(
-                """SELECT attempt_no,is_correct,used_hint FROM attempts a JOIN users u
+                """SELECT attempt_no,is_correct,used_hint,raw_answer FROM attempts a JOIN users u
                      ON u.id=a.user_id JOIN issued_problems p ON p.user_id=u.id
                      AND p.id=a.problem_id WHERE u.telegram_user_id=$1 AND p.id=$2
                    ORDER BY attempt_no""", telegram_user_id, problem_id)
@@ -601,7 +667,8 @@ async def training_record_detail(repository: Any, telegram_user_id: int,
             if row is None:
                 return None
             attempts = await repository._pool.fetch(
-                """SELECT attempt.attempt_no,attempt.is_correct,attempt.used_hint
+                """SELECT attempt.attempt_no,attempt.is_correct,attempt.used_hint,
+                          attempt.raw_answer
                    FROM mixed_training_attempts attempt
                    JOIN mixed_training_problems problem ON problem.id=attempt.problem_id
                    JOIN mixed_training_sessions mixed ON mixed.id=problem.session_id
@@ -637,13 +704,16 @@ async def training_record_detail(repository: Any, telegram_user_id: int,
             if row is None:
                 return None
             attempts = await repository._pool.fetch(
-                """SELECT attempt_no,is_correct,used_hint FROM oge15_attempts
+                """SELECT attempt_no,is_correct,used_hint,raw_answer FROM oge15_attempts
                    WHERE session_id=$1 AND position=$2 ORDER BY attempt_no""",
                 session_id, position)
         else:
             return None
         detail = dict(row)
-        detail["drawing_unavailable"] = _drawing_unavailable(detail.get("snapshot"))
+        saved_snapshot = detail["snapshot"]
+        detail["drawing_unavailable"] = _drawing_unavailable(
+            json.loads(saved_snapshot) if isinstance(saved_snapshot, str) else saved_snapshot
+        )
         return {**detail, "attempt_records": [dict(attempt) for attempt in attempts]}
 
     for record in await _memory_records(repository, telegram_user_id):

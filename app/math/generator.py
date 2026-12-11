@@ -31,6 +31,7 @@ from app.math.registry import (
     MIXED_NOTATION_FAMILY,
     PARENTHESIZED_FRACTIONS_FAMILY,
     SPEC_BY_ID,
+    VARIED_ARITHMETIC_SPECS,
     GeneratorSpec,
 )
 
@@ -38,6 +39,8 @@ GENERATOR_VERSION = "0.2.1"
 FRACTION_ADDITION_PRACTICE_VERSION = "0.3.0"
 UNIT_SUM_EXAM_VERSION = "0.4.0"
 ARITHMETIC_EXAM_CONTENT_VERSION = "0.5.0"
+ARITHMETIC_VARIATION_VERSION = "0.6.0"
+ARITHMETIC_VARIATION_FAMILIES = tuple(VARIED_ARITHMETIC_SPECS)
 _FRACTION_ADDITION_FAMILY = "OGE06-F001-ADD"
 _UNIT_SUM_FAMILY = "OGE06-F003-UNIT-SUM"
 MAX_CONSTRUCTION_ATTEMPTS = 8
@@ -789,6 +792,96 @@ _BUILDERS = {
 }
 
 
+def _varied_fraction(family: str, rng: random.Random) -> tuple[Expr, str]:
+    operation = _VARIED_OPERATIONS[family.rsplit("-", 1)[-1]]
+    denominators = (2, 4, 5, 8, 10, 12, 16, 20, 25)
+    first, second = rng.choices(denominators, k=2)
+    left = FractionLiteral(rng.randint(1, min(2 * first, 24)), first)
+    right = FractionLiteral(rng.randint(1, min(2 * second, 24)), second)
+    if operation == "/":
+        return Binary(operation, Group(left), Group(right)), "ordinary_fraction_division"
+    return Binary(operation, left, right), "ordinary_fraction_calculation"
+
+
+def _varied_decimal(family: str, rng: random.Random) -> tuple[Expr, str]:
+    operation = _VARIED_OPERATIONS[family.rsplit("-", 1)[-1]]
+    first, second = rng.choices((1, 2), k=2)
+    if operation == "*":
+        left = Decimal(rng.choice((4, 5, 6, 8, 12, 15, 16, 20, 24)), first)
+        right = Decimal(rng.choice((5, 10, 15, 20, 25, 30, 40, 50, 75)), second)
+    elif operation == "/":
+        right = Decimal(rng.choice((5, 8, 12, 15, 16, 20, 24)), second)
+        quotient = Fraction(rng.randint(2, 32), rng.choice((1, 4, 5, 10)))
+        value = right.value * quotient
+        places = decimal_places(value)
+        if places is None or places > 2:
+            raise RuntimeError("Quotient construction exceeds two operand places")
+        left = _decimal_atom(value, max(first, places))
+        return FractionBar(left, right), "decimal_division_written_as_fraction_bar"
+    else:
+        left = Decimal(rng.randint(12, 82), first)
+        right = Decimal(rng.randint(12, 82), second)
+    return Binary(operation, left, right), "decimal_calculation"
+
+
+_VARIED_OPERATIONS = {"ADD": "+", "SUB": "-", "MUL": "*", "DIV": "/"}
+
+
+def _varied_arithmetic(seed: int, rng: random.Random, spec: GeneratorSpec) -> Problem:
+    family = spec.family_id
+    if "MIXED-MINUS" in family:
+        whole = rng.randint(2, 8)
+        numerator, denominator = rng.choice(
+            ((1, 2), (1, 4), (2, 4), (3, 5), (3, 4), (2, 5), (1, 8), (2, 8), (7, 10), (6, 10))
+        )
+        mixed = MixedNumber(whole, numerator, denominator)
+        places = rng.choice((1, 2))
+        expression: Expr = Binary("-", mixed, Decimal(rng.randint(11, 99), places))
+        subtype = "mixed_number_minus_decimal"
+    elif "DEC-" in family:
+        expression, subtype = _varied_decimal(family, rng)
+    else:
+        expression, subtype = _varied_fraction(family, rng)
+    operands = (
+        (expression.left, expression.right) if isinstance(expression, Binary)
+        else (expression.numerator, expression.denominator) if isinstance(expression, FractionBar)
+        else ()
+    )
+    if any(isinstance(atom, Decimal) and atom.value.denominator == 1 for atom in operands):
+        raise RuntimeError("The visible decimal operands must retain a nonzero fractional part")
+    exact = evaluate(expression)
+    try:
+        shown = spec.policy.format(exact)
+    except ValueError as exc:
+        raise RuntimeError("Candidate does not fit the exact answer policy") from exc
+    if "DEC-" in family:
+        hint = "Представьте десятичные числа как дроби со знаменателями 10 или 100."
+    elif "MIXED-MINUS" in family:
+        hint = "Преобразуйте смешанное число в неправильную дробь."
+    else:
+        hint = "Выполняйте действие с точными дробями и сокращайте, где это возможно."
+    if isinstance(expression, Binary):
+        left, right = evaluate(expression.left), evaluate(expression.right)
+        op = expression.operator
+    elif isinstance(expression, FractionBar):
+        left, right = evaluate(expression.numerator), evaluate(expression.denominator)
+        op = "/"
+    else:
+        raise AssertionError("Expected a binary calculation")
+    symbol = {"*": "·", "/": ":", "+": "+", "-": "−"}[op]
+    work = f"({fraction_text(left)}) {symbol} ({fraction_text(right)}) = {fraction_text(exact)}."
+    return _make_problem(
+        spec,
+        seed,
+        expression,
+        hints=(hint,),
+        solution=(work, f"Ответ: {shown}."),
+        subtype=subtype,
+        generator_version=ARITHMETIC_VARIATION_VERSION,
+        reference_ids=spec.source_ids,
+    )
+
+
 def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSION) -> Problem:
     if family_id not in SPEC_BY_ID:
         raise ValueError(f"Unknown or disabled OGE task-6 family: {family_id}")
@@ -801,12 +894,16 @@ def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSI
     )
     exam_builder = (
         _EXAM_BUILDERS.get(family_id)
-        if generator_version == ARITHMETIC_EXAM_CONTENT_VERSION else None
+        if generator_version == ARITHMETIC_EXAM_CONTENT_VERSION
+        else None
+    )
+    varied = (
+        generator_version == ARITHMETIC_VARIATION_VERSION and family_id in VARIED_ARITHMETIC_SPECS
     )
     if generator_version == GENERATOR_VERSION:
         if family_id not in _BUILDERS:
             raise ValueError(f"Unsupported generator version: {generator_version} for {family_id}")
-    elif not (practice or varied_unit_fractions or exam_builder):
+    elif not (practice or varied_unit_fractions or exam_builder or varied):
         raise ValueError(f"Unsupported generator version: {generator_version}")
     if type(seed) is not int or seed < 0 or seed >= 2**63:
         raise ValueError("seed must be an integer in [0, 2**63)")
@@ -815,13 +912,19 @@ def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSI
         if exam_builder and family_id == FRACTION_SUBTRACTION_FAMILY
         else SPEC_BY_ID[family_id]
     )
+    if varied:
+        spec = VARIED_ARITHMETIC_SPECS[family_id]
     retry_rng = random.Random(f"{generator_version}:{family_id}:{seed}:manual-retry")
+    attempts = 3 * MAX_CONSTRUCTION_ATTEMPTS if varied else MAX_CONSTRUCTION_ATTEMPTS
     attempted_seeds = [seed]
-    attempted_seeds.extend(retry_rng.randrange(2**63) for _ in range(MAX_CONSTRUCTION_ATTEMPTS - 1))
+    attempted_seeds.extend(retry_rng.randrange(2**63) for _ in range(attempts - 1))
     last_diagnostics: dict[str, int] = {}
     for attempt, construction_seed in enumerate(attempted_seeds, start=1):
         try:
-            if exam_builder:
+            if varied:
+                rng = random.Random(f"{generator_version}:{family_id}:{construction_seed}")
+                problem = _varied_arithmetic(construction_seed, rng, spec)
+            elif exam_builder:
                 rng = random.Random(f"{generator_version}:{family_id}:{construction_seed}")
                 problem = exam_builder(construction_seed, rng, spec)
             elif practice or varied_unit_fractions:
@@ -851,7 +954,7 @@ def generate(family_id: str, seed: int, generator_version: str = GENERATOR_VERSI
         return replace(problem, generation_attempts=attempt)
     raise RuntimeError(
         f"Could not construct a manually bounded task for {family_id} "
-        f"after {MAX_CONSTRUCTION_ATTEMPTS} attempts; last diagnostics={last_diagnostics}"
+        f"after {attempts} attempts; last diagnostics={last_diagnostics}"
     )
 
 
@@ -874,10 +977,14 @@ def generate_random(seed: int, generator_version: str = GENERATOR_VERSION) -> Pr
 
 def training_rejection(problem: Problem) -> str | None:
     """Filter new issues only. Historical seeds still reproduce their original problems."""
+    if problem.generator_version == ARITHMETIC_VARIATION_VERSION:
+        return None
     if problem.family_id in {"OGE06-F001-SUB", "OGE06-F009-PRESCRIBED-NUMERATOR"}:
         expr = problem.expression
-        if isinstance(expr, Binary) and isinstance(expr.left, FractionLiteral) and isinstance(
-            expr.right, FractionLiteral
+        if (
+            isinstance(expr, Binary)
+            and isinstance(expr.left, FractionLiteral)
+            and isinstance(expr.right, FractionLiteral)
         ):
             if expr.left.denominator == expr.right.denominator:
                 return "same_denominator"

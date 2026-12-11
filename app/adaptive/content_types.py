@@ -1,4 +1,4 @@
-"""Mathematical practice types for OGE 6–15, independent of mastery skills."""
+"""Mathematical practice types for OGE 6–19, independent of mastery skills."""
 
 from dataclasses import dataclass
 
@@ -70,7 +70,7 @@ PRACTICE_TYPES = (
         "Дроби в разных формах записи",
         "F006-MIXED-MINUS-DECIMAL F010-MIXED-NOTATION",
     ),
-    _type("oge07_topic_rationals", "interval", "Между какими числами лежит дробь", "C04"),
+    _type("oge07_topic_rationals", "interval", "Дробь, принадлежащая промежутку", "C04"),
     _type(
         "oge07_topic_rationals",
         "point_value",
@@ -219,7 +219,7 @@ PRACTICE_TYPES = (
         "R011",
     ),
     _type(
-        "oge12_topic_formula_rearrangement",
+        "oge12_topic_formula_substitution",
         "temperature_reverse",
         "Перевод в градусы Цельсия",
         "R004",
@@ -295,6 +295,88 @@ PRACTICE_TYPES = (
     _type("oge15_topic_right", "pythagoras", "Теорема Пифагора", "F14"),
     _type("oge15_topic_right", "trigonometry", "Тригонометрические отношения", "F15 F16 F17 F22"),
     _type("oge15_topic_area", "triangle_area", "Площадь треугольника", "F19 F20 F21"),
+    _type("oge16_topic_angles", "central", "Центральный и вписанный углы", "A02"),
+    _type("oge16_topic_angles", "diameters", "Углы при двух диаметрах", "A01 A03"),
+    _type("oge16_topic_angles", "thales", "Вписанный угол и диаметр", "A04 A05"),
+    _type("oge16_topic_chords", "legs", "Длины в треугольнике на диаметре", "A06"),
+    _type("oge16_topic_chords", "chord", "Перпендикуляр из центра к хорде", "B03"),
+    _type("oge16_topic_tangents", "tangent_length", "Длина касательной", "B01"),
+    _type("oge16_topic_tangents", "tangent_angle", "Угол между касательными", "B02"),
+    _type("oge16_topic_tangents", "power", "Касательная и секущая из одной точки", "B04"),
+    _type("oge16_topic_tangents", "arc_angle", "Угол между касательной и хордой", "B05"),
+    _type("oge16_topic_incircle", "insquare", "Окружность в квадрате", "C01"),
+    _type("oge16_topic_incircle", "height", "Высота описанной трапеции", "C02"),
+    _type("oge16_topic_incircle", "inarea", "Площадь по радиусу и полупериметру", "C03"),
+    _type(
+        "oge16_topic_incircle",
+        "inequilateral",
+        "Окружность в равностороннем треугольнике",
+        "C04",
+    ),
+    _type("oge16_topic_incircle", "tangent_sums", "Стороны описанного четырёхугольника", "C05"),
+    _type("oge16_topic_incircle", "inrhombus", "Окружность в ромбе", "C06"),
+    _type("oge16_topic_circumcircle", "cyclic_angles", "Углы вписанного четырёхугольника", "D01"),
+    _type(
+        "oge16_topic_circumcircle",
+        "equilateral",
+        "Окружность около равностороннего треугольника",
+        "D02",
+    ),
+    _type("oge16_topic_circumcircle", "square", "Окружность около квадрата", "D03"),
+    _type("oge16_topic_circumcircle", "sine", "Радиус по теореме синусов", "D04"),
+    _type(
+        "oge16_topic_circumcircle",
+        "square_center",
+        "Центр окружности на стороне квадрата",
+        "D05",
+    ),
+    _type("oge16_topic_circumcircle", "rectangle", "Прямоугольник и диаметр", "D06"),
+    _type("oge17_topic_parallelograms", "angles", "Углы параллелограмма", "P06 P02"),
+    _type("oge17_topic_parallelograms", "diagonals", "Пересечение диагоналей", "P07"),
+    _type("oge17_topic_parallelograms", "base_height", "Основание, высота и площадь", "P01 P05"),
+    _type("oge17_topic_parallelograms", "parts", "Площади частей параллелограмма", "P03"),
+    _type("oge17_topic_rhombi", "rhombus_angles", "Углы ромба и их биссектрисы", "R02 R03"),
+    _type("oge17_topic_rhombi", "rhombus_height", "Высота ромба", "R04"),
+    _type("oge17_topic_rectangles", "angle_diagonals", "Углы между диагоналями и сторонами", "E01"),
+    _type(
+        "oge17_topic_rectangles",
+        "half_diagonal",
+        "Пересечение диагоналей прямоугольника",
+        "E03",
+    ),
+    _type("oge17_topic_rectangles", "square_diagonal", "Диагональ квадрата", "E02"),
+    _type(
+        "oge17_topic_trapezoids",
+        "trapezoid_angles",
+        "Углы при основаниях и боковых сторонах",
+        "T02 T07 T08",
+    ),
+    _type(
+        "oge17_topic_trapezoids",
+        "trapezoid_diagonal",
+        "Диагональ равнобедренной трапеции",
+        "T01",
+    ),
+    _type("oge17_topic_trapezoids", "midline", "Средняя линия и основания", "T04 T05"),
+    _type("oge17_topic_trapezoids", "area", "Площадь трапеции", "T06"),
+    _type("oge18_topic_distances", "distance", "Расстояние между точками", "D05"),
+    _type("oge18_topic_distances", "point_line", "Расстояние от точки до прямой", "D06"),
+    _type("oge18_topic_elements", "leg", "Катеты прямоугольного треугольника", "L02"),
+    _type("oge18_topic_elements", "diagonal", "Диагонали ромба", "L01"),
+    _type("oge18_topic_elements", "median", "Медиана к гипотенузе", "H01"),
+    _type("oge18_topic_elements", "midline", "Средняя линия треугольника и трапеции", "M01 M02"),
+    _type("oge18_topic_elements", "altitude", "Высота параллелограмма", "H02"),
+    _type("oge18_topic_areas", "triangle", "Площадь треугольника", "A03"),
+    _type("oge18_topic_areas", "parallel_area", "Площадь параллелограмма и ромба", "A04 A05"),
+    _type("oge18_topic_areas", "trapezoid_area", "Площадь трапеции", "A01"),
+    _type("oge18_topic_areas", "composite", "Площадь составной фигуры", "A06 A07"),
+    _type("oge18_topic_areas", "ratio", "Отношение площадей кругов", "C01"),
+    _type("oge19_geometry_statements", "all", "Все темы", "MIXED"),
+    _type("oge19_geometry_statements", "triangles", "Треугольники", "TRIANGLES"),
+    _type("oge19_geometry_statements", "quadrilaterals", "Четырёхугольники", "QUADRILATERALS"),
+    _type("oge19_geometry_statements", "circles", "Окружности", "CIRCLES"),
+    _type("oge19_geometry_statements", "lines", "Прямые и углы", "LINES-ANGLES"),
+    _type("oge19_geometry_statements", "areas", "Площади и метрические свойства", "AREAS-METRICS"),
 )
 TYPES_BY_ID = {entry.id: entry for entry in PRACTICE_TYPES}
 TYPES_BY_FAMILY = {family: entry for entry in PRACTICE_TYPES for family in entry.family_ids}
@@ -302,3 +384,7 @@ TYPES_BY_FAMILY = {family: entry for entry in PRACTICE_TYPES for family in entry
 
 def types_for_number(number: int) -> tuple[PracticeType, ...]:
     return tuple(entry for entry in PRACTICE_TYPES if entry.id.startswith(f"oge{number:02d}_"))
+
+def practice_topic_id(family: str, skill_topic: str) -> str:
+    content_type = TYPES_BY_FAMILY.get(family)
+    return content_type.topic_id if content_type else skill_topic

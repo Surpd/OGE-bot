@@ -14,8 +14,12 @@ EXAM_VARIANTS_VERSION = "oge15-triangles-4"
 EXAM_VARIANT_FAMILIES = ("OGE15-F06", "OGE15-F12")
 EXAM_BANK_VERSION = "oge15-triangles-5"
 MEDIAN_MIDPOINT_FAMILY = "OGE15-F23"
-EXAM_BANK_FAMILIES = ("OGE15-F16", MEDIAN_MIDPOINT_FAMILY)
+EXAM_BANK_FAMILIES = ("OGE15-F13", "OGE15-F16", "OGE15-F17", MEDIAN_MIDPOINT_FAMILY)
 EXAM_BANK_SOURCES = {
+    "A915AF": (
+        "https://sdamgia.online/oge/matematika/zadanie-15/"
+        "katet-ac-po-tangensu-ugla-b-fipi-a915af"
+    ),
     "FIPI-2026-DEMO-15": (
         "https://egeresheniye.ru/download_file/2026/demoversiya-oge-2026-matematika.pdf#page=6"
     ),
@@ -159,6 +163,17 @@ def bank_parameters(n: int, seed: int) -> tuple[int, ...]:
         half = rng.randint(6, 32)
         median = rng.randint(max(4, half * 2 // 3), half * 3 // 2)
         return half, median
+    if n == 13:
+        if not rng.randrange(2):
+            return parameters(n, seed)
+        area = rng.randint(10, 120)
+        half_base = max(3, isqrt(2 * area))
+        return 2 * half_base, half_base, 4 * area, 1
+    if n == 17:
+        if not rng.randrange(2):
+            return parameters(n, seed)
+        numerator, denominator = rng.choice(_MANUAL_RATIOS)
+        return denominator * rng.randint(2, 6), numerator, denominator, 1
     kind = rng.randrange(3)
     if kind == 0:
         return parameters(n, seed)
@@ -370,17 +385,29 @@ def content(n: int, p: tuple[int, ...]) -> tuple[str, list[str], list[str], Frac
             solution.append(f"S = 4 · {a} = {display(value)}.")
     elif n == 13:
         area = p[2]
-        value = Fraction(area * b * b, a * a)
-        text = (
-            f"Прямая, параллельная стороне AC треугольника ABC, пересекает AB и "
-            f"BC в точках M и N. AC = {a}, MN = {b}. Площадь ABC равна {area}. "
-            f"Найдите площадь MBN."
-        )
         hint = "Треугольники MBN и ABC подобны. Найдите отношение их соответствующих сторон."
-        solution = [
-            f"Коэффициент подобия: MN / AC = {b} / {a}.",
-            f"S_MBN = {area} · ({b} / {a})² = {display(value)}.",
-        ]
+        if p[3:] == (1,):
+            small = area // 4
+            value = Fraction(area)
+            text = (
+                f"В треугольнике ABC отрезок MN — средняя линия, параллельная AC. "
+                f"Площадь треугольника MBN равна {small}. Найдите площадь треугольника ABC."
+            )
+            solution = [
+                "Средняя линия вдвое короче AC. Отношение площадей равно 2² = 4.",
+                f"S_ABC = 4 · {small} = {display(value)}.",
+            ]
+        else:
+            value = Fraction(area * b * b, a * a)
+            text = (
+                f"Прямая, параллельная стороне AC треугольника ABC, пересекает AB и "
+                f"BC в точках M и N. AC = {a}, MN = {b}. Площадь ABC равна {area}. "
+                f"Найдите площадь MBN."
+            )
+            solution = [
+                f"Коэффициент подобия: MN / AC = {b} / {a}.",
+                f"S_MBN = {area} · ({b} / {a})² = {display(value)}.",
+            ]
     elif n == 14:
         hyp = isqrt(a * a + b * b)
         if len(p) > 2 and p[2] == 1:
@@ -442,11 +469,21 @@ def content(n: int, p: tuple[int, ...]) -> tuple[str, list[str], list[str], Frac
     elif n == 17:
         ratio = Fraction(b, p[2])
         value = a * ratio
-        text = (
-            f"В треугольнике ABC угол C равен 90°, AC = {a}, tg A = {display(ratio)}. Найдите BC."
-        )
+        if p[3:] == (1,):
+            angle, given, target, shown = "B", "BC", "AC", str(ratio)
+            text = (
+                f"В треугольнике ABC угол C равен 90°, tg B = {shown}, BC = {a}. Найдите AC."
+            )
+        else:
+            angle, given, target, shown = "A", "AC", "BC", display(ratio)
+            text = (
+                f"В треугольнике ABC угол C равен 90°, AC = {a}, tg A = {shown}. Найдите BC."
+            )
         hint = "Тангенс — отношение противолежащего катета к прилежащему."
-        solution = ["tg A = BC / AC.", f"BC = {a} · {display(ratio)} = {display(value)}."]
+        solution = [
+            f"tg {angle} = {target} / {given}.",
+            f"{target} = {a} · {shown} = {display(value)}.",
+        ]
     elif n == 18:
         value = Fraction(90 - a)
         text = (

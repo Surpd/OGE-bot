@@ -13,7 +13,7 @@ from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-from app.adaptive.content_types import TYPES_BY_ID, types_for_number
+from app.adaptive.content_types import TYPES_BY_ID, practice_topic_id, types_for_number
 from app.adaptive.engine import CURRENT, Stage
 from app.adaptive.planner import (
     History,
@@ -45,6 +45,13 @@ from app.adaptive.skills import adaptive_skill_id, title
 from app.adaptive.sources import scenario_variant
 from app.adaptive.store import overview
 from app.adaptive.taxonomy import load_taxonomy, skills_for_number, topics_for_number
+from app.adaptive.variant_rotation import (
+    ROTATION_VERSION,
+    VARIANT_ROTATION,
+    recent_content,
+    rotate_variant,
+    uses_variant_rotation,
+)
 from app.bot.bop_copy import LABELS, reply
 from app.bot.callbacks import answer_callback
 from app.bot.math_layout import Role, TrainingMessage, solution_message
@@ -568,9 +575,15 @@ async def _issue_task(
                 version = scope.get("generator_version", version)
             if version:
                 kwargs["generator_version"] = version
-            candidate = await asyncio.to_thread(generate, skill, seen, **kwargs)
-            if candidate is None and not repeat and version:
-                reuse = finite_trial_reuse_history(skill, seen)
+            if not exact and not repeat and uses_variant_rotation(scope, skill):
+                recent = await recent_content(store.pool, row["owner"], skill)
+                candidate = await asyncio.to_thread(
+                    rotate_variant, skill, seen, recent, partial(generate, skill, **kwargs),
+                )
+            else:
+                candidate = await asyncio.to_thread(generate, skill, seen, **kwargs)
+            if candidate is None and not repeat:
+                reuse = finite_trial_reuse_history(skill, seen, version)
                 if reuse is not None:
                     candidate = await asyncio.to_thread(generate, skill, reuse, **kwargs)
                     repeat_candidate = bool(candidate)
@@ -679,11 +692,17 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
         item.id for index, item in enumerate(types) if skill_mask < 0 and -skill_mask & (1 << index)
     ]
     if topic_ids and (
-        any(skill.topic_id not in topic_ids for skill in skills if skill.id in skill_ids)
+        any(
+            not set(resolve_topic_ids([skill.topic_id])).intersection(topic_ids)
+            for skill in skills if skill.id in skill_ids
+        )
         or any(TYPES_BY_ID[item].topic_id not in topic_ids for item in type_ids)
     ):
         raise ValueError("type outside selected topics")
     available = practice_catalog(catalog(), include_authored_13=enhanced and bool(level))
+    if 16 <= number <= 19 and topic_ids and skill_ids:
+        # Legacy positive skill masks can span multiple current mathematical categories.
+        available = select_families(available, number=number, topic_ids=topic_ids)
     eligible = select_families(
         available, number=number, topic_ids=topic_ids if not (skill_ids or type_ids) else [],
         skill_ids=skill_ids, type_ids=type_ids,
@@ -695,6 +714,8 @@ def _curriculum_scope(number: int, choice: tuple[int, int, int, int] | None) -> 
         "number": number, "topic_ids": topic_ids, "skill_ids": skill_ids,
         "eligible_families": list(eligible), "block_size": size,
     }
+    if 6 <= number <= 19:
+        scope[VARIANT_ROTATION] = ROTATION_VERSION
     if type_ids:
         scope["type_ids"] = type_ids
     if choice is not None and choice != (0, 0, BLOCK_SIZE, 0):
@@ -774,7 +795,10 @@ async def _curriculum_picker(
     if topic_mask == 0:
         for index, topic in enumerate(topics):
             entries = [
-                skill for skill in skills if skill.topic_id == topic.id and skill.id in active
+                skill for skill in skills if skill.id in active and any(
+                    family in visible and practice_topic_id(family, skill.topic_id) == topic.id
+                    for family in skill.family_ids
+                )
             ]
             if not entries:
                 continue
@@ -798,8 +822,16 @@ async def _curriculum_picker(
             rows.append([button(f"{mark}{item.title}", action)])
             visual_entries.append(VisualEntry(f"{mark}{item.title}"))
     else:
+        scoped_skills = (
+            {adaptive_skill_id(family) for family in select_families(
+                visible, number=number, topic_ids=scope["topic_ids"],
+            )}
+            if 16 <= number <= 19 else {
+                item.id for item in skills if item.topic_id in scope["topic_ids"]
+            }
+        )
         for index, skill in enumerate(skills):
-            if skill.topic_id not in scope["topic_ids"] or skill.id not in active:
+            if skill.id not in scoped_skills or skill.id not in active:
                 continue
             progress = state.get(skill.id)
             mark = "✓ " if skill_mask & (1 << index) else ""

@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+
+from app.adaptive.practice import confirmed_versions, practice_versions
 from app.bot.adaptive import catalog, generate
 from app.bot.mixed_training import _is_correct
 from app.math.oge19 import (
@@ -48,3 +51,17 @@ def test_oge19_more_reviewed_triples_without_changing_truth_or_exam_default():
         assert snapshot["question_kind"] == ("find_false" if expected_false else "find_true")
         assert check_answer(snapshot, snapshot["correct_answer"])
     assert len(keys) == 4
+
+
+
+def test_new_verified_defaults_preserve_existing_opt_in_versions(monkeypatch):
+    families = {"OGE06-F001-ADD": 6, "OGE07-C04": 7, "OGE09-K3": 9}
+    verified = confirmed_versions(families)
+    authored = authored_versions(families)
+    assert verified.keys() == authored.keys() == families.keys()
+    assert all(verified[family] != authored[family] for family in families)
+    settings = SimpleNamespace(oge_practice_variants_enabled=False)
+    monkeypatch.setattr("app.adaptive.practice.get_settings", lambda: settings)
+    assert practice_versions(families) == verified
+    settings.oge_practice_variants_enabled = True
+    assert practice_versions(families) == authored
