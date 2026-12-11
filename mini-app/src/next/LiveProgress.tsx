@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { MetricRail } from "./ArenaPresentation";
 import type { Bootstrap } from "./api";
+import LiveJournal from "./LiveJournal";
 import { ArrowRight, ProductIcon } from "./icons";
 import {
-  evidenceFor, practiceContext, practiceHash, practiceNodes, summarizeNode,
+  evidenceFor, masterySummary, practiceContext, practiceHash, practiceNodes, summarizeNode,
+  typeResultLabel,
   type PracticeNode,
 } from "./practice-model";
 import {
-  activityDays, formatHistoryOutcome, type ExamResult,
+  activityDays, type ExamResult,
   type LiveProgressData, type ProgressDay, type ProgressMetrics,
 } from "./live-progress-model";
 import "./live-progress.css";
@@ -40,10 +42,10 @@ function Summary({ total, confirmed, target }: {
   const rate = total?.success_rate;
   return <section className="sport-mastery">
     <img src="./club/icons/progress.webp" width="116" height="116" alt="" />
-    <h2>Закрепление типов</h2>
+    <h2>Закрепление навыков</h2>
     {target > 0 ? <>
       <strong>{confirmed}<small>/{target}</small></strong>
-      <MetricRail progress={confirmed} target={target} label="Закрепление типов" />
+      <MetricRail progress={confirmed} target={target} label="Закрепление навыков" />
     </> : <p>Данные по типам пока недоступны.</p>}
     {total && <dl className="sport-study-stats">
       <div><dt>Решено верно</dt><dd>{report.format(total.correct)}</dd></div>
@@ -141,15 +143,20 @@ function Mastery({ territories, progress, nodes, selected, clear }: {
             </p>}
             {node.topics ? node.topics.map((topic) => {
               const members = families.filter((family) => topic.skills.some(({ id }) => id === family.id));
-              const confirmed = members.filter(({ id }) => evidenceFor(progress, id)?.stage === "confirmed").length;
+              const { confirmed, total } = masterySummary(progress, topic.skills.map(({ id }) => id));
               return <details key={topic.id}>
-                <summary><span><strong>{topic.title}</strong><small>Закреплено {confirmed} из {members.length}</small></span></summary>
+                <summary><span><strong>{topic.title}</strong><small>Закреплено {confirmed} из {total} навыков</small></span></summary>
                 <ul>{members.map((family) => {
                   const state = evidenceFor(progress, family.id);
                   return <li key={family.id}><span>{family.title}</span>
                     <small>{stageLabels[state?.stage ?? "unchecked"]}{!!state?.practice && ` · ${state.practice} из ${state.target} подряд`}</small>
                   </li>;
                 })}</ul>
+                {!!topic.types?.length && <ul aria-label="Результаты по типам задач">
+                  {topic.types.map((item) => <li key={item.id}>
+                    <span>{item.title}</span><small>{typeResultLabel(progress, item.id)}</small>
+                  </li>)}
+                </ul>}
               </details>;
             }) : families.length ? <ul>
               {families.map((family) => {
@@ -170,41 +177,6 @@ function Mastery({ territories, progress, nodes, selected, clear }: {
       </div>
     </section>
   </>;
-}
-
-function Journal({ progress, replay, selected }: {
-  progress: LiveProgressData; replay: (id: string) => void; selected?: PracticeNode;
-}) {
-  const [mode, setMode] = useState<"history" | "errors">("history");
-  const source = progress[mode];
-  const list = selected ? source.filter((entry) => selected.number
-    ? entry.number === selected.number
-    : entry.story_code === selected.id || entry.family_id?.startsWith(selected.id + "-")) : source;
-  const total = mode === "errors" ? progress.errors_total : progress.history_total;
-
-  return <section className="lp-card" aria-labelledby="lp-journal-title">
-    <h2 id="lp-journal-title">Журнал заданий</h2>
-    <div className="lp-segment" role="group" aria-label="Фильтр журнала">
-      <button type="button" aria-pressed={mode === "history"} onClick={() => setMode("history")}>Решения</button>
-      <button type="button" aria-pressed={mode === "errors"} onClick={() => setMode("errors")}>Ошибки</button>
-    </div>
-    {list.length ? <>
-      {typeof total === "number" && total > source.length && <p className="lp-muted">Последние {source.length} из {total}</p>}
-      <ol className="lp-journal">
-        {list.map((entry) => <li key={entry.record_id}>
-          <div><time dateTime={entry.issued_at}>{dateLabel(entry.issued_at)}</time>
-            <strong>№{entry.number}{entry.family_name ? ` · ${entry.family_name}` : ""}</strong>
-            <small>{formatHistoryOutcome(entry)}</small></div>
-          {mode === "errors" && <button type="button" className="lp-link" onClick={() => replay(entry.record_id)}>
-            Повторить <ArrowRight size={16} />
-          </button>}
-        </li>)}
-      </ol>
-    </> : <p className="lp-muted">{
-      selected ? "Среди последних записей по этой теме ничего нет." :
-        mode === "history" ? "Здесь появятся задания и результаты." : "В журнале пока нет заданий для повторения."
-    }</p>}
-  </section>;
 }
 
 export function Exams({ results }: { results?: ExamResult[] }) {
@@ -274,5 +246,5 @@ export default function LiveProgress({ data, replay }: {data: Bootstrap; replay:
   const nodes = useMemo(() => practiceNodes({ catalog: data.catalog, progress: data.progress, launch: () => {} }), [data.catalog, data.progress]);
   return <ProgressDashboard nodes={nodes} progress={data.progress} territories={data.arena.territories}
     day={data.arena.day} streak={data.arena.streak}
-    journal={(selected) => <Journal progress={data.progress} replay={replay} selected={selected} />} />;
+    journal={(selected) => <LiveJournal key={selected?.id} catalog={data.catalog} replay={replay} selected={selected} />} />;
 }

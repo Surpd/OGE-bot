@@ -21,6 +21,7 @@ from app.math.numbers import (
     GENERATOR_VERSION,
     LEGACY_GENERATOR_VERSIONS,
     POLICY,
+    ROOT_INTERVAL_VERSION,
     _decimal,
     audit_condition,
     audit_explanation,
@@ -302,7 +303,8 @@ def test_scheduler_batches_issue_only_valid_new_interval_questions(family: str) 
         assert batch
         for snapshot in batch:
             assert snapshot["family_id"] == family
-            assert snapshot["generator_version"] == GENERATOR_VERSION
+            expected = ROOT_INTERVAL_VERSION if family == "OGE07-C03" else GENERATOR_VERSION
+            assert snapshot["generator_version"] == expected
             assert validate_task7_snapshot(snapshot)
 
 

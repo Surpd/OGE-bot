@@ -2,23 +2,33 @@
 
 import asyncio
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.adaptive.content_types import TYPES_BY_FAMILY, TYPES_BY_ID
 from app.adaptive.engine import Stage, family_status
 from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import adaptive_skill_id, title
+from app.adaptive.taxonomy import load_taxonomy
 from app.bot.adaptive import catalog
 from app.config import Settings
 from app.mini_app_awards import TERRITORIES, achievement_progress, mark_seen
 from app.mini_app_economy import arena, periods, try_sync_game
 from app.mini_app_league import join, league_lock, withdraw
-from app.mini_app_math import public_catalog, saved_materials, story_question
+from app.mini_app_math import (
+    graph_options,
+    materials_meta,
+    math_text,
+    public_catalog,
+    saved_materials,
+    solve_presentation,
+    story_question,
+)
 from app.mini_app_progress import activity, exams
 from app.mini_app_sessions import (
     SESSION_ROW,
@@ -44,11 +54,20 @@ from app.mini_app_written import (
     read_written,
     written_material,
 )
-from app.persistence.error_replay import _number_from_snapshot, load_replay_source
+from app.persistence.error_replay import (
+    _number_from_snapshot,
+    load_original_source,
+    load_replay_source,
+    parse_record_ref,
+)
 from app.persistence.part2_insights import summary
 from app.persistence.part2_training import Part2Training
 from app.persistence.repository import PostgresRepository
-from app.persistence.training_insights import training_insights
+from app.persistence.training_insights import (
+    history_family_name,
+    training_insights,
+    training_record_detail,
+)
 
 PREFIX = "/api/mini-app/v1"
 MAX_ANSWER = 256
@@ -191,6 +210,34 @@ async def replay_snapshot(
     return snapshot, source.number
 
 
+async def journal_snapshot(
+    repo: PostgresRepository, learner: int, record_id: str,
+) -> tuple[int, dict[str, Any], str, tuple[bytes, ...]]:
+    source = await load_original_source(repo, learner, record_id)
+    snapshot = source.snapshot
+    if source.scenario_snapshot:
+        snapshot = story_question(source.scenario_snapshot, source.number)
+        # Reuse the material cache for the same original, even for scenario questions.
+        snapshot["problem_id"] = str(source.source_id)
+    if source.source_type == "ordinary":
+        frozen_photos = await repo._pool.fetchval(
+            """SELECT d.material_pngs FROM issued_problems p
+               JOIN sessions s ON s.id=p.session_id AND s.user_id=p.user_id
+               JOIN users u ON u.id=p.user_id
+               JOIN mini_app_daily_challenges d ON d.day=(s.state->>'challenge_day')::date
+                 AND d.snapshot->>'problem_id'=p.snapshot->>'problem_id'
+               WHERE u.telegram_user_id=$1 AND p.id=$2
+                 AND s.mode='mini_app' AND s.state->>'mode'='challenge'""",
+            learner, source.source_id,
+        )
+        if frozen_photos is not None:
+            return source.number, snapshot, "", tuple(frozen_photos)
+    context, photos = await asyncio.to_thread(
+        saved_materials, source.number, json.dumps(snapshot, ensure_ascii=False), source.source_id,
+    )
+    return source.number, snapshot, context, photos
+
+
 def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
     routes = APIRouter(prefix=prefix)
 
@@ -210,9 +257,14 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
             records = await history(conn, owner)
             await try_sync_game(conn, owner)
             counts: dict[str, int] = {}
+            type_progress: dict[str, dict[str, int]] = {}
             for row in insights["families"]:
                 skill_id = adaptive_skill_id(row["family_id"])
                 counts[skill_id] = counts.get(skill_id, 0) + row["attempts"]
+                if item := TYPES_BY_FAMILY.get(row["family_id"]):
+                    metrics = type_progress.setdefault(item.id, {"answered_tasks": 0, "correct": 0})
+                    metrics["answered_tasks"] += row["answered_tasks"]
+                    metrics["correct"] += row["correct"]
             progress = {}
             for number, family, state, _ in records:
                 status = family_status(state)
@@ -244,7 +296,7 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
             return {
                 "catalog": public_catalog(subtypes),
                 "progress": {"families": legacy_progress, "skills": progress,
-                             "numbers": insights["numbers"],
+                             "numbers": insights["numbers"], "types": type_progress,
                              "total": insights["total"], "written": written,
                              "history": recent["history"], "errors": errors["errors"],
                              "history_total": recent["page_total"],
@@ -262,6 +314,125 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
                 "active_session": await present(conn, active, prefix=prefix) if active else None,
                 "capabilities": {"written": bool(subtypes), "exam_max": 19},
             }
+
+    @routes.get("/journal")
+    async def journal(
+        request: Request,
+        section: Literal["history", "errors"] = "history",
+        number: Annotated[int | None, Query(ge=1, le=19)] = None,
+        family: Annotated[list[Annotated[str, Field(min_length=1, max_length=80)]] | None,
+                          Query(max_length=100)] = None,
+        story: Annotated[str | None, Query(max_length=24)] = None,
+        topic: Annotated[str | None, Query(max_length=80)] = None,
+        type_id: Annotated[str | None, Query(max_length=80)] = None,
+        before_at: datetime | None = None,
+        before_id: Annotated[str | None, Query(max_length=45)] = None,
+    ) -> dict[str, Any]:
+        repo, learner = repo_learner(request)
+        if (before_at is None) != (before_id is None) or (
+            before_at is not None and before_at.utcoffset() is None
+        ):
+            raise HTTPException(422, detail="invalid_journal_cursor")
+        if before_id is not None:
+            try:
+                parse_record_ref(before_id)
+            except ValueError as exc:
+                raise HTTPException(422, detail="invalid_journal_cursor") from exc
+        families = tuple(family or ())
+        if type_id is not None:
+            content_type = TYPES_BY_ID.get(type_id)
+            if content_type is None or (topic is not None and content_type.topic_id != topic):
+                raise HTTPException(422, detail="invalid_journal_type")
+            families = content_type.family_ids
+        elif topic is not None:
+            taxonomy = load_taxonomy()
+            if taxonomy.topic(topic) is None:
+                raise HTTPException(422, detail="invalid_journal_topic")
+            skills = {skill.id: skill for skill in taxonomy.skills if skill.topic_id == topic}
+            families = tuple(
+                family_id for skill in skills.values() for family_id in skill.family_ids
+            ) + tuple(f.id for f in taxonomy.practice_families if f.skill_id in skills)
+        page = await training_insights(
+            repo, learner, section, number_filter=number,
+            history_families=families, history_story=story,
+            history_before=(before_at, before_id) if before_at and before_id else None,
+        )
+        records = page[section]
+        return {
+            "entries": records, "total": page["page_total"],
+            "next": {"before_at": records[-1]["issued_at"], "before_id": records[-1]["record_id"]}
+            if page["has_more"] else None,
+        }
+
+    @routes.get("/journal/{record_id}")
+    async def journal_record(request: Request, record_id: str) -> dict[str, Any]:
+        repo, learner = repo_learner(request)
+        detail = await training_record_detail(repo, learner, record_id)
+        if detail is None:
+            raise HTTPException(404, detail="journal_record_not_found")
+        try:
+            number, snapshot, context, photos = await journal_snapshot(repo, learner, record_id)
+        except (ValueError, KeyError, RuntimeError, TypeError, OSError):
+            saved = detail.get("snapshot") or {}
+            snapshot = json.loads(saved) if isinstance(saved, str) else saved
+            number = int(str(detail["number"]).removeprefix("№"))
+            context, photos = "", ()
+        family = str(detail["family_id"])
+        outcome = detail["outcome"]
+        attempts = detail["attempt_records"]
+        locked = bool(detail.get("solution_locked"))
+        can_review = outcome in {"solved", "failed", "skipped", "solution_viewed"} and not locked
+        has_error = not locked and (
+            outcome == "failed" or any(not attempt["is_correct"] for attempt in attempts)
+        )
+        material_url = f"{prefix}/journal/{record_id}/materials"
+        prompt = (
+            solve_presentation(number, snapshot, material_url)
+            if snapshot.get("condition") and (photos or not graph_options(number, snapshot))
+            else {"display_prompt": math_text(str(detail.get("condition") or ""), snapshot)}
+        )
+        answer = snapshot.get("correct_answer", snapshot.get("canonical_answer"))
+        solution = snapshot.get("solution", snapshot.get("solution_steps")) or []
+        if isinstance(solution, str):
+            solution = [solution]
+        return {
+            "record_id": record_id, "number": number,
+            "outcome": "submitted" if locked and attempts else outcome,
+            "family_name": history_family_name(family, snapshot.get("family_id"),
+                                               detail.get("story_code")),
+            "correct_attempt_no": next((
+                attempt["attempt_no"] for attempt in attempts if attempt["is_correct"]
+            ), None) if not locked else None,
+            "correct_used_hint": next((
+                attempt["used_hint"] for attempt in attempts if attempt["is_correct"]
+            ), None) if not locked else None,
+            "issued_at": detail["issued_at"], "has_error": has_error, **prompt, "context": context,
+            "materials": [
+                {"id": key, "title": label, "url": f"{material_url}/{index}"}
+                for index, (key, label) in enumerate(materials_meta(number, snapshot, len(photos)))
+            ],
+            "attempts": [
+                {"number": attempt["attempt_no"], "answer": attempt["raw_answer"],
+                 "correct": None if locked else attempt["is_correct"]}
+                for attempt in attempts
+            ],
+            "correct_answer": math_text(str(answer), snapshot) if can_review and answer else None,
+            "solution": [math_text(step, snapshot) for step in solution if isinstance(step, str)]
+            if can_review else [],
+            "drawing_unavailable": detail["drawing_unavailable"] and not photos,
+        }
+
+    @routes.get("/journal/{record_id}/materials/{index}")
+    async def journal_material(request: Request, record_id: str, index: int) -> Response:
+        repo, learner = repo_learner(request)
+        try:
+            if index < 0:
+                raise IndexError
+            _, _, _, photos = await journal_snapshot(repo, learner, record_id)
+            return Response(photos[index], media_type="image/png",
+                            headers={"Cache-Control": "private, no-store"})
+        except (IndexError, ValueError, KeyError, RuntimeError, TypeError, OSError) as exc:
+            raise HTTPException(404, detail="material_not_found") from exc
 
     @routes.get("/sessions/{session_id}")
     async def get_session(request: Request, session_id: UUID) -> dict[str, Any]:

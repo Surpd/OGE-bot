@@ -33,8 +33,29 @@ const example: Bootstrap = {
 };
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true });
-test("live progress shows real outcomes and replays the original error", async ({ page }) => {
+for (const width of [346, 390]) {
+test(`live progress shows real outcomes and replays the original error at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
   await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: example }));
+  const older = { ...row, record_id: "o:older-example", family_name: "Дробь и целое число" };
+  await page.route("**/api/mini-app/v1/journal?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.has("before_id")) {
+      return route.fulfill({ json: { entries: [older], total: 2, next: null } });
+    }
+    const narrowed = query.has("family") || query.get("section") === "errors";
+    return route.fulfill({ json: {
+      entries: [row], total: narrowed ? 1 : 2,
+      next: narrowed ? null : { before_id: row.record_id, before_at: row.issued_at },
+    } });
+  });
+  await page.route(/\/api\/mini-app\/v1\/journal\/o(?:%3A|:)practice-example$/, (route) =>
+    route.fulfill({ json: {
+      ...row, display_prompt: "Вычислите 2 + 2.", context: "", materials: [],
+      attempts: [{ number: 1, answer: "5", correct: false }, { number: 2, answer: "4", correct: true }],
+      correct_answer: "4", solution: ["Сложите два и два."], drawing_unavailable: false,
+    } }),
+  );
   await page.route("**/api/mini-app/v1/sessions", (route) => route.fulfill({
     status: 422, json: { detail: "not_available_on_test" },
   }));
@@ -50,13 +71,30 @@ test("live progress shows real outcomes and replays the original error", async (
   await expect(page.getByText("С ответом: 4 · верно: 3 · самостоятельно: 2")).toBeVisible();
   await page.getByRole("button", { name: "История", exact: true }).click();
   await expect(page.getByText("Верно со второй попытки")).toBeVisible();
+  await expect(page.getByText("Показано 1 из 2")).toBeVisible();
+  await page.getByRole("button", { name: "Загрузить ещё" }).click();
+  await expect(page.getByText("Показано 2 из 2")).toBeVisible();
+  await expect(page.getByText("Дробь и целое число")).toBeVisible();
+  await page.getByLabel("Номер").selectOption("6");
+  const filtered = page.waitForRequest((request) =>
+    new URL(request.url()).searchParams.get("family") === "OGE06-F003-UNIT-SUM");
+  await page.getByLabel("Тип", { exact: true }).selectOption("OGE06-F003-UNIT-SUM");
+  await filtered;
+  await expect(page.getByText("Показано 1 из 1")).toBeVisible();
   await page.getByRole("button", { name: "Ошибки", exact: true }).click();
+  await page.getByRole("button", { name: /Открыть №6/ }).click();
+  const detail = page.getByRole("dialog");
+  await expect(detail.getByText("Вычислите 2 + 2.")).toBeVisible();
+  await expect(detail.getByText("5 · неверно")).toBeVisible();
+  await detail.getByText("Разбор", { exact: true }).click();
+  await expect(detail.getByText("Сложите два и два.")).toBeVisible();
   const request = page.waitForRequest("**/api/mini-app/v1/sessions");
-  await page.getByRole("button", { name: "Повторить" }).click();
+  await detail.getByRole("button", { name: "Повторить задание" }).click();
   expect((await request).postDataJSON()).toMatchObject({ mode: "mistakes", record_id: row.record_id });
   await page.getByRole("button", { name: "Пробники", exact: true }).click();
   await expect(page.getByText("11/19 баллов")).toBeVisible();
 });
+}
 
 test("mobile arena uses real league, challenge, and season records", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 620 });

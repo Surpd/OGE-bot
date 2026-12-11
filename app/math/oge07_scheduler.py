@@ -6,9 +6,16 @@ import random
 
 from app.math.numbers import ENABLED_FAMILIES as TEXT_ENABLED
 from app.math.numbers import FAMILIES as TEXT_FAMILIES
-from app.math.numbers import FRAC_INTERVAL_FAMILY, ROOT_BOUNDS_FAMILY, generate
+from app.math.numbers import (
+    FRAC_INTERVAL_FAMILY,
+    ROOT_BOUNDS_FAMILY,
+    ROOT_INTERVAL_FAMILY,
+    ROOT_INTERVAL_VERSION,
+    generate,
+)
 from app.math.oge07_graph import (
     EXAM_GRAPH_VERSIONS,
+    FONT_GENERATOR_VERSION,
     GRAPH_SOURCES,
     N02_FAMILY,
     N03_FAMILY,
@@ -45,7 +52,7 @@ def build_task7_candidate_batch(
         for family, version in (
             (N02_FAMILY, n02_version), (N03_FAMILY, n03_version), (N05_FAMILY, n05_version)
         )
-        if version is not None and version == EXAM_GRAPH_VERSIONS[family]
+        if version is not None and version in (EXAM_GRAPH_VERSIONS[family], FONT_GENERATOR_VERSION)
     }
     available = (*ENABLED_FAMILIES, *graph_versions)
     selected = tuple(f for f in requested if f in available)
@@ -75,6 +82,8 @@ def build_task7_candidate_batch(
                     snapshot = generate(family, task_seed, c04_version).to_snapshot()
                 elif family == ROOT_BOUNDS_FAMILY and c02_version is not None:
                     snapshot = generate(family, task_seed, c02_version).to_snapshot()
+                elif family == ROOT_INTERVAL_FAMILY:
+                    snapshot = generate(family, task_seed, ROOT_INTERVAL_VERSION).to_snapshot()
                 elif graph_version := graph_versions.get(family):
                     snapshot = generate_graph_problem(
                         family, task_seed, graph_version
@@ -82,7 +91,9 @@ def build_task7_candidate_batch(
                 elif family in TEXT_FAMILIES:
                     snapshot = generate(family, task_seed).to_snapshot()
                 else:
-                    snapshot = generate_graph_problem(family, task_seed).to_snapshot()
+                    snapshot = generate_graph_problem(
+                        family, task_seed, FONT_GENERATOR_VERSION,
+                    ).to_snapshot()
                 fingerprint = snapshot.get("fingerprint")
                 if not isinstance(fingerprint, str) or fingerprint in recent:
                     continue

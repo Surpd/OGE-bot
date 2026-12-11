@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { initialState, type Run, type RunItem } from "../src/store";
 import {
   findNodes, launchPersonalPractice, nodeChildren, practiceContext, practiceHash,
-  practiceNodeForFamily, practiceNodes, previewCards, projectPreview, summarizeNode, territories,
+  practiceNodeForFamily, practiceNodes, previewCards, projectPreview, summarizeNode, territories, typeResultLabel,
   type LivePractice, type PracticeNode,
 } from "../src/next/practice-model";
 
@@ -41,15 +41,41 @@ describe("practice map", () => {
     expect(practiceContext("#catalog?view=training")).toEqual({ node: null, training: true });
   });
 
-  it("counts attempts without confirmed types and excludes held types from completion", () => {
+  it("counts attempts without confirmed skills and excludes held skills from completion", () => {
     expect(summarizeNode(sample, { families: {} })).toEqual({
-      status: "unstarted", label: "0/1 типов закреплено", completed: 0, total: 1,
+      status: "unstarted", label: "Закреплено 0 из 1 навыков", completed: 0, total: 1,
     });
     const row = { stage: "unchecked", practice: 0, target: 3, attempts: 2 };
     expect(summarizeNode(sample, { families: { "public-a": row } }).status).toBe("in-progress");
     expect(summarizeNode(sample, { families: { "public-a": { ...row, stage: "confirmed" } } })).toEqual({
-      status: "mastered", label: "1/1 типов закреплено", completed: 1, total: 1,
+      status: "mastered", label: "Закреплено 1 из 1 навыков", completed: 1, total: 1,
     });
+  });
+
+  it("shares the skill count between route and composition without inheriting mastery on types", () => {
+    const item = { id: "number-skill", title: "Навык", family_ids: ["family-a", "family-b"] };
+    const catalog: LivePractice["catalog"] = {
+      stories: [],
+      numbers: [{ number: 7, title: sample.title, families: [], topics: [{
+        id: "topic", title: "Тема", skills: [item],
+        types: [
+          { id: "type-a", title: "Тип A", family_ids: ["family-a"] },
+          { id: "type-b", title: "Тип Б", family_ids: ["family-b"] },
+        ],
+      }] }],
+    };
+    const progress: LivePractice["progress"] = {
+      families: {},
+      skills: { "number-skill": { stage: "confirmed", practice: 3, target: 3, attempts: 3 } },
+      types: { "type-a": { answered_tasks: 3, correct: 3 } },
+    };
+    const live = { catalog, progress, launch: vi.fn() };
+    for (const showTypes of [false, true]) {
+      const node = practiceNodes(live, showTypes).find(({ id }) => id === "7")!;
+      expect(summarizeNode(node, progress)).toMatchObject({ completed: 1, total: 1 });
+    }
+    expect(typeResultLabel(progress, "type-a")).toBe("Решено верно 3 из 3");
+    expect(typeResultLabel(progress, "type-b")).toBe("Ещё нет ответов");
   });
 
   it("records repeat activity without counting a static problem twice", () => {

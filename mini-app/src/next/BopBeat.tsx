@@ -30,6 +30,9 @@ const beats = {
     id: "BOP-153",
   },
   hint: { pose: "tablet" },
+  assisted: { pose: "tablet" },
+  recovery: { pose: "coach" },
+  streak: { pose: "phone", line: "Хорош.", id: "BOP-127" },
   review: { pose: "think" },
   repair: { pose: "phone", line: "А вот теперь сошлось.", id: "BOP-146" },
   mastery: { pose: "coach" },
@@ -45,6 +48,15 @@ const beats = {
 } satisfies Record<string, Beat>;
 
 export type BopEvent = keyof typeof beats;
+const alternatives: Partial<Record<BopEvent, Beat[]>> = {
+  correct: [beats.correct, { pose: "coach", line: "Хорош.", id: "BOP-127" }],
+  streak: [{ pose: "win" }, { pose: "coach", line: "Хорош.", id: "BOP-127" }],
+  repair: [beats.repair, { pose: "coach", line: "Ага, теперь верно.", id: "BOP-147" },
+    { pose: "tablet", line: "Вот, теперь порядок.", id: "BOP-148" }],
+  difficulty: [beats.difficulty, { pose: "tablet", line: "Не сходится. Попробуй ещё.", id: "BOP-151" }],
+  assisted: [beats.assisted, { pose: "think" }],
+  strong: [beats.strong, { pose: "coach", line: "Вопросов нет.", id: "BOP-008" }],
+};
 const articulated = {
   welcome: 420,
   return: 420,
@@ -52,8 +64,9 @@ const articulated = {
   strong: 360,
 } as const;
 
-function PoseSequence({ event, still }: { event: BopEvent; still: boolean }) {
-  const { pose, lead, line, id }: Beat = beats[event];
+function PoseSequence({ event, still, sequence }: { event: BopEvent; still: boolean; sequence: number }) {
+  const options = alternatives[event];
+  const { pose, lead, line, id }: Beat = options?.[sequence % options.length] ?? beats[event];
   const reduced = useReducedMotion();
   const config = useContext(MotionConfigContext);
   const moving = !still && !reduced && config.reducedMotion !== "always";
@@ -119,10 +132,12 @@ function PoseSequence({ event, still }: { event: BopEvent; still: boolean }) {
 export function BopBeat({
   event,
   still = false,
+  sequence = 0,
 }: {
   event: BopEvent;
   still?: boolean;
+  sequence?: number;
 }) {
-  return <PoseSequence key={event} event={event} still={still} />;
+  return <PoseSequence key={event + sequence} event={event} still={still} sequence={sequence} />;
 }
 export default BopBeat;

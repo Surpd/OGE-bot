@@ -129,6 +129,10 @@ export function offlineHybridData(
   } : data;
 }
 
+function completedChallenges(goals: { progress: number; target: number }[]) {
+  return goals.length ? { progress: goals.filter((goal) => goal.progress >= goal.target).length, target: goals.length } : undefined;
+}
+
 export function liveHybridData(
   data: Bootstrap,
   session: ServerSolveSession | null,
@@ -172,7 +176,7 @@ export function liveHybridData(
     },
     daily: { date: arena.day, count: 1, result: arena.daily_challenge.played && arena.daily_challenge.correct !== null
       ? Number(arena.daily_challenge.correct) : undefined, active: active?.mode === "challenge" },
-    challenges: { daily: arena.daily_challenges[0], weekly: arena.weekly_challenges[0] },
+    challenges: { daily: completedChallenges(arena.daily_challenges), weekly: completedChallenges(arena.weekly_challenges) },
     league: {
       title: arena.league.tier ? tiers[arena.league.tier] : "Недельная лига", participating: arena.league.opted_in || !!arena.league.legacy_participation,
       rank: arena.league.rank ?? undefined, xp: arena.league.xp,
