@@ -50,8 +50,8 @@ def test_fraction_line_varies_ranges_and_distractors_with_exactly_one_answer() -
     assert len({task.graph_model["axis_min"] for task in tasks}) >= 12
     assert any(Fraction(*task.graph_model["axis_max"]) < 0 for task in tasks)
     assert any(Fraction(*task.graph_model["axis_min"]) > 1 for task in tasks)
-    assert sum(len({Fraction(choice).denominator for choice in task.options}) > 1
-               for task in tasks) >= 12
+    counts = {len({Fraction(choice).denominator for choice in task.options}) for task in tasks}
+    assert {1, 2} <= counts
     assert len({task.reference_ids for task in tasks}) == 2
     assert all(audit_graph_problem(t) and audit_graph_explanation(t) for t in tasks)
 

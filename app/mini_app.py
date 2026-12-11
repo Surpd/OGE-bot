@@ -381,6 +381,9 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
         outcome = detail["outcome"]
         attempts = detail["attempt_records"]
         locked = bool(detail.get("solution_locked"))
+        if locked and not attempts and isinstance(raw := detail.get("submitted_answer"), str):
+            attempts = [{"attempt_no": 1, "raw_answer": raw, "is_correct": None}]
+        accepted = next((attempt for attempt in attempts if attempt["is_correct"]), {})
         can_review = outcome in {"solved", "failed", "skipped", "solution_viewed"} and not locked
         has_error = not locked and (
             outcome == "failed" or any(not attempt["is_correct"] for attempt in attempts)
@@ -400,12 +403,8 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
             "outcome": "submitted" if locked and attempts else outcome,
             "family_name": history_family_name(family, snapshot.get("family_id"),
                                                detail.get("story_code")),
-            "correct_attempt_no": next((
-                attempt["attempt_no"] for attempt in attempts if attempt["is_correct"]
-            ), None) if not locked else None,
-            "correct_used_hint": next((
-                attempt["used_hint"] for attempt in attempts if attempt["is_correct"]
-            ), None) if not locked else None,
+            "correct_attempt_no": accepted.get("attempt_no") if not locked else None,
+            "correct_used_hint": accepted.get("used_hint") if not locked else None,
             "issued_at": detail["issued_at"], "has_error": has_error, **prompt, "context": context,
             "materials": [
                 {"id": key, "title": label, "url": f"{material_url}/{index}"}

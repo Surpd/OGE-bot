@@ -434,8 +434,9 @@ async def _postgres_insights(repository: Any, user_id: int, page: str,
     history_cte += """
       SELECT 'o:'||p.id::text AS record_id, p.id, p.number, p.family_id,
              i.snapshot->>'story_code' AS story_code,
-             CASE WHEN scoring.locked AND p.outcome IN ('solved','failed')
-                  THEN 'submitted' ELSE p.outcome END AS outcome, p.issued_at,
+             CASE WHEN scoring.locked AND (
+                p.outcome IN ('solved','failed') OR s.state->'exam_entries' ? (p.id::text)
+             ) THEN 'submitted' ELSE p.outcome END AS outcome, p.issued_at,
              NOT scoring.locked AND EXISTS (
                  SELECT 1 FROM attempts_all a WHERE a.problem_id=p.id
                    AND a.user_id=p.user_id AND a.source='ordinary'
@@ -634,7 +635,8 @@ async def training_record_detail(repository: Any, telegram_user_id: int,
                      p.snapshot->>'story_code' AS story_code,
                      COALESCE(s.mode='mini_app' AND s.state->>'mode' IN ('exam','challenge')
                               AND s.state->>'status' IS DISTINCT FROM 'completed', false)
-                       AS solution_locked
+                       AS solution_locked,
+                     s.state->'exam_entries'->(p.id::text)->>'raw' AS submitted_answer
                    FROM issued_problems p JOIN users u ON u.id=p.user_id
                    LEFT JOIN sessions s ON s.id=p.session_id
                    WHERE u.telegram_user_id=$1 AND p.id=$2""", telegram_user_id, problem_id)

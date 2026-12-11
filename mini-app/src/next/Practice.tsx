@@ -443,7 +443,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
           <span>{entry.number ? "№" + entry.number : "№1–5"}</span><strong>{entry.title}</strong><ChevronRight size={18}/>
         </button>) : <p role="status">Таких тем нет. Попробуй другой запрос.</p>}
       </section> : <>
-        <p className="pp-map-legend"><span>{live?.catalog.numbers.some((entry) => entry.topics) ? "Закреплено навыков" : "Закреплено / всего типов"}</span><span className="pp-legend-branch">Персональная</span></p>
+        <p className="pp-map-legend"><span>Закреплено навыков</span><span className="pp-legend-branch">Персональная</span></p>
         <div className="pp-map">
           {territories.map((territory) => <MapTerritory key={territory.id} territory={territory} nodes={nodeChildren(nodes, territory)} progress={progress} open={(id) => changeContext({ view, selected: id })} recommend={recommendedNode} personal={personal} resumePersonal={resumePersonal} busy={busy} live={!!live} />)}
         </div>

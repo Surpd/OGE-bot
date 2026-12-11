@@ -853,7 +853,7 @@ def _build_graph_problem(
                 if abs(choice - replaced) <= Fraction(1, 10) and choice not in values
                 and (choice <= tenths_low if on_left else choice >= tenths_high)
             ]
-            if alternate:
+            if alternate and seed % 4:
                 values[varied_index] = rng.choice(alternate)
             offset = rng.choice((-2, -1, 0, 0, 1, 2))
             direction = rng.choice((-1, 1))

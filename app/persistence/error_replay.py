@@ -348,7 +348,7 @@ def _restore_and_validate(
             raise ValueError("The original graphic cannot be restored exactly")
         snapshot = restored
     _validate_known_snapshot(snapshot, family_id, problem_id)
-    if seed is not None and snapshot.get("seed") != seed:
+    if seed is not None and snapshot.get("seed", snapshot.get("scenario_seed")) != seed:
         raise ValueError("Original seed does not match its snapshot")
     return snapshot
 

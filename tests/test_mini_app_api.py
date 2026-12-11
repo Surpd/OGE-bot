@@ -22,6 +22,7 @@ from app.bot.adaptive import catalog
 from app.config import Settings, get_settings, test_settings
 from app.main import _run_schema_migrations, create_app
 from app.math.diagram_font import diagram_font
+from app.math.oge07_graph import FONT_GENERATOR_VERSION
 from app.mini_app import PREFIX
 from app.mini_app_auth import AUTH_MAX_AGE_SECONDS, telegram_learner
 from app.mini_app_awards import achievement_progress, earn, mark_seen
@@ -1035,7 +1036,7 @@ async def test_verified_rational_graph_persists_in_number_practice(api):
     snapshot = json.loads(await pool.fetchval(
         "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
     ))
-    assert snapshot["generator_version"] == "1.3.0"
+    assert snapshot["generator_version"] == FONT_GENERATOR_VERSION
     route = f"sessions/{session['id']}"
     answered = await client.post(
         f"{route}/answer", headers=headers,
@@ -1044,12 +1045,40 @@ async def test_verified_rational_graph_persists_in_number_practice(api):
     assert answered.is_success, answered.text
     resumed = await client.get(route, headers=headers)
     assert resumed.is_success and resumed.json()["item"]["id"] == item["id"]
-    progress = (await client.get("bootstrap", headers=headers)).json()["progress"]
-    assert progress["types"]["oge07_type_point_value"] == {"answered_tasks": 1, "correct": 1}
-    assert "oge07_type_rational_order" not in progress["types"]
-    assert progress["skills"]["oge07_compare_rational_numbers"]["practice"] == 1
     replayed_image = await client.get(graph_url, headers=headers)
     assert replayed_image.content == graph.content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("number", "type_id", "skill_id"), [
+    (7, "oge07_type_point_value", "oge07_compare_rational_numbers"),
+    (9, "oge09_type_linear", "oge09_linear_equations"),
+])
+async def test_task_type_statistics_and_skill_streak_are_distinct(
+    api, number, type_id, skill_id,
+):
+    client, pool, _ = api
+    headers = auth(learner())
+    started = await client.post("sessions", headers=headers, json={
+        "request_id": str(uuid4()), "mode": "number", "number": number,
+        "type_ids": [type_id], "count": 1,
+    })
+    assert started.is_success, started.text
+    session = started.json()
+    item = session["item"]
+    canonical = await pool.fetchval(
+        "SELECT snapshot->>'correct_answer' FROM issued_problems WHERE id=$1", UUID(item["id"]),
+    )
+    answered = await client.post(
+        f"sessions/{session['id']}/answer", headers=headers,
+        json=action(item["id"], answer=canonical, attempt=0),
+    )
+    assert answered.is_success, answered.text
+    loaded = await client.get("bootstrap", headers=headers)
+    assert loaded.is_success, loaded.text
+    progress = loaded.json()["progress"]
+    assert progress["types"] == {type_id: {"answered_tasks": 1, "correct": 1}}
+    assert progress["skills"][skill_id]["practice"] == 1
 
 
 @pytest.mark.asyncio
