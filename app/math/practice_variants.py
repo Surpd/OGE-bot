@@ -89,16 +89,25 @@ from app.math.oge15_complete import EXAM_VARIANTS_VERSION as TRIANGLE_VARIANTS_V
 from app.math.oge15_scheduler import build_task15_candidate_batch
 from app.math.oge16_circles import EXAM_VARIATION_FAMILIES as CIRCLE_FAMILIES
 from app.math.oge16_circles import EXAM_VARIATION_VERSION as CIRCLE_VERSION
+from app.math.oge16_circles import METRIC_VARIATION_FAMILIES as CIRCLE_METRIC_FAMILIES
+from app.math.oge16_circles import METRIC_VARIATION_VERSION as CIRCLE_METRIC_VERSION
 from app.math.oge16_scheduler import build_task16_candidate_batch
 from app.math.oge17_exam import VARIED_FAMILIES as QUAD_FAMILIES
 from app.math.oge17_models import EXAM_VARIATION_VERSION as QUAD_VERSION
 from app.math.oge17_models import PRACTICE_GENERATOR_VERSION as OGE17_PRACTICE_VERSION
 from app.math.oge17_scheduler import build_task17_candidate_batch
-from app.math.oge18 import GRID_EXAM_FAMILIES, GRID_EXAM_VERSION, OBLIQUE_FAMILY
+from app.math.oge18 import (
+    GRID_EXAM_FAMILIES,
+    GRID_EXAM_VERSION,
+    GRID_REVIEW_FAMILIES,
+    GRID_REVIEW_VERSION,
+    OBLIQUE_FAMILY,
+)
 from app.math.oge18 import PRACTICE_GENERATOR_VERSION as OGE18_PRACTICE_VERSION
 from app.math.oge18_scheduler import build_task18_candidate_batch, finite_grid_reuse_history
 from app.math.oge19 import EXAM_VARIATION_VERSION as STATEMENT_VERSION
 from app.math.oge19 import PRACTICE_GENERATOR_VERSION as OGE19_PRACTICE_VERSION
+from app.math.oge19 import PREVIOUS_EXAM_VARIATION_VERSION as PREVIOUS_STATEMENT_VERSION
 from app.math.oge19_scheduler import FAMILY_THEMES, build_task19_candidate_batch
 from app.math.probability import (
     COMPLEMENT,
@@ -357,8 +366,10 @@ _FINAL_VARIANTS: dict[str, tuple[str, _Candidates]] = {
         family: (version, partial(builder, enabled_families=(family,), generator_version=version))
         for families, version, builder in (
             (CIRCLE_FAMILIES, CIRCLE_VERSION, build_task16_candidate_batch),
+            (CIRCLE_METRIC_FAMILIES, CIRCLE_METRIC_VERSION, build_task16_candidate_batch),
             (QUAD_FAMILIES, QUAD_VERSION, build_task17_candidate_batch),
             (GRID_EXAM_FAMILIES, GRID_EXAM_VERSION, build_task18_candidate_batch),
+            (GRID_REVIEW_FAMILIES, GRID_REVIEW_VERSION, build_task18_candidate_batch),
         )
         for family in families
     },
@@ -424,6 +435,19 @@ _OLDER_VERIFIED_VARIANTS: dict[tuple[str, str], _Candidates] = {
         (family, version): build
         for family, (version, build) in _VERIFIED_VARIANTS.items()
         if family in _FINAL_VARIANTS
+    },
+    **{
+        (family, PREVIOUS_STATEMENT_VERSION): partial(
+            build_task19_candidate_batch, enabled_families=(family,),
+            generator_version=PREVIOUS_STATEMENT_VERSION,
+        )
+        for family in FAMILY_THEMES
+    },
+    **{
+        (family, GRID_EXAM_VERSION): partial(
+            build_task18_candidate_batch, generator_version=GRID_EXAM_VERSION,
+        )
+        for family in set(GRID_EXAM_FAMILIES) & set(GRID_REVIEW_FAMILIES)
     },
     (R005, R005_EXAM_VERSION): partial(
         build_task12_candidate_batch, r005_version=R005_EXAM_VERSION

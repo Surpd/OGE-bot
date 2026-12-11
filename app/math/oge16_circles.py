@@ -16,13 +16,15 @@ from app.math.answer_policy import NUMERIC_SHORT_ANSWER, format_decimal
 from app.math.oge16_complete import EXAM_VARIATION_FAMILIES as EXAM_VARIATION_FAMILIES
 from app.math.oge16_complete import EXAM_VARIATION_VERSION as EXAM_VARIATION_VERSION
 from app.math.oge16_complete import FAMILIES as FAMILIES
+from app.math.oge16_complete import METRIC_VARIATION_FAMILIES as METRIC_VARIATION_FAMILIES
+from app.math.oge16_complete import METRIC_VARIATION_VERSION as METRIC_VARIATION_VERSION
 from app.math.oge16_complete import source_url
 from app.math.oge16_model import CircleGeometry, Point
 
 GENERATOR_VERSION = "oge16-circles-3"
 GENERATOR_VERSION_V2 = "oge16-circles-2"
 GENERATOR_VERSION_V1 = "oge16-circles-1"
-_COMPLETE_VERSIONS = (GENERATOR_VERSION, EXAM_VARIATION_VERSION)
+_COMPLETE_VERSIONS = (GENERATOR_VERSION, EXAM_VARIATION_VERSION, METRIC_VARIATION_VERSION)
 _SUPPORTED_VERSIONS = (*_COMPLETE_VERSIONS, GENERATOR_VERSION_V2, GENERATOR_VERSION_V1)
 LEGACY_FAMILIES = (
     "OGE16-A02",
@@ -98,6 +100,8 @@ def parameters(
 ) -> tuple[Fraction, ...]:
     if generator_version not in _SUPPORTED_VERSIONS:
         raise ValueError("Unknown generator contract")
+    if generator_version == METRIC_VARIATION_VERSION and family not in METRIC_VARIATION_FAMILIES:
+        raise ValueError("Unknown metric exam family")
     if generator_version in _COMPLETE_VERSIONS:
         from app.math.oge16_complete import parameters as complete_parameters
 

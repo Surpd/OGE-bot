@@ -9,6 +9,9 @@ from app.math.oge18 import (
     GENERATOR_VERSION_V2,
     GRID_EXAM_FAMILIES,
     GRID_EXAM_VERSION,
+    GRID_REVIEW_CAPACITIES,
+    GRID_REVIEW_FAMILIES,
+    GRID_REVIEW_VERSION,
     NEW_FAMILIES,
     OBLIQUE_FAMILY,
     PRACTICE_GENERATOR_VERSION,
@@ -45,13 +48,28 @@ def _shapes(family: str, generator_version: str = GENERATOR_VERSION_V2) -> froze
     raise ValueError(f"Finite parameter space disagrees with the registry: {family}")
 
 
+@lru_cache(maxsize=len(GRID_REVIEW_CAPACITIES))
+def _review_slots(family: str) -> dict[str, int]:
+    capacity = GRID_REVIEW_CAPACITIES[family]
+    slots = {
+        fingerprint(family, _model_for_seed(family, slot, GRID_REVIEW_VERSION)[0]): slot
+        for slot in range(capacity)
+    }
+    if len(slots) != capacity:
+        raise ValueError(f"Finite reviewed grid pool contains duplicate conditions: {family}")
+    return slots
+
+
 def finite_grid_reuse_history(
     family: str, seen: list[str], generator_version: str | None = None,
 ) -> list[str] | None:
     """Expose the oldest grid shape only when the entire finite pool was seen."""
     if family not in CAPACITIES:
         return None
-    pool = _shapes(family, generator_version or GENERATOR_VERSION_V2)
+    pool = (
+        _review_slots(family) if generator_version == GRID_REVIEW_VERSION
+        else _shapes(family, generator_version or GENERATOR_VERSION_V2)
+    )
     recent_shapes = [fp for fp in dict.fromkeys(reversed(seen)) if fp in pool]
     if len(recent_shapes) != len(pool):
         return None
@@ -63,11 +81,14 @@ def build_task18_candidate_batch(
     state: dict[str, object], seed: int, *, enabled_families: tuple[str, ...] | None = None,
     generator_version: str | None = None,
 ) -> list[dict[str, object]]:
-    if generator_version not in {None, PRACTICE_GENERATOR_VERSION, GRID_EXAM_VERSION}:
+    if generator_version not in {
+        None, PRACTICE_GENERATOR_VERSION, GRID_EXAM_VERSION, GRID_REVIEW_VERSION,
+    }:
         raise ValueError("Unsupported practice version")
     available = (
         (OBLIQUE_FAMILY,) if generator_version == PRACTICE_GENERATOR_VERSION
         else GRID_EXAM_FAMILIES if generator_version == GRID_EXAM_VERSION
+        else GRID_REVIEW_FAMILIES if generator_version == GRID_REVIEW_VERSION
         else ENABLED_FAMILIES
     )
     families = available if enabled_families is None else enabled_families
@@ -83,11 +104,28 @@ def build_task18_candidate_batch(
             queue.reverse()
     recent = state.get("recent_fingerprints", [])
     attempts = 0
-    deferred = []
+    deferred: list[str] = []
     for index, family in enumerate(queue):
         recent_list = recent if isinstance(recent, list) else []
         eligible = None
         reset_pool = None
+        if generator_version == GRID_REVIEW_VERSION and family in GRID_REVIEW_CAPACITIES:
+            seen = set(recent_list)
+            capacity = GRID_REVIEW_CAPACITIES[family]
+            unseen = [slot for fp, slot in _review_slots(family).items() if fp not in seen]
+            if not unseen:
+                continue
+            # Select an unseen condition directly; modulo maps back to its exact slot.
+            slot = rng.choice(unseen)
+            candidate_seed = rng.randrange(2**63 // capacity) * capacity + slot
+            attempts += 1
+            snapshot = generate(family, candidate_seed, GRID_REVIEW_VERSION).to_snapshot()
+            snapshot.update(
+                _family_queue_after=[*queue[index + 1:], *deferred],
+                _last_family_after=family,
+                selection_attempts=attempts,
+            )
+            return [snapshot]
         if family in CAPACITIES:
             pool = _shapes(family, generator_version or GENERATOR_VERSION_V2)
             eligible = pool.difference(recent_list)

@@ -605,11 +605,11 @@
       "mathematical_structure": "tangent²=(r+b)²-r²",
       "question_intent": "Касательная по радиусу и внешнему отрезку",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "Четыре прямоугольных треугольника с разными отношениями внешнего отрезка к радиусу. Радиус перпендикулярен касательной. До десяти целочисленных масштабов каждой конфигурации.",
+        "mathematical_capacity": 40,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "Версия oge16-circles-5. Точные подобные фигуры внутри нескольких пропорций. Прежняя форма сохранена.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -641,6 +641,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_metric_profiles_vary_shape_and_keep_previous_pool"
         }
       ],
       "difficulty": "one or two theorem applications; bounded arithmetic",
@@ -675,16 +679,25 @@
             }
           ],
           "implemented_subtype": true
+        },
+        {
+          "task_id": "EC1F63",
+          "url": "https://sdamgia.online/oge/matematika/zadanie-16/ugol-mezhdu-khordoy-i-radiusom-po-dvum-kasatelnym-fipi-ec1f63",
+          "provenance": "current_fipi_bank_mirror",
+          "verification_status": "SOURCE_TEXT_AND_MATHEMATICAL_STRUCTURE_CHECKED",
+          "last_checked_at": "2026-12-11",
+          "implemented_subtype": true,
+          "visual_observation": "Две касательные образуют данный угол; требуется угол между хордой и радиусом, проведённым к концу хорды."
         }
       ],
       "mathematical_structure": "base_angle=external_angle/2",
       "question_intent": "Две касательные из одной точки",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "Целые углы между касательными от 72° до 90° или от 104° до 122°, с шагом 2°.",
+        "mathematical_capacity": 20,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "Версия oge16-circles-5. Прежняя геометрия для острого и прямого угла; добавлена тупая конфигурация.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -716,6 +729,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_obtuse_tangents_are_rotated_and_audited"
         }
       ],
       "difficulty": "unassessed",
@@ -755,11 +772,11 @@
       "mathematical_structure": "chord=2*sqrt(r²-d²)",
       "question_intent": "Длина хорды через расстояние до центра",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "Четыре отношения расстояния к радиусу. Тройки (d; c/2; R): (5; 12; 13), (4; 3; 5), (8; 15; 17) и (12; 5; 13). Ближняя хорда длиннее дальней той же окружности. До десяти целочисленных масштабов каждой конфигурации.",
+        "mathematical_capacity": 40,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "Версия oge16-circles-5. Точные подобные фигуры внутри нескольких пропорций. Прежняя форма сохранена.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -791,6 +808,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_metric_profiles_vary_shape_and_keep_previous_pool"
         }
       ],
       "difficulty": "one or two theorem applications; bounded arithmetic",
@@ -830,11 +851,11 @@
       "mathematical_structure": "tangent²=external*whole",
       "question_intent": "Касательная и секущая: степень точки",
       "parameter_model": {
-        "engineering_bounds": "10 finite exact scales/angle values per distinct model; original R=83 control is not scaled; duplicate source formulations deduplicated by visible condition",
-        "mathematical_capacity": 10,
+        "engineering_bounds": "Три отношения внешней части к полной секущей: 1/4, 1/9 и 4/9. Во всех случаях 0 < AB < AC, а AK² = AB·AC. До десяти целочисленных масштабов каждой конфигурации.",
+        "mathematical_capacity": 30,
         "finite_capacity_exception": "Small source-backed pools accepted; exhaustion starts a deliberate new cycle"
       },
-      "generation_algorithm": "app/math/oge16_complete.py: source variant + scale; deterministic v3 geometry; no rejection loop; legacy v1/v2 restoration retained",
+      "generation_algorithm": "Версия oge16-circles-5. Точные подобные фигуры внутри нескольких пропорций. Прежняя форма сохранена.",
       "answer_policy": {
         "id": "oge6.numeric-short",
         "version": "1",
@@ -866,6 +887,10 @@
           "path": "tests/test_oge16_complete.py",
           "source_controls": "SOURCE_ANSWERS",
           "test": "test_every_confirmed_source_has_its_original_control_answer"
+        },
+        {
+          "path": "tests/test_oge16_exam_variation.py",
+          "test": "test_metric_profiles_vary_shape_and_keep_previous_pool"
         }
       ],
       "difficulty": "unassessed",

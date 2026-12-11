@@ -272,11 +272,13 @@ async def test_confirmed_bank_version_is_issued_and_resumed_in_bot(
 ):
     from app.adaptive.content_types import types_for_number
     from app.math.equations import EQUATION_VARIATION_VERSION
-    from app.math.oge18 import GRID_EXAM_VERSION
+    from app.math.oge18 import GRID_EXAM_VERSION, GRID_REVIEW_VERSION
 
     stock = {9: {"OGE09-L1": 9}, 18: {"OGE18-D06": 18}}[position]
-    expected_version = EQUATION_VARIATION_VERSION if position == 9 else GRID_EXAM_VERSION
-    choices = {"OGE09-L1"} if position == 9 else {"OGE18-D06", "OGE18-H02"}
+    versions = (
+        {"OGE09-L1": EQUATION_VARIATION_VERSION}
+        if position == 9 else {"OGE18-D06": GRID_REVIEW_VERSION, "OGE18-H02": GRID_EXAM_VERSION}
+    )
 
     monkeypatch.setenv("OGE_ADAPTIVE_ENABLED", "true")
     get_settings.cache_clear()
@@ -305,9 +307,9 @@ async def test_confirmed_bank_version_is_issued_and_resumed_in_bot(
         scope = adaptive._scope(issued)
         snapshot = adaptive.problem_data(issued)
         family = snapshot["family_id"]
-        assert family in (set(stock) if mode == "number" else choices)
-        assert scope["practice_versions"][family] == expected_version
-        assert snapshot["generator_version"] == expected_version
+        assert family in (set(stock) if mode == "number" else set(versions))
+        assert scope["practice_versions"][family] == versions[family]
+        assert snapshot["generator_version"] == versions[family]
         assert adaptive._is_correct(position, snapshot, snapshot["correct_answer"])
         await store.start([])
         resumed = await store.current()

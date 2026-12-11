@@ -4,6 +4,7 @@ from fractions import Fraction
 from math import isqrt
 
 Point = tuple[int, int]
+_EXPANDED_GRID_COORDINATE = 26
 
 
 def answer(points: tuple[Point, ...]) -> Fraction:
@@ -58,28 +59,38 @@ def answer(points: tuple[Point, ...]) -> Fraction:
     return expected
 
 
+def _circle_ratio(points: tuple[Point, ...], *, expanded: bool) -> Fraction:
+    a, b, c, d = points
+    bounds = _EXPANDED_GRID_COORDINATE if expanded else 17
+    if any(type(v) is not int or not 2 <= v <= bounds for p in points for v in p):
+        raise ValueError("Invalid grid radius")
+    if expanded:
+        if a[1] != b[1] and c[1] != d[1]:
+            raise ValueError("At least one circle must have a radius along the grid")
+    elif not (a[1] == b[1] and b[0] > a[0] and d[0] - c[0] == d[1] - c[1] > 0):
+        raise ValueError("Circle radii do not follow the source construction")
+    small = sum((x - y) ** 2 for x, y in zip(a, b, strict=True))
+    large = sum((x - y) ** 2 for x, y in zip(c, d, strict=True))
+    distance = sum((x - y) ** 2 for x, y in zip(a, c, strict=True))
+    gap = distance - small - large
+    if not 0 < small < large or gap <= 0 or gap**2 <= 4 * small * large:
+        raise ValueError("Disks must have different areas and be disjoint")
+    return Fraction(large, small)
+
+
 def answer_family(
-    family: str, points: tuple[Point, ...], *, oblique: bool = False,
+    family: str, points: tuple[Point, ...], *, oblique: bool = False, expanded: bool = False,
 ) -> Fraction:
-    """Independent integer-coordinate oracle for the six audited grid structures."""
+    """Independent integer-coordinate oracle for audited grid structures."""
     if family == "OGE18-C01":
-        a, b, c, d = points
-        if any(type(v) is not int or not 2 <= v <= 17 for p in points for v in p):
-            raise ValueError("Invalid grid radius")
-        if not (a[1] == b[1] and b[0] > a[0] and d[0] - c[0] == d[1] - c[1] > 0):
-            raise ValueError("Circle radii do not follow the source construction")
-        small = sum((x - y) ** 2 for x, y in zip(a, b, strict=True))
-        large = sum((x - y) ** 2 for x, y in zip(c, d, strict=True))
-        distance = sum((x - y) ** 2 for x, y in zip(a, c, strict=True))
-        gap = distance - small - large
-        if small >= large or gap <= 0 or gap**2 <= 4 * small * large:
-            raise ValueError("Disks must have different areas and be disjoint")
-        return Fraction(large,small)
+        return _circle_ratio(points, expanded=expanded)
+    bounds = _EXPANDED_GRID_COORDINATE if expanded else 17
     if family == "OGE18-D05":
         if len(points) != 2 or points[0] == points[1]:
             raise ValueError("Distance requires two distinct points")
         if any(
-            type(value) is not int or not 2 <= value <= 17 for point in points for value in point
+            type(value) is not int or not 2 <= value <= bounds
+            for point in points for value in point
         ):
             raise ValueError("Point outside grid bounds")
         square = sum((a - b) ** 2 for a, b in zip(points[0], points[1], strict=True))
@@ -90,7 +101,7 @@ def answer_family(
     if family in {"OGE18-L02", "OGE18-H01"}:
         if len(points) != 3:
             raise ValueError("Right triangle requires three vertices")
-        if any(type(v) is not int or not 2 <= v <= 17 for point in points for v in point):
+        if any(type(v) is not int or not 2 <= v <= bounds for point in points for v in point):
             raise ValueError("Vertex outside grid bounds")
         for i in range(3):
             vertex, a, c = points[i], points[(i + 1) % 3], points[(i + 2) % 3]
@@ -200,8 +211,12 @@ def answer_family(
     return Fraction(area2, 2)
 
 
-def final_grid_answer(family: str, points: tuple[Point, ...]) -> Fraction:
+def final_grid_answer(
+    family: str, points: tuple[Point, ...], *, expanded: bool = False,
+) -> Fraction:
     """Recover exact results from the same labelled coordinates the renderer receives."""
+    if expanded and family in {"OGE18-D05", "OGE18-H01", "OGE18-L01", "OGE18-C01"}:
+        return answer_family(family, points, expanded=True)
     if any(type(n) is not int or not 2 <= n <= 17 for point in points for n in point):
         raise ValueError("Unsafe grid coordinate")
     if len(points) != len(set(points)):

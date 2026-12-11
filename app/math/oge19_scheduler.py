@@ -4,7 +4,7 @@ import random
 import uuid
 
 from app.math.oge19 import (
-    EXAM_VARIATION_VERSION,
+    EXAM_VARIATION_VERSIONS,
     GENERATOR_VERSION,
     POLICY,
     PRACTICE_GENERATOR_VERSION,
@@ -59,7 +59,7 @@ def build_task19_candidate_batch(
     default_phase = seed % 4 if recent_ids or generator_version == PRACTICE_GENERATOR_VERSION else 0
     phase = state.get("question_phase", default_phase)
     phase = phase % 4 if isinstance(phase, int) else 0
-    if generator_version == EXAM_VARIATION_VERSION:
+    if generator_version in EXAM_VARIATION_VERSIONS:
         phase = rng.randrange(2)
     find_false = phase >= 2
     for attempt in range(12):
@@ -78,7 +78,7 @@ def build_task19_candidate_batch(
                 else (),
                 correct_position_counts=position_counts,
                 excluded_fingerprints=(
-                    frozenset(seen) if attempt or generator_version == EXAM_VARIATION_VERSION
+                    frozenset(seen) if attempt or generator_version in EXAM_VARIATION_VERSIONS
                     else frozenset()
                 ),
             )

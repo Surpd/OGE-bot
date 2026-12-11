@@ -23,7 +23,7 @@ _TITLES = {
 
 NARROW_FAMILIES = frozenset({
     "OGE18-D05", "OGE18-L01", "OGE18-L02", "OGE18-H01", "OGE18-A04",
-    "OGE18-A07", "OGE18-C01", "OGE18-M01", "OGE18-H02",
+    "OGE18-A07", "OGE18-M01", "OGE18-H02",
 })
 
 
@@ -53,6 +53,13 @@ def axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
         result["Как измеряется расстояние"] = (
             "подсчёт клеток по перпендикуляру" if b[0] == c[0] or b[1] == c[1]
             else "высота к наклонной прямой через площадь"
+        )
+    elif family == "OGE18-C01" and len(points) == 4:
+        a, b, c, d = points
+        result["Как измеряются радиусы"] = (
+            "оба по линиям сетки" if a[1] == b[1] and c[1] == d[1]
+            else "квадрат радиуса меньшего по Пифагору" if a[1] != b[1]
+            else "квадрат радиуса большего по Пифагору"
         )
     if "." in str(snapshot.get("correct_answer", "")):
         result["Вид ответа"] = "дробный"

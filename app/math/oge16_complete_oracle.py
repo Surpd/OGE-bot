@@ -165,6 +165,23 @@ def equal_sides(p: dict[str, Any], names: str) -> list[float]:
     return lengths
 
 
+def _metric_profile(
+    key: str, version: str, first: Fraction, second: Fraction
+) -> tuple[int, Fraction]:
+    # The auditor identifies the profile from the displayed quantities alone.
+    # Proportional pairs must match exactly, with no floating-point tolerance.
+    pairs = {
+        "B01": ((75, 10), (8, 9), (20, 9), (12, 1)),
+        "B03": ((13, 5), (5, 4), (17, 8), (13, 12)),
+        "B04": ((2, 8), (1, 9), (4, 9)),
+    }[key]
+    allowed = pairs if version == "oge16-circles-5" else pairs[:1]
+    for index, (a, b) in enumerate(allowed):
+        if first * b == second * a and first > 0:
+            return index, first / a
+    raise ValueError("Unrecognised circle metric profile")
+
+
 def solve(snapshot: dict[str, Any]) -> Fraction:
     key = snapshot["family_id"].removeprefix("OGE16-")
     text, g = snapshot["condition"], snapshot["geometry"]
@@ -175,6 +192,9 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
     )
     require(g["arc"] is None, "Unexpected arc annotation")
     source = snapshot["provenance"]["task_id"]
+    version = snapshot["generator_version"]
+    require(version != "oge16-circles-5" or key in {"B01", "B02", "B03", "B04"},
+            "Wrong metric family")
     expected_source: str
     variant = 0
     scale = Fraction(1)
@@ -310,7 +330,8 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         near(distance(p["A"], p["B"]), float(r + out))
         near(dot(vector(p["T"], p["A"]), vector(p["T"], p["B"])), 0)
         near(distance(p["B"], p["T"]), float(answer))
-        expected_source, scale = "340174", r / 75
+        expected_source = "340174"
+        variant, scale = _metric_profile(key, version, r, out)
         expected_names, on_circle, edges = "ABCTL", "CTL", "LB BT"
     elif key == "B02":
         (a,) = match(
@@ -323,7 +344,10 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         for name in "AB":
             near(dot(vector(p[name], center), vector(p[name], p["P"])), 0)
         near(angle(p["A"], p["B"], p["O"]), float(answer))
-        expected_source, scale = "340337", (a - 72) / 2 + 1
+        if a >= 104:
+            require(version == "oge16-circles-5", "Unpinned obtuse tangent configuration")
+            variant = 1
+        expected_source, scale = "340337", (a - (104 if variant else 72)) / 2 + 1
         expected_names, on_circle, edges = "ABOP", "AB", "PA PB AO BO AB"
     elif key == "B03":
         r, d = match(
@@ -340,7 +364,8 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         near(dot(vector(p["O"], p["M"]), vector(p["A"], p["B"])), 0)
         for axis in (0, 1):
             near(p["M"][axis], (p["A"][axis] + p["B"][axis]) / 2)
-        expected_source, scale = "340587", r / 13
+        expected_source = "340587"
+        variant, scale = _metric_profile(key, version, r, d)
         expected_names, on_circle, edges = "ABOM", "AB", "AB OM"
     elif key == "B04":
         external, whole = match(
@@ -355,7 +380,8 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         near(distance(p["B"], p["C"]), float(whole - external))
         near(dot(vector(p["K"], center), vector(p["K"], p["A"])), 0)
         near(distance(p["A"], p["K"]), float(answer))
-        expected_source, scale = "356543", external / 2
+        expected_source = "356543"
+        variant, scale = _metric_profile(key, version, external, whole)
         expected_names, on_circle, edges = "ABCK", "BCK", "AC AK"
     elif key == "B05":
         (a,) = match(

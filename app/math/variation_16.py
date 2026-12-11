@@ -1,6 +1,8 @@
 """Mathematical forms visible in the persisted №16 conditions."""
 
+import re
 from collections.abc import Mapping
+from fractions import Fraction
 from typing import Any
 
 _MODELS = {
@@ -29,7 +31,7 @@ _MODELS = {
     "D06": "Площадь прямоугольника через диаметр и синус",
 }
 _NARROW_SUBTYPES = (
-    "A01", "A04", "A05", "A06", "B01", "B02", "B03", "B04", "B05", "C03", "C06", "D05", "D06",
+    "A01", "A04", "A05", "A06", "B05", "C03", "C06", "D05", "D06",
 )
 NARROW_FAMILIES = frozenset(f"OGE16-{key}" for key in _NARROW_SUBTYPES)
 
@@ -41,7 +43,7 @@ def axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
         return {}
     result = {"Математическая модель": model}
     text = str(snapshot.get("condition", ""))
-    if key in {"A02", "D01", "D04"}:
+    if key in {"A02", "B02", "D01", "D04"}:
         angle_text = text.split("°", 1)[0].split()[-1].strip("=,")
         if angle_text.isdecimal():
             deg = int(angle_text)
@@ -50,6 +52,21 @@ def axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
         result["Искомый угол"] = "центральный" if "Найдите угол AOD" in text else "вписанный"
     elif key == "A06":
         result["Искомый катет"] = "BC" if "Найдите BC" in text else "AC"
+    elif key in {"B01", "B03", "B04"}:
+        amounts = re.findall(r"\d+(?:,\d+)?", text)
+        if len(amounts) == 2:
+            first, second = (Fraction(value.replace(",", ".")) for value in amounts)
+            if first > 0 and second > 0:
+                if key == "B01":
+                    result["Внешний отрезок / радиус"] = str(second / first)
+                elif key == "B03":
+                    result["Расстояние до хорды / радиус"] = str(second / first)
+                    half_shorter = 2 * second**2 > first**2
+                    result["Положение хорды"] = (
+                        "дальняя от центра" if half_shorter else "ближняя к центру"
+                    )
+                else:
+                    result["Внешний отрезок / вся секущая"] = str(first / second)
     elif key == "C01":
         result["Искомая величина"] = (
             "площадь" if "площадь квадрата" in text

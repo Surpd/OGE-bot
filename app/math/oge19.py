@@ -15,9 +15,11 @@ from typing import Any, TypedDict, cast
 LEGACY_GENERATOR_VERSION = "oge19-triples-1"
 GENERATOR_VERSION = "oge19-triples-5"
 PRACTICE_GENERATOR_VERSION = "oge19-triples-6"
-EXAM_VARIATION_VERSION = "oge19-triples-7"
+PREVIOUS_EXAM_VARIATION_VERSION = "oge19-triples-7"
+EXAM_VARIATION_VERSION = "oge19-triples-8"
+EXAM_VARIATION_VERSIONS = frozenset({PREVIOUS_EXAM_VARIATION_VERSION, EXAM_VARIATION_VERSION})
 DIRECTIONAL_VERSIONS = frozenset({
-    GENERATOR_VERSION, PRACTICE_GENERATOR_VERSION, EXAM_VARIATION_VERSION,
+    GENERATOR_VERSION, PRACTICE_GENERATOR_VERSION, *EXAM_VARIATION_VERSIONS,
 })
 SUPPORTED_GENERATOR_VERSIONS = DIRECTIONAL_VERSIONS | {
     "oge19-triples-2", "oge19-triples-3", "oge19-triples-4",
@@ -121,7 +123,12 @@ BANK_VERSION = str(
         "bank_version"
     ]
 )
-EXAM_BANK_VERSION = "oge19-claims-7"
+PREVIOUS_EXAM_BANK_VERSION = "oge19-claims-7"
+EXAM_BANK_VERSION = "oge19-claims-8"
+_EXAM_BANK_BY_GENERATOR = {
+    PREVIOUS_EXAM_VARIATION_VERSION: PREVIOUS_EXAM_BANK_VERSION,
+    EXAM_VARIATION_VERSION: EXAM_BANK_VERSION,
+}
 
 class _ClaimCorrection(TypedDict, total=False):
     statement: str
@@ -196,10 +203,35 @@ _EXAM_CORRECTIONS: dict[str, _ClaimCorrection] = {
         ),
     },
 }
-EXAM_STATEMENTS = tuple(
+_PREVIOUS_EXAM_STATEMENTS = tuple(
     replace(item, **_EXAM_CORRECTIONS.get(item.id, {})) for item in STATEMENTS
 )
+_EXAM_EXPLANATIONS = {
+    "OGE19-A051": (
+        "Контрпример: через точку можно провести горизонтальную, вертикальную и наклонную "
+        "прямые. Всего таких прямых бесконечно много."
+    ),
+    "OGE19-A068": (
+        "Диагональ — общая сторона двух треугольников, две другие пары сторон равны "
+        "как противоположные стороны параллелограмма. Треугольники равны по трём сторонам."
+    ),
+    "OGE19-A104": (
+        "Каждый острый угол опирается на дугу меньше полуокружности. Поэтому центр "
+        "окружности и вершина этого угла лежат по одну сторону от противоположной "
+        "стороны треугольника. Это верно для всех трёх сторон, значит, центр внутри."
+    ),
+    "OGE19-A148": (
+        "В окружности с центром (0; 0) и радиусом 5 хорда с концами (0; 5) и (3; 4) "
+        "наклонена и не перпендикулярна горизонтальному диаметру."
+    ),
+}
+EXAM_STATEMENTS = tuple(
+    replace(item, explanation=_EXAM_EXPLANATIONS[item.id])
+    if item.id in _EXAM_EXPLANATIONS else item
+    for item in _PREVIOUS_EXAM_STATEMENTS
+)
 EXAM_STATEMENTS_BY_ID = {item.id: item for item in EXAM_STATEMENTS}
+_PREVIOUS_EXAM_STATEMENTS_BY_ID = {item.id: item for item in _PREVIOUS_EXAM_STATEMENTS}
 
 SUPPORTED_BANK_VERSIONS = frozenset(
     {
@@ -209,6 +241,7 @@ SUPPORTED_BANK_VERSIONS = frozenset(
         "oge19-claims-4",
         "oge19-claims-5",
         BANK_VERSION,
+        PREVIOUS_EXAM_BANK_VERSION,
         EXAM_BANK_VERSION,
     }
 )
@@ -281,10 +314,7 @@ class Triple:
     def snapshot(self) -> dict[str, object]:
         body: dict[str, object] = {
             "snapshot_schema_version": SNAPSHOT_SCHEMA_VERSION,
-            "bank_version": (
-                EXAM_BANK_VERSION if self.generator_version == EXAM_VARIATION_VERSION
-                else BANK_VERSION
-            ),
+            "bank_version": _EXAM_BANK_BY_GENERATOR.get(self.generator_version, BANK_VERSION),
             "generator_version": self.generator_version,
             "answer_policy_id": self.answer_policy_id,
             "answer_policy_version": self.answer_policy_version,
@@ -434,13 +464,17 @@ def generate(
         generator_version not in DIRECTIONAL_VERSIONS and (find_false or target_count is not None)
     ):
         raise ValueError(f"Unsupported generator version: {generator_version}")
-    varied = generator_version == EXAM_VARIATION_VERSION
+    varied = generator_version in EXAM_VARIATION_VERSIONS
     if varied and find_false:
         raise ValueError("Exam questions ask for true statements")
     rng = random.Random(seed)
+    bank = (
+        EXAM_STATEMENTS if generator_version == EXAM_VARIATION_VERSION
+        else _PREVIOUS_EXAM_STATEMENTS if varied else STATEMENTS
+    )
     pool = [
         item
-        for item in (EXAM_STATEMENTS if varied else STATEMENTS)
+        for item in bank
         if theme is None or theme == "mixed" or item.topic in THEME_TOPICS.get(theme, set())
     ]
     if theme not in {None, "mixed", *THEME_TOPICS}:
@@ -615,14 +649,14 @@ def validate_snapshot(snapshot: Mapping[str, Any]) -> None:
         raise ValueError("An OGE19 triple must contain three distinct propositions")
     if schema == 1 and len({item.topic for item in statements}) != 3:
         raise ValueError("An OGE19 legacy triple must mix three topics")
-    if version == EXAM_VARIATION_VERSION and (
+    if version in EXAM_VARIATION_VERSIONS and (
         snapshot.get("question_kind") != "find_true"
         or len({proposition_key(item.proposition_id) for item in statements}) != 3
     ):
         raise ValueError("Incompatible exam statements")
     if version in DIRECTIONAL_VERSIONS:
         incompatible = (
-            _EXAM_INCOMPATIBLE_PAIRS if version == EXAM_VARIATION_VERSION
+            _EXAM_INCOMPATIBLE_PAIRS if version in EXAM_VARIATION_VERSIONS
             else V5_INCOMPATIBLE_PAIRS
         )
         if (len({s.source_task_id for s in statements}) != 3 or any(
@@ -654,11 +688,14 @@ def validate_snapshot(snapshot: Mapping[str, Any]) -> None:
         raise ValueError("OGE19 answer mask does not match the true statements")
     bank_version = snapshot.get("bank_version")
     if bank_version not in SUPPORTED_BANK_VERSIONS or (
-        (version == EXAM_VARIATION_VERSION) != (bank_version == EXAM_BANK_VERSION)
+        _EXAM_BANK_BY_GENERATOR.get(version) != (
+            bank_version if bank_version in _EXAM_BANK_BY_GENERATOR.values() else None
+        )
     ):
         raise ValueError("Unsupported OGE19 bank version")
     bank = (
         EXAM_STATEMENTS_BY_ID if bank_version == EXAM_BANK_VERSION
+        else _PREVIOUS_EXAM_STATEMENTS_BY_ID if bank_version == PREVIOUS_EXAM_BANK_VERSION
         else STATEMENTS_BY_ID if bank_version == BANK_VERSION
         else None
     )

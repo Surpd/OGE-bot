@@ -1039,11 +1039,13 @@ async def test_verified_rational_graph_persists_in_number_practice(api):
 async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mode, position):
     from app import mini_app_sessions
     from app.math.equations import EQUATION_VARIATION_VERSION
-    from app.math.oge18 import GRID_EXAM_VERSION
+    from app.math.oge18 import GRID_EXAM_VERSION, GRID_REVIEW_VERSION
 
     stock = {9: {"OGE09-L1": 9}, 18: {"OGE18-D06": 18}}[position]
-    expected_version = EQUATION_VARIATION_VERSION if position == 9 else GRID_EXAM_VERSION
-    choices = {"OGE09-L1"} if position == 9 else {"OGE18-D06", "OGE18-H02"}
+    versions = (
+        {"OGE09-L1": EQUATION_VARIATION_VERSION}
+        if position == 9 else {"OGE18-D06": GRID_REVIEW_VERSION, "OGE18-H02": GRID_EXAM_VERSION}
+    )
     monkeypatch.setattr(mini_app_sessions, "catalog", lambda: stock)
     client, pool, _ = api
     headers = auth(learner())
@@ -1055,11 +1057,11 @@ async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mo
     assert started.is_success, started.text
     session = started.json()
     item = session["item"]
-    assert item["family_id"] in (set(stock) if mode == "number" else choices)
+    assert item["family_id"] in (set(stock) if mode == "number" else set(versions))
     snapshot = json.loads(await pool.fetchval(
         "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
     ))
-    assert snapshot["generator_version"] == expected_version
+    assert snapshot["generator_version"] == versions[item["family_id"]]
     saved = await client.get(f"sessions/{session['id']}", headers=headers)
     assert saved.is_success and saved.json()["item"]["id"] == item["id"]
     submitted = await client.post(

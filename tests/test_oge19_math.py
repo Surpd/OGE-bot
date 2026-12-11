@@ -422,3 +422,22 @@ def test_equivalent_exam_claims_share_one_history_key(first: str, second: str) -
     stale = Triple(claims, answer_mask(claims), 2, EXAM_VARIATION_VERSION).snapshot()
     with pytest.raises(ValueError, match="Incompatible exam statements"):
         validate_snapshot(stale)
+
+
+def test_v7_and_v8_explanations_restore_with_their_original_bank() -> None:
+    from app.math.oge19 import PREVIOUS_EXAM_BANK_VERSION, PREVIOUS_EXAM_VARIATION_VERSION
+
+    first = STATEMENTS_BY_ID["OGE19-A104"]
+    updated = EXAM_STATEMENTS_BY_ID[first.id]
+    others = (STATEMENTS_BY_ID["OGE19-A060"], STATEMENTS_BY_ID["OGE19-A012"])
+    old = Triple((first, *others), "1", 1, PREVIOUS_EXAM_VARIATION_VERSION).snapshot()
+    new = Triple((updated, *others), "1", 1, EXAM_VARIATION_VERSION).snapshot()
+    assert old["bank_version"] == PREVIOUS_EXAM_BANK_VERSION
+    assert new["bank_version"] == EXAM_BANK_VERSION
+    assert restore(old).snapshot() == old
+    assert restore(new).snapshot() == new
+    assert first.statement == updated.statement
+    assert first.explanation != updated.explanation
+    stale = Triple((first, *others), "1", 1, EXAM_VARIATION_VERSION).snapshot()
+    with pytest.raises(ValueError, match="claim differs"):
+        validate_snapshot(stale)

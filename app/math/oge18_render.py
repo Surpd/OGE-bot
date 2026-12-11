@@ -13,6 +13,7 @@ from app.math.diagram_font import diagram_font
 VERSION = "oge18-pillow-1"
 VERSION_V2 = "oge18-pillow-2"
 VERSION_V3 = "oge18-pillow-3"
+VERSION_V4 = "oge18-pillow-4"
 WIDTH, HEIGHT = 720, 640
 STEP, LEFT, BOTTOM = 32, 40, 584
 PADDING_CELLS = 2.5
@@ -260,7 +261,7 @@ def _label_offsets(family: str, scale: int) -> tuple[Point, ...]:
     return tuple((dx * scale, dy * scale) for dx, dy in offsets)
 
 
-def render_compact(family: str, points: tuple[Point, ...]) -> bytes:
+def render_compact(family: str, points: tuple[Point, ...], *, dense: bool = False) -> bytes:
     """Version 3 scene with a centered tight crop and uniform square cells."""
     if family == "OGE18-C01":
         from app.math.oge18_disks import render as render_disks
@@ -270,16 +271,18 @@ def render_compact(family: str, points: tuple[Point, ...]) -> bytes:
     scale = 2
     image = Image.new("RGB", (width * scale, height * scale), "white")
     draw = ImageDraw.Draw(image)
+    grid_color = (165, 165, 165) if dense else (195, 195, 195)
+    grid_width = 3 if dense else 2
     min_x = min(point[0] for point in points)
     max_x = max(point[0] for point in points)
     min_y = min(point[1] for point in points)
     max_y = max(point[1] for point in points)
     for x in range(min_x - 2, max_x + 3):
         px = round((x - min_x + PADDING_CELLS) * STEP) * scale
-        draw.line((px, 0, px, height * scale), fill=(195, 195, 195), width=2)
+        draw.line((px, 0, px, height * scale), fill=grid_color, width=grid_width)
     for y in range(min_y - 2, max_y + 3):
         py = round((max_y - y + PADDING_CELLS) * STEP) * scale
-        draw.line((0, py, width * scale, py), fill=(195, 195, 195), width=2)
+        draw.line((0, py, width * scale, py), fill=grid_color, width=grid_width)
     high_res_vertices = [(x * scale, y * scale) for x, y in vertices]
     if family in {"OGE18-D05", "OGE18-D06"}:
         for x, y in high_res_vertices:
@@ -295,7 +298,7 @@ def render_compact(family: str, points: tuple[Point, ...]) -> bytes:
         draw.line(
             [*high_res_vertices, high_res_vertices[0]],
             fill=(22, 22, 22),
-            width=6,
+            width=8 if dense else 6,
             joint="curve",
         )
     if family in {"OGE18-M01", "OGE18-D06"}:
@@ -309,7 +312,9 @@ def render_compact(family: str, points: tuple[Point, ...]) -> bytes:
     return out.getvalue()
 
 
-def audit_compact_family(png: bytes, family: str, points: tuple[Point, ...]) -> None:
+def audit_compact_family(
+    png: bytes, family: str, points: tuple[Point, ...], *, dense: bool = False,
+) -> None:
     """Verify compact PNG dimensions, grid/edge pixels, marks, and allowed ink."""
     if family == "OGE18-C01":
         from app.math.oge18_disks import audit as audit_disks
@@ -400,7 +405,7 @@ def audit_compact_family(png: bytes, family: str, points: tuple[Point, ...]) -> 
     colored = colored.filter(ImageFilter.MaxFilter(5))
     if ImageChops.subtract(orange, colored).getbbox() is not None:
         raise ValueError("Unexpected orange pixels outside source geometry")
-    reference = Image.open(BytesIO(render_compact(family, points)))
+    reference = Image.open(BytesIO(render_compact(family, points, dense=dense)))
     if image.tobytes() != reference.tobytes():
         raise ValueError("Unexpected or missing compact scene pixels")
 
