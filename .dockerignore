@@ -14,6 +14,7 @@ atlas/*
 atlas/part2/cards/
 !atlas/atlas.json
 !atlas/training-06-15.html
+!atlas/training-16-19.html
 !atlas/oge*_reference_structures.json
 specs
 .github

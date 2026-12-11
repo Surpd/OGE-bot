@@ -302,6 +302,11 @@ def create_app(
         gallery = Path(__file__).resolve().parent.parent / "atlas" / "training-06-15.html"
         return FileResponse(gallery, media_type="text/html")
 
+    @application.get("/atlas/training-16-19", include_in_schema=False)
+    async def geometry_training_gallery() -> FileResponse:
+        gallery = Path(__file__).resolve().parent.parent / "atlas" / "training-16-19.html"
+        return FileResponse(gallery, media_type="text/html")
+
     if settings.mini_app_enabled or pilot_url:
         from app.companion.storage import TestRepository
         from app.mini_app import PREFIX, router

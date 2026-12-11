@@ -7,15 +7,20 @@ import json
 import random
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 
 LEGACY_GENERATOR_VERSION = "oge19-triples-1"
 GENERATOR_VERSION = "oge19-triples-5"
 PRACTICE_GENERATOR_VERSION = "oge19-triples-6"
-DIRECTIONAL_VERSIONS = frozenset({GENERATOR_VERSION, PRACTICE_GENERATOR_VERSION})
+PREVIOUS_EXAM_VARIATION_VERSION = "oge19-triples-7"
+EXAM_VARIATION_VERSION = "oge19-triples-8"
+EXAM_VARIATION_VERSIONS = frozenset({PREVIOUS_EXAM_VARIATION_VERSION, EXAM_VARIATION_VERSION})
+DIRECTIONAL_VERSIONS = frozenset({
+    GENERATOR_VERSION, PRACTICE_GENERATOR_VERSION, *EXAM_VARIATION_VERSIONS,
+})
 SUPPORTED_GENERATOR_VERSIONS = DIRECTIONAL_VERSIONS | {
     "oge19-triples-2", "oge19-triples-3", "oge19-triples-4",
 }
@@ -118,6 +123,116 @@ BANK_VERSION = str(
         "bank_version"
     ]
 )
+PREVIOUS_EXAM_BANK_VERSION = "oge19-claims-7"
+EXAM_BANK_VERSION = "oge19-claims-8"
+_EXAM_BANK_BY_GENERATOR = {
+    PREVIOUS_EXAM_VARIATION_VERSION: PREVIOUS_EXAM_BANK_VERSION,
+    EXAM_VARIATION_VERSION: EXAM_BANK_VERSION,
+}
+
+class _ClaimCorrection(TypedDict, total=False):
+    statement: str
+    explanation: str
+
+
+# Corrections are applied only to the new generator's bank. Earlier versions
+# reproduce the exact wording, explanations, and hashes originally issued.
+_EXAM_CORRECTIONS: dict[str, _ClaimCorrection] = {
+    "OGE19-A023": {
+        "explanation": "Две стороны и угол между ними задают признак равенства треугольников.",
+    },
+    "OGE19-A047": {
+        "statement": (
+            "Если при пересечении двух прямых секущей накрест лежащие углы равны, "
+            "то эти две прямые параллельны."
+        ),
+    },
+    "OGE19-A058": {
+        "explanation": (
+            "В равнобедренном треугольнике ABC ромба AB = BC. Пересечение диагоналей O "
+            "делит AC пополам, поэтому медиана BO к основанию AC является и высотой."
+        ),
+    },
+    "OGE19-A094": {
+        "explanation": (
+            "Пусть O — центр окружности, P — внешняя точка. В точке касания T угол OTP "
+            "прямой, поэтому T лежит и на окружности с диаметром OP. Две окружности "
+            "пересекаются ровно в двух точках: при OP > R сумма их радиусов больше OP/2, "
+            "а модуль разности радиусов меньше OP/2. Обе точки дают касательные."
+        ),
+    },
+    "OGE19-A095": {
+        "statement": (
+            "Отрезки касательных, проведённых из одной внешней точки к одной и той же "
+            "окружности, равны."
+        ),
+    },
+    "OGE19-A113": {
+        "explanation": (
+            "У треугольников ABC и ADC стороны ромба равны, а AC — общая. По признаку "
+            "равенства по трём сторонам углы BAC и CAD, как и BCA и ACD, попарно равны. "
+            "Для диагонали BD рассуждение аналогично."
+        ),
+    },
+    "OGE19-A116": {
+        "statement": (
+            "Равные хорды одной окружности, не являющиеся диаметрами, "
+            "стягивают равные меньшие дуги."
+        ),
+    },
+    "OGE19-A123": {
+        "statement": (
+            "Пусть AB — хорда окружности, AT — луч касательной в точке A, а точка C "
+            "лежит на окружности по другую сторону прямой AB от T. Тогда углы TAB и ACB равны."
+        ),
+        "explanation": (
+            "По теореме об угле между касательной и хордой угол TAB равен половине "
+            "дуги AB на стороне точки T. Вписанный угол ACB опирается на ту же дугу."
+        ),
+    },
+    "OGE19-A139": {
+        "explanation": (
+            "У четырёхугольника с вершинами (0; 2), (1; 0), (0; −1), (−1; 0) диагонали "
+            "лежат на координатных осях, но две стороны имеют длину √5, а две — √2."
+        ),
+    },
+    "OGE19-A165": {
+        "explanation": (
+            "У треугольника со сторонами 5, 5 и 6 углы при основании равны, "
+            "а угол при вершине отличается от них."
+        ),
+    },
+}
+_PREVIOUS_EXAM_STATEMENTS = tuple(
+    replace(item, **_EXAM_CORRECTIONS.get(item.id, {})) for item in STATEMENTS
+)
+_EXAM_EXPLANATIONS = {
+    "OGE19-A051": (
+        "Контрпример: через точку можно провести горизонтальную, вертикальную и наклонную "
+        "прямые. Всего таких прямых бесконечно много."
+    ),
+    "OGE19-A068": (
+        "Диагональ — общая сторона двух треугольников, две другие пары сторон равны "
+        "как противоположные стороны параллелограмма. Треугольники равны по трём сторонам."
+    ),
+    "OGE19-A104": (
+        "Каждый острый угол опирается на дугу меньше полуокружности. Поэтому центр "
+        "окружности и вершина этого угла лежат по одну сторону от противоположной "
+        "стороны треугольника. Это верно для всех трёх сторон, значит, центр внутри."
+    ),
+    "OGE19-A148": (
+        "В окружности с центром (0; 0) и радиусом 5 хорда с концами (0; 5) и (3; 4) "
+        "наклонена и не перпендикулярна горизонтальному диаметру."
+    ),
+}
+EXAM_STATEMENTS = tuple(
+    replace(item, explanation=_EXAM_EXPLANATIONS[item.id])
+    if item.id in _EXAM_EXPLANATIONS else item
+    for item in _PREVIOUS_EXAM_STATEMENTS
+)
+EXAM_STATEMENTS_BY_ID = {item.id: item for item in EXAM_STATEMENTS}
+_PREVIOUS_EXAM_STATEMENTS_BY_ID = {item.id: item for item in _PREVIOUS_EXAM_STATEMENTS}
+
 SUPPORTED_BANK_VERSIONS = frozenset(
     {
         "oge19-claims-1",
@@ -126,6 +241,8 @@ SUPPORTED_BANK_VERSIONS = frozenset(
         "oge19-claims-4",
         "oge19-claims-5",
         BANK_VERSION,
+        PREVIOUS_EXAM_BANK_VERSION,
+        EXAM_BANK_VERSION,
     }
 )
 
@@ -197,7 +314,7 @@ class Triple:
     def snapshot(self) -> dict[str, object]:
         body: dict[str, object] = {
             "snapshot_schema_version": SNAPSHOT_SCHEMA_VERSION,
-            "bank_version": BANK_VERSION,
+            "bank_version": _EXAM_BANK_BY_GENERATOR.get(self.generator_version, BANK_VERSION),
             "generator_version": self.generator_version,
             "answer_policy_id": self.answer_policy_id,
             "answer_policy_version": self.answer_policy_version,
@@ -289,6 +406,35 @@ V5_INCOMPATIBLE_PAIRS = INCOMPATIBLE_PROPOSITION_PAIRS | {
 }
 
 
+_EXAM_INCOMPATIBLE_PAIRS = V5_INCOMPATIBLE_PAIRS | {
+    frozenset({"acute_tangent_less_one", "acute_tangent_can_exceed_one"}),
+    frozenset({"triangle.any_median_altitude", "triangle.median_longest_is_altitude"}),
+    frozenset({"quadrilateral.equal_diagonals_rectangle", "trapezoid.equal_diagonals_rectangle"}),
+    frozenset({"rectangle.diagonals_equal", "rectangle.diagonals_equal_and_bisect"}),
+    frozenset({"right_triangle.area_half_legs", "right_triangle.area_product_legs"}),
+}
+
+
+# Equivalent judgements on reviewed cards share a history key in new sessions.
+_EQUIVALENT = {
+    "triangle.two_angles_obtuse": "triangle.two_obtuse_possible",
+    "triangle.isosceles_base_angles_converse": "triangle.equal_angles_equal_sides",
+    "triangle.any_median_angle_bisector": "triangle.median_bisects_angle",
+    "triangle.congruent_same_area_only": "congruence.equal_area",
+    "circle.external_point_tangents_equal": "circle.tangent_segments_equal",
+    "triangle.circumcenter_always_inside": "triangle.circumcenter_inside",
+    "similarity.three_angles": "similarity.two_angles",
+    "triangle.isosceles_equal_sides_all_angles": "triangle.two_equal_angles_equilateral",
+    "triangle.perpendicular_bisectors_concurrent": "triangle.circumcenter_perpendicular_bisectors",
+    "triangle.angle_bisectors_concurrent": "triangle.incenter_bisectors",
+    "areas.trapezoid_formula_difference": "trapezoid.midline_half_difference",
+}
+
+
+def proposition_key(proposition_id: str) -> str:
+    return _EQUIVALENT.get(proposition_id, proposition_id)
+
+
 def grade_band_tier(grade_band: str) -> int:
     """Use the upper school grade in the reviewed band as a rough difficulty proxy."""
     try:
@@ -318,17 +464,27 @@ def generate(
         generator_version not in DIRECTIONAL_VERSIONS and (find_false or target_count is not None)
     ):
         raise ValueError(f"Unsupported generator version: {generator_version}")
+    varied = generator_version in EXAM_VARIATION_VERSIONS
+    if varied and find_false:
+        raise ValueError("Exam questions ask for true statements")
     rng = random.Random(seed)
+    bank = (
+        EXAM_STATEMENTS if generator_version == EXAM_VARIATION_VERSION
+        else _PREVIOUS_EXAM_STATEMENTS if varied else STATEMENTS
+    )
     pool = [
         item
-        for item in STATEMENTS
+        for item in bank
         if theme is None or theme == "mixed" or item.topic in THEME_TOPICS.get(theme, set())
     ]
     if theme not in {None, "mixed", *THEME_TOPICS}:
         raise ValueError(f"Unknown OGE19 theme: {theme}")
     # Prefer unseen atomic ideas; if history exhausts a small theme pool, relax it
     # deterministically and keep generation total rather than spinning.
-    fresh = [item for item in pool if item.proposition_id not in set(recent_proposition_ids[-30:])]
+    key = proposition_key if varied else str
+    recent = [key(item) for item in recent_proposition_ids[-30:]]
+    recent_set = set(recent)
+    fresh = [item for item in pool if key(item.proposition_id) not in recent_set]
     count = 1 + seed % 2 if target_count is None else target_count
     if count not in (1, 2):
         raise ValueError("Expected one or two requested statements")
@@ -347,8 +503,12 @@ def generate(
     # Anchor one available proposition by seed. This prevents the length/topic
     # ranking from permanently excluding unusual but valid claims. Complementary
     # claims are still chosen by the same topic, grade-band and length priorities.
-    anchor = pool[seed % len(pool)]
-    candidate_sets: list[tuple[tuple[int, int, int], tuple[Statement, ...]]] = []
+    anchor_pool = fresh if varied and fresh else pool
+    anchor = anchor_pool[seed % len(anchor_pool)]
+    excluded_keys = {
+        tuple(sorted(key(part) for part in fp.split(":"))) for fp in excluded_fingerprints
+    } if varied else set()
+    candidate_sets: list[tuple[tuple[int, ...], tuple[Statement, ...]]] = []
     true_groups: list[tuple[Statement, ...]]
     false_groups: list[tuple[Statement, ...]]
     if anchor.is_true:
@@ -371,11 +531,15 @@ def generate(
         (*true_group, *false_group) for true_group in true_groups for false_group in false_groups
     )
     incompatible = (
-        V5_INCOMPATIBLE_PAIRS if generator_version in DIRECTIONAL_VERSIONS
+        _EXAM_INCOMPATIBLE_PAIRS if varied
+        else V5_INCOMPATIBLE_PAIRS if generator_version in DIRECTIONAL_VERSIONS
         else INCOMPATIBLE_PROPOSITION_PAIRS
     )
     for selected in combinations_for_task:
         if anchor not in selected:
+            continue
+        ideas = [key(item.proposition_id) for item in selected]
+        if varied and (len(set(ideas)) != 3 or tuple(sorted(ideas)) in excluded_keys):
             continue
         proposition_pair_keys = (
             frozenset((first.proposition_id, second.proposition_id))
@@ -400,8 +564,14 @@ def generate(
         topic_penalty = int(theme in {None, "mixed"} and not distinct_topics)
         grade_penalty = int(len(tiers) == 1)
         # Small differences in text length do not justify repeating one companion pair.
-        length_rank = spread // 12 if generator_version == PRACTICE_GENERATOR_VERSION else spread
-        score = (topic_penalty, grade_penalty, length_rank)
+        coarse_length = varied or generator_version == PRACTICE_GENERATOR_VERSION
+        length_rank = spread // 12 if coarse_length else spread
+        score: tuple[int, ...] = (topic_penalty, grade_penalty, length_rank)
+        if varied:
+            score = (
+                sum(idea in recent[-3:] for idea in ideas),
+                sum(recent.count(idea) for idea in ideas), *score,
+            )
         if not candidate_sets or score < candidate_sets[0][0]:
             candidate_sets = [(score, selected)]
         elif score == candidate_sets[0][0]:
@@ -479,9 +649,18 @@ def validate_snapshot(snapshot: Mapping[str, Any]) -> None:
         raise ValueError("An OGE19 triple must contain three distinct propositions")
     if schema == 1 and len({item.topic for item in statements}) != 3:
         raise ValueError("An OGE19 legacy triple must mix three topics")
+    if version in EXAM_VARIATION_VERSIONS and (
+        snapshot.get("question_kind") != "find_true"
+        or len({proposition_key(item.proposition_id) for item in statements}) != 3
+    ):
+        raise ValueError("Incompatible exam statements")
     if version in DIRECTIONAL_VERSIONS:
+        incompatible = (
+            _EXAM_INCOMPATIBLE_PAIRS if version in EXAM_VARIATION_VERSIONS
+            else V5_INCOMPATIBLE_PAIRS
+        )
         if (len({s.source_task_id for s in statements}) != 3 or any(
-            frozenset((a.proposition_id, b.proposition_id)) in V5_INCOMPATIBLE_PAIRS
+            frozenset((a.proposition_id, b.proposition_id)) in incompatible
             for a, b in combinations(statements, 2)
         )):
             raise ValueError("Incompatible statements in the same OGE19 task")
@@ -507,11 +686,20 @@ def validate_snapshot(snapshot: Mapping[str, Any]) -> None:
     )
     if not valid_count or snapshot.get("answer_mask") != actual_mask:
         raise ValueError("OGE19 answer mask does not match the true statements")
-    if snapshot.get("bank_version") not in SUPPORTED_BANK_VERSIONS:
-        raise ValueError("Unsupported OGE19 bank version")
-    if snapshot.get("bank_version") == BANK_VERSION and any(
-        STATEMENTS_BY_ID.get(statement.id) != statement for statement in statements
+    bank_version = snapshot.get("bank_version")
+    if bank_version not in SUPPORTED_BANK_VERSIONS or (
+        _EXAM_BANK_BY_GENERATOR.get(version) != (
+            bank_version if bank_version in _EXAM_BANK_BY_GENERATOR.values() else None
+        )
     ):
+        raise ValueError("Unsupported OGE19 bank version")
+    bank = (
+        EXAM_STATEMENTS_BY_ID if bank_version == EXAM_BANK_VERSION
+        else _PREVIOUS_EXAM_STATEMENTS_BY_ID if bank_version == PREVIOUS_EXAM_BANK_VERSION
+        else STATEMENTS_BY_ID if bank_version == BANK_VERSION
+        else None
+    )
+    if bank is not None and any(bank.get(statement.id) != statement for statement in statements):
         raise ValueError("OGE19 snapshot claim differs from the reviewed bank")
     for statement in statements:
         if (

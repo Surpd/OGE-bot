@@ -70,3 +70,17 @@ def test_probability_materials_fall_back_to_bundled_fonts(family, monkeypatch):
     monkeypatch.setattr(ImageFont, "truetype", missing_system_font)
     rendered = render_snapshot(snapshot)
     assert rendered.startswith(b"\x89PNG\r\n\x1a\n")
+
+def test_exam_statement_rotation_balances_masks_without_forcing_answer_length() -> None:
+    from app.adaptive.variant_rotation import _candidate_rank
+
+    family = "OGE19-MIXED"
+    axes = {"Форма высказываний": "свойства фигур", "Темы утверждений": "одна подтема"}
+    history = [{**axes, "Позиции ответа": mask} for mask in ("1", "12", "23", "13")]
+    # Position 2 is fresh, even though its answer length matches the previous task.
+    def score(mask: str) -> tuple[bool, float, float]:
+        return _candidate_rank(family, {"seed": 70}, {**axes, "Позиции ответа": mask}, history)
+
+    assert score("2") < score("12")
+    history[:3] = [{**axes, "Позиции ответа": mask} for mask in ("1", "2", "3")]
+    assert score("23") < score("1")

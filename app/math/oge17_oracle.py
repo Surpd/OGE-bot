@@ -8,7 +8,8 @@ from fractions import Fraction
 from typing import Any
 
 from app.math.answer_policy import format_decimal
-from app.math.oge17_models import FAMILIES, Point
+from app.math.oge17_exam import VARIED_FAMILIES
+from app.math.oge17_models import ENABLED_FAMILIES, EXAM_VARIATION_VERSION, FAMILIES, Point
 
 
 def sub(a: Point, b: Point) -> Point:
@@ -46,7 +47,7 @@ def audit_math(data: dict[str, Any]) -> Fraction:
 
 def _audit(d: dict[str, Any]) -> Fraction:
     family = d["family_id"]
-    require(family in FAMILIES, "Unknown family")
+    require(family in ENABLED_FAMILIES or family in VARIED_FAMILIES, "Unknown family")
     p = d["exact_model"]["parameters"]
     require(all(type(v) is int and 0 < v <= 200 for v in p.values()), "Parameter bounds")
     points = {k: (float(v[0]), float(v[1])) for k, v in d["points"].items()}
@@ -65,6 +66,11 @@ def _audit(d: dict[str, Any]) -> Fraction:
     require(min(lengths) > 0.1, "Collapsed edge")
     require(close(cross(edges[1], edges[3]), 0), "Bases not parallel")
     area = abs(sum(cross(points[x], points[y]) for x, y in zip("ABCD", "BCDA", strict=True))) / 2
+    if d.get("generator_version") == EXAM_VARIATION_VERSION:
+        from app.math.oge17_exam_oracle import audit as audit_exam
+
+        require(family in VARIED_FAMILIES, "Unsupported variation")
+        return audit_exam(d, points)
     from app.math.oge17_additional import FAMILIES as ADDITIONAL_FAMILIES
     from app.math.oge17_trapezoids import FAMILIES as TRAPEZOID_FAMILIES
 

@@ -357,7 +357,9 @@ def solve_visible(family: str, condition: str, geometry: dict[str, Any]) -> Frac
 def audit(snapshot: dict[str, Any], *, pixels: bool = True) -> Fraction:
     """Validate every mathematical field and proof step; fail closed on corrupt data."""
     try:
-        if snapshot.get("generator_version") == "oge16-circles-3":
+        if snapshot.get("generator_version") in {
+            "oge16-circles-3", "oge16-circles-4", "oge16-circles-5",
+        }:
             from app.math.oge16_complete_oracle import solve
             from app.math.oge16_raster_oracle import audit_png
 
