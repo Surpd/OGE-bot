@@ -38,10 +38,40 @@ SOURCE_VARIANTS = {
 }
 FAMILIES = tuple("OGE16-" + key for key in SOURCE_VARIANTS)
 
+EXAM_VARIATION_VERSION = "oge16-circles-4"
+EXAM_VARIATION_SOURCES = {
+    "A06": (
+        "EF5960", "katet-treugolnika-po-radiusu-opisannoy-okruzhnosti-fipi-ef5960",
+    ),
+    "C02": (
+        "1AE9FC", "vysota-trapetsii-po-radiusu-vpisannoy-okruzhnosti-fipi-1ae9fc",
+    ),
+    "D02": (
+        "B0A54A", "radius-opisannoy-okruzhnosti-ravnostoronnego-treugolnika-fipi-b0a54a",
+    ),
+    "D03": (
+        "994045", "radius-opisannoy-okruzhnosti-kvadrata-fipi-994045",
+    ),
+    "D04": (
+        "F216F4", "radius-opisannoy-okruzhnosti-po-storone-i-protivolezhashchemu-uglu-fipi-f216f4",
+    ),
+}
+EXAM_VARIATION_FAMILIES = tuple("OGE16-" + key for key in EXAM_VARIATION_SOURCES)
 
-def parameters(family: str, seed: int) -> tuple[Fraction, ...]:
+
+def source_period(family: str, generator_version: str) -> int:
     key = family.removeprefix("OGE16-")
-    variants = len(SOURCE_VARIANTS[key])
+    return 10 * (
+        len(SOURCE_VARIANTS[key])
+        + (generator_version == EXAM_VARIATION_VERSION and key in EXAM_VARIATION_SOURCES)
+    )
+
+
+def parameters(
+    family: str, seed: int, generator_version: str = "oge16-circles-3"
+) -> tuple[Fraction, ...]:
+    key = family.removeprefix("OGE16-")
+    variants = source_period(family, generator_version) // 10
     # Ten exact metric scales; angular constructions vary angles independently.
     variant = seed % variants
     scale = (seed // variants) % 10 + 1
@@ -53,7 +83,18 @@ def parameters(family: str, seed: int) -> tuple[Fraction, ...]:
 
 
 def source(family: str, p: tuple[Fraction, ...]) -> str:
-    return SOURCE_VARIANTS[family.removeprefix("OGE16-")][int(p[0])]
+    key = family.removeprefix("OGE16-")
+    variant = int(p[0])
+    if variant == len(SOURCE_VARIANTS[key]):
+        return EXAM_VARIATION_SOURCES[key][0]
+    return SOURCE_VARIANTS[key][variant]
+
+
+def source_url(family: str, source_id: str) -> str:
+    special = EXAM_VARIATION_SOURCES.get(family.removeprefix("OGE16-"))
+    if special is not None and special[0] == source_id:
+        return f"https://sdamgia.online/oge/matematika/zadanie-16/{special[1]}"
+    return f"https://math-oge.sdamgia.ru/problem?id={source_id}"
 
 
 def content(
@@ -81,6 +122,9 @@ def content(
             tuple(points.items()),
             tuple((a, b) for a, b in zip(names, names[1:] + names[:1], strict=True)),
         )
+
+    if key in EXAM_VARIATION_SOURCES and v == len(SOURCE_VARIANTS[key]):
+        return _exam_variation(key, scale, scene, polygon, polar)
 
     a = 0
     target = ""
@@ -584,3 +628,84 @@ def content(
     }
     calculation = f"{formulas[key]()} = {n(answer)}."
     return text, [theorem], [theorem, calculation], answer, g
+
+def _exam_variation(
+    key: str,
+    scale: Fraction,
+    scene: Callable[[float, dict[str, tuple[float, float]], str], CircleGeometry],
+    polygon: Callable[[float, dict[str, tuple[float, float]]], CircleGeometry],
+    polar: Callable[[float, float], tuple[float, float]],
+) -> tuple[str, list[str], list[str], Fraction, CircleGeometry]:
+    k = float(scale)
+
+    def shown(value: Fraction) -> str:
+        return format_decimal(value)
+
+    if key == "A06":
+        radius, first, answer = 15 * scale, 24 * scale, 18 * scale
+        text = (
+            "Центр окружности, описанной около треугольника ABC, лежит на стороне AB. "
+            f"Радиус окружности равен {shown(radius)}. Найдите BC, если AC = {shown(first)}."
+        )
+        theorem = "AB — диаметр; угол ACB прямой. По теореме Пифагора BC² = (2R)² − AC²."
+        calculation = f"BC = √((2 · {shown(radius)})² − {shown(first)}²)"
+        g = scene(
+            float(radius),
+            {"A": (-15 * k, 0), "B": (15 * k, 0), "C": (4.2 * k, 14.4 * k)},
+            "AB BC CA",
+        )
+    elif key == "C02":
+        radius = 10 * scale
+        answer = 2 * radius
+        text = (
+            f"Радиус окружности, вписанной в прямоугольную трапецию, равен {shown(radius)}. "
+            "Найдите высоту этой трапеции."
+        )
+        theorem = "Расстояние между параллельными основаниями равно диаметру вписанной окружности."
+        calculation = f"h = 2 · {shown(radius)}"
+        r = float(radius)
+        g = polygon(r, {"A": (-r, -r), "B": (-r, r), "C": (r / 2, r), "D": (2 * r, -r)})
+        g = replace(g, hidden_labels=tuple("ABCD"))
+    elif key in {"D02", "D03"}:
+        if key == "D02":
+            factor = 4 * scale
+            answer = factor
+            text = (
+                f"Сторона равностороннего треугольника равна {shown(factor)}√3. "
+                "Найдите радиус окружности, описанной около этого треугольника."
+            )
+            theorem = "Для равностороннего треугольника R = 2r, h = 3r, a = 2r√3 = R√3."
+            calculation = f"R = {shown(factor)}√3/√3"
+            r = float(answer)
+            g = polygon(r, {"A": polar(90, r), "B": polar(210, r), "C": polar(330, r)})
+        else:
+            factor = 8 * scale
+            answer = factor
+            text = (
+                f"Сторона квадрата равна {shown(factor)}√2. "
+                "Найдите радиус окружности, описанной около этого квадрата."
+            )
+            theorem = "Диагональ квадрата равна диаметру окружности, а сторона равна R√2."
+            calculation = f"R = {shown(factor)}√2 · √2/2"
+            r = float(answer)
+            g = polygon(
+                r,
+                {
+                    "A": polar(225, r), "B": polar(135, r),
+                    "C": polar(45, r), "D": polar(315, r),
+                },
+            )
+        g = replace(g, hidden_labels=tuple(name for name, _ in g.points))
+    elif key == "D04":
+        answer = 18 * scale
+        text = (
+            f"В треугольнике ABC угол C равен 120°, AB = {shown(answer)}√3. Найдите "
+            "радиус окружности, описанной около этого треугольника."
+        )
+        theorem = "По теореме синусов AB = 2R · sin C, значит R = AB/(2 sin C)."
+        calculation = f"R = {shown(answer)}√3/(2 · sin 120°)"
+        r = float(answer)
+        g = scene(r, {"A": polar(-60, r), "B": polar(60, r), "C": polar(0, r)}, "AB BC CA")
+    else:
+        raise ValueError("Unknown exam variation")
+    return text, [theorem], [theorem, f"{calculation} = {shown(answer)}."], answer, g

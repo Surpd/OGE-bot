@@ -252,6 +252,14 @@ def compact_layout(points: tuple[Point, ...]) -> tuple[int, int, list[tuple[int,
     return width, height, vertices
 
 
+def _label_offsets(family: str, scale: int) -> tuple[Point, ...]:
+    offsets = (
+        ((12, -32), (12, -32), (12, -32)) if family == "OGE18-D06"
+        else ((-10, 5), (-4, -28), (5, 5))
+    )
+    return tuple((dx * scale, dy * scale) for dx, dy in offsets)
+
+
 def render_compact(family: str, points: tuple[Point, ...]) -> bytes:
     """Version 3 scene with a centered tight crop and uniform square cells."""
     if family == "OGE18-C01":
@@ -273,7 +281,7 @@ def render_compact(family: str, points: tuple[Point, ...]) -> bytes:
         py = round((max_y - y + PADDING_CELLS) * STEP) * scale
         draw.line((0, py, width * scale, py), fill=(195, 195, 195), width=2)
     high_res_vertices = [(x * scale, y * scale) for x, y in vertices]
-    if family == "OGE18-D05":
+    if family in {"OGE18-D05", "OGE18-D06"}:
         for x, y in high_res_vertices:
             draw.ellipse(
                 (x - 12 * scale, y - 12 * scale, x + 12 * scale, y + 12 * scale),
@@ -290,9 +298,9 @@ def render_compact(family: str, points: tuple[Point, ...]) -> bytes:
             width=6,
             joint="curve",
         )
-    if family == "OGE18-M01":
+    if family in {"OGE18-M01", "OGE18-D06"}:
         for label, (x, y), (dx, dy) in zip(
-            "ABC", high_res_vertices, ((-20, 10), (-8, -56), (10, 10)), strict=True
+            "ABC", high_res_vertices, _label_offsets(family, 2), strict=True
         ):
             draw.text((x + dx, y + dy), label, font=_font(), fill=(22, 22, 22))
     image = image.resize((width, height), Image.Resampling.LANCZOS)
@@ -322,7 +330,7 @@ def audit_compact_family(png: bytes, family: str, points: tuple[Point, ...]) -> 
             (target_width, round(height * ratio)), Image.Resampling.LANCZOS
         )
         for x, y in vertices:
-            if family == "OGE18-D05":
+            if family in {"OGE18-D05", "OGE18-D06"}:
                 px, py = round(x * ratio), round(y * ratio)
                 if _darkest_pixel_sum(small, (px - 3, py - 3, px + 4, py + 4)) > 650:
                     raise ValueError("Point missing at mobile width")
@@ -356,7 +364,7 @@ def audit_compact_family(png: bytes, family: str, points: tuple[Point, ...]) -> 
 
     boundary = Image.new("L", image.size, 0)
     mask = ImageDraw.Draw(boundary)
-    if family == "OGE18-D05":
+    if family in {"OGE18-D05", "OGE18-D06"}:
         for x, y in vertices:
             mask.ellipse((x - 14, y - 14, x + 14, y + 14), fill=255)
         colored = Image.new("L", image.size, 0)
@@ -368,11 +376,11 @@ def audit_compact_family(png: bytes, family: str, points: tuple[Point, ...]) -> 
         colored = Image.new("L", image.size, 0)
         if family.startswith("OGE18-A"):
             ImageDraw.Draw(colored).polygon(vertices, fill=255)
-    if family == "OGE18-M01":
+    if family in {"OGE18-M01", "OGE18-D06"}:
         glyph_mask = Image.new("L", (width * 2, height * 2), 0)
         glyph_draw = ImageDraw.Draw(glyph_mask)
         for label, (x, y), (dx, dy) in zip(
-            "ABC", vertices, ((-10, 5), (-4, -28), (5, 5)), strict=True
+            "ABC", vertices, _label_offsets(family, 1), strict=True
         ):
             glyph_draw.text(
                 ((x + dx) * 2, (y + dy) * 2), label, font=_font(), fill=255

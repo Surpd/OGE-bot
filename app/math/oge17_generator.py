@@ -11,8 +11,10 @@ from fractions import Fraction
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
+from app.math import oge17_exam
 from app.math.answer_policy import format_decimal
 from app.math.oge17_models import (
+    EXAM_VARIATION_VERSION,
     FAMILIES,
     GENERATOR_VERSION,
     ORACLE_VERSION,
@@ -47,6 +49,8 @@ def parameters(
     rng = random.Random(f"{generator_version}:{family}:{seed}")
     from app.math import oge17_additional, oge17_trapezoids
 
+    if generator_version == EXAM_VARIATION_VERSION:
+        return oge17_exam.parameters(family, rng)
     if family in oge17_trapezoids.FAMILIES:
         return oge17_trapezoids.parameters(
             family, rng, practice=generator_version == PRACTICE_GENERATOR_VERSION,
@@ -249,9 +253,9 @@ def generate(
     family_id: str, seed: int, generator_version: str = GENERATOR_VERSION
 ) -> QuadrilateralProblem:
     practice = generator_version == PRACTICE_GENERATOR_VERSION
-    if family_id not in FAMILIES or (
-        generator_version != GENERATOR_VERSION and not (practice and family_id == MIDLINE_FAMILY)
-    ):
+    exam = generator_version == EXAM_VARIATION_VERSION and family_id in oge17_exam.VARIED_FAMILIES
+    legacy = generator_version == GENERATOR_VERSION and family_id in FAMILIES
+    if not (legacy or exam or (practice and family_id == MIDLINE_FAMILY)):
         raise ValueError("Unknown №17 generator contract")
     if type(seed) is not int or not 0 <= seed < 2**63:
         raise ValueError("Invalid seed")
@@ -265,7 +269,8 @@ def _pack(
     from app.math.oge17_oracle import audit_math
     from app.math.oge17_render import audit_png, render
 
-    data = build(family, p)
+    exam = generator_version == EXAM_VARIATION_VERSION
+    data = oge17_exam.build(family, p) if exam else build(family, p)
     # Fingerprint excludes nonessential layout, reflection, scale and redundant data.
     semantic = (
         {"angle_b": p["angle_b"]}
@@ -282,6 +287,12 @@ def _pack(
         }
     )
     practice = generator_version == PRACTICE_GENERATOR_VERSION
+    if exam:
+        semantic = p
+        if family in oge17_exam.ANGLE_REVERSE_SOURCES and p["smaller"] == 1:
+            semantic = {"angle": p["angle"]}
+        if family == "OGE17-R03" and p["short_diagonal"] == 1:
+            semantic = {"angle_b": p["angle_b"]}
     if practice:
         semantic = {key: p[key] for key in ("upper", "lower", "known")}
     data.update(
@@ -295,7 +306,7 @@ def _pack(
         answer_policy_version=POLICY.version,
         sources=[] if practice else [
             {"task_id": i, "url": f"https://math-oge.sdamgia.ru/problem?id={i}"}
-            for i in SOURCES[family]
+            for i in (oge17_exam.sources(family, p, SOURCES[family]) if exam else SOURCES[family])
         ],
         provenance="authored_practice" if practice else "generated_analogue",
         fingerprint=hashlib.sha256(
@@ -337,6 +348,8 @@ def from_snapshot(snapshot: dict[str, Any], *, expected_problem_id: str) -> Quad
         replayed = replay.to_snapshot()
         issued = dict(snapshot)
         issued.pop("selection_attempts", None)
+        issued.pop("_family_queue_after", None)
+        issued.pop("_last_family_after", None)
         if replayed != issued:
             raise ValueError("Snapshot deterministic replay mismatch")
         return replay

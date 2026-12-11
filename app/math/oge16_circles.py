@@ -13,12 +13,17 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 from app.math.answer_policy import NUMERIC_SHORT_ANSWER, format_decimal
+from app.math.oge16_complete import EXAM_VARIATION_FAMILIES as EXAM_VARIATION_FAMILIES
+from app.math.oge16_complete import EXAM_VARIATION_VERSION as EXAM_VARIATION_VERSION
 from app.math.oge16_complete import FAMILIES as FAMILIES
+from app.math.oge16_complete import source_url
 from app.math.oge16_model import CircleGeometry, Point
 
 GENERATOR_VERSION = "oge16-circles-3"
 GENERATOR_VERSION_V2 = "oge16-circles-2"
 GENERATOR_VERSION_V1 = "oge16-circles-1"
+_COMPLETE_VERSIONS = (GENERATOR_VERSION, EXAM_VARIATION_VERSION)
+_SUPPORTED_VERSIONS = (*_COMPLETE_VERSIONS, GENERATOR_VERSION_V2, GENERATOR_VERSION_V1)
 LEGACY_FAMILIES = (
     "OGE16-A02",
     "OGE16-A05",
@@ -91,12 +96,12 @@ def polar(angle: float, radius: float = 1.0) -> Point:
 def parameters(
     family: str, seed: int, generator_version: str = GENERATOR_VERSION
 ) -> tuple[Fraction, ...]:
-    if generator_version not in (GENERATOR_VERSION, GENERATOR_VERSION_V2, GENERATOR_VERSION_V1):
+    if generator_version not in _SUPPORTED_VERSIONS:
         raise ValueError("Unknown generator contract")
-    if generator_version == GENERATOR_VERSION:
+    if generator_version in _COMPLETE_VERSIONS:
         from app.math.oge16_complete import parameters as complete_parameters
 
-        return complete_parameters(family, seed)
+        return complete_parameters(family, seed, generator_version)
     # Keep the random stream stable across the additive v2 source subtype.
     rng = random.Random(f"{family}:{seed}:{GENERATOR_VERSION_V1}")
     if family == LEGACY_FAMILIES[0]:
@@ -129,7 +134,7 @@ def parameters(
 def content(
     family: str, p: tuple[Fraction, ...], generator_version: str = GENERATOR_VERSION
 ) -> tuple[str, list[str], list[str], Fraction, CircleGeometry]:
-    if generator_version == GENERATOR_VERSION:
+    if generator_version in _COMPLETE_VERSIONS:
         from app.math.oge16_complete import content as complete_content
 
         return complete_content(family, p)
@@ -390,11 +395,7 @@ def generate(
     from app.math.oge16_oracle import audit
     from app.math.oge16_render import RENDERER_VERSION, render
 
-    if family_id not in FAMILIES or generator_version not in (
-        GENERATOR_VERSION,
-        GENERATOR_VERSION_V2,
-        GENERATOR_VERSION_V1,
-    ):
+    if family_id not in FAMILIES or generator_version not in _SUPPORTED_VERSIONS:
         raise ValueError("Unknown generator contract")
     if type(seed) is not int or not 0 <= seed < 2**63:
         raise ValueError("Invalid seed")
@@ -402,7 +403,7 @@ def generate(
     condition, hints, solution, result, scene = content(family_id, p, generator_version)
     identity = json.dumps(
         [family_id, condition]
-        if generator_version == GENERATOR_VERSION
+        if generator_version in _COMPLETE_VERSIONS
         else [family_id, [str(v) for v in p]]
     )
     source_id = (
@@ -412,7 +413,7 @@ def generate(
         if family_id == "OGE16-C02" and len(p) > 1 and p[1] == 1
         else SOURCES.get(family_id, "")
     )
-    if generator_version == GENERATOR_VERSION:
+    if generator_version in _COMPLETE_VERSIONS:
         from app.math.oge16_complete import source
 
         source_id = source(family_id, p)
@@ -445,7 +446,7 @@ def generate(
         },
         "provenance": {
             "task_id": source_id,
-            "url": f"https://math-oge.sdamgia.ru/problem?id={source_id}",
+            "url": source_url(family_id, source_id),
             "kind": "generated_analogue",
         },
     }
@@ -464,7 +465,7 @@ def from_snapshot(snapshot: dict[str, Any]) -> CircleProblem:
         # Reconstruct only the mathematical identity. Stored PNGs are audited as-is.
         family, seed = snapshot["family_id"], snapshot["seed"]
         generator_version = snapshot["generator_version"]
-        if generator_version not in (GENERATOR_VERSION, GENERATOR_VERSION_V2, GENERATOR_VERSION_V1):
+        if generator_version not in _SUPPORTED_VERSIONS:
             raise ValueError("Unknown generator version")
         p = parameters(family, seed, generator_version)
         condition, hints, solution, result, scene = content(family, p, generator_version)
@@ -479,7 +480,7 @@ def from_snapshot(snapshot: dict[str, Any]) -> CircleProblem:
             "fingerprint": hashlib.sha256(
                 json.dumps(
                     [family, condition]
-                    if generator_version == GENERATOR_VERSION
+                    if generator_version in _COMPLETE_VERSIONS
                     else [family, [str(v) for v in p]]
                 ).encode()
             ).hexdigest(),
@@ -502,13 +503,13 @@ def from_snapshot(snapshot: dict[str, Any]) -> CircleProblem:
                 "kind": "generated_analogue",
             },
         }
-        if generator_version == GENERATOR_VERSION:
+        if generator_version in _COMPLETE_VERSIONS:
             from app.math.oge16_complete import source
 
             source_id = source(family, p)
             expected["provenance"] = {
                 "task_id": source_id,
-                "url": f"https://math-oge.sdamgia.ru/problem?id={source_id}",
+                "url": source_url(family, source_id),
                 "kind": "generated_analogue",
             }
         if any(snapshot.get(k) != v for k, v in expected.items()):

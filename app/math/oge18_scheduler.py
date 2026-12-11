@@ -7,6 +7,8 @@ from app.math.oge18 import (
     ENABLED_FAMILIES,
     GENERATOR_VERSION,
     GENERATOR_VERSION_V2,
+    GRID_EXAM_FAMILIES,
+    GRID_EXAM_VERSION,
     NEW_FAMILIES,
     OBLIQUE_FAMILY,
     PRACTICE_GENERATOR_VERSION,
@@ -28,24 +30,46 @@ CAPACITIES = {
 }
 
 
-@lru_cache(maxsize=len(CAPACITIES))
-def _shapes(family: str) -> frozenset[str]:
+@lru_cache(maxsize=1 + len(CAPACITIES))
+def _shapes(family: str, generator_version: str = GENERATOR_VERSION_V2) -> frozenset[str]:
+    capacity = (
+        16 if family == "OGE18-A05" and generator_version == GRID_EXAM_VERSION
+        else CAPACITIES[family]
+    )
     found = set()
     for seed in range(1200):
-        points, _ = _model_for_seed(family, seed, GENERATOR_VERSION_V2)
+        points, _ = _model_for_seed(family, seed, generator_version)
         found.add(fingerprint(family, points))
-        if len(found) == CAPACITIES[family]:
+        if len(found) == capacity:
             return frozenset(found)
     raise ValueError(f"Finite parameter space disagrees with the registry: {family}")
+
+
+def finite_grid_reuse_history(
+    family: str, seen: list[str], generator_version: str | None = None,
+) -> list[str] | None:
+    """Expose the oldest grid shape only when the entire finite pool was seen."""
+    if family not in CAPACITIES:
+        return None
+    pool = _shapes(family, generator_version or GENERATOR_VERSION_V2)
+    recent_shapes = [fp for fp in dict.fromkeys(reversed(seen)) if fp in pool]
+    if len(recent_shapes) != len(pool):
+        return None
+    oldest = recent_shapes[-1]
+    return [fp for fp in seen if fp != oldest]
 
 
 def build_task18_candidate_batch(
     state: dict[str, object], seed: int, *, enabled_families: tuple[str, ...] | None = None,
     generator_version: str | None = None,
 ) -> list[dict[str, object]]:
-    if generator_version not in {None, PRACTICE_GENERATOR_VERSION}:
+    if generator_version not in {None, PRACTICE_GENERATOR_VERSION, GRID_EXAM_VERSION}:
         raise ValueError("Unsupported practice version")
-    available = (OBLIQUE_FAMILY,) if generator_version else ENABLED_FAMILIES
+    available = (
+        (OBLIQUE_FAMILY,) if generator_version == PRACTICE_GENERATOR_VERSION
+        else GRID_EXAM_FAMILIES if generator_version == GRID_EXAM_VERSION
+        else ENABLED_FAMILIES
+    )
     families = available if enabled_families is None else enabled_families
     if generator_version and not set(families) <= set(available):
         raise ValueError("Family unsupported under requested practice version")
@@ -65,9 +89,11 @@ def build_task18_candidate_batch(
         eligible = None
         reset_pool = None
         if family in CAPACITIES:
-            pool = _shapes(family)
+            pool = _shapes(family, generator_version or GENERATOR_VERSION_V2)
             eligible = pool.difference(recent_list)
             if not eligible:
+                if generator_version == GRID_EXAM_VERSION:
+                    continue
                 if index + 1 < len(queue):
                     deferred.append(family)
                     continue

@@ -357,7 +357,7 @@ async def build_plan(
             {"family_id": part.family, "reason": part.reason} for part in selection.reasons
         ]
         scope["plan_seed"] = str(seed)
-        if any(6 <= number <= 15 for number in eligible.values()):
+        if any(6 <= number <= 19 for number in eligible.values()):
             scope[VARIANT_ROTATION] = ROTATION_VERSION
         if versions := practice_versions(eligible):
             scope["practice_versions"] = versions
@@ -545,8 +545,8 @@ async def issue(
                     )
                 else:
                     snapshot = await asyncio.to_thread(ordinary_question, family, seen, **kwargs)
-                if snapshot is None and version:
-                    reuse = finite_trial_reuse_history(family, seen)
+                if snapshot is None:
+                    reuse = finite_trial_reuse_history(family, seen, version)
                     if reuse is not None:
                         snapshot = await asyncio.to_thread(
                             ordinary_question, family, reuse, **kwargs,

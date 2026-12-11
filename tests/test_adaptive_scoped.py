@@ -311,3 +311,37 @@ async def test_exact_visible_inequality_repeat_keeps_legacy_snapshot_and_game_id
         """SELECT count(*) FROM adaptive_evidence
            WHERE owner=$1 AND variant=$2 AND outcome='correct'""", owner, modern.fingerprint
     ) == 2
+
+
+def test_geometry_catalog_topics_match_between_clients():
+    from app.adaptive.taxonomy import topics_for_number
+    from app.bot.adaptive import _curriculum_scope
+    from app.mini_app_math import public_catalog
+
+    catalog = {item["number"]: item for item in public_catalog(set())["numbers"]}
+    for number in range(16, 20):
+        categories = {
+            item["id"]: {family for kind in item["types"] for family in kind["family_ids"]}
+            for item in catalog[number]["topics"]
+        }
+        for index, topic in enumerate(topics_for_number(number)):
+            if topic.id in categories:
+                selection = _curriculum_scope(number, (1 << index, 0, 5, 0))
+                assert set(selection["eligible_families"]) == categories[topic.id]
+
+
+def test_legacy_geometry_skill_callbacks_preserve_scope_after_topic_split():
+    from app.adaptive.taxonomy import skills_for_number, topics_for_number
+    from app.bot.adaptive import _curriculum_scope
+
+    topics = {item.id: 1 << i for i, item in enumerate(topics_for_number(18))}
+    skills = {item.id: 1 << i for i, item in enumerate(
+        skills_for_number(18, include_practice=True),
+    )}
+    grid_lengths = skills["oge18_grid_lengths"]
+    legacy = _curriculum_scope(18, (topics["oge18_topic_lengths"], grid_lengths, 5, 0))
+    assert set(legacy["eligible_families"]) == {
+        "OGE18-D05", "OGE18-D06", "OGE18-H02", "OGE18-L01", "OGE18-L02",
+    }
+    distances = _curriculum_scope(18, (topics["oge18_topic_distances"], grid_lengths, 5, 0))
+    assert set(distances["eligible_families"]) == {"OGE18-D05", "OGE18-D06"}

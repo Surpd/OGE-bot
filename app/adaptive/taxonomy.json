@@ -201,6 +201,61 @@
       "id": "oge19_geometry_statements",
       "number": 19,
       "title": "Геометрические утверждения"
+    },
+    {
+      "id": "oge16_topic_angles",
+      "number": 16,
+      "title": "Углы и дуги"
+    },
+    {
+      "id": "oge16_topic_chords",
+      "number": 16,
+      "title": "Хорды и диаметры"
+    },
+    {
+      "id": "oge16_topic_tangents",
+      "number": 16,
+      "title": "Касательные и секущие"
+    },
+    {
+      "id": "oge16_topic_incircle",
+      "number": 16,
+      "title": "Вписанные окружности"
+    },
+    {
+      "id": "oge16_topic_circumcircle",
+      "number": 16,
+      "title": "Описанные окружности"
+    },
+    {
+      "id": "oge17_topic_parallelograms",
+      "number": 17,
+      "title": "Параллелограммы"
+    },
+    {
+      "id": "oge17_topic_rhombi",
+      "number": 17,
+      "title": "Ромбы"
+    },
+    {
+      "id": "oge17_topic_rectangles",
+      "number": 17,
+      "title": "Прямоугольники и квадраты"
+    },
+    {
+      "id": "oge17_topic_trapezoids",
+      "number": 17,
+      "title": "Трапеции"
+    },
+    {
+      "id": "oge18_topic_elements",
+      "number": 18,
+      "title": "Элементы фигур"
+    },
+    {
+      "id": "oge18_topic_distances",
+      "number": 18,
+      "title": "Длины и расстояния"
     }
   ],
   "skills": [
@@ -1015,6 +1070,41 @@
       "status": "practice_only",
       "generator_version": "0.3.0",
       "identity": "transform to standard form"
+    },
+    {
+      "id": "OGE17-P02",
+      "skill_id": "oge17_quadrilateral_angles",
+      "identity": "reconstruct angle from a diagonal",
+      "status": "practice_only",
+      "generator_version": "oge17-quadrilaterals-3"
+    },
+    {
+      "id": "OGE17-P05",
+      "skill_id": "oge17_quadrilateral_area",
+      "identity": "recover height from area and a side",
+      "status": "practice_only",
+      "generator_version": "oge17-quadrilaterals-3"
+    },
+    {
+      "id": "OGE17-T01",
+      "skill_id": "oge17_quadrilateral_angles",
+      "identity": "diagonal and angle of an isosceles trapezoid",
+      "status": "practice_only",
+      "generator_version": "oge17-quadrilaterals-3"
+    },
+    {
+      "id": "OGE18-D06",
+      "skill_id": "oge18_grid_lengths",
+      "identity": "perpendicular distance to a grid line",
+      "status": "practice_only",
+      "generator_version": "oge18-grid-4"
+    },
+    {
+      "id": "OGE18-H02",
+      "skill_id": "oge18_grid_lengths",
+      "identity": "larger altitude of a lattice parallelogram",
+      "status": "practice_only",
+      "generator_version": "oge18-grid-4"
     }
   ],
   "audit": {

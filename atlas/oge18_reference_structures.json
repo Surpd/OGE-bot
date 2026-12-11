@@ -281,6 +281,12 @@
           "url": "https://math-oge.sdamgia.ru/problem?id=311388",
           "provenance": "related_catalog_verified",
           "verification_status": "Related confirmed variant retained: 1 cm × 1 cm cells and area requested in cm²; not used for the unitless primary condition."
+        },
+        {
+          "task_id": "FIPI-839354",
+          "url": "https://pifika.ru/oge/zadanie-18/",
+          "provenance": "catalog_verified",
+          "verification_status": "В зеркале ФИПИ показаны вертикальные основания 8 и 1, расстояние между ними 2, ответ 9."
         }
       ],
       "related_source_ids_not_individually_rechecked": [
@@ -380,6 +386,18 @@
           "url": "https://math-oge.sdamgia.ru/problem?id=348403",
           "provenance": "catalog_verified",
           "verification_status": "Original diagram independently opened and inspected; compared pictured objects and asked quantity with model; source solution/control answer checked; catalog source, not final FIPI-2027 verification."
+        },
+        {
+          "task_id": "YASHCHENKO-2027-18-27",
+          "url": "https://100ballnik.com/задание-18-огэ-2027-по-математике-9-класс-тре/",
+          "provenance": "catalog_verified",
+          "verification_status": "Типовой экзаменационный вариант 27: высота падает на продолжение горизонтального основания."
+        },
+        {
+          "task_id": "ALGOS-2027-18",
+          "url": "https://algos-edu.ru/oge/matematika/zadanie-18/",
+          "provenance": "catalog_verified",
+          "verification_status": "Учебный пример актуального формата, три наклонные стороны, ответ 12; не карточка ФИПИ."
         }
       ],
       "related_source_ids_not_individually_rechecked": [
@@ -447,6 +465,12 @@
           "url": "https://math-oge.sdamgia.ru/problem?id=348499",
           "provenance": "catalog_verified",
           "verification_status": "Original diagram independently opened and inspected; compared pictured objects and asked quantity with model; source solution/control answer checked; catalog source, not final FIPI-2027 verification."
+        },
+        {
+          "task_id": "YASHCHENKO-2027-18-31",
+          "url": "https://100ballnik.com/задание-18-огэ-2027-по-математике-9-класс-тре/",
+          "provenance": "catalog_verified",
+          "verification_status": "Вариант 31: вертикальные стороны длины 5, горизонтальное расстояние 4."
         }
       ],
       "related_source_ids_not_individually_rechecked": [
@@ -514,6 +538,12 @@
           "url": "https://math-oge.sdamgia.ru/problem?id=356974",
           "provenance": "catalog_verified",
           "verification_status": "Original diagram independently opened and inspected; compared pictured objects and asked quantity with model; source solution/control answer checked; catalog source, not final FIPI-2027 verification."
+        },
+        {
+          "task_id": "YASHCHENKO-2027-18-29",
+          "url": "https://100ballnik.com/задание-18-огэ-2027-по-математике-9-класс-тре/",
+          "provenance": "catalog_verified",
+          "verification_status": "Вариант 29: диагонали ромба 4√2 и 2√2; ответ 8."
         }
       ],
       "related_source_ids_not_individually_rechecked": [
@@ -623,6 +653,12 @@
           "provenance": "catalog_verified",
           "verification_status": "Original grid, polygon vertices and catalog answer checked 2026-11-21",
           "original_svg_sha256": "82e259581b665c358c4e091140cc091f873a1d475396b361774d559488bc2a21"
+        },
+        {
+          "task_id": "323750",
+          "url": "https://math-oge.sdamgia.ru/problem?id=323750",
+          "provenance": "catalog_verified",
+          "verification_status": "Исходный SVG: вершины (0,0), (5,0), (6,1), (0,6) в единицах поля с точностью сетки; ответ 20,5. Уже воспроизводится в версии 2."
         }
       ],
       "control_examples": [
@@ -645,6 +681,28 @@
             [
               0,
               4
+            ]
+          ]
+        },
+        {
+          "source_id": "323750",
+          "answer": "20.5",
+          "vertices": [
+            [
+              0,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              0,
+              6
             ]
           ]
         }
@@ -728,6 +786,56 @@
       "original_diagram": "Две непересекающиеся окружности без отмеченных центров. Радиусы 1 и диагональ единичной клетки.",
       "control_answer": "2",
       "distinct_shapes": 5
+    },
+    {
+      "family_id": "OGE18-D06",
+      "exam_number": 18,
+      "name": "Расстояние от точки до прямой",
+      "status": "public_enabled",
+      "sources": [
+        {
+          "task_id": "311762",
+          "url": "https://math-oge.sdamgia.ru/problem?id=311762",
+          "provenance": "catalog_verified",
+          "verification_status": "Сверен исходный SVG. Прямая BC вдоль сетки, расстояние 2 клетки."
+        },
+        {
+          "task_id": "EGESTO-2027-18-LINE",
+          "url": "https://egesto.ru/math-oge/zadaniya/18",
+          "provenance": "catalog_verified",
+          "verification_status": "Точный учебный пример аналогичной постановки с наклонной прямой; не карточка ФИПИ."
+        }
+      ],
+      "mathematical_structure": "Три различных узла, перпендикуляр от A к BC, шаг клетки 1.",
+      "question_intent": "Подсчёт клеток по перпендикуляру или высота через площадь треугольника.",
+      "generation_algorithm": "Для наклонной прямой сдвиги B→C равны 3 и 4, одна сторона AB лежит на линии сетки. Расстояние точно восстанавливается как |BC×BA|/|BC|.",
+      "generator_version": "oge18-grid-4",
+      "public_enabled": true
+    },
+    {
+      "family_id": "OGE18-H02",
+      "exam_number": 18,
+      "name": "Большая высота параллелограмма",
+      "status": "public_enabled",
+      "sources": [
+        {
+          "task_id": "311400",
+          "url": "https://math-oge.sdamgia.ru/problem?id=311400",
+          "provenance": "catalog_verified",
+          "verification_status": "Сверен исходный SVG ГИА-2013. Короткая сторона 3 клетки, большая высота 5 клеток."
+        },
+        {
+          "task_id": "YASHCHENKO-2027-18-21",
+          "url": "https://i-maths.ru/variant-21-oge-po-matematike-tipovye-ekzamenaczionnye-varianty-yashhenko-vysoczkij-konovalov-36-variantov-2027/",
+          "provenance": "catalog_verified",
+          "verification_status": "Вариант 21 2027 повторяет конструкцию, большая высота 6."
+        }
+      ],
+      "mathematical_structure": "Невырожденный параллелограмм с меньшей стороной на линии сетки.",
+      "question_intent": "Выбирается высота к меньшей стороне. Допустим целый ответ в клетках.",
+      "generation_algorithm": "Площадь по формуле Гаусса независимо делится на длину короткой стороны.",
+      "generator_version": "oge18-grid-4",
+      "public_enabled": true
     }
   ]
 }

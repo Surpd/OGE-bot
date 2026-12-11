@@ -7,6 +7,7 @@ from typing import Any
 
 from app.math.answer_policy import AnswerFormat, AnswerPolicy
 from app.math.oge17_additional import FAMILIES as ADDITIONAL_FAMILIES
+from app.math.oge17_exam import NEW_SOURCES
 from app.math.oge17_trapezoids import FAMILIES as TRAPEZOID_FAMILIES
 
 POLICY = AnswerPolicy(
@@ -19,6 +20,7 @@ POLICY = AnswerPolicy(
 )
 
 GENERATOR_VERSION = "oge17-quadrilaterals-1"
+EXAM_VARIATION_VERSION = "oge17-quadrilaterals-3"
 PRACTICE_GENERATOR_VERSION = "oge17-quadrilaterals-practice-2"
 ORACLE_VERSION = "oge17-coordinate-oracle-1"
 RENDERER_VERSION = "oge17-pillow-1"
@@ -53,6 +55,7 @@ SOURCES.update(
 SOURCES.update(
     dict(zip(TRAPEZOID_FAMILIES, (("132776",), ("356704",), ("356777",), ("356873",)), strict=True))
 )
+SOURCES.update(NEW_SOURCES)
 Point = tuple[float, float]
 
 

@@ -530,6 +530,7 @@ def test_daily_rotation_balances_numbers_and_mathematical_types() -> None:
     ("OGE11-F10", "matching", 1),
     ("OGE13-S04", "choice", 5),
     ("OGE16-A01", "numeric", 1),
+    ("OGE18-D06", "numeric", 1),
 ])
 async def test_daily_challenge_materials_are_frozen(
     api, monkeypatch, family, input_type, png_count,
@@ -1034,26 +1035,31 @@ async def test_verified_rational_graph_persists_in_number_practice(api):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["personal", "mixed", "number"])
-async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mode):
+@pytest.mark.parametrize("position", [9, 18])
+async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mode, position):
     from app import mini_app_sessions
     from app.math.equations import EQUATION_VARIATION_VERSION
+    from app.math.oge18 import GRID_EXAM_VERSION
 
-    stock = {"OGE09-L1": 9}
+    stock = {9: {"OGE09-L1": 9}, 18: {"OGE18-D06": 18}}[position]
+    expected_version = EQUATION_VARIATION_VERSION if position == 9 else GRID_EXAM_VERSION
+    choices = {"OGE09-L1"} if position == 9 else {"OGE18-D06", "OGE18-H02"}
     monkeypatch.setattr(mini_app_sessions, "catalog", lambda: stock)
     client, pool, _ = api
     headers = auth(learner())
     data = {"request_id": str(uuid4()), "mode": mode, "count": 1}
     if mode == "number":
-        data.update(number=9, type_ids=["oge09_type_linear"])
+        type_id = "oge09_type_linear" if position == 9 else "oge18_type_point_line"
+        data.update(number=position, type_ids=[type_id])
     started = await client.post("sessions", headers=headers, json=data)
     assert started.is_success, started.text
     session = started.json()
     item = session["item"]
-    assert item["family_id"] == "OGE09-L1"
+    assert item["family_id"] in (set(stock) if mode == "number" else choices)
     snapshot = json.loads(await pool.fetchval(
         "SELECT snapshot FROM issued_problems WHERE id=$1", UUID(item["id"]),
     ))
-    assert snapshot["generator_version"] == EQUATION_VARIATION_VERSION
+    assert snapshot["generator_version"] == expected_version
     saved = await client.get(f"sessions/{session['id']}", headers=headers)
     assert saved.is_success and saved.json()["item"]["id"] == item["id"]
     submitted = await client.post(

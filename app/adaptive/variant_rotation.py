@@ -1,6 +1,7 @@
 """Rank fresh conditions inside the already selected mathematical family."""
 
 import json
+import random
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 from uuid import UUID
@@ -8,7 +9,15 @@ from uuid import UUID
 import asyncpg
 
 from app.adaptive.content_types import TYPES_BY_FAMILY
-from app.math import variation_06_08, variation_09_12, variation_13_15
+from app.math import (
+    variation_06_08,
+    variation_09_12,
+    variation_13_15,
+    variation_16,
+    variation_17,
+    variation_18,
+    variation_19,
+)
 from app.math.probability import GRAPH_FAMILIES, INDEPENDENT_TRIALS
 
 VARIANT_ROTATION = "content_variation"
@@ -20,6 +29,8 @@ _NARROW_FAMILIES = frozenset().union(
     variation_06_08.NARROW_FAMILIES,
     variation_09_12.NARROW_FAMILIES,
     variation_13_15.NARROW_FAMILIES,
+    variation_16.NARROW_FAMILIES,
+    variation_18.NARROW_FAMILIES,
 )
 
 
@@ -40,7 +51,17 @@ def content_axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
         return variation_06_08.axes(family, snapshot)
     if number <= 12:
         return variation_09_12.axes(family, snapshot)
-    return variation_13_15.axes(family, snapshot)
+    if number <= 15:
+        return variation_13_15.axes(family, snapshot)
+    module = {16: variation_16, 17: variation_17, 18: variation_18, 19: variation_19}[number]
+    return module.axes(family, snapshot)
+
+
+def _selection_axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
+    result = content_axes(family, snapshot)
+    if family.startswith("OGE19-") and isinstance(snapshot.get("answer_mask"), str):
+        result["Позиции ответа"] = snapshot["answer_mask"]
+    return result
 
 
 async def recent_content(
@@ -55,7 +76,7 @@ async def recent_content(
         family,
         _HISTORY_LENGTH,
     )
-    return [content_axes(family, json.loads(row["snapshot"])) for row in rows]
+    return [_selection_axes(family, json.loads(row["snapshot"])) for row in rows]
 
 
 def _rank(
@@ -73,6 +94,23 @@ def _rank(
     return axes == previous, recent + frequency, frequency
 
 
+def _candidate_rank(
+    family: str, snapshot: Mapping[str, Any], axes: Mapping[str, str],
+    history: Sequence[Mapping[str, str]],
+) -> tuple[bool, float, float]:
+    if not family.startswith("OGE19-"):
+        return _rank(axes, history)
+    # Balance the six masks across a window. An immediate change in the number
+    # of true statements would make the next answer length easy to predict.
+    mask = axes.get("Позиции ответа", "")
+    masks = [old.get("Позиции ответа", "") for old in history]
+    features = ("Форма высказываний", "Темы утверждений")
+    common = sum(axes.get(k) == history[0].get(k) for k in features)
+    jitter = random.Random(str(snapshot.get("seed", ""))).random()
+    long_run = len(masks) >= 3 and all(len(m) == len(mask) for m in masks[:3])
+    return long_run, masks.count(mask) + 0.3 * common + jitter, float(masks[0] == mask)
+
+
 def rotate_variant(
     family: str,
     seen: list[str],
@@ -80,13 +118,14 @@ def rotate_variant(
     generate: Callable[[list[str]], dict[str, Any] | None],
 ) -> dict[str, Any] | None:
     first = generate(seen)
-    if not first or not history or not (axes := content_axes(family, first)):
+    if not first or not history or not (axes := _selection_axes(family, first)):
         return first
-    best, score = first, _rank(axes, history)
+    best, score = first, _candidate_rank(family, first, axes, history)
     if score == (False, 0, 0):
         return best
     # Reserve a small bounded search. Graphics can be expensive to construct.
-    attempts = 3 if family.startswith(("OGE07-", "OGE11-", "OGE15-")) else 6
+    graphics = ("OGE07-", "OGE11-", "OGE15-", "OGE16-", "OGE17-", "OGE18-")
+    attempts = 3 if family.startswith(graphics) else 6
     excluded = [*seen, first["fingerprint"]]
     for _ in range(attempts - 1):
         try:
@@ -96,8 +135,8 @@ def rotate_variant(
         if not candidate or candidate["fingerprint"] in excluded:
             break
         excluded.append(candidate["fingerprint"])
-        if dimensions := content_axes(family, candidate):
-            candidate_score = _rank(dimensions, history)
+        if dimensions := _selection_axes(family, candidate):
+            candidate_score = _candidate_rank(family, candidate, dimensions, history)
             if candidate_score < score:
                 best, score = candidate, candidate_score
                 if score == (False, 0, 0):

@@ -68,7 +68,7 @@ def check_calculation(key: str, source: str, calculation: str, expected: Fractio
         "A03": "∠AOD" if source == "349314" else "∠ACB",
         "A04": "∠NMB",
         "A05": "Искомый угол",
-        "A06": "AC",
+        "A06": "BC" if source == "EF5960" else "AC",
         "B01": "Длина касательной",
         "B02": "∠ABO",
         "B03": "Длина хорды",
@@ -81,15 +81,19 @@ def check_calculation(key: str, source: str, calculation: str, expected: Fractio
         "C05": "AD",
         "C06": "r",
         "D01": "∠C",
-        "D02": "a",
-        "D03": "a",
+        "D02": "R" if source == "B0A54A" else "a",
+        "D03": "R" if source == "994045" else "a",
         "D04": "R",
         "D05": "S",
         "D06": "S",
     }
     require(len(pieces) == 3 and pieces[0] == prefixes[key], "Incorrect solution target")
     expression = pieces[1].replace(",", ".").replace("−", "-").replace("·", "*")
-    expression = expression.replace("²", "**2").replace("sin 45°", "(sqrt(2)/2)")
+    expression = (
+        expression.replace("²", "**2")
+        .replace("sin 45°", "(sqrt(2)/2)")
+        .replace("sin 120°", "(sqrt(3)/2)")
+    )
     expression = re.sub(r"√([0-9]+(?:\.[0-9]+)?)", r"sqrt(\1)", expression)
     expression = expression.replace("√(", "sqrt(")
     expression = re.sub(r"(?<=[0-9)])(?=sqrt\()", "*", expression)
@@ -273,18 +277,24 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         scale = a - (75, 30, 75, 44)[variant] + 1
         expected_names, on_circle, edges = "ABC", "ABC", "AB BC CA"
     elif key == "A06":
+        other_leg = source == "EF5960"
+        target, given = ("BC", "AC") if other_leg else ("AC", "BC")
         r, leg = match(
             rf"Центр окружности, описанной около треугольника ABC, лежит на стороне "
-            rf"AB\. Радиус окружности равен {N}\. Найдите AC, если BC = {N}\.",
+            rf"AB\. Радиус окружности равен {N}\. Найдите {target}, если {given} = {N}\.",
             text,
         )
         answer = square_root(4 * r * r - leg * leg)
         near(radius, float(r))
         near(distance(p["A"], p["B"]), 2 * radius)
-        near(distance(p["B"], p["C"]), float(leg))
-        near(distance(p["A"], p["C"]), float(answer))
+        near(distance(p[given[0]], p[given[1]]), float(leg))
+        near(distance(p[target[0]], p[target[1]]), float(answer))
         near(angle(p["A"], p["C"], p["B"]), 90)
-        expected_source, scale = "348961", leg / 12
+        if other_leg:
+            require(r == leg * Fraction(5, 8), "Unexpected diameter ratio")
+            expected_source, variant, scale = "EF5960", 1, leg / 24
+        else:
+            expected_source, scale = "348961", leg / 12
         expected_names, on_circle, edges = "ABC", "ABC", "AB BC CA"
     elif key == "B01":
         r, out = match(
@@ -397,7 +407,8 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         expected_names, on_circle, edges = "ABCD", "", "AB BC CD DA"
     elif key == "C02":
         iso = "равнобедренную" in text
-        adjective = "равнобедренную " if iso else ""
+        right = "прямоугольную" in text
+        adjective = "равнобедренную " if iso else "прямоугольную " if right else ""
         (r,) = match(
             rf"Радиус окружности, вписанной в {adjective}трапецию, равен {N}\. "
             rf"Найдите высоту этой трапеции\.",
@@ -410,9 +421,13 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         near(abs(p["A"][1] - p["B"][1]), float(answer))
         if iso:
             near(distance(p["A"], p["B"]), distance(p["C"], p["D"]))
-        expected_source = "448769" if iso else "355413"
-        variant = int(iso)
-        scale = r / (12 if iso else 16)
+        if right:
+            near(angle(p["D"], p["A"], p["B"]), 90)
+            near(angle(p["A"], p["B"], p["C"]), 90)
+            require(distance(p["A"], p["D"]) > distance(p["B"], p["C"]), "Equal bases")
+        expected_source = "448769" if iso else "1AE9FC" if right else "355413"
+        variant = 2 if right else int(iso)
+        scale = r / (12 if iso else 10 if right else 16)
         expected_names, on_circle, edges = "ABCD", "", "AB BC CD DA"
     elif key == "C03":
         perim, side, r = match(
@@ -436,7 +451,18 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         equal_sides(p, "ABC")
         triangle_side = distance(p["A"], p["B"])
         height = 2 * area([p[n] for n in "ABC"]) / triangle_side
-        if key == "D02":
+        if key == "D02" and source == "B0A54A":
+            (coeff,) = match(
+                rf"Сторона равностороннего треугольника равна {N}√3\. Найдите радиус "
+                rf"окружности, описанной около этого треугольника\.",
+                text,
+            )
+            answer = coeff
+            near(triangle_side, float(coeff) * math.sqrt(3))
+            near(radius, float(answer))
+            expected_source, variant, scale = "B0A54A", 1, coeff / 4
+            on_circle = "ABC"
+        elif key == "D02":
             (coeff,) = match(
                 rf"Радиус окружности, описанной около равностороннего треугольника, "
                 rf"равен {N}√3\. Найдите длину стороны этого треугольника\.",
@@ -560,29 +586,44 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         scale = a - (81 if trap else 82) + 1
         expected_names, on_circle, edges = "ABCD", "ABCD", "AB BC CD DA"
     elif key == "D03":
-        (coeff,) = match(
-            rf"Радиус окружности, описанной около квадрата, равен {N}√2\. Найдите "
-            rf"длину стороны этого квадрата\.",
-            text,
-        )
-        answer = 2 * coeff
+        if source == "994045":
+            (coeff,) = match(
+                rf"Сторона квадрата равна {N}√2\. Найдите радиус окружности, "
+                rf"описанной около этого квадрата\.",
+                text,
+            )
+            answer = coeff
+            near(radius, float(answer))
+            near(distance(p["A"], p["B"]), math.sqrt(2) * float(coeff))
+            expected_source, variant, scale = "994045", 1, coeff / 8
+        else:
+            (coeff,) = match(
+                rf"Радиус окружности, описанной около квадрата, равен {N}√2\. Найдите "
+                rf"длину стороны этого квадрата\.",
+                text,
+            )
+            answer = 2 * coeff
+            near(radius, float(coeff) * math.sqrt(2))
+            near(distance(p["A"], p["B"]), float(answer))
+            expected_source, scale = "369738", coeff / 16
         equal_sides(p, "ABCD")
-        near(angle(p["A"], p["B"], p["C"]), 90)
-        near(radius, float(coeff) * math.sqrt(2))
-        near(distance(p["A"], p["B"]), float(answer))
-        expected_source, scale = "369738", coeff / 16
+        for names in ("ABC", "BCD", "CDA", "DAB"):
+            near(angle(p[names[0]], p[names[1]], p[names[2]]), 90)
         expected_names, on_circle, edges = "ABCD", "ABCD", "AB BC CD DA"
     elif key == "D04":
+        obtuse = source == "F216F4"
+        degrees, radical = (120, 3) if obtuse else (45, 2)
         (coeff,) = match(
-            rf"В треугольнике ABC угол C равен 45°, AB = {N}√2\. Найдите радиус "
+            rf"В треугольнике ABC угол C равен {degrees}°, AB = {N}√{radical}\. Найдите радиус "
             rf"окружности, описанной около этого треугольника\.",
             text,
         )
         answer = coeff
-        near(angle(p["A"], p["C"], p["B"]), 45)
-        near(distance(p["A"], p["B"]), float(coeff) * math.sqrt(2))
+        near(angle(p["A"], p["C"], p["B"]), degrees)
+        near(distance(p["A"], p["B"]), float(coeff) * math.sqrt(radical))
         near(radius, float(answer))
-        expected_source, scale = "450514", coeff / 6
+        expected_source = "F216F4" if obtuse else "450514"
+        variant, scale = int(obtuse), coeff / (18 if obtuse else 6)
         expected_names, on_circle, edges = "ABC", "ABC", "AB BC CA"
     elif key == "D05":
         (r,) = match(
@@ -621,6 +662,8 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
     else:
         raise ValueError("Unknown complete family")
     require(source == expected_source, "Source mismatch")
+    if source in {"EF5960", "1AE9FC", "B0A54A", "994045", "F216F4"}:
+        require(snapshot["generator_version"] == "oge16-circles-4", "Unpinned exam variant")
     hidden = {
         "B01": ["T", "L"],
         "B02": ["P"],
@@ -662,6 +705,11 @@ def solve(snapshot: dict[str, Any]) -> Fraction:
         and snapshot["solution"] == [*snapshot["hints"], snapshot["solution"][-1]],
         "Invalid hint/proof structure",
     )
-    require(snapshot["hints"] == [EXPECTED_THEOREMS[key]], "Theorem or hint changed")
+    theorem = (
+        "AB — диаметр; угол ACB прямой. По теореме Пифагора BC² = (2R)² − AC²."
+        if source == "EF5960"
+        else EXPECTED_THEOREMS[key]
+    )
+    require(snapshot["hints"] == [theorem], "Theorem or hint changed")
     check_calculation(key, source, snapshot["solution"][-1], answer)
     return answer
