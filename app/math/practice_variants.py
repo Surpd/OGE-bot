@@ -350,24 +350,6 @@ _VERIFIED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
 }
 
 _FINAL_VARIANTS: dict[str, tuple[str, _Candidates]] = {
-    N02_FAMILY: (
-        NUMBER_LINE_VERSION,
-        partial(
-            build_task7_candidate_batch, family_ids=(N02_FAMILY,), n02_version=NUMBER_LINE_VERSION,
-        ),
-    ),
-    N03_FAMILY: (
-        NUMBER_LINE_VERSION,
-        partial(
-            build_task7_candidate_batch, family_ids=(N03_FAMILY,), n03_version=NUMBER_LINE_VERSION,
-        ),
-    ),
-    N05_FAMILY: (
-        NUMBER_LINE_VERSION,
-        partial(
-            build_task7_candidate_batch, family_ids=(N05_FAMILY,), n05_version=NUMBER_LINE_VERSION,
-        ),
-    ),
     R005: (
         R005_QUADRILATERAL_VERSION,
         partial(build_task12_candidate_batch, r005_version=R005_QUADRILATERAL_VERSION),
@@ -413,6 +395,24 @@ _FINAL_VARIANTS: dict[str, tuple[str, _Candidates]] = {
         )
         for family in (DRAW_CATEGORY, COMPLEMENT, EMPIRICAL)
     },
+    N02_FAMILY: (
+        NUMBER_LINE_VERSION,
+        partial(
+            build_task7_candidate_batch, family_ids=(N02_FAMILY,), n02_version=NUMBER_LINE_VERSION,
+        ),
+    ),
+    N03_FAMILY: (
+        NUMBER_LINE_VERSION,
+        partial(
+            build_task7_candidate_batch, family_ids=(N03_FAMILY,), n03_version=NUMBER_LINE_VERSION,
+        ),
+    ),
+    N05_FAMILY: (
+        NUMBER_LINE_VERSION,
+        partial(
+            build_task7_candidate_batch, family_ids=(N05_FAMILY,), n05_version=NUMBER_LINE_VERSION,
+        ),
+    ),
 }
 
 _OLDER_VERIFIED_VARIANTS: dict[tuple[str, str], _Candidates] = {
