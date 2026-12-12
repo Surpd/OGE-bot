@@ -17,9 +17,10 @@ def result_card(
     hint: str = "", result_id: str = "", result_scope: str = "",
     recommendation_action: str = "", voice_event: str = "",
     voice_facts: tuple[str, ...] = (),
+    independent_label: str = "Самостоятельно",
 ) -> VisualCard:
     breakdown = VisualBreakdown(
-        independent, solved - independent, issued - solved - skipped, skipped,
+        independent, solved - independent, issued - solved - skipped, skipped, independent_label,
     )
     if min(breakdown.independent, breakdown.assisted, breakdown.unsolved, breakdown.skipped) < 0:
         raise ValueError("Result counters must partition the issued tasks")
@@ -27,7 +28,7 @@ def result_card(
         "training_result", heading, subtitle,
         metrics=(
             VisualMetric(f"{solved}/{issued}", "Решено верно", "good"),
-            VisualMetric(f"{independent}/{issued}", "Самостоятельно"),
+            VisualMetric(f"{independent}/{issued}", independent_label),
         ),
         sections=(VisualSection("Что повторить", (VisualEntry(recommendation),)),)
         if recommendation else (),
@@ -41,7 +42,9 @@ def result_card(
     )
 
 
-def result_fallback(card: VisualCard, *, summarize_types: bool = False) -> TrainingMessage:
+def result_fallback(
+    card: VisualCard, *, summarize_types: bool = False, details_label: str = "Все типы",
+) -> TrainingMessage:
     breakdown = card.breakdown
     assert breakdown is not None
     blocks: list[tuple[Role, str]] = [("title", card.title)]
@@ -49,7 +52,7 @@ def result_fallback(card: VisualCard, *, summarize_types: bool = False) -> Train
         blocks.append(("position", card.subtitle))
     blocks.append(("stats", "\n".join((
         f"Решено верно: {breakdown.independent + breakdown.assisted} из {breakdown.total}",
-        f"Самостоятельно: {breakdown.independent} из {breakdown.total}",
+        f"{breakdown.independent_label}: {breakdown.independent} из {breakdown.total}",
         f"Другие верные: {breakdown.assisted} · Не решено: {breakdown.unsolved} · "
         f"Пропущено: {breakdown.skipped}",
     ))))
@@ -59,7 +62,7 @@ def result_fallback(card: VisualCard, *, summarize_types: bool = False) -> Train
         blocks.append(("section", "Изменения типов в этой тренировке"))
         if summarize_types:
             count = len(card.practice)
-            blocks.append(("stats", f"Изменилось типов: {count}. Подробнее — «Все типы»."))
+            blocks.append(("stats", f"Изменилось типов: {count}. Подробнее — «{details_label}»."))
         else:
             blocks.extend(("stats", f"{item.label}\n{item.status}.") for item in card.practice)
     for section in card.sections:

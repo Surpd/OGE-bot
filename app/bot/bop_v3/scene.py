@@ -90,7 +90,7 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
         if card.sections and pose in {"thinking", "arms-crossed-confident", "tablet-focused"}:
             hero = "lower"
         blocks.append(Bands("", (
-            ("accent", result.independent, "самостоятельно"),
+            ("accent", result.independent, result.independent_label.lower()),
             ("other", result.assisted, "другие верные"),
             ("unsolved", result.unsolved, "не решено"),
             ("hatch", result.skipped, "пропущено"),
@@ -119,7 +119,9 @@ def project(card: VisualCard, *, grid_style: GridStyle = "bars") -> Scene:
     if card.tiles:
         written = card.metrics[3].value if len(card.metrics) > 3 else ""
         blocks.append(Grid(card.tiles, grid_style, written))
-        if grid_style == "bars":
+        if any(tile.stage for tile in card.tiles):
+            blocks.append(Copy("В каждом номере показано, сколько типов закреплено."))
+        elif grid_style == "bars":
             blocks.append(Copy("— нет данных · Шкала появляется при достаточной выборке."))
         elif grid_style == "marks":
             blocks.append(Copy("— нет данных · «мало» — недостаточно ответов для оценки."))

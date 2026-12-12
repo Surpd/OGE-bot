@@ -12,7 +12,7 @@ from aiogram.exceptions import TelegramBadRequest, TelegramNotFound
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, ReplyParameters
 from aiogram.utils.formatting import Bold, Text, as_list
 
-from app.bot.exam_progress import STAGE_LABELS, number_status
+from app.bot.exam_progress import EXAM_RULE, STAGE_LABELS, exam_progress_enabled, number_status
 from app.bot.visual_delivery import build_visual, visual_enabled
 from app.bot.visual_models import (
     VisualCard,
@@ -45,6 +45,7 @@ OUTCOMES = {
     "solved": "решено",
     "failed": "две ошибки",
     "skipped": "пропущено",
+    "unfinished": "не завершено",
     "solution_viewed": "открыт разбор",
     "unknown": "результат неизвестен",
 }
@@ -179,6 +180,8 @@ def progress_keyboard(
         rows.append([_button("История и ошибки", "progress:history:0")])
         if get_settings().oge_part2_enabled:
             rows.append([_button("Письменные работы", "progress:works:0")])
+        if insights and "exam_progress" in insights:
+            rows.append([_button("Как работает закрепление", "progress:exam-rule")])
         action = _summary_action(insights) if insights is not None else None
         if action is not None:
             rows.append([_button(*action)])
@@ -189,6 +192,8 @@ def progress_keyboard(
             buttons.extend(_button(f"№{n}", f"progress:written:{n}") for n in range(20,26))
         rows.extend(buttons[i : i + 4] for i in range(0, len(buttons), 4))
         rows.append([_button("📊 Мой прогресс", "progress:summary")])
+    elif section == "exam-rule":
+        rows.append([_button("Мой прогресс", "progress:summary")])
     elif section == "number" and number is not None:
         if number in range(1, 6):
             rows.append([_button(f"Тренировать №{number}", f"nav:oge15:{number}")])
@@ -447,6 +452,7 @@ def _journal_outcome(record: dict[str, Any]) -> tuple[str, str]:
     return {
         "failed": ("Неверно", "bad"),
         "skipped": ("Пропущено", "muted"),
+        "unfinished": ("Не завершено", "muted"),
         "solution_viewed": ("Открыт разбор", "muted"),
         "issued": ("В процессе", "muted"),
         "active": ("В процессе", "muted"),
@@ -768,14 +774,27 @@ def _include_exam_types(
     insights["families"] = [
         row for row in insights["families"] if row["number"] != number
     ] + list(rows.values())
-    insights["available_families"] = {key: type_action(number, key) for key in rows}
+    insights["available_families"] = {key: type_action(number, key, states[key]) for key in rows}
 
 
 def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
     """Render text fallback, number details, history/error lists, or a record."""
     section, parts = _progress_page_parts(page)
+    if section == "exam-rule":
+        return EXAM_RULE
     if section == "summary":
         total = insights["total"]
+        if exam := insights.get("exam_progress"):
+            states = list(exam["numbers"].values())
+            started = sum(item["stage"] != "unchecked" for item in states)
+            confirmed = sum(item["stage"] == "confirmed" for item in states)
+            return "\n".join((
+                "Мой прогресс · ОГЭ №1–19", "",
+                f"Начата проверка номеров: {started} из {len(states)}. Закреплено: {confirmed}.",
+                *[line for line in _exam_overview(insights)
+                  if not line.startswith(STAGE_LABELS["unchecked"])],
+                f"Верно решено задач: {total['correct']}.", "", _recommendation(insights),
+            ))
         return "\n".join(
             (
                 "Мой прогресс · ОГЭ №1–19",
@@ -887,6 +906,8 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
             else "Исходное условие в сохранённой записи недоступно."
         )
         lines.extend(("", "Результат: " + _outcome_label(detail)))
+        if explanation := detail.get("exam_note"):
+            lines.append(str(explanation))
         attempts = detail.get("attempt_records") or []
         if attempts:
             error_status = "да" if detail.get("has_error") else "нет"
@@ -1094,6 +1115,7 @@ async def progress_navigation(
 
         replay_action = None
         similar_action = None
+        exam_action = None
         solution_action = None
         scenario_data_action = None
         photos: tuple[bytes, ...]
@@ -1108,6 +1130,20 @@ async def progress_navigation(
             if detail is not None:
                 detail["has_error"] = _record_has_error(detail)
                 has_error = detail["has_error"] or detail.get("outcome") == "failed"
+                if exam_progress_enabled():
+                    from app.adaptive.practice import practice_catalog
+                    from app.bot.adaptive import catalog
+                    from app.bot.exam_progress import load_exam_progress, type_action
+
+                    exam = await load_exam_progress(
+                        repository, user_id, practice_catalog(catalog()),
+                    )
+                    task = record_id.partition(":")[2]
+                    if exam is not None and (outcomes := exam.outcomes({task})):
+                        detail["exam_note"] = outcomes[0]["text"]
+                        if step := exam.continuation(outcomes):
+                            key, number = step["type_id"], step["number"]
+                            exam_action = type_action(number, key, exam.types[key])
                 try:
                     source = await load_original_source(repository, user_id, record_id)
                     if source.scenario_snapshot is not None:
@@ -1181,6 +1217,8 @@ async def progress_navigation(
         )
         if solution_action is not None:
             markup.inline_keyboard.insert(0, [_button("Разбор", solution_action)])
+        if exam_action is not None:
+            markup.inline_keyboard.insert(0, [_button("Следующая тренировка", exam_action)])
         if scenario_data_action is not None:
             markup.inline_keyboard.insert(0, [InlineKeyboardButton(
                 text="📷 Схема / данные", callback_data=scenario_data_action,
@@ -1205,6 +1243,9 @@ async def progress_navigation(
         return await start_similar(
             message, repository, user_id, parts[1], confirmed=len(parts) == 3,
         )
+    elif section == "exam-rule" and exam_progress_enabled():
+        insights, output_page = {}, "exam-rule"
+        markup = progress_keyboard(output_page)
     elif section == "details":
         insights = await training_insights(repository, user_id, "summary")
         output_page = "details"

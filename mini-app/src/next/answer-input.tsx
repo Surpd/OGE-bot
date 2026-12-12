@@ -174,7 +174,7 @@ export function NumberAnswer({
         autoComplete="off"
         maxLength={48}
         placeholder="Введи ответ"
-        aria-describedby="next-answer-help"
+        aria-describedby={policy.instruction ? "next-answer-help" : undefined}
         onFocus={() => setKeypad(true)}
         onClick={() => setKeypad(true)}
         onKeyDown={(event) => {
@@ -190,7 +190,7 @@ export function NumberAnswer({
         }}
       />
       <div className="ln-input-meta">
-        <p className="ln-format" id="next-answer-help">{policy.instruction}</p>
+        {policy.instruction && <p className="ln-format" id="next-answer-help">{policy.instruction}</p>}
         <button type="button" className="ln-text-button" aria-expanded={keypad} aria-controls="next-keypad" onClick={() => setKeypad((open) => !open)}>
           {keypad ? "Скрыть клавиши" : "Показать клавиши"}
         </button>

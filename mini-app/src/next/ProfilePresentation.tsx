@@ -51,7 +51,7 @@ export function StudyShortcuts({ exam }: { exam?: { confirmed: number; total: nu
   return <div className="sport-shortcuts">
     <ProfileShortcut icon="progress" label="Учебный прогресс" href="#progress"
       note={exam ? `Закреплено ${exam.confirmed} из ${exam.total} номеров ОГЭ` : undefined} />
-    <ProfileShortcut icon="practice" label="История тренировок" href="#progress?view=journal" />
+    <ProfileShortcut icon="practice" label={exam ? "История заданий" : "История тренировок"} href="#progress?view=journal" />
     <ProfileShortcut icon="exam" label="Пробники" href="#exam" />
   </div>;
 }

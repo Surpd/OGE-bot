@@ -132,12 +132,42 @@ async def test_archive_uses_first_exposure_and_never_awards_replays_or_help(bank
                 None if hint is None else index * 10 + attempt,
                 issued + timedelta(seconds=attempt), bool(hint),
             )
+    legacy = await bank_pool.fetchval(
+        """INSERT INTO issued_problems(user_id,family_id,fingerprint,generator_version,
+           snapshot,issued_at,outcome) VALUES($1,$2,'terminal','test','{}',$3,'solved')
+           RETURNING id""", owner, ROOT, now,
+    )
     async with bank_pool.acquire() as conn, conn.transaction():
         await sync(conn, owner)
         before = await conn.fetch("SELECT * FROM adaptive_skills WHERE owner=$1", owner)
         exam = await load_progress(conn, owner, AVAILABLE, now)
         assert [x.outcome for x in exam.records[type_key(ROOT)]] == ["correct", "helped", "wrong"]
+        historical, = exam.outcomes({str(legacy)})
+        assert historical["solved"] and not historical["credited"]
+        assert historical["reason"] == "unknown"
         assert exam.types[type_key(ROOT)]["practice"] == 1
         assert exam.types[type_key(ROOT)]["stage"] == "check"
         assert exam.types[type_key(ROOT)]["missing"] == ["Выбрать корень из отрезка"]
         assert before == await conn.fetch("SELECT * FROM adaptive_skills WHERE owner=$1", owner)
+
+
+def test_feedback_distinguishes_a_retained_type_from_a_moving_window():
+    wins = [(PYTHAGORAS, "correct")] * 3
+    slip = project(*wins, (PYTHAGORAS, "wrong"))
+    assert "остаётся закреплённым" in slip.outcomes({"3"})[0]["text"]
+    assert slip.types[type_key(PYTHAGORAS)]["focus"] == [PYTHAGORAS]
+    shifted = project((ROOT, "correct"), (ROOT, "wrong"), (ROOT, "helped"),
+                      (ROOT, "correct"), (ROOT, "correct"), (INVERSE, "correct"))
+    assert "вышло из последних 5" in shifted.outcomes({"5"})[0]["text"]
+    assert shifted.types[type_key(ROOT)]["practice"] == 3
+
+
+def test_large_numbers_keep_equivalent_variants_together_and_opposite_actions_separate():
+    solved = project(*[("OGE16-A04", "correct")] * 3)
+    assert solved.types[type_key("OGE16-A05")]["stage"] == "confirmed"
+    assert solved.types[type_key("OGE16-A06")]["stage"] == "unchecked"
+    assert solved.public()["numbers"]["16"]["confirmed"] == 1
+    assert not set(solved.plan(AVAILABLE, 5, "a").slots) & {"OGE16-A04", "OGE16-A05"}
+    lengths = project(*[("OGE16-C04", "correct"), ("OGE17-P07", "correct")] * 3)
+    assert lengths.types[type_key("OGE16-D02")]["stage"] == "unchecked"
+    assert lengths.types[type_key("OGE17-E03")]["stage"] == "unchecked"

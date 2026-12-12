@@ -3,11 +3,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from app.adaptive.exam_progress import ExamProgress, Observation, type_key
+from app.adaptive.practice import practice_catalog
 from app.bot import adaptive
 from app.bot.bop_v3.layout import render
 from app.bot.bop_v3.scene import project
 from app.bot.exam_progress import type_action
-from app.bot.progress import _include_exam_types, progress_keyboard, render_progress
+from app.bot.progress import _include_exam_types, _number_card, progress_keyboard, render_progress
 from app.bot.progress_image import overview_card, render_progress_image
 from app.bot.visual_cards import render_card
 from app.persistence.training_insights import summarize
@@ -73,7 +74,8 @@ async def test_progress_uses_exam_numbers_and_grouped_type_actions_without_perso
     await adaptive.progress_target(repository, 42, insights)
 
     overview = render_progress(insights)
-    assert "Закреплено · №6" in overview and "Нужна практика · №9" in overview
+    assert "Закреплено · №6" in overview and "Нужно потренировать · №9" in overview
+    assert "Начата проверка номеров: 2 из 2" in overview
     assert "personal_tip" not in insights
     card = overview_card(insights)
     assert card.tiles[5].stage == "confirmed" and card.tiles[5].correct == 1
@@ -90,7 +92,7 @@ async def test_progress_uses_exam_numbers_and_grouped_type_actions_without_perso
     _include_exam_types(insights, 6, available)
     body = render_progress(insights, "number:6")
     assert "Сумма и разность дробей · Закреплено" in body
-    assert "Закреплено · типы: 1/1" in body
+    assert "Закреплено · все типы (1 из 1)" in body
     assert "Навыки" not in body
     markup = progress_keyboard("number:6", number=6, insights=insights)
     actions = [item.callback_data for row in markup.inline_keyboard for item in row]
@@ -114,8 +116,31 @@ def test_result_shows_type_status_when_target_count_is_met_before_diversity():
     assert result.count == result.target
     assert not result.confirmed
     assert "Закрепляется" in result.status
+    assert "зачтено 4 из 4" in result.status and "вычитание" in result.status.casefold()
     card = adaptive._result_card(
         "Тренировка завершена", {"issued": 1, "solved": 1, "independent": 1},
         [], exam_types=(result,),
     )
     assert render_card(card).startswith(b"\x89PNG")
+
+
+def test_type_cards_render_long_names_in_full_number_16():
+    now = datetime.now(UTC).timestamp()
+    available = practice_catalog(adaptive.catalog())
+    exam = ExamProgress(available, [
+        Observation(family, f"won-{family}", now - 60, "correct")
+        for family, number in available.items() if number == 16
+    ], now)
+    insights = summarize([])
+    insights["exam_progress"] = exam.public()
+    _include_exam_types(insights, 16, available)
+    types = [item for item in insights["families"] if item["number"] == 16]
+    assert len(types) >= 20
+    title = "Окружность около равностороннего треугольника"
+    for offset in range(0, len(types), 4):
+        card = _number_card(insights, 16, families_only=True, offset=offset, limit=4)
+        assert render(project(card)).startswith(b"\x89PNG")
+        if any(entry.label == title for entry in card.sections[0].entries):
+            break
+    else:
+        raise AssertionError(f"{title} отсутствует в карточках №16")

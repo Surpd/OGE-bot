@@ -42,6 +42,7 @@ from app.mini_app_sessions import (
     owner_id,
     personal_plan,
     present,
+    project,
     read_item,
     receipt,
     remember,
@@ -239,6 +240,38 @@ async def journal_snapshot(
     return source.number, snapshot, context, photos
 
 
+async def _journal_exam(
+    repo: PostgresRepository, learner: int, record_id: str,
+) -> dict[str, Any]:
+    source, problem, position = parse_record_ref(record_id)
+    task = f"{problem}:{position}" if position else str(problem)
+    extra: dict[str, Any] = {}
+    async with repo._pool.acquire() as conn, conn.transaction():
+        owner = await owner_id(conn, learner)
+        if source == "ordinary":
+            saved = await conn.fetchrow(
+                """SELECT s.id,s.state->'result'->'exam_outcomes' AS outcomes
+                   FROM issued_problems p JOIN sessions s ON p.session_id=s.id
+                   WHERE p.user_id=$1 AND s.user_id=$1 AND p.id=$2 AND s.mode='mini_app'
+                   AND s.finished_at IS NOT NULL AND s.state ? 'result'""",
+                owner, problem,
+            )
+            if saved:
+                extra["session_id"] = saved["id"]
+                if saved["outcomes"]:
+                    for item in json.loads(saved["outcomes"]):
+                        if item.get("task") == task:
+                            return {**extra, "exam_outcome": item, "family_name": item["title"]}
+        await project(conn, owner)
+        exam = await load_progress(
+            conn, owner, practice_catalog(catalog()),
+            await conn.fetchval("SELECT clock_timestamp()"),
+        )
+        if details := exam.outcomes({task}):
+            extra.update(exam_outcome=details[0], family_name=details[0]["title"])
+    return extra
+
+
 def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
     routes = APIRouter(prefix=prefix)
 
@@ -320,7 +353,9 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
                      "reason": part.reason}
                     for part in plan.reasons
                 ],
-                "active_session": await present(conn, active, prefix=prefix) if active else None,
+                "active_session": (
+                    await present(conn, active, prefix=prefix, exam=exam) if active else None
+                ),
                 "capabilities": {"written": bool(subtypes), "exam_max": 19},
             }
 
@@ -428,6 +463,8 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
             "solution": [math_text(step, snapshot) for step in solution if isinstance(step, str)]
             if can_review else [],
             "drawing_unavailable": detail["drawing_unavailable"] and not photos,
+            **(await _journal_exam(repo, learner, record_id)
+               if get_settings().oge_exam_progress_enabled and not locked else {}),
         }
 
     @routes.get("/journal/{record_id}/materials/{index}")
@@ -445,7 +482,7 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
     @routes.get("/sessions/{session_id}")
     async def get_session(request: Request, session_id: UUID) -> dict[str, Any]:
         repo, learner = repo_learner(request)
-        async with repo._pool.acquire() as conn:
+        async with repo._pool.acquire() as conn, conn.transaction():
             owner = await owner_id(conn, learner)
             row = await require_session(conn, owner, session_id)
             return await present(conn, row, prefix=prefix)

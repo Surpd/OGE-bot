@@ -30,12 +30,7 @@ let solverOrigin = "";
 
 export function goScreen(screen: NextScreen) {
   if (screen === "solve" && currentScreen() !== "solve") {
-    const origin = currentScreen();
-    solverOrigin = origin === "practice"
-      ? new URLSearchParams(location.hash.split("?")[1]).get("view") === "training"
-        ? "#practice?view=training"
-        : "#practice"
-      : location.hash || "#home";
+    solverOrigin = location.hash || "#home";
   }
   location.hash = screen === "catalog" ? "practice" : screen;
 }

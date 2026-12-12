@@ -399,3 +399,16 @@
 [data-theme="dark"] .ln-result .ln-evidence-total b {
   color: #fff3e5;
 }
+
+.ln-exam-work { display:grid; gap:8px; }
+.ln-exam-work h2 { margin:0; font-size:1.04rem; }
+.ln-exam-work > p, .ln-exam-next > p { margin:0; color:var(--muted); line-height:1.45; }
+.ln-exam-outcomes { margin:0; padding:0; list-style:none; }
+.ln-exam-outcomes li { padding:9px 0; border-top:1px solid var(--line); }
+.ln-exam-outcomes li > div { display:grid; gap:2px; }
+.ln-exam-outcomes li small { color:var(--muted); overflow-wrap:anywhere; }
+.ln-exam-outcomes li p { margin:4px 0 0; line-height:1.4; }
+.ln-exam-next { display:grid; gap:6px; }
+.ln-exam-links { display:flex; flex-wrap:wrap; gap:0 12px; }
+.ln-exam-links a { flex:0 0 auto; min-height:44px; }
+.ln-exam-task-reason { margin:0; color:var(--muted); line-height:1.45; }

@@ -14,7 +14,7 @@ import {
   storyIcons, summarizeNode, territories,
   type LivePractice, type PracticeFamily, type PracticeNode, type PracticeRequest,
 } from "./practice-model";
-import { examDiagnostic, examStageLabel, examTypeCount, examTypeEvidence, examTypeLabel, examTypeNext, type ExamGroup } from "./exam-progress";
+import { examDiagnostic, examMissingNote, examStageLabel, examTypeCount, examTypeEvidence, examTypeLabel, examTypeNext, type ExamGroup } from "./exam-progress";
 import "./practice.css";
 import "./training-picker.css";
 
@@ -221,7 +221,7 @@ function TopicChoice({ title, skills, progress, selected, written, exam, onSelec
 function TrainingMenu({ choices }: {
   choices: {
     personal: () => void; mistakes: () => void; mixed: () => void; custom: () => void; exam: () => void;
-    personalAvailable: boolean; resumePersonal: boolean; resumeExam: boolean;
+    personalAvailable: boolean; personalReason?: string; resumePersonal: boolean; resumeExam: boolean;
     live: boolean; mistakeCount?: number; selectedCount: number; busy: boolean;
   };
 }) {
@@ -230,7 +230,7 @@ function TrainingMenu({ choices }: {
       <ProductIcon name="personal" size={42} />
       <div>
         <h2>Персональная тренировка</h2>
-        <p>Задания по твоим результатам</p>
+        <p>{choices.personalReason ?? "Задания по твоим результатам"}</p>
         <button type="button" className="pp-main-action" onClick={choices.personal} disabled={!choices.personalAvailable || choices.busy}>
           {choices.resumePersonal ? "Продолжить" : "Начать"} <ArrowRight size={19} />
         </button>
@@ -456,7 +456,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
         <p className="pp-map-end"><CircleCheck size={19}/> Все номера ОГЭ</p>
       </>}
     </> : <TrainingMenu choices={{
-      personal, personalAvailable, resumePersonal, mistakeCount, busy, live: !!live,
+      personal, personalAvailable, personalReason: live?.personalReason, resumePersonal, mistakeCount, busy, live: !!live,
       resumeExam: (live ? live.activeMode : state.active?.mode) === "exam",
       selectedCount: customSelectedCount,
       mixed: () => setMixOpen(true),
@@ -552,6 +552,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
                   const enabled = launchable(family, !!live);
                   const examType = enabled ? progress.exam?.types[family.id] : undefined;
                   const next = examType && examTypeNext(examType);
+                  const missing = examType && examMissingNote(examType);
                   const limitReached = custom && checked.length >= 50 && !checkedSet.has(family.id);
                   return <label key={family.id} className="pp-family">
                     <input type="checkbox" disabled={!enabled || limitReached} checked={checkedSet.has(family.id)} onChange={(event) => {
@@ -563,8 +564,9 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
                     <span className="pp-family-mark" aria-hidden="true"><Check size={14} /></span>
                     <span><strong>{family.number && !detail.number ? `№${family.number} · ` : ""}{family.title}</strong>
                       <small>{detailLabel(family, detail, !!live, progress)}</small>
-                      {examType && examType.stage !== "unchecked" && <small>{examTypeEvidence(examType)}</small>}
+                      {examType && examType.stage !== "confirmed" && <small>{examTypeEvidence(examType)}</small>}
                       {next && <small>{next}</small>}
+                      {missing && <small>{missing}</small>}
                     </span>
                   </label>;
                 })}

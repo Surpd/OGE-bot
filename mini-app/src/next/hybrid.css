@@ -972,3 +972,16 @@
 .hybrid-goal-edit { background: transparent; padding: 0; border: 0; font: inherit; color: inherit; text-align: inherit; }
 .hybrid-goal-edit::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
 .hybrid-goal-total { grid-column: 1 / -1; }
+
+.hybrid-progress-copy > .hybrid-focus-copy {
+  display:block;
+  margin-top:4px;
+  overflow-wrap:anywhere;
+  line-height:1.35;
+}
+
+.hybrid-goal-unit {
+  color: var(--hy-muted);
+  font-size: .77rem;
+  font-weight: 580;
+}

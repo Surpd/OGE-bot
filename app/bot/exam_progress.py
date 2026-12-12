@@ -17,10 +17,10 @@ if TYPE_CHECKING:
     from app.adaptive.exam_progress import ExamProgress
 
 STAGE_LABELS = {
-    "unchecked": "Не проверено",
+    "unchecked": "Ещё не решал",
     "practice": "Закрепляется",
-    "check": "Нужна проверка",
-    "gap": "Нужна практика",
+    "check": "Нужно проверить",
+    "gap": "Нужно потренировать",
     "confirmed": "Закреплено",
 }
 TILE_LABELS = {
@@ -29,6 +29,15 @@ TILE_LABELS = {
     "check": "Проверить",
     "gap": "Трудности",
 }
+EXAM_RULE = (
+    "Для закрепления типа засчитываются новые варианты, решённые с первой попытки без "
+    "подсказки. У каждого типа своя цель, например 4 зачёта из 5 последних проверок. "
+    "Если у типа есть разные действия, нужно показать каждое.\n\n"
+    "Исправление со второй попытки, решение с подсказкой и разбор остаются в истории. "
+    "Знакомое условие и пропуск без ответа не меняют зачёт.\n\n"
+    "Номер закреплён, когда закреплены все его типы. После перерыва полезно повторить "
+    "закреплённый тип. Этот прогресс показывает, что получилось в тренировках."
+)
 
 
 def type_title(identifier: str) -> str:
@@ -36,9 +45,13 @@ def type_title(identifier: str) -> str:
     return item.title if item else title(identifier)
 
 
-def type_action(number: int, identifier: str) -> str:
+def type_action(number: int, identifier: str, state: Mapping[str, Any] | None = None) -> str:
     for index, item in enumerate(types_for_number(number)):
         if item.id == identifier:
+            if (state and (focus := state.get("focus")) and
+                    (state.get("last") in {"helped", "wrong"} or
+                     (state.get("missing") and state.get("stage") != "unchecked"))):
+                return f"train:family:{focus[0]}"
             return f"train:g:{number}:0:{-(1 << index)}:{BLOCK_SIZE}:0"
     if number <= 5:
         return f"train:family:{identifier}"
@@ -48,21 +61,28 @@ def type_action(number: int, identifier: str) -> str:
 def type_status(state: Mapping[str, Any]) -> str:
     stage = state.get("stage", "unchecked")
     label = STAGE_LABELS[stage]
-    if stage == "confirmed" and state.get("review_due"):
-        return f"{label} · пора повторить"
-    if stage in {"gap", "practice", "check"} and state.get("window"):
-        detail = (
-            f"зачтено {state['practice']}, цель — {state['target']} из {state['window']}"
-        )
-        if state.get("missing") and state["practice"] >= state["target"]:
-            detail = "осталось проверить · " + state["missing"][0]
-        return f"{label} · {detail}"
-    return label
+    if stage == "confirmed":
+        return f"{label} · пора повторить" if state.get("review_due") else label
+    parts = [label]
+    if stage != "unchecked" and state.get("window"):
+        parts.append(f"зачтено {state['practice']} из {state['target']}")
+    step = state.get("next", "")
+    if stage in {"gap", "check"} and step:
+        parts.append(step)
+    if (missing := state.get("missing")) and (missing[0] not in step or stage == "unchecked"):
+        parts.append(f"проверить: {missing[0]}")
+    elif missing and stage == "practice":
+        parts.append(step)
+    return " · ".join(parts)
 
 
 def number_status(state: Mapping[str, Any]) -> str:
     label = STAGE_LABELS[state["stage"]]
-    return f"{label} · типы: {state['confirmed']}/{state['total']}" if state["total"] else label
+    if not state["total"]:
+        return label
+    if state["stage"] == "confirmed":
+        return f"{label} · все типы ({state['confirmed']} из {state['total']})"
+    return f"{label} · закреплено типов {state['confirmed']}/{state['total']}"
 
 
 def exam_progress_enabled() -> bool:

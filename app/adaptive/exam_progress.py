@@ -112,7 +112,55 @@ class Observation:
     family: str
     task: str
     at: float
-    outcome: str  # correct, wrong, helped, or issued (no reliable independent evidence)
+    outcome: str  # first qualifying attempt, or issued if excluded from the window
+    finish: str = ""  # what eventually happened to this card
+    excluded: str = ""
+    with_hint: bool = False
+
+
+def _explain(event: Observation, review: bool, unfinished: bool = False) -> tuple[str, str]:
+    solved = event.finish == "correct"
+    if unfinished:
+        if event.outcome == "wrong":
+            return "pending", "Занятие закрыто после ошибки. Первая ошибка учтена."
+        return "pending", "Занятие закрыто до завершения задачи. Зачёт не меняется."
+    if event.finish == "skip":
+        reason, text = "skipped", "Задача пропущена."
+    elif event.finish == "solution":
+        reason, text = "solution", "Открыт разбор. Самостоятельного решения нет."
+    elif not event.finish and event.outcome == "issued":
+        return "pending", "Задача ещё не решена."
+    elif solved and event.outcome == "wrong":
+        how = " с подсказкой" if event.with_hint else ""
+        reason = "corrected"
+        text = f"Верно со второй попытки{how}. Для закрепления нужна верная первая попытка."
+    elif solved and event.with_hint:
+        reason, text = "helped", "Верно с подсказкой. Для закрепления нужно решить без помощи."
+    elif event.finish == "wrong" or event.outcome == "wrong":
+        reason, text = "wrong", "Для закрепления нужна верная первая попытка."
+    elif event.outcome == "helped":
+        reason, text = "helped", "Решение с помощью не даёт самостоятельного зачёта."
+    elif review:
+        reason, text = "review", "Верно с первой попытки. Закреплённый тип повторён."
+    else:
+        reason, text = "correct", "Зачтено для закрепления с первой попытки без подсказки."
+
+    if event.excluded:
+        if solved:
+            text = "Верно с подсказкой." if event.with_hint else "Задача решена."
+        elif reason == "wrong":
+            text = "Ответ неверный."
+        if event.excluded == "repeat":
+            return "repeat", text + " Это знакомое условие. Зачёт не меняется."
+        return "unknown", text + " Для зачёта не хватает данных об условии или помощи."
+    if event.family == "OGE19-MIXED":
+        return "diagnostic", "Смешанная проверка №19. Для закрепления реши задачу по одной теме."
+    if reason in {"skipped", "solution"}:
+        if event.outcome == "wrong":
+            text += " Первая ошибка учтена."
+        elif reason == "skipped":
+            text += " Зачёт не меняется."
+    return reason, text
 
 
 def _group(items: list[dict[str, Any]]) -> dict[str, Any]:
@@ -142,8 +190,10 @@ class ExamProgress:
         self.last_seen: dict[str, float] = {}
         for family in self.available:
             self.families[type_key(family)].append(family)
+        self.events: list[Observation] = []
         self.check_mixed = False
         for event in observations:
+            self.events.append(event)
             if event.family == "OGE19-MIXED" and event.outcome == "wrong":
                 self.check_mixed = True
             elif event.family.startswith("OGE19-") and event.outcome == "correct":
@@ -193,9 +243,30 @@ class ExamProgress:
         due = stage == "confirmed" and (
             recent[-1].outcome != "correct" or now - recent[-1].at >= 14 * DAY
         )
+        last = rows[-1] if rows else None
+        focus = self.families[key]
+        if last and last.outcome != "correct":
+            focus = [last.family]
+            step = ("Попробуй решить самостоятельно" if last.finish == "solution"
+                    else "Попробуй без подсказки" if last.outcome == "helped"
+                    else "Проверь себя на похожей задаче")
+            if last.family in ACTION:
+                step += " · " + ACTION[last.family]
+        elif missing and rows:
+            focus = [f for f in focus if ACTION.get(f) == missing[0]]
+            step = "Осталось проверить · " + missing[0]
+        elif due:
+            step = "Повтори после перерыва"
+        elif stage == "confirmed":
+            step = ""
+        elif not rows:
+            step = "Попробуй первую задачу"
+        else:
+            step = "Реши ещё один вариант самостоятельно"
         return {
             "stage": stage, "practice": min(wins, target), "target": target,
             "window": target + 1, "missing": missing, "review_due": due,
+            "focus": focus, "next": step, "last": last.outcome if last else "",
         }
 
     def public(self) -> dict[str, Any]:
@@ -225,11 +296,71 @@ class ExamProgress:
                     continue
                 result.append({
                     "number": self.available[event.family], "title": type_title(event.family),
+                    "type_id": key,
                     "before": self._status(key, rows[:first], rows[first].at),
                     "after": self._status(key, rows[:index + 1], event.at),
                 })
                 first = None
         return result
+
+    def outcomes(
+        self, tasks: set[str], *, unfinished: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Describe only this session, using the state immediately before each answer."""
+        results = []
+        prior: dict[str, list[Observation]] = defaultdict(list)
+        for event in self.events:
+            key = type_key(event.family)
+            if event.task in tasks:
+                before = self._status(key, prior[key], event.at) if key in self.families else None
+                review = bool(before and before["stage"] == "confirmed")
+                reason, text = _explain(event, review, event.task == unfinished)
+                if before and event.outcome != "issued":
+                    window = before["window"]
+                    past = prior[key]
+                    if (len(past) >= window and past[-window].outcome == "correct"
+                            and before["practice"] < before["target"]):
+                        text += f" Прежнее решение вышло из последних {window} задач."
+                    if reason in {"wrong", "helped", "corrected", "solution", "skipped", "pending"}:
+                        after = self._status(key, past + [event], event.at)
+                        if after["stage"] == "confirmed":
+                            text += " Тип остаётся закреплённым."
+                        elif after["practice"]:
+                            text += f" В зачёте осталось {after['practice']} из {after['target']}."
+                results.append({
+                    "task": event.task, "number": self.available.get(event.family, 19),
+                    "type_id": key,
+                    "title": type_title(event.family), "reason": reason, "text": text,
+                    "credited": reason in {"correct", "review"},
+                    "solved": event.finish == "correct" or event.outcome == "correct",
+                })
+            if event.outcome != "issued":
+                prior[key].append(event)
+        return results
+
+    def continuation(self, outcomes: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Prefer a difficulty from this session, then another type in the same number."""
+        numbers = {item["number"] for item in outcomes}
+        visited = {item["type_id"] for item in outcomes}
+        choices = [
+            k for k, fs in self.families.items() if self.available[fs[0]] in numbers
+            and self.types[k]["next"]
+        ]
+        if not choices:
+            return None
+
+        def rank(k: str) -> tuple[bool, int, int]:
+            state = self.types[k]
+            urgency = {"gap": 0, "check": 1, "practice": 2, "confirmed": 3, "unchecked": 4}
+            return k not in visited, urgency[state["stage"]], -state["practice"]
+
+        key = min(choices, key=rank)
+        state = self.types[key]
+        family = state["focus"][0]
+        return {
+            "number": self.available[family], "title": type_title(family), "type_id": key,
+            "focus": state["focus"], "next": state["next"],
+        }
 
     def plan(self, eligible: Mapping[str, int], size: int, seed: str) -> PlanResult:
         """Reserve a second, spaced opportunity for a gap, then rotate the remaining work."""
@@ -258,7 +389,8 @@ class ExamProgress:
             if stage == "gap" and family in gaps:
                 return 100, "Разберём повторяющиеся ошибки"
             if history and history[-1].outcome != "correct" and history[-1].family == family:
-                return 90, "Проверим на новой задаче"
+                return 90, ("Попробуем самостоятельно" if history[-1].outcome == "helped"
+                            else "Проверим после ошибки")
             if self.check_mixed and eligible[family] == 19:
                 return 73, "Уточним тему после ошибки в утверждениях"
             if stage == "confirmed":
@@ -266,9 +398,9 @@ class ExamProgress:
                     return 59, "Пора повторить"
                 return 0, "Повторение"
             if history and ACTION.get(family) in state["missing"]:
-                return 83, "Ещё нужно проверить · " + ACTION[family]
+                return 83, "Осталось проверить · " + ACTION[family]
             if family in linked and stage == "unchecked":
-                return 68, "Проверим связанный тип"
+                return 68, "Проверим тот же приём в другом номере"
             if stage == "unchecked":
                 return 50, "Попробуем новый тип"
             return 60, "Закрепим на новой задаче"
@@ -319,12 +451,20 @@ WITH issues AS (
 SELECT i.task,i.number,coalesce(a.occurred,i.occurred) AS occurred,
        coalesce(p.family_id,m.family_id,
                 sc.snapshot->'questions'->(i.number-1)->>'family_id') AS family,
-       CASE WHEN i.presentation>1 OR i.variant='' OR sl.selection='repeat'
-                 OR s.state->>'mode'='mistakes' THEN 'issued'
-            WHEN a.outcome='wrong' THEN 'wrong'
+       CASE WHEN i.presentation>1 OR sl.selection='repeat' OR s.state->>'mode'='mistakes'
+                 THEN 'repeat'
+            WHEN coalesce(i.variant,'')='' OR (a.outcome='correct' AND a.assisted IS NULL)
+                 OR (a.outcome IS NULL AND (final.outcome IN ('correct','wrong')
+                     OR coalesce(p.outcome,m.outcome) IN ('solved','failed')))
+                 THEN 'unknown'
+            ELSE '' END AS excluded,
+       CASE WHEN a.outcome='wrong' THEN 'wrong'
             WHEN a.outcome='correct' AND a.assisted=false THEN 'correct'
             WHEN a.outcome='solution' OR a.assisted=true THEN 'helped'
-            ELSE 'issued' END AS outcome
+            ELSE 'issued' END AS outcome,
+       coalesce(final.outcome,CASE coalesce(p.outcome,m.outcome)
+           WHEN 'solved' THEN 'correct' WHEN 'failed' THEN 'wrong' ELSE '' END) AS finish,
+       coalesce(final.used_hint,false) AS with_hint
 FROM issues i
 LEFT JOIN issued_problems p ON p.user_id=$1 AND
     p.id=CASE WHEN i.source IN ('ordinary','personal') THEN i.task::uuid END
@@ -341,6 +481,11 @@ LEFT JOIN LATERAL (
       AND ((a.attempt=1 AND a.outcome IN ('correct','wrong')) OR a.outcome='solution')
     ORDER BY a.occurred,a.ordinal LIMIT 1
 ) a ON true
+LEFT JOIN LATERAL (
+    SELECT outcome,used_hint FROM adaptive_evidence e
+    WHERE e.owner=$1 AND e.source=i.source AND e.task=i.task AND e.ordinal>0
+    ORDER BY e.ordinal DESC LIMIT 1
+) final ON true
 ORDER BY coalesce(a.occurred,i.occurred),i.source,i.task
 """
 
@@ -350,7 +495,11 @@ async def load_progress(
 ) -> ExamProgress:
     rows = await conn.fetch(_QUERY, owner)
     events = (
-        Observation(row["family"], row["task"], row["occurred"].timestamp(), row["outcome"])
+        Observation(
+            row["family"], row["task"], row["occurred"].timestamp(),
+            "issued" if row["excluded"] else row["outcome"],
+            row["finish"], row["excluded"], row["with_hint"],
+        )
         for row in rows if available.get(row["family"]) == row["number"]
     )
     return ExamProgress(available, events, now.timestamp())

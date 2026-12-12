@@ -12,7 +12,9 @@ const scenarioType = "TYRES-TABLE-EXTREME";
 const unchecked: ExamType = { stage: "unchecked", practice: 0, target: 3, window: 4, missing: [], review_due: false };
 const paired: ExamType = { ...unchecked, stage: "confirmed", practice: 4, target: 4, window: 5 };
 const gap: ExamType = { ...unchecked, stage: "gap", practice: 1 };
-const needsDivision: ExamType = { ...paired, stage: "practice", missing: ["Деление"] };
+const needsDivision: ExamType = {
+  ...paired, stage: "practice", missing: ["Деление"], focus: ["OGE06-F002-DIV"], next: "Осталось проверить · Деление",
+};
 const mixedProgress: ExamGroup = { stage: "gap", confirmed: 1, total: 3 };
 const statements = [
   ["all", "Все темы", "MIXED"], ["triangles", "Треугольники", "TRIANGLES"],
@@ -23,6 +25,7 @@ const numberGroups: Record<string, ExamGroup> = Object.fromEntries(Array.from({ 
   String(index + 1), { stage: "unchecked", confirmed: 0, total: 1 },
 ]));
 const fixture: Bootstrap = {
+  personal_plan: [{ family_id: "OGE06-F002-DIV", number: 6, title: "Произведение и частное дробей", reason: "Осталось проверить · Деление" }],
   awards: [], preferences: { alias: "", avatar: "avatar", motion: false, favorites: [] },
   catalog: {
     stories: [{ id: "TYRES", title: "Шины", families: [{ id: scenarioType, title: "Чтение таблицы размеров шин", number: 1, available: true }] }],
@@ -84,17 +87,27 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: join(dir, `${info.project.name}-${name}.png`), animations: "disabled" });
 }
 
-test("the home and profile count confirmed OGE numbers, then open the same dashboard", async ({ page }, info) => {
+test("the home shows a near goal while the profile shows all OGE numbers", async ({ page }, info) => {
   await page.goto("/next.html?mode=server#home");
-  const tile = page.getByRole("button", { name: /Учебный прогресс.*Номеров ОГЭ закреплено/ });
-  await expect(tile).toContainText(/2\s*\/\s*19/, { timeout: 25_000 });
+  const tile = page.getByRole("button", { name: /Учебный прогресс.*№6 · типов закреплено/ });
+  await expect(tile).toContainText(/1\s*\/\s*3/, { timeout: 25_000 });
+  await expect(page.getByText("· задания с ответом", { exact: true })).toBeVisible();
   await tile.scrollIntoViewIfNeeded();
   await capture(page, info, "01-home");
   await tile.click();
-  const summary = page.getByRole("progressbar", { name: "Освоение номеров ОГЭ" });
+  await expect(page).toHaveURL(/#progress\?node=6$/);
+  await page.getByRole("button", { name: "Все номера" }).click();
+  const summary = page.getByRole("progressbar", { name: "Закреплено номеров ОГЭ" });
   await expect(summary).toHaveAttribute("value", "2");
   await expect(summary).toHaveAttribute("max", "19");
   await expect(page.getByRole("heading", { name: "Номера ОГЭ" })).toBeVisible();
+  await expect(page.getByText("Закреплено типов", { exact: true })).toBeVisible();
+  await expect(page.getByText("Как засчитываются задачи")).toBeVisible();
+  await page.getByRole("button", { name: "Письменная" }).click();
+  await expect(page.getByRole("heading", { name: "Письменная часть · №20–25" })).toBeVisible();
+  await page.getByRole("button", { name: "Пробники", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Пробники", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Номера", exact: true }).click();
   await capture(page, info, "02-overview");
   await page.getByRole("button", { name: "Профиль", exact: true }).click();
   const link = page.getByRole("link", { name: /Учебный прогресс.*Закреплено 2 из 19 номеров ОГЭ/ });
@@ -103,7 +116,7 @@ test("the home and profile count confirmed OGE numbers, then open the same dashb
   await link.click();
   await expect(summary).toBeVisible();
   await page.goto("/next.html?mode=server&home=legacy#home");
-  await expect(page.getByRole("link", { name: /Закреплено 2 из 19 номеров ОГЭ/ })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole("link", { name: /№6 · закреплено 1 из 3 типов/ })).toBeVisible({ timeout: 25_000 });
 });
 
 test("route, category, explicit type and number details use the same exam progress", async ({ page }, info) => {
@@ -124,8 +137,8 @@ test("route, category, explicit type and number details use the same exam progre
   await picker.getByRole("button", { name: /Настроить состав/ }).click();
   const product = picker.getByRole("checkbox", { name: /Произведение и частное дробей/ });
   await expect(product).toBeChecked();
-  await expect(picker.getByText(/Цель — 4 из последних 5/)).toHaveCount(2);
-  await expect(picker.getByText("Следующая постановка для тренировки — Деление.")).toBeVisible();
+  await expect(picker.getByText(/цель 4 из последних 5/)).toHaveCount(1);
+  await expect(picker.getByText("Осталось проверить · Деление")).toBeVisible();
   await expect(picker.getByText("Разбери ошибку и попробуй новый вариант.")).toBeVisible();
   expect(await picker.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(346);
   await capture(page, info, "06-types-dark");
@@ -140,51 +153,106 @@ test("route, category, explicit type and number details use the same exam progre
   await expect(page).toHaveURL(/#progress\?node=6$/);
   await page.reload();
   await expect(page.getByRole("heading", { name: /^№6/ })).toBeVisible({ timeout: 25_000 });
-  await expect(page.locator(".lp-exam-types").getByText("Сумма и разность дробей")).toBeVisible();
+  const tabs = page.getByRole("group", { name: "Раздел учебного прогресса" });
+  expect(await tabs.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(314);
+  await expect(page.locator(".lp-exam-types").getByText("Сумма и разность дробей", { exact: true })).toBeVisible();
   await expect(page.getByText("Действия с дробями", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Не удалось связаться с сервером.")).toHaveCount(0);
   await page.setViewportSize({ width: 346, height: 844 });
   await capture(page, info, "07-number-dark");
+  const direct = page.waitForRequest("**/api/mini-app/v1/sessions");
+  await page.getByRole("button", { name: /Тренировать тип «Произведение и частное дробей»/ }).click();
+  expect((await direct).postDataJSON()).toMatchObject({ mode: "custom", number: 6, count: 1, family_ids: ["OGE06-F002-DIV"] });
   await page.goto("/next.html?mode=server#progress?node=1");
-  await expect(page.getByRole("link", { name: "Чтение таблицы размеров шин" })).toHaveAttribute("href", "#practice?node=TYRES", { timeout: 25_000 });
+  await expect(page.getByRole("button", { name: /Тренировать тип «Чтение таблицы размеров шин»/ })).toBeVisible({ timeout: 25_000 });
   await page.goto("/next.html?mode=server#progress?node=7");
   await expect(page.getByText("Квадратные корни в промежутках")).toBeVisible({ timeout: 25_000 });
   await page.goto("/next.html?mode=server#progress?node=19");
   await expect(page.getByText("Закреплено · 5 из 5 типов").first()).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText("Смешанная проверка")).toBeVisible();
-  await expect(page.getByText(/Цель — 5 из последних 6/)).toHaveCount(5);
+  await expect(page.getByText("Закреплено", { exact: true })).toHaveCount(5);
 });
 
 test("results present exam type changes and preserve score, XP and the legacy fallback", async ({ page }, info) => {
   const id = "f73eae3a-3123-4444-a765-000000000001";
   const archived: ServerSolveSession = {
     id, mode: "number", status: "completed", position: 3, count: 3,
-    result: { correct: 3, total: 3, independent: 3, xp: 30,
+    result: { correct: 3, total: 3, independent: 2, xp: 25,
+      exam_outcomes: [
+        { number: 6, title: "Сумма и разность дробей", type_id: fractions, reason: "correct",
+          credited: true, solved: true, text: "Зачтено для закрепления с первой попытки без подсказки." },
+        { number: 6, title: "Произведение и частное дробей", type_id: products, reason: "corrected",
+          credited: false, solved: true, text: "Верно со второй попытки. Для закрепления нужна верная первая попытка." },
+        { number: 6, title: "Произведение и частное дробей", type_id: products, reason: "review",
+          credited: true, solved: true, text: "Верно с первой попытки. Закреплённый тип повторён." },
+      ],
+      exam_next: { number: 6, title: "Произведение и частное дробей", focus: ["OGE06-F002-DIV"],
+        next: "Осталось проверить · Деление", type_id: products },
       learning_changes: [{ family_id: "oge06_fraction_operations", title: "Действия с дробями", before: "practice", after: "confirmed", practice: 3 }],
       exam_changes: [
-        { number: 6, title: "Сумма и разность дробей", before: { ...paired, stage: "practice", practice: 3 }, after: paired },
-        { number: 6, title: "Произведение и частное дробей", before: { ...needsDivision, practice: 3 }, after: needsDivision },
+        { number: 6, title: "Сумма и разность дробей", type_id: fractions, before: { ...paired, stage: "practice", practice: 3 }, after: paired },
+        { number: 6, title: "Произведение и частное дробей", type_id: products, before: { ...needsDivision, practice: 3 }, after: needsDivision },
       ],
     },
   };
-  let mode: "withChanges" | "empty" | "legacy" = "withChanges";
+  let mode: "withChanges" | "long" | "empty" | "legacy" = "withChanges";
+  const sampleOutcomes = archived.result?.exam_outcomes ?? [];
+  const longOutcomes = Array.from({ length: 19 }, (_, i) => ({ ...sampleOutcomes[i % sampleOutcomes.length], task: String(i + 1) }));
   await page.route(`**/api/mini-app/v1/sessions/${id}`, (route) => route.fulfill({ json: {
-    ...archived, result: { ...archived.result, exam_changes: mode === "withChanges" ? archived.result?.exam_changes
-      : mode === "empty" ? [] : undefined },
+    ...archived, result: {
+      ...archived.result,
+      exam_changes: mode === "withChanges" || mode === "long" ? archived.result?.exam_changes
+        : mode === "empty" ? [] : undefined,
+      exam_outcomes: mode === "long" ? longOutcomes : mode === "withChanges" ? sampleOutcomes : undefined,
+      ...(mode === "long" && { total: 19, independent: 13, correct: 19 }),
+    },
   } }));
   const url = `/next.html?mode=server#result?session=${id}`;
+  await page.setViewportSize({ width: 346, height: 844 });
   await page.goto(url);
   await expect(page.getByText("Верных ответов")).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByText("+30", { exact: true })).toBeVisible();
-  await expect(page.getByText("Закреплено типов — 1")).toBeVisible();
-  const details = page.getByText("Подробности тренировки", { exact: true });
+  await expect(page.getByText("+25", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Как засчиталась работа" })).toBeVisible();
+  expect(await page.locator("main").evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(346);
+  await expect(page.getByText(/закреплено типов — 1/)).toBeVisible();
+  await expect(page.getByText(/Ошибка исправлена — 1/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Как засчиталась работа" })
+    .getByText("Верно со второй попытки. Для закрепления нужна верная первая попытка.")).toBeVisible();
+  await expect(page.getByText("Зачтено 4 · цель 4 из последних 5", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Прогресс по №6" })).toHaveAttribute("href", "#progress?node=6");
+  await expect(page.getByRole("link", { name: "История заданий" })).toHaveAttribute("href", "#progress?view=journal");
+  await page.route("**/api/mini-app/v1/sessions", (route) => route.fulfill({ status: 422, json: { detail: "fixture" } }));
+  const continuation = page.waitForRequest("**/api/mini-app/v1/sessions");
+  await page.getByRole("button", { name: "Следующая задача" }).click();
+  expect((await continuation).postDataJSON()).toMatchObject({
+    mode: "custom", number: 6, count: 1, family_ids: ["OGE06-F002-DIV"],
+  });
+  const details = page.getByText("Изменения по типам", { exact: true });
   await details.click();
   const changes = page.getByRole("list", { name: "Изменения по типам ОГЭ" });
   await expect(changes).toContainText("№6 · Сумма и разность дробей");
-  await expect(changes).toContainText("Следующая постановка для тренировки — Деление.");
-  await expect(changes).toContainText("Цель — 4 из последних 5");
+  await expect(changes).toContainText("Осталось проверить · Деление");
+  await expect(changes).toContainText("цель 4 из последних 5");
   await expect(page.getByText("Действия с дробями", { exact: true })).toHaveCount(0);
   await capture(page, info, "08-result");
+  mode = "long";
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Как засчиталась работа" })).toBeVisible({ timeout: 25_000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.getByRole("button", { name: "Следующая задача" })).toBeInViewport();
+  const issued = page.locator(".ln-exam-outcomes li");
+  await expect(issued.first()).toBeHidden();
+  await page.getByText("Задания и зачёт", { exact: true }).click();
+  await expect(issued).toHaveCount(19);
+  await expect(issued.last()).toBeVisible();
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: {
+    ...fixture, progress: { ...fixture.progress, exam: {
+      ...fixture.progress.exam!, types: { ...fixture.progress.exam!.types, [products]: paired },
+    } },
+  } }));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Как засчиталась работа" })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole("button", { name: "Следующая задача" })).toHaveCount(0);
   mode = "empty";
   await page.reload();
   await expect(page.getByText("Без изменений в освоении типов")).toBeVisible({ timeout: 25_000 });
@@ -192,4 +260,36 @@ test("results present exam type changes and preserve score, XP and the legacy fa
   mode = "legacy";
   await page.reload();
   await expect(page.getByText("Закреплён 1 навык")).toBeVisible({ timeout: 25_000 });
+});
+
+test("history opens a saved result without replacing the active practice", async ({ page }) => {
+  const id = "f73eae3a-3123-4444-a765-000000000001";
+  const active: ServerSolveSession = {
+    id: "f73eae3a-3123-4444-a765-000000000002", mode: "number", status: "active", position: 2, count: 3,
+    item: { id: "task-2", number: 6, family_id: "OGE06-F002-DIV", title: "Произведение и частное дробей",
+      prompt: "1/2 : 1/4", instruction: "Дай ответ", materials: [], input: "numeric", attempts: 0,
+      hints_used: 0, outcome: "issued", draft: "" },
+  };
+  const entry = { record_id: "record-1", number: 6, family_name: "Произведение и частное дробей",
+    outcome: "solved", has_error: true };
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: { ...fixture, active_session: active } }));
+  await page.route("**/api/mini-app/v1/journal?*", (route) => route.fulfill({ json: { entries: [entry], total: 1, next: null } }));
+  await page.route("**/api/mini-app/v1/journal/record-1", (route) => route.fulfill({ json: {
+    ...entry, session_id: id, display_prompt: "1/2 + 1/4", materials: [], attempts: [], solution: [],
+    exam_outcome: { number: 6, title: entry.family_name, type_id: products, reason: "corrected",
+      text: "Верно со второй попытки.", credited: false, solved: true },
+  } }));
+  await page.route(`**/api/mini-app/v1/sessions/${id}`, (route) => route.fulfill({ json: {
+    id, mode: "number", status: "completed", position: 1, count: 1,
+    result: { correct: 1, total: 1, independent: 1, xp: 10 },
+  } }));
+  await page.goto("/next.html?mode=server#progress?view=journal");
+  await page.getByRole("button", { name: /Открыть №6/ }).click({ timeout: 25_000 });
+  await expect(page.getByRole("button", { name: "Решить похожую" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Повторить это условие" })).toBeVisible();
+  await page.getByRole("link", { name: "Итог тренировки" }).click();
+  await expect(page.getByRole("heading", { name: "Тренировка завершена" })).toBeVisible();
+  await page.getByRole("link", { name: "Главная" }).click();
+  await page.getByRole("button", { name: /Продолжить/ }).click();
+  await expect(page.getByRole("heading", { name: "Произведение и частное дробей" })).toBeVisible();
 });

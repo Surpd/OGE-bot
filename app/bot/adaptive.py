@@ -360,11 +360,15 @@ def skill_training_callback(number: int, skill_id: str) -> str | None:
     return None
 
 
-def _recommendation_action(item: SelectionReason) -> tuple[str, str]:
+def _recommendation_action(
+    item: SelectionReason, exam: ExamProgress | None = None,
+) -> tuple[str, str]:
     if item.by_number:
         return f"Тренировать №{item.number}", f"train:number:{item.number}"
     if exam_progress_enabled():
-        return _recommendation_title(item), type_action(item.number, type_key(item.family))
+        key = type_key(item.family)
+        state = exam.types.get(key) if exam is not None else None
+        return _recommendation_title(item), type_action(item.number, key, state)
     if item.learning_skill is not None:
         action = skill_training_callback(item.number, item.learning_skill)
         if action:
@@ -378,7 +382,7 @@ def _recommendation_text(item: SelectionReason) -> str:
     label = _recommendation_title(item)
     if exam_progress_enabled():
         label = f"№{item.number} · {label}"
-    return f"{label} · {item.reason}."
+    return f"{label} · {item.reason.rstrip('.')}."
 
 
 def _recommendation_title(item: SelectionReason) -> str:
@@ -429,7 +433,7 @@ async def progress_target(repository: Any, learner: int, insights: dict[str, Any
     if recommendations:
         item = recommendations[0]
         insights["personal_tip"] = _recommendation_text(item)
-        insights["personal_action"] = _recommendation_action(item)
+        insights["personal_action"] = _recommendation_action(item, exam)
     else:
         insights["personal_tip"] = "Выбери персональную тренировку, чтобы попробовать новые задачи."
         insights["personal_action"] = ("Персональная тренировка", "train:personal")
@@ -491,11 +495,12 @@ async def present(
     if not row:
         return
     data = problem_data(row)
+    family = json.loads(row["plan"])[row["position"]] if strategy == "family" else ""
     mode_name = {
         "personal": "Персональная тренировка",
         "mixed": "Смешанная тренировка",
         "number": "Тренировка по номеру",
-        "family": title(json.loads(row["plan"])[row["position"]]),
+        "family": type_title(type_key(family)) if exam_progress_enabled() else title(family),
     }.get(strategy, "Тренировка")
     if strategy == "number":
         scope = _scope(row)
@@ -1404,9 +1409,8 @@ async def answer(message: Message, repository: Any) -> None:
     if terminal_result == "solved" and not result.startswith("completed_"):
         exam = await load_exam_progress(repository, learner, practice_catalog(catalog()))
         if exam is not None:
-            changes = _exam_practice(exam.changes({str(row["problem"])}))
-            if changes and isinstance(text, str):
-                text += f" {changes[-1].status}."
+            if outcomes := exam.outcomes({str(row["problem"])}):
+                text = outcomes[0]["text"]
         elif (delta := await store.answer_delta(row["id"], message.message_id)) is not None:
             if delta["reason"] == "independent_review":
                 text += " " + reply("series", message.message_id)
@@ -1417,6 +1421,8 @@ async def answer(message: Message, repository: Any) -> None:
                 text += " " + _practice_feedback(
                     state["practice"], confirmed=state.get("stage") == Stage.CONFIRMED,
                 )
+    elif terminal_result == "issued" and exam_progress_enabled():
+        text += " Верный ответ со второй попытки сохранится в результате занятия."
     if result.startswith("completed_"):
         if terminal_result == "failed":
             await send_text(
@@ -1492,10 +1498,14 @@ def _summary_changes(deltas: list[Any]) -> list[str]:
     return changes
 
 
-def _result_lines(totals: Any) -> str:
+def _result_lines(totals: Any, outcomes: list[dict[str, Any]] | None = None) -> str:
+    independent = f"Самостоятельно: {totals['independent']} из {totals['issued']}"
+    if outcomes is not None:
+        credited = sum(item["credited"] for item in outcomes)
+        independent = f"Для закрепления: {credited} из {totals['issued']}"
     return "\n".join((
         f"Решено верно: {totals['solved']} из {totals['issued']}",
-        f"Самостоятельно: {totals['independent']} из {totals['issued']}",
+        independent,
         f"Пропущено: {totals.get('skipped', 0)}",
     ))
 
@@ -1546,17 +1556,30 @@ def _exam_practice(changes: list[dict[str, Any]]) -> tuple[VisualPractice, ...]:
     )
 
 
-async def _result_practice(
+async def _exam_result(
     exam: ExamProgress, store: Session, session_id: UUID, *,
     start: int = 0, end: int | None = None,
-) -> tuple[VisualPractice, ...]:
+) -> tuple[tuple[VisualPractice, ...], list[dict[str, Any]]]:
     rows = await store.pool.fetch(
-        """SELECT s.problem FROM adaptive_slots s JOIN adaptive_sessions a ON a.id=s.session_id
+        """SELECT s.problem, s.position FROM adaptive_slots s
+        JOIN adaptive_sessions a ON a.id=s.session_id
         JOIN users u ON a.owner=u.id WHERE a.id=$1 AND u.telegram_user_id=$2
-        AND s.position >= $3 AND ($4::int IS NULL OR s.position < $4)""",
+        AND s.position >= $3 AND ($4::int IS NULL OR s.position < $4)
+        AND s.problem IS NOT NULL""",
         session_id, store.learner, start, end,
     )
-    return _exam_practice(exam.changes({str(row["problem"]) for row in rows}))
+    positions = {str(row["problem"]): row["position"] + 1 for row in rows}
+    tasks = set(positions)
+    outcomes = [{**item, "position": positions[item["task"]]} for item in exam.outcomes(tasks)]
+    outcomes.sort(key=lambda item: item["position"])
+    return _exam_practice(exam.changes(tasks)), outcomes
+
+
+def _exam_result_note(outcomes: list[dict[str, Any]]) -> str:
+    examples = {item["reason"]: item for item in reversed(outcomes) if not item["credited"]}
+    if examples:
+        return "\n".join(item["text"] for item in list(examples.values())[:3])
+    return outcomes[-1]["text"] if outcomes else ""
 
 
 def _result_progress_text(
@@ -1573,17 +1596,20 @@ def _result_card(
     voice_event: str = "", is_final: bool = False,
     recommended: SelectionReason | None = None,
     exam_types: tuple[VisualPractice, ...] | None = None,
+    exam_outcomes: list[dict[str, Any]] | None = None,
 ) -> VisualCard:
-    note = " · ".join(
+    note = _exam_result_note(exam_outcomes) if exam_outcomes is not None else " · ".join(
         f"{label}: {totals[key]}"
         for key, label in (("wrong_tasks", "Ошибки в заданиях"),
                            ("hinted", "С подсказками"), ("reviewed", "Открыто разборов"))
         if key in totals.keys() and totals[key] > 0
     )
     complete = totals.get("completed", totals["issued"]) == totals["issued"]
+    credited = (totals["independent"] if exam_outcomes is None else
+                sum(item["credited"] for item in exam_outcomes))
     facts: list[str] = []
     if is_final and complete:
-        if (totals["independent"] == totals["issued"] and not totals.get("wrong_tasks", 0)
+        if (credited == totals["issued"] and not totals.get("wrong_tasks", 0)
                 and not totals.get("hinted", 0) and not totals.get("reviewed", 0)
                 and not totals.get("skipped", 0)):
             facts.append("strong_verified")
@@ -1606,12 +1632,13 @@ def _result_card(
                 break
     facts.extend(_recommendation_voice_facts(recommended))
     return result_card(
-        heading, totals["issued"], totals["solved"], totals["independent"],
+        heading, totals["issued"], totals["solved"], credited,
         totals.get("skipped", 0), subtitle=subtitle,
         practice=_practice_changes(deltas) if exam_types is None else exam_types,
         recommendation=recommendation, note=note, result_id=result_id,
         result_scope=result_scope, recommendation_action=recommendation_action,
         voice_event=voice_event,
+        independent_label="Для закрепления" if exam_outcomes is not None else "Самостоятельно",
         voice_facts=tuple(facts),
     )
 
@@ -1637,6 +1664,8 @@ def _result_training_name(row: Any) -> str:
     strategy = row.get("strategy")
     scope = _scope(row) if row.get("scope") else {}
     if strategy == "family" and (family := scope.get("family")):
+        if exam_progress_enabled() and (number := catalog().get(family)):
+            return f"№{number} · {type_title(type_key(family))}"
         return title(family)
     if strategy == "number" and (number := scope.get("number")):
         registered = BY_NUMBER.get(number)
@@ -1654,14 +1683,18 @@ def _result_training_name(row: Any) -> str:
 
 async def _result_recommendation(
     repository: Any, store: Session, session_id: Any, totals: Any, *, from_position: int = 0,
-    exam: ExamProgress | None = None,
+    exam: ExamProgress | None = None, outcomes: list[dict[str, Any]] | None = None,
 ) -> SelectionReason | None:
+    excluded = await store.excluded_for_learner()
+    if exam is not None and (step := exam.continuation(outcomes or [])):
+        if family := next((f for f in step["focus"] if f not in excluded), None):
+            return SelectionReason(0, family, step["number"], step["next"], 0)
     history, insights = (
         await _learner_inputs(repository, store.learner) if exam is None else ([], {})
     )
     reasons = _select(
         "personal", store.learner, history, insights,
-        excluded=await store.excluded_for_learner(), size=1, recommendations_only=True,
+        excluded=excluded, size=1, recommendations_only=True,
         available=practice_catalog(catalog()),
         difficulties=(await store.difficulties(session_id, from_position=from_position)
                       if exam is None else None),
@@ -1671,9 +1704,11 @@ async def _result_recommendation(
     return reasons[0] if reasons else None
 
 
-def _compact_recommendation(item: SelectionReason | None) -> str:
+def _compact_recommendation(item: SelectionReason | None, exam: ExamProgress | None = None) -> str:
     if item is None:
         return ""
+    if exam is not None:
+        return _recommendation_text(item)
     if item.by_number:
         return f"№{item.number}"
     topic = "Прямые и углы" if item.family == "OGE19-LINES-ANGLES" else (
@@ -1696,10 +1731,9 @@ async def checkpoint(message: Message, repository: Any, store: Session, row: Any
     start_position = completed - block_size(row)
     deltas = await store.summary_deltas(row["id"], from_position=start_position)
     exam = await load_exam_progress(repository, store.learner, practice_catalog(catalog()))
-    exam_types = (
-        await _result_practice(exam, store, row["id"], start=start_position, end=completed)
-        if exam is not None else None
-    )
+    exam_types, outcomes = (await _exam_result(
+        exam, store, row["id"], start=start_position, end=completed,
+    ) if exam is not None else (None, None))
     totals = await store.totals(row["id"], from_position=start_position)
     positions = f"Задания {start_position + 1}–{completed}"
     visual_active = visual_enabled("training_result", message, store.learner)
@@ -1709,52 +1743,69 @@ async def checkpoint(message: Message, repository: Any, store: Session, row: Any
                 f"ad:continue:{pid}"),
          button("Завершить", f"ad:finish:{pid}")],
     ]
-    card = None
-    caption: str | None = _CONTINUE_PROMPT
-    if visual_active:
-        heading = "Результат тренировки"
-        subtitle = "\n".join(filter(None, (_result_training_name(row), positions)))
-        recommendation = None
+    recommendation = None
+    if visual_active or exam is not None:
         try:
             if await repository.personal_enabled(store.learner):
                 recommendation = await _result_recommendation(
                     repository, store, row["id"], totals, from_position=start_position,
-                    exam=exam,
+                    exam=exam, outcomes=outcomes,
                 )
         except Exception as error:
             logger.warning(
                 "checkpoint_recommendation_unavailable type=%s", type(error).__name__,
             )
-        if recommendation is not None:
-            rows.append([button(*_recommendation_action(recommendation))])
+    if recommendation is not None:
+        label, action = _recommendation_action(recommendation, exam)
+        scope = _scope(row) if exam is not None else {}
+        same_family = action == f"train:family:{scope.get('family')}"
+        current_choice = scope.get("practice_choice")
+        same_choices = bool(current_choice) and action == ":".join(
+            map(str, ("train", "g", scope.get("number"), *(current_choice or ()))),
+        )
+        if not (same_family or same_choices):
+            rows.append([button(label, action)])
+    if outcomes:
+        details = f"train:r:{UUID(str(row['id'])).hex}:{start_position}:{completed}:0"
+        rows.append([button("По заданиям", details), button("Мой прогресс", "train:progress")])
+    card = None
+    caption: str | None = _CONTINUE_PROMPT
+    if visual_active:
+        heading = "Результат тренировки"
+        subtitle = "\n".join(filter(None, (_result_training_name(row), positions)))
         card = build_visual("training_result", lambda: _result_card(
             heading, totals, deltas, subtitle=subtitle,
-            recommendation=_compact_recommendation(recommendation),
-            recommendation_action=(_recommendation_action(recommendation)[1]
+            recommendation=_compact_recommendation(recommendation, exam),
+            recommendation_action=(_recommendation_action(recommendation, exam)[1]
                                    if recommendation is not None else ""),
             result_id=f"{row['id']}:block:{completed}",
             result_scope=f"Задания {start_position + 1}–{completed}",
             voice_event="recommend_same_number"
             if _same_number_recommendation(row, recommendation) else "",
-            recommended=recommendation, exam_types=exam_types,
+            recommended=recommendation, exam_types=exam_types, exam_outcomes=outcomes,
         ))
         if card:
             caption, more_types = result_caption(card, _CONTINUE_PROMPT)
-            if more_types:
+            if more_types and not outcomes:
                 details = f"train:r:{UUID(str(row['id'])).hex}:{start_position}:{completed}:0"
                 rows.append([button("Все типы", details)])
         body: tuple[tuple[Role, str], ...] = result_fallback(card).blocks if card else (
-            ("title", heading), ("position", subtitle), ("stats", _result_lines(totals)),
+            ("title", heading), ("position", subtitle), ("stats", _result_lines(totals, outcomes)),
+            ("stats", _exam_result_note(outcomes or [])),
         )
         text = TrainingMessage(*body, ("instruction", _CONTINUE_PROMPT))
     else:
         blocks: list[tuple[Role, str]] = [
             ("title", "Промежуточный итог"),
             ("position", positions),
-            ("stats", _result_lines(totals)),
+            ("stats", _result_lines(totals, outcomes)),
         ]
+        if outcomes:
+            blocks.append(("stats", _exam_result_note(outcomes)))
         if changes := _result_progress_text(deltas, exam_types):
             blocks.extend((("section", "Твой прогресс"), ("stats", "\n".join(changes))))
+        if recommendation:
+            blocks.append(("recommendation", _recommendation_text(recommendation)))
         text = TrainingMessage(*blocks)
     rows.append([button("В меню" if visual_active else LABELS["menu"], f"ad:menu:{pid}")])
     markup = InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1778,16 +1829,22 @@ async def completion(
         return
     visual_active = visual_enabled("training_result", message, store.learner)
     exam = await load_exam_progress(repository, store.learner, practice_catalog(catalog()))
-    exam_types = await _result_practice(exam, store, row["id"]) if exam is not None else None
+    exam_types, outcomes = (await _exam_result(exam, store, row["id"])
+                            if exam is not None else (None, None))
     compact = visual_active or edit_existing
     personal_available = await repository.personal_enabled(store.learner)
     item = None
     if personal_available:
         try:
-            item = await _result_recommendation(repository, store, row["id"], totals, exam=exam)
+            item = await _result_recommendation(
+                repository, store, row["id"], totals, exam=exam, outcomes=outcomes,
+            )
         except Exception as error:
             logger.warning("result_recommendation_unavailable type=%s", type(error).__name__)
-    rows = [[button(*_recommendation_action(item))]] if item else []
+    rows = [[button(*_recommendation_action(item, exam))]] if item else []
+    if outcomes:
+        details = f"train:r:{UUID(str(row['id'])).hex}:0:{totals['issued']}:0"
+        rows.append([button("По заданиям", details)])
     if compact:
         rows.extend([
             [button("К тренировкам", "train:hub")],
@@ -1814,11 +1871,11 @@ async def completion(
             subtitle = "\n".join(filter(None, (subtitle, f"За все задания 1–{totals['issued']}")))
         card = build_visual("training_result", lambda: _result_card(
             heading, totals, deltas, subtitle=subtitle,
-            recommendation=_compact_recommendation(item),
-            recommendation_action=_recommendation_action(item)[1] if item else "",
+            recommendation=_compact_recommendation(item, exam),
+            recommendation_action=_recommendation_action(item, exam)[1] if item else "",
             result_id=f"{row['id']}:final", result_scope=scope,
             voice_event="recommend_same_number" if _same_number_recommendation(row, item) else "",
-            is_final=not early, recommended=item, exam_types=exam_types,
+            is_final=not early, recommended=item, exam_types=exam_types, exam_outcomes=outcomes,
         ))
         if card:
             caption, more_types = result_caption(card)
@@ -1826,9 +1883,12 @@ async def completion(
             text = result_fallback(card)
             text_limit = 1000 if edit_existing else 4000
             if card.practice and len(text.encode("utf-16-le")) // 2 > text_limit:
-                text = result_fallback(card, summarize_types=True)
+                text = result_fallback(
+                    card, summarize_types=True,
+                    details_label="По заданиям" if outcomes else "Все типы",
+                )
                 more_types = True
-            if more_types:
+            if more_types and not outcomes:
                 details = f"train:r:{UUID(str(row['id'])).hex}:0:{totals['issued']}:0"
                 rows.insert(1 if item else 0, [
                     button("Все типы", details),
@@ -1836,10 +1896,16 @@ async def completion(
                 keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
         else:
             text = TrainingMessage(
-                ("title", heading), ("position", subtitle), ("stats", _result_lines(totals)),
+                ("title", heading), ("position", subtitle),
+                ("stats", _result_lines(totals, outcomes)),
+                ("stats", _exam_result_note(outcomes or [])),
             )
     else:
-        blocks: list[tuple[Role, str]] = [("title", heading), ("stats", _result_lines(totals))]
+        blocks: list[tuple[Role, str]] = [
+            ("title", heading), ("stats", _result_lines(totals, outcomes)),
+        ]
+        if outcomes:
+            blocks.append(("stats", _exam_result_note(outcomes)))
         if changes := _result_progress_text(deltas, exam_types):
             blocks.extend((("section", "Твой прогресс"), ("stats", "\n".join(changes))))
         if item:
@@ -1886,23 +1952,29 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
             store = Session(repository, learner)
             exam = await load_exam_progress(repository, learner, practice_catalog(catalog()))
             if exam is not None:
-                practice = await _result_practice(exam, store, session_id, start=first, end=end)
+                practice, outcomes = await _exam_result(
+                    exam, store, session_id, start=first, end=end,
+                )
+                lines = [
+                    f"{item['position']}. №{item['number']} · {item['title']}\n{item['text']}"
+                    for item in outcomes
+                ]
             else:
                 deltas = await store.summary_deltas(session_id, from_position=first)
                 practice = _practice_changes([delta for delta in deltas if delta["position"] < end])
-            if not practice:
-                await answer_callback(cb, "Изменений типов в этом результате нет.")
+                lines = [f"• {item.label} · {item.count} из {item.target}. {item.status}."
+                         for item in practice]
+            if exam is not None and practice:
+                lines.extend(_result_progress_text([], practice))
+            if not lines:
+                await answer_callback(cb, "Подробности результата недоступны.")
                 return
-            pages = [practice[offset:offset + 8] for offset in range(0, len(practice), 8)]
+            pages = [lines[offset:offset + 6] for offset in range(0, len(lines), 6)]
             if page >= len(pages):
                 await answer_callback(cb, "Эта страница недоступна.")
                 return
-            lines = [f"Изменения типов · задания {first + 1}–{end}"]
-            lines.extend(
-                f"• {item.label} · {item.status}." if exam is not None else
-                f"• {item.label} · {item.count} из {item.target}. {item.status}."
-                for item in pages[page]
-            )
+            title = "Результаты" if exam is not None else "Изменения типов"
+            lines = [f"{title} · задания {first + 1}–{end}", *pages[page]]
             controls = []
             if page:
                 previous = f"train:r:{session_id.hex}:{first}:{end}:{page - 1}"
@@ -1911,6 +1983,9 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                 following = f"train:r:{session_id.hex}:{first}:{end}:{page + 1}"
                 controls.append(button("Дальше →", following))
             detail_rows = [controls] if controls else []
+            if exam is not None:
+                detail_rows.append([button("Мой прогресс", "train:progress")])
+                await repository.save_user_state(learner, "trainings")
             detail_rows.append([button("К тренировкам", "train:hub")])
             await send_text(actor_message, repository, "\n".join(lines),
                             reply_markup=InlineKeyboardMarkup(inline_keyboard=detail_rows),
@@ -2249,10 +2324,17 @@ async def callback(cb: CallbackQuery, repository: Any) -> None:
                 "solution": _solution(p),
                 "no_hint": "Подсказок больше нет.",
             }.get(result)
+            if text is None:
+                text = hint_message(p["hints"][row["hints_used"]], p)
+                if exam_progress_enabled():
+                    text = TrainingMessage(
+                        *text.blocks,
+                        ("instruction", "Решение с подсказкой сохранится в результате занятия."),
+                    )
             await feedback(
                 cb.message,
                 repository,
                 learner,
-                text or hint_message(p["hints"][row["hints_used"]], p),
+                text,
             )
     await answer_callback(cb)

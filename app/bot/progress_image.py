@@ -223,6 +223,11 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
         ("ВЕРНО", str(total["correct"]), ink),
         ("ПРОПУЩЕНО", str(total["skipped"]), ink),
     )
+    if exam_numbers:
+        started = sum(item["stage"] != "unchecked" for item in exam_numbers.values())
+        confirmed = sum(item["stage"] == "confirmed" for item in exam_numbers.values())
+        metrics = (("НОМЕРОВ НАЧАТО", str(started), ink),
+                   ("ЗАКРЕПЛЕНО", str(confirmed), ink), ("ВЕРНО", str(total["correct"]), ink))
     if task_count == 25:
         draw.text(
             (PAD + 171, title_y + 75), "СВОДКА №1–19", font=_font(24, True), fill=muted, anchor="lb"
@@ -369,6 +374,15 @@ def overview_card(insights: dict[str, Any]) -> VisualCard:
         ),)
     tip = _recommendation(insights)
     exam_numbers = insights.get("exam_progress", {}).get("numbers", {})
+    if exam_numbers:
+        started = sum(item["stage"] != "unchecked" for item in exam_numbers.values())
+        confirmed = sum(item["stage"] == "confirmed" for item in exam_numbers.values())
+        metrics = (
+            VisualMetric(str(started), "Номеров начато"),
+            VisualMetric(str(confirmed), "Номеров закреплено"),
+            VisualMetric(str(total.get("correct", 0)), "Задач решено верно"),
+            *metrics[3:],
+        )
     tiles = tuple(
         VisualTile(
             tile[0], state["confirmed"], state["total"], tile[3], tile[4],
@@ -438,6 +452,7 @@ async def send_progress_image(
             user_id, count, " ".join(insights.get("display_identity", "").split()),
             insights.get("display_handle", ""), total["answered_tasks"], total["correct"],
             total["skipped"], dashboard_tile_values(insights, count),
+            insights.get("exam_progress", {}).get("numbers", {}),
             bool(insights.get("show_character")),
             _recommendation(insights) if count == 19 else "",
         )

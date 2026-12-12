@@ -9,6 +9,9 @@ export type ExamType = {
   window: number;
   missing: string[];
   review_due: boolean;
+  focus?: string[];
+  next?: string;
+  last?: string;
 };
 
 export type ExamProgress = {
@@ -17,11 +20,27 @@ export type ExamProgress = {
   types: Record<string, ExamType>;
 };
 
-export type ExamChange = { number: number; title: string; before: ExamType; after: ExamType };
+export type ExamChange = { number: number; title: string; type_id?: string; before: ExamType; after: ExamType };
+
+export type ExamOutcome = {
+  number: number;
+  title: string;
+  type_id: string | null;
+  task?: string;
+  reason: "correct" | "review" | "corrected" | "helped" | "wrong" | "solution" | "skipped" |
+    "repeat" | "unknown" | "diagnostic" | "pending";
+  text: string;
+  credited: boolean;
+  solved: boolean;
+};
+
+export type ExamFocus = { number: number; title: string; focus: string[]; next: string; type_id: string };
+
+export const examRules = "Для закрепления решай новые задачи верно с первой попытки без подсказки. В зависимости от типа нужно 3 из 4, 4 из 5 или 5 из 6 последних задач. Если у типа несколько действий, каждое нужно выполнить самостоятельно. Старые условия не засчитываются. Ошибка, решение с подсказкой или просмотр разбора могут занять место среди последних задач. Через 14 дней без проверки тип стоит повторить, зачёт сохраняется. Номер закрепляется, когда закреплены все его основные типы.";
 
 export const examStageLabel: Record<ExamStage, string> = {
-  unchecked: "Не проверено",
-  practice: "В процессе",
+  unchecked: "Ещё не решал",
+  practice: "Закрепляется",
   check: "Нужно проверить",
   gap: "Нужно потренировать",
   confirmed: "Закреплено",
@@ -32,9 +51,16 @@ export function examTotals(exam: ExamProgress) {
   return {
     total: stages.length,
     confirmed: stages.filter((stage) => stage === "confirmed").length,
-    attention: stages.filter((stage) => stage === "check" || stage === "gap").length,
-    practicing: stages.filter((stage) => stage === "practice").length,
+    started: stages.filter((stage) => stage !== "unchecked").length,
+    typesConfirmed: Object.values(exam.types).filter((type) => type.stage === "confirmed").length,
   };
+}
+
+export function examHomeGoal(exam: ExamProgress, recent?: number, planned?: number) {
+  const number = [recent, planned].find((candidate) => candidate !== undefined && exam.numbers[candidate]?.total)
+    ?? Number(Object.entries(exam.numbers).find(([, group]) => group.stage !== "unchecked" && group.total)?.[0]);
+  const group = exam.numbers[number];
+  return group && { number, ...group };
 }
 
 export function examGroupLabel(group: ExamGroup) {
@@ -60,18 +86,42 @@ export function examDiagnostic(id: string) {
 
 export function examTypeLabel(type?: ExamType) {
   if (!type) return "Нет данных";
-  return type.review_due ? "Закреплено · пора повторить" : examStageLabel[type.stage];
+  return examStageLabel[type.stage];
 }
 
 export function examTypeEvidence(type: ExamType) {
-  return `Зачтено самостоятельных решений — ${type.practice}. Цель — ${type.target} из последних ${type.window}.`;
+  return `Зачтено ${type.practice} · цель ${type.target} из последних ${type.window}`;
+}
+
+export function examOutcomeLabel(outcome: ExamOutcome) {
+  return ({
+    correct: "Верно с первой попытки",
+    review: "Повторено самостоятельно",
+    corrected: "Ошибка исправлена",
+    helped: "Решено с подсказкой",
+    wrong: "Была ошибка",
+    solution: "Открыт разбор",
+    skipped: "Пропущено",
+    repeat: outcome.solved ? "Старый вариант решён" : "Повтор старого варианта",
+    unknown: "Самостоятельность не проверена",
+    diagnostic: "Смешанная проверка",
+    pending: "Задание осталось незавершённым",
+  })[outcome.reason];
+}
+
+export function examMissingNote(type: ExamType) {
+  const startsWithAction = type.next?.startsWith("Осталось проверить · ");
+  if (startsWithAction) return type.missing.length > 1 ? `Ещё действия · ${type.missing.slice(1).join(", ")}` : "";
+  return type.missing.length && type.next !== undefined
+    ? `Для закрепления осталось проверить · ${type.missing.join(", ")}` : "";
 }
 
 export function examTypeNext(type: ExamType) {
+  if (type.next !== undefined) return type.next;
   if (type.review_due) return "Реши свежую задачу этого типа.";
   if (type.stage === "confirmed") return "";
+  if (type.missing.length) return `Осталось проверить: ${type.missing.join(", ")}.`;
   if (type.stage === "gap") return "Разбери ошибку и попробуй новый вариант.";
   if (type.stage === "unchecked") return "Попробуй решить первую задачу этого типа.";
-  if (type.missing.length && type.practice >= type.target) return `Следующая постановка для тренировки — ${type.missing[0]}.`;
   return "Реши новый вариант с первой попытки без подсказки.";
 }

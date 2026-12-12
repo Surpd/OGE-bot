@@ -761,7 +761,7 @@ def _v3_heading(canvas: _Canvas, card: VisualCard, composition: str) -> int:
 
 def _outcome_groups(result: VisualBreakdown) -> tuple[tuple[int, str, str], ...]:
     groups = (
-        (result.independent, "Самостоятельно", "good"),
+        (result.independent, result.independent_label, "good"),
         (result.assisted, "Другие верные", "other_correct"),
         (result.unsolved, "Не решено", "bad"),
         (result.skipped, "Пропущено", "skipped_segment"),

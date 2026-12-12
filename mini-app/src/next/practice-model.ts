@@ -1,7 +1,7 @@
 import { questions, type Question } from "../questions";
 import { bank, recommended, type AppState } from "../store";
 import type { Launch, NextScreen } from "./model";
-import { examGroupForTypes, examGroupLabel, type ExamProgress } from "./exam-progress";
+import { examGroupForTypes, examGroupLabel, type ExamFocus, type ExamProgress } from "./exam-progress";
 import { scoreMatch } from "./vendor/action-search";
 import catalog from "./practice-catalog.json";
 
@@ -73,6 +73,7 @@ export interface LivePractice {
   };
   recommendedNode?: string;
   personalAvailable?: boolean;
+  personalReason?: string;
   activeMode?: string;
   mistakeCount?: number;
   motion?: boolean;
@@ -175,6 +176,24 @@ export function practiceNodeForFamily(catalog: PracticeCatalog, familyId: string
         (skill) => skill.id === familyId || skill.family_ids.includes(familyId),
       )));
   return catalog.stories.find(matches)?.id ?? catalog.numbers.find(matches)?.number.toString();
+}
+
+export function examFocusRequest(focus: Pick<ExamFocus, "number" | "focus">, node?: PracticeNode): PracticeRequest {
+  return {
+    mode: "custom", number: focus.number, family_ids: focus.focus,
+    ...(node && !node.number && { scenario_id: node.id }), count: 1,
+  };
+}
+
+export function progressHash(node?: string | number, view?: "journal" | "exams" | "written") {
+  const params = new URLSearchParams();
+  if (node) params.set("node", String(node));
+  if (view) params.set("view", view);
+  return "#progress" + (params.size ? "?" + params.toString() : "");
+}
+
+export function resultHash(id: string) {
+  return "#result?session=" + encodeURIComponent(id);
 }
 
 export function practiceHash(node?: string, view?: "training") {

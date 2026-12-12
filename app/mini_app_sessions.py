@@ -17,7 +17,7 @@ from fastapi import HTTPException
 
 from app.adaptive.content_types import TYPES_BY_FAMILY
 from app.adaptive.engine import CURRENT
-from app.adaptive.exam_progress import load_progress, type_key, type_title
+from app.adaptive.exam_progress import ExamProgress, load_progress, type_key, type_title
 from app.adaptive.mixed_rotation import order_mixed_families, preview_plan, reserve_number
 from app.adaptive.planner import PlanResult, plan_scoped, recent_families
 from app.adaptive.practice import (
@@ -154,6 +154,7 @@ async def read_item(conn: asyncpg.Connection, session: asyncpg.Record) -> asyncp
 
 async def present(
     conn: asyncpg.Connection, row: asyncpg.Record, *, prefix: str,
+    exam: ExamProgress | None = None,
 ) -> dict[str, Any]:
     state = json.loads(row["state"])
     status = state.get("status", "active")
@@ -164,6 +165,22 @@ async def present(
     else:
         ordinary = await read_item(conn, row)
         item = present_item(row, state, ordinary, prefix=prefix) if ordinary else None
+        if item and get_settings().oge_exam_progress_enabled and mode not in SCORED_MODES:
+            reasons = state.get("personal_reasons", [])
+            if state["position"] < len(reasons):
+                proposed = reasons[state["position"]]
+                if proposed["family"] == item["family_id"]:
+                    item["exam_reason"] = proposed["reason"]
+            if status == "active" and (item["attempts"] or item["outcome"] != "issued"):
+                if exam is None:
+                    owner = row["user_id"]
+                    await project(conn, owner)
+                    exam = await load_progress(
+                        conn, owner, practice_catalog(catalog()),
+                        await conn.fetchval("SELECT clock_timestamp()"),
+                    )
+                if details := exam.outcomes({str(item["id"])}):
+                    item["exam_outcome"] = details[0]
     result = state.get("result")
     if result is not None and mode != "written":
         result.update(await session_game(conn, row, mode))
@@ -414,6 +431,9 @@ async def build_plan(
                 selection = exam.plan(eligible, count, f"{owner}:{periods(now)[0]}")
                 scope[VARIANT_ROTATION] = ROTATION_VERSION
                 scope["exam_plan"] = True
+                scope["personal_reasons"] = [
+                    {"family": part.family, "reason": part.reason} for part in selection.reasons
+                ]
             else:
                 selection = personal_plan(
                     learner, owner, values, insights, now, number=number, size=count,
@@ -701,7 +721,12 @@ async def finalize(
             "SELECT id::text AS task FROM issued_problems WHERE user_id=$1 AND session_id=$2",
             owner, row["id"],
         )
-        state["result"]["exam_changes"] = exam.changes({item["task"] for item in tasks})
+        task_ids = {item["task"] for item in tasks}
+        outcomes = exam.outcomes(task_ids, unfinished=state.get("unfinished_task"))
+        state["result"].update(
+            exam_changes=exam.changes(task_ids), exam_outcomes=outcomes,
+            exam_next=exam.continuation(outcomes),
+        )
     else:
         state["result"]["learning_details"] = await session_learning(conn, row)
     state.pop("baseline", None)
@@ -728,6 +753,8 @@ async def apply_action(
     )
     if action == "abandon":
         if active:
+            if mode not in SCORED_MODES and get_settings().oge_exam_progress_enabled:
+                state["unfinished_task"] = str(problem)
             await conn.execute("UPDATE issued_problems SET outcome='skipped' WHERE id=$1", problem)
         await finalize(conn, row, state, abandoned=True)
     elif action == "next":

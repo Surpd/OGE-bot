@@ -81,3 +81,17 @@ jobs:
           done
           cd mini-app
           MINI_APP_TEST_URL=http://127.0.0.1:8019 MINI_APP_LIVE_URL=http://127.0.0.1:8019 npm run test:next -- tests/next-live.spec.ts
+      - name: Exam progress journeys with the full practice catalog
+        env:
+          MINI_APP_REVIEW_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/review_exam
+          MINI_APP_TEST_URL: http://127.0.0.1:8020
+          EXAM_JOURNEY_LIVE_URL: http://127.0.0.1:8020
+        run: |
+          PGPASSWORD=postgres createdb -h 127.0.0.1 -U postgres review_exam
+          export EXAM_JOURNEY_PYTHON="$PWD/.venv/bin/python"
+          "$EXAM_JOURNEY_PYTHON" -m scripts.run_mini_app_local --exam-progress --port 8020 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 90 --retry-delay 1 --retry-connrefused -fsS "$MINI_APP_TEST_URL/next.html" > /dev/null
+          cd mini-app
+          npm run test:next -- tests/next-exam-journey.spec.ts --project=chromium --workers=1

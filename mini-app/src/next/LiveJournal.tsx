@@ -5,7 +5,8 @@ import { Action, Sheet } from "./controls";
 import { ArrowRight } from "./icons";
 import { formatHistoryOutcome, type HistoryEntry } from "./live-progress-model";
 import { MaterialImage } from "./material-viewer";
-import type { PracticeCatalog, PracticeNode } from "./practice-model";
+import { examFocusRequest, resultHash, type PracticeCatalog, type PracticeNode, type PracticeRequest } from "./practice-model";
+import { examOutcomeLabel, examTypeNext, type ExamOutcome, type ExamProgress } from "./exam-progress";
 import "./learning.css";
 
 type Cursor = { before_at: string; before_id: string };
@@ -19,6 +20,8 @@ type JournalDetail = HistoryEntry & {
   correct_answer: string | null;
   solution: string[];
   drawing_unavailable: boolean;
+  session_id?: string;
+  exam_outcome?: ExamOutcome;
 };
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
@@ -30,7 +33,9 @@ function journalDate(value?: string) {
   return Number.isFinite(millis) ? dateFormat.format(millis) : "";
 }
 
-function RecordDetail({ id, replay }: { id: string; replay: (id: string) => void }) {
+function RecordDetail({ id, replay, exam, launch, busy }: {
+  id: string; replay: (id: string) => void; exam?: ExamProgress; launch?: (request: PracticeRequest) => void; busy?: boolean;
+}) {
   const [detail, setDetail] = useState<JournalDetail>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -49,8 +54,21 @@ function RecordDetail({ id, replay }: { id: string; replay: (id: string) => void
   if (!detail) return <p role="status">Загружаем задание…</p>;
 
   const graphChoices = !!detail.answer_options?.some((option) => option.image);
+  const state = detail.exam_outcome?.type_id && exam?.types[detail.exam_outcome.type_id];
+  const difficulty = detail.has_error || detail.exam_outcome?.reason === "helped" || detail.exam_outcome?.reason === "solution";
+  const focus = state && difficulty && (state.stage !== "confirmed" || state.review_due) ? state.focus : undefined;
+  const next = state && focus?.length ? examTypeNext(state) : undefined;
   return <div className="lp-record">
-    <p>{formatHistoryOutcome(detail)}</p>
+    <p>{detail.exam_outcome ? examOutcomeLabel(detail.exam_outcome) : formatHistoryOutcome(detail)}</p>
+    {detail.exam_outcome && <p>{detail.exam_outcome.text}</p>}
+    {detail.session_id && <a className="lp-link" href={resultHash(detail.session_id)}>Итог тренировки <ArrowRight size={16} aria-hidden="true" /></a>}
+    {focus?.length && launch ? <div>
+      {next && <p>{next}</p>}
+      <Action isDisabled={busy} onPress={() => launch(examFocusRequest({ number: detail.number, focus }))}>
+        Решить похожую
+      </Action>
+    </div> : null}
+    {detail.has_error && exam && <button className="lp-link" type="button" disabled={busy} onClick={() => replay(id)}>Повторить это условие</button>}
     {detail.context && <details>
       <summary>Общее условие</summary>
       <p><MathText text={detail.context} /></p>
@@ -78,14 +96,17 @@ function RecordDetail({ id, replay }: { id: string; replay: (id: string) => void
       <summary>Разбор</summary>
       {detail.solution.map((step, index) => <p key={index}><MathText text={step} /></p>)}
     </details>}
-    {detail.has_error && <Action onPress={() => replay(id)}>Повторить задание</Action>}
+    {detail.has_error && !exam && <Action onPress={() => replay(id)}>Повторить задание</Action>}
   </div>;
 }
 
-export default function LiveJournal({ catalog, selected, replay }: {
+export default function LiveJournal({ catalog, selected, replay, exam, launch, busy }: {
   catalog: PracticeCatalog;
   selected?: PracticeNode;
   replay: (id: string) => void;
+  exam?: ExamProgress;
+  launch?: (request: PracticeRequest) => void;
+  busy?: boolean;
 }) {
   const [section, setSection] = useState<"history" | "errors">("history");
   const [number, setNumber] = useState(selected?.number && selected.number < 20 ? String(selected.number) : "");
@@ -188,7 +209,8 @@ export default function LiveJournal({ catalog, selected, replay }: {
         setPending(true);
         setCursor(page.next);
       }}>Загрузить ещё</button>}
-    </> : !error && !pending && <p className="lp-muted">По этим фильтрам заданий нет.</p>}
+    </> : !error && !pending && <p className="lp-muted">{number || category || type ? "По этим фильтрам заданий нет."
+      : section === "errors" ? "В журнале пока нет ошибок." : "Здесь появятся задания из твоих тренировок."}</p>}
     {pending && <p className="lp-muted" role="status">Загружаем журнал…</p>}
     {error && <p role="alert">Журнал не загрузился. <button className="lp-link" type="button" onClick={() => {
       setError(false);
@@ -200,7 +222,10 @@ export default function LiveJournal({ catalog, selected, replay }: {
       {open && <RecordDetail key={open.record_id} id={open.record_id} replay={(id) => {
         setOpen(undefined);
         replay(id);
-      }} />}
+      }} exam={exam} busy={busy} launch={launch && ((request) => {
+        setOpen(undefined);
+        launch(request);
+      })} />}
     </Sheet>
   </section>;
 }
