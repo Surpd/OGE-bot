@@ -374,7 +374,7 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
   });
 
   return (
-    <section className="ln-screen ln-solve ln-server-solve">
+    <section className="ln-screen ln-solve ln-server-solve" data-number={item.number}>
       <div className="ln-solve-nav">
         <button type="button" className="ln-icon ln-solve-back" aria-label="Выйти из занятия" onClick={() => void leave()}><ArrowLeft size={22} /></button>
         <div className="ln-solve-progress">

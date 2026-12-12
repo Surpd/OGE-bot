@@ -77,6 +77,11 @@
   max-height: min(32dvh, 18rem);
   object-fit: contain;
 }
+/* №11 stacks separately numbered plots. Keep their axes legible in the preview. */
+.ln-server-solve[data-number="11"] .ln-material-preview > img {
+  width: min(100%, 22rem);
+  max-height: none;
+}
 .ln-solve .ln-material-preview:has(> img) .ln-material-expand {
   position: absolute;
   inset: auto .35rem .35rem auto;

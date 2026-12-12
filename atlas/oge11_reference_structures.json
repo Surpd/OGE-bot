@@ -1252,6 +1252,10 @@
       "name": "График квадратного корня (базовый) среди других",
       "status": "research_only",
       "status_reason": "Противоречивое решение №369530",
+      "practice_version": "0.5.0",
+      "practice_extension_status": "enabled_restricted",
+      "practice_extension_audit": "atlas/oge11_release_audit.json#exam_pool_extension_2026_12",
+      "practice_extension_reason": "Версия 0.5.0 подтверждена отдельно по SVG-картам 369732 и 369800; независимые соответствия формула→график: 132 и 321. Источник 369530 остаётся conflicted и исключён. Разрешена только фиксированная конструкция y=√x при x≥0 вместе с прямой и вертикальной параболой без сдвига по x; это не подтверждает исходный спорный ответ и не доказывает покрытие банка.",
       "sources": [
         {
           "task_id": "369530",

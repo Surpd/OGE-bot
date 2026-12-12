@@ -17,7 +17,7 @@ from fastapi import HTTPException
 
 from app.adaptive.content_types import TYPES_BY_FAMILY
 from app.adaptive.engine import CURRENT
-from app.adaptive.mixed_rotation import preview_plan
+from app.adaptive.mixed_rotation import order_mixed_families, preview_plan, reserve_number
 from app.adaptive.planner import PlanResult, plan_scoped, recent_families
 from app.adaptive.practice import (
     confirmed_versions,
@@ -374,7 +374,8 @@ async def build_plan(
         now = await conn.fetchval("SELECT clock_timestamp()")
         selection = plan_scoped(
             await history(conn, owner), eligible, size=count, seed=seed, as_of=now,
-            recent_families=await recent_families(conn, owner),
+            recent_families=await recent_families(conn, owner, eligible),
+            balance_types=bool(types or topics),
         )
         selected = list(selection.slots)
         scope["selection_reasons"] = [
@@ -386,8 +387,17 @@ async def build_plan(
         if versions := practice_versions(eligible):
             scope["practice_versions"] = versions
     elif mode == "mixed":
-        rotation = {"seed": str(seed)}
-        selected = preview_plan({f: available[f] for f in eligible}, rotation, count)
+        numbers = sorted(set(eligible.values()))
+        previous = await conn.fetchval(
+            """SELECT s.state->'mixed_rotation' FROM issued_problems p
+               JOIN sessions s ON s.id=p.session_id AND s.user_id=p.user_id
+               WHERE p.user_id=$1 AND s.mode='mini_app' AND s.state->>'mode'='mixed'
+                 AND s.state->'mixed_numbers'=$2::jsonb
+               ORDER BY p.issued_at DESC,p.id DESC LIMIT 1""", owner, json.dumps(numbers),
+        )
+        rotation = json.loads(previous) if previous else {"seed": str(seed)}
+        selected = preview_plan(eligible, rotation, count)
+        scope.update(mixed_rotation=rotation, mixed_batch=[], mixed_numbers=numbers)
     elif mode in {"number", "custom"} and requested:
         selected = [requested[i % len(requested)] for i in range(count)]
     else:
@@ -414,7 +424,8 @@ async def build_plan(
         rng.shuffle(backups)
         if scoped:
             backups = [f for f in backups if adaptive_skill_id(f) == adaptive_skill_id(family)]
-        plan.append([family] if requested and not scoped else [family, *backups])
+        exact = requested and not scoped and mode != "mixed"
+        plan.append([family] if exact else [family, *backups])
     return plan, scope
 
 
@@ -514,11 +525,22 @@ async def issue(
 ) -> None:
     owner = session["user_id"]
     candidates = state["plan"][state["position"]]
+    next_rotation = None
+    if "mixed_rotation" in state:
+        mixed_number, next_rotation = reserve_number(
+            state["mixed_rotation"], set(state["mixed_numbers"]), state["mixed_batch"],
+        )
+        candidates = await order_mixed_families(
+            conn, owner, mixed_number, candidates,
+            f"{session['id']}:{state['position']}",
+        )
+    else:
+        candidates = candidates[:8]
     snapshot = None
     number = 0
     context = ""
     photos: tuple[bytes, ...] = ()
-    for family in candidates[:8]:
+    for family in candidates:
         try:
             if family == "challenge":
                 snapshot, photos = await daily_problem(
@@ -602,6 +624,9 @@ async def issue(
     )
     for key in ("draft", "draft_revision"):
         state.pop(key, None)
+    if next_rotation is not None:
+        state["mixed_rotation"] = next_rotation
+        state["mixed_batch"].append(number)
     state.update(
         number=number, material_count=len(photos), context=context,
         story=snapshot.get("story_code"),

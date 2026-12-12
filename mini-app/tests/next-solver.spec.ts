@@ -272,6 +272,25 @@ const navigationItem: NonNullable<ServerSolveSession["item"]> = {
   draft: "",
 };
 
+test("оси трёх графиков №11 можно читать в превью на телефоне", async ({ page }) => {
+  const url = "/api/mini-app/v1/sessions/fixture-session/items/fixture-item/materials/0";
+  await page.route("**" + url, (route) => route.fulfill({
+    path: join(process.cwd(), "../artifacts/oge11_release_examples/OGE11-F06.png"),
+    contentType: "image/png",
+  }));
+  await openLive(page, liveBootstrap({
+    id: "fixture-session", mode: "number", status: "active", position: 1, count: 1,
+    item: { ...navigationItem, number: 11, family_id: "OGE11-F06", title: "Графики функций",
+      materials: [{ kind: "image", id: "0", title: "Графики функций", url }] },
+  }));
+  const preview = page.locator(".ln-material-preview > img");
+  await expect(preview).toBeVisible();
+  for (const height of [844, 600]) {
+    await page.setViewportSize({ width: 390, height });
+    await expect.poll(() => preview.evaluate((image) => image.clientWidth)).toBeGreaterThan(300);
+  }
+});
+
 test("проверка ждёт числовой ответ и отправляет ноль один раз", async ({ page }) => {
   const item = navigationItem;
   const session: ServerSolveSession = {

@@ -70,17 +70,27 @@ PRACTICE_TYPES = (
         "Дроби в разных формах записи",
         "F006-MIXED-MINUS-DECIMAL F010-MIXED-NOTATION",
     ),
-    _type("oge07_topic_rationals", "interval", "Дробь, принадлежащая промежутку", "C04"),
+    _type(
+        "oge07_topic_rationals",
+        "interval",
+        "Рациональное число и числовой промежуток",
+        "C01 C04",
+    ),
     _type(
         "oge07_topic_rationals",
         "point_value",
         "Число и точка на координатной прямой",
-        "C01 N02 N03 N05",
+        "N02 N03 N05",
     ),
-    _type("oge07_topic_rationals", "rational_order", "Сравнение рациональных чисел", "C06"),
-    _type("oge07_topic_roots", "root_bounds", "Границы для квадратного корня", "C02"),
+    _type("oge07_topic_rationals", "rational_order", "Между какими целыми лежит дробь", "C06"),
     _type(
-        "oge07_topic_roots", "root_point", "Корень и точка на координатной прямой", "C03 N01 N04"
+        "oge07_topic_roots",
+        "root_bounds",
+        "Квадратные корни в промежутках",
+        "C02 C03",
+    ),
+    _type(
+        "oge07_topic_roots", "root_point", "Корень и точка на координатной прямой", "N01 N04"
     ),
     _type("oge08_topic_powers", "same_base", "Произведение и частное степеней", "R01 R03"),
     _type("oge08_topic_powers", "power_of_power", "Степень степени", "R02"),
@@ -256,7 +266,7 @@ PRACTICE_TYPES = (
     _type(
         "oge14_topic_arithmetic_progression",
         "arith_term",
-        "Член арифметической прогрессии",
+        "Член арифметической прогрессии и постоянный прирост",
         "A01 A02 A05 A11",
     ),
     _type(
@@ -354,7 +364,7 @@ PRACTICE_TYPES = (
     _type(
         "oge17_topic_trapezoids",
         "trapezoid_diagonal",
-        "Диагональ равнобедренной трапеции",
+        "Угол трапеции по диагонали",
         "T01",
     ),
     _type("oge17_topic_trapezoids", "midline", "Средняя линия и основания", "T04 T05"),

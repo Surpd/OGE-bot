@@ -175,6 +175,49 @@ RATIONAL_CASES = [
 ]
 
 
+@pytest.mark.parametrize(
+    "case_id, score",
+    [
+        ("rational-20-concise", 2),
+        ("rational-20-arithmetic", 1),
+        ("rational-20-bare", 0),
+    ],
+)
+def test_grading_handler_displays_labeled_zero_one_two_controls(case_id, score):
+    """The learner-facing handler preserves the expected 0/1/2 partial-credit cases."""
+    case = next(row for row in RATIONAL_CASES if row["id"] == case_id)
+    _, bank = load_bank()
+    card = next(json.loads(raw) for task_id, _, raw, _ in bank if task_id == case["task_id"])
+    assessment = Assessment.model_validate(
+        {
+            **VALID,
+            "score": score,
+            "correct_steps": (
+                ["ОДЗ и знаки на интервалах учтены."]
+                if score == 2
+                else ["Верно выделены критические точки."]
+                if score == 1
+                else []
+            ),
+            "criterion_evidence": [
+                {
+                    "criterion": card["rubric"]["levels"][str(score)]["rule"],
+                    "student_evidence": case["case"],
+                }
+            ],
+            "errors": [] if score == 2 else [case["case"]],
+            "next_step": "Проверь допустимые преобразования" if score < 2 else "",
+        }
+    )
+
+    reply = grading_reply(assessment, card["rubric"]["kind"])
+
+    assert f"Оценка: {score} из 2 баллов (предварительная)" in reply
+    assert ("Что правильно" in reply) is (score > 0)
+    assert ("Где ошибка" in reply) is (score < 2)
+    assert ("Как исправить" in reply) is (score < 2)
+
+
 def test_rational_calibration_preserves_exact_card_rules():
     _, bank = load_bank()
     calibrated = 0

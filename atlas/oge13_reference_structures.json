@@ -252,7 +252,7 @@
       "answer_layout": "four_graphs",
       "research_state": "catalogue_conditions_verified",
       "production_enabled": false,
-      "public_practice_version": "0.4.0",
+      "public_practice_version": "0.4.1",
       "public_practice_scope": "number_or_topic",
       "parameter_contract": "Взаимно простые p от 1 до 12 и q от 1 до 9 дают точные границы ±p/q. Четыре сравнения, запись q²x² против p² или разность квадратов относительно нуля. Подписи оси сохраняют точность.",
       "distractor_types": "Открытые вместо закрытых границ, внешнее вместо внутреннего множества и наоборот.",

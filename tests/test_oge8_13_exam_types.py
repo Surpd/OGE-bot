@@ -5,10 +5,11 @@ from app.adaptive.practice import practice_catalog, practice_versions, select_fa
 from app.adaptive.skills import adaptive_skill_id
 from app.adaptive.taxonomy import topics_for_number, validate_current_catalog
 from app.bot.adaptive import _curriculum_scope, catalog
+from app.bot.adaptive import generate as generate_adaptive
 from app.config import get_settings
 from app.math.inequalities import (
     EXAM_BANK_VERSION,
-    EXAM_PRACTICE_VERSION,
+    EXAM_DIFFERENCE_HINT_VERSION,
     GENERATOR_VERSION,
     PRACTICE_GENERATOR_VERSION,
     generate,
@@ -49,7 +50,13 @@ def test_practice_types_agree_with_public_selectors_and_keep_legacy_versions(mon
         assert adaptive_skill_id("OGE13-Q06") == "oge13_q_factored"
         assert "OGE13-Q06" not in regular and "OGE13-Q05" not in regular
         assert practice_versions(ordinary)["OGE13-Q05"] == EXAM_BANK_VERSION
-        assert practice_versions(ordinary)["OGE13-Q06"] == EXAM_PRACTICE_VERSION
+        assert practice_versions(ordinary)["OGE13-Q06"] == EXAM_DIFFERENCE_HINT_VERSION
+        revised_q06 = generate_adaptive(
+            "OGE13-Q06", [], generator_version=EXAM_DIFFERENCE_HINT_VERSION
+        )
+        assert revised_q06 is not None
+        assert revised_q06["generator_version"] == EXAM_DIFFERENCE_HINT_VERSION
+        assert revised_q06["family_id"] == "OGE13-Q06"
         assert practice_versions(ordinary)[R08] == BINOMIAL_SQUARE_EXAM_VERSION
         old = authored_snapshot(R08, 12, BINOMIAL_SQUARE_PRACTICE_VERSION, [])
         assert old is not None

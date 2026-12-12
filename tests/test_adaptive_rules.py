@@ -1,6 +1,7 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+from app.adaptive.content_types import TYPES_BY_FAMILY
 from app.adaptive.engine import Evidence, Stage, State, apply, family_status
 from app.adaptive.planner import NumberPerformance, plan, plan_with_trace
 from app.adaptive.skills import audit_student_titles, title
@@ -136,3 +137,8 @@ def test_public_labels_explain_the_student_action_without_internal_shorthand():
     assert "арифметической прогрессии" in title("OGE14-A10").lower()
     assert "диагональ" in title("OGE17-E03").lower()
     assert "выбор верных утверждений" in title("OGE19-MIXED").lower()
+
+
+def test_types_name_the_action_in_constant_growth_and_trapezoid_problems():
+    assert "постоянный прирост" in TYPES_BY_FAMILY["OGE14-A11"].title
+    assert TYPES_BY_FAMILY["OGE17-T01"].title == "Угол трапеции по диагонали"
