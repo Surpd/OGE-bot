@@ -415,9 +415,17 @@ def _assert_regenerated(snapshot: dict[str, object], problem_id: str) -> None:
     if type(seed) is not int or snapshot.get("problem_id") != problem_id:
         raise ValueError("The original task lacks a trusted seed/problem identity")
     if family_id.startswith("OGE06-"):
+        from app.math.generator import ARITHMETIC_VARIATION_VERSION, MAX_CONSTRUCTION_ATTEMPTS
         from app.math.generator import generate as generate_task6
 
         expected = generate_task6(family_id, seed, version).to_snapshot()
+        # №6 persists the successful construction seed, not the initial draw.
+        # Earlier rejected candidates cannot be reproduced from that seed.
+        attempts = snapshot.get("generation_attempts")
+        limit = MAX_CONSTRUCTION_ATTEMPTS * (3 if version == ARITHMETIC_VARIATION_VERSION else 1)
+        if type(attempts) is not int or not 1 <= attempts <= limit:
+            raise ValueError("Invalid construction count in the original task")
+        expected["generation_attempts"] = attempts
     elif family_id.startswith("OGE07-N"):
         from app.math.oge07_graph import generate_graph_problem
 

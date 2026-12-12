@@ -1,6 +1,7 @@
 import { questions, type Question } from "../questions";
 import { bank, recommended, type AppState } from "../store";
 import type { Launch, NextScreen } from "./model";
+import { examGroupForTypes, examGroupLabel, type ExamFocus, type ExamProgress } from "./exam-progress";
 import { scoreMatch } from "./vendor/action-search";
 import catalog from "./practice-catalog.json";
 
@@ -68,9 +69,11 @@ export interface LivePractice {
     skills?: Record<string, PracticeEvidence>;
     types?: Record<string, { answered_tasks: number; correct: number }>;
     written?: Record<string, WrittenPracticeEvidence>;
+    exam?: ExamProgress;
   };
   recommendedNode?: string;
   personalAvailable?: boolean;
+  personalReason?: string;
   activeMode?: string;
   mistakeCount?: number;
   motion?: boolean;
@@ -169,10 +172,28 @@ export function nodeChildren(nodes: PracticeNode[], territory: (typeof territori
 export function practiceNodeForFamily(catalog: PracticeCatalog, familyId: string) {
   const matches = (node: CatalogNode) => node.available !== false &&
     (node.families.some((family) => family.id === familyId && family.available) ||
-      node.topics?.some(({ skills }) => skills.some(
+      node.topics?.some(({ skills, types }) => [...skills, ...types ?? []].some(
         (skill) => skill.id === familyId || skill.family_ids.includes(familyId),
       )));
   return catalog.stories.find(matches)?.id ?? catalog.numbers.find(matches)?.number.toString();
+}
+
+export function examFocusRequest(focus: Pick<ExamFocus, "number" | "focus">, node?: PracticeNode): PracticeRequest {
+  return {
+    mode: "custom", number: focus.number, family_ids: focus.focus,
+    ...(node && !node.number && { scenario_id: node.id }), count: 1,
+  };
+}
+
+export function progressHash(node?: string | number, view?: "journal" | "exams" | "written") {
+  const params = new URLSearchParams();
+  if (node) params.set("node", String(node));
+  if (view) params.set("view", view);
+  return "#progress" + (params.size ? "?" + params.toString() : "");
+}
+
+export function resultHash(id: string) {
+  return "#result?session=" + encodeURIComponent(id);
 }
 
 export function practiceHash(node?: string, view?: "training") {
@@ -276,6 +297,11 @@ export function masteryIds(node: PracticeNode, topicId?: string): string[] {
     : node.families.filter(({ available }) => available).map(({ id }) => id);
 }
 
+export function examProgressForNode(node: PracticeNode, exam?: ExamProgress) {
+  if (!exam) return undefined;
+  return node.number ? exam.numbers[node.id] : examGroupForTypes(exam, node.families.map(({ id }) => id));
+}
+
 export function summarizeNode(
   node: PracticeNode,
   progress: LivePractice["progress"],
@@ -289,6 +315,12 @@ export function summarizeNode(
       status: (written?.issued || total) ? "in-progress" : "unstarted",
       label: total ? `${written?.first_full ?? 0}/${total} на 2 балла` : "Письменное решение",
     };
+  }
+  if (progress.exam) {
+    const exam = examProgressForNode(node, progress.exam);
+    if (!exam) return { status: "unstarted", label: "Нет данных" };
+    const status = { confirmed: "mastered", unchecked: "unstarted", practice: "in-progress", check: "attention", gap: "attention" }[exam.stage];
+    return { status, label: examGroupLabel(exam), completed: exam.confirmed, total: exam.total };
   }
   const { confirmed: completed, total, started } = masterySummary(progress, masteryIds(node));
   return {

@@ -8,12 +8,13 @@ import { companionEntry } from "./api";
 import { Sheet } from "./controls";
 import type { Launch, NextScreen } from "./model";
 import {
-  evidenceFor, findNodes, launchPersonalPractice, masteryIds, masterySummary,
+  evidenceFor, examProgressForNode, findNodes, launchPersonalPractice, masteryIds, masterySummary,
   nodeChildren, practiceContext, practiceHash, typeResultLabel,
   practiceNodes, previewCards, previewMistakes, previewMixed, projectPreview,
   storyIcons, summarizeNode, territories,
   type LivePractice, type PracticeFamily, type PracticeNode, type PracticeRequest,
 } from "./practice-model";
+import { examDiagnostic, examMissingNote, examStageLabel, examTypeCount, examTypeEvidence, examTypeGoal, examTypeLabel, examTypeNext, type ExamGroup } from "./exam-progress";
 import "./practice.css";
 import "./training-picker.css";
 
@@ -141,15 +142,17 @@ function MapTerritory({
               : summarizeNode(node, progress);
             const story = storyIcons[id as keyof typeof storyIcons];
             const recommendation = id === recommend;
+            const examGroup = stats.status === "unavailable" ? undefined : examProgressForNode(node, progress.exam);
             return <li key={id} id={`practice-node-${id}`} style={style} className={x >= 50 ? "pp-left" : ""}>
               <button type="button" className={`pp-node pp-${stats.status}`} onClick={() => open(id)}>
                 <span className="pp-pin">{node.number ?? (story ? <img src={`./club/practice/${story}.webp`} alt="" /> : <ProductIcon name="practice" size={32} />)}</span>
                 <span className="pp-node-copy">
                   <strong>{node.title}</strong>
-                  {stats.total ? <span className="pp-mastery" role="img" aria-label={stats.label}>
+                  {examGroup && <small>{examStageLabel[examGroup.stage]}</small>}
+                  {stats.total ? <span className="pp-mastery" role="img" aria-label={examGroup ? examTypeCount(examGroup.confirmed, examGroup.total) : stats.label}>
                     <span className="pp-mastery-meter" aria-hidden="true"><i style={{ width: `${100 * stats.completed / stats.total}%` }} /></span>
                     <span className="pp-mastery-count" aria-hidden="true">{stats.completed}/{stats.total}</span>
-                  </span> : <small>{stats.label}</small>}
+                  </span> : !examGroup && <small>{stats.label}</small>}
                 </span>
               </button>
               {recommendation && <div id="practice-personal" className="pp-personal-branch">
@@ -183,39 +186,42 @@ function detailLabel(family: PracticeFamily, node: PracticeNode | undefined, liv
       .filter(Boolean).join(" · ") || "Нет оценённых работ";
   }
   if (unavailable) return unavailable;
+  if (progress.exam) return examDiagnostic(family.id) ? "Смешанная проверка" : examTypeLabel(progress.exam.types[family.id]);
   if (family.mathType) return typeResultLabel(progress, family.id);
   const status = evidence ? evidenceLabels[evidence.stage] ?? "В работе" : "Нет данных";
   return evidence?.practice ? `${status} · ${evidence.practice}/${evidence.target} подряд` : status;
 }
 
-function TopicChoice({ title, skills, progress, selected, written, onSelect }: {
+function TopicChoice({ title, skills, progress, selected, written, exam, onSelect }: {
   title: string;
   skills: string[];
   progress: LivePractice["progress"];
   selected: boolean;
   written?: string;
+  exam?: ExamGroup;
   onSelect: () => void;
 }) {
   const writtenProgress = written ? progress.written?.[written] : undefined;
   const mastery = masterySummary(progress, skills);
-  const total = written ? writtenProgress?.first_graded ?? 0 : mastery.total;
-  const completed = written ? writtenProgress?.first_full ?? 0 : mastery.confirmed;
+  const total = exam?.total ?? (written ? writtenProgress?.first_graded ?? 0 : mastery.total);
+  const completed = exam?.confirmed ?? (written ? writtenProgress?.first_full ?? 0 : mastery.confirmed);
+  const examUnavailable = progress.exam && !exam && !written;
   return <button className="pp-topic-choice" type="button" aria-pressed={selected} onClick={onSelect}>
     <span className="pp-topic-mark" aria-hidden="true"><Check size={15} /></span>
-    <strong>{title}</strong>
-    <span className="pp-topic-progress" role="img" aria-label={written
+    <span className="pp-topic-name"><strong>{title}</strong>{exam && <small>{examStageLabel[exam.stage]}</small>}</span>
+    {examUnavailable ? <small>Нет данных</small> : <span className="pp-topic-progress" role="img" aria-label={exam ? examTypeCount(completed, total) : written
       ? `${completed} из ${total} первых работ на 2 балла`
       : `Закреплено ${completed} из ${total} навыков`}>
       <span className="pp-topic-meter"><i style={{ width: total ? `${100 * completed / total}%` : 0 }} /></span>
       <span aria-hidden="true">{completed}/{total}</span>
-    </span>
+    </span>}
   </button>;
 }
 
 function TrainingMenu({ choices }: {
   choices: {
     personal: () => void; mistakes: () => void; mixed: () => void; custom: () => void; exam: () => void;
-    personalAvailable: boolean; resumePersonal: boolean; resumeExam: boolean;
+    personalAvailable: boolean; personalReason?: string; resumePersonal: boolean; resumeExam: boolean;
     live: boolean; mistakeCount?: number; selectedCount: number; busy: boolean;
   };
 }) {
@@ -224,7 +230,7 @@ function TrainingMenu({ choices }: {
       <ProductIcon name="personal" size={42} />
       <div>
         <h2>Персональная тренировка</h2>
-        <p>Задания по твоим результатам</p>
+        <p>{choices.personalReason ?? "Задания по твоим результатам"}</p>
         <button type="button" className="pp-main-action" onClick={choices.personal} disabled={!choices.personalAvailable || choices.busy}>
           {choices.resumePersonal ? "Продолжить" : "Начать"} <ArrowRight size={19} />
         </button>
@@ -267,7 +273,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   const pickerScroll = useRef<HTMLDivElement>(null);
   const { view, selected } = context;
   const nodes = useMemo(() => practiceNodes(live, true), [live]);
-  const progress = useMemo(() => live?.progress ?? projectPreview(state), [live, state]);
+  const progress = useMemo<LivePractice["progress"]>(() => live?.progress ?? projectPreview(state), [live, state]);
   const personalAvailable = live?.personalAvailable !== false;
   const motionEnabled = live?.motion ?? state.prefs.motion;
   const recommendedCard = live ? undefined : bank.get(recommended(state, 1)[0]);
@@ -443,14 +449,14 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
           <span>{entry.number ? "№" + entry.number : "№1–5"}</span><strong>{entry.title}</strong><ChevronRight size={18}/>
         </button>) : <p role="status">Таких тем нет. Попробуй другой запрос.</p>}
       </section> : <>
-        <p className="pp-map-legend"><span>Закреплено навыков</span><span className="pp-legend-branch">Персональная</span></p>
+        <p className="pp-map-legend"><span>{progress.exam ? "Закреплено типов" : "Закреплено навыков"}</span><span className="pp-legend-branch">Персональная</span></p>
         <div className="pp-map">
           {territories.map((territory) => <MapTerritory key={territory.id} territory={territory} nodes={nodeChildren(nodes, territory)} progress={progress} open={(id) => changeContext({ view, selected: id })} recommend={recommendedNode} personal={personal} resumePersonal={resumePersonal} busy={busy} live={!!live} />)}
         </div>
         <p className="pp-map-end"><CircleCheck size={19}/> Все номера ОГЭ</p>
       </>}
     </> : <TrainingMenu choices={{
-      personal, personalAvailable, resumePersonal, mistakeCount, busy, live: !!live,
+      personal, personalAvailable, personalReason: live?.personalReason, resumePersonal, mistakeCount, busy, live: !!live,
       resumeExam: (live ? live.activeMode : state.active?.mode) === "exam",
       selectedCount: customSelectedCount,
       mixed: () => setMixOpen(true),
@@ -498,6 +504,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
           {!custom && !compositionOpen && !!shownFamilies.length && <div className="pp-topic-list" role="group" aria-label="Учебные темы">
             <TopicChoice title={node?.number ? "Весь номер" : "Весь сюжет"}
               skills={detail ? masteryIds(detail) : []} progress={progress} selected={draft.selected === null}
+              exam={node && examProgressForNode(node, progress.exam)}
               written={node && (node.number ?? 0) >= 20 ? node.id : undefined}
               onSelect={() => changeDraft({ ...draft, selected: null })} />
             {topicGroups.map(({ id, title, families }) => {
@@ -507,6 +514,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
                 members.every(({ id: memberId }) => checkedSet.has(memberId));
               return <TopicChoice key={id} title={title} skills={detail?.topics
                   ? masteryIds(detail, id) : members.map(({ id }) => id)} progress={progress} selected={selectedTopic}
+                exam={progress.exam?.topics[id]}
                 onSelect={() => changeDraft({ ...draft, selected: members.map(({ id: memberId }) => memberId) })} />;
             })}
           </div>}
@@ -542,6 +550,11 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
                 {title && <h3>{title}</h3>}
                 {families.map((family) => {
                   const enabled = launchable(family, !!live);
+                  const examType = enabled ? progress.exam?.types[family.id] : undefined;
+                  const started = examType && examType.stage !== "unchecked";
+                  const firstChoice = examType && !started && checked.length === 1 && checkedSet.has(family.id);
+                  const next = started && examTypeNext(examType);
+                  const missing = started && examMissingNote(examType);
                   const limitReached = custom && checked.length >= 50 && !checkedSet.has(family.id);
                   return <label key={family.id} className="pp-family">
                     <input type="checkbox" disabled={!enabled || limitReached} checked={checkedSet.has(family.id)} onChange={(event) => {
@@ -553,6 +566,11 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
                     <span className="pp-family-mark" aria-hidden="true"><Check size={14} /></span>
                     <span><strong>{family.number && !detail.number ? `№${family.number} · ` : ""}{family.title}</strong>
                       <small>{detailLabel(family, detail, !!live, progress)}</small>
+                      {started && examType.stage !== "confirmed" && <small>{examTypeEvidence(examType)}</small>}
+                      {next && <small>{next}</small>}
+                      {missing && <small>{missing}</small>}
+                      {firstChoice && <small>{examTypeGoal(examType)}</small>}
+                      {firstChoice && examType.missing.length > 0 && <small>Проверь разные действия: {examType.missing.join(", ")}.</small>}
                     </span>
                   </label>;
                 })}

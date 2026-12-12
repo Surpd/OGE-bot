@@ -20,7 +20,8 @@ import {
   uuid,
   type Bootstrap,
 } from "./api";
-import { practiceNodeForFamily, type PracticeRequest } from "./practice-model";
+import { examFocusRequest, practiceNodeForFamily, progressHash, resultHash, type PracticeRequest } from "./practice-model";
+import { examHomeGoal, examTotals, examTypeCount } from "./exam-progress";
 import type { ServerSolveAction, ServerSolveSession } from "./server-solve";
 import type { AppState } from "../store";
 import { ClubNav, goScreen, leaveSolver, useNavigation } from "./navigation";
@@ -114,11 +115,23 @@ function Metric({
     </div>
   );
 }
+function requestedResultId() {
+  if (!location.hash.startsWith("#result?")) return null;
+  const id = new URLSearchParams(location.hash.split("?")[1]).get("session");
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+}
+
 export default function LiveApp() {
   const screen = useNavigation(),
     device = useDevice();
   const [data, setData] = useState<Bootstrap | null>(null),
     [session, setSession] = useState<ServerSolveSession | null>(null);
+  const [resultId, setResultId] = useState(requestedResultId);
+  const [archived, setArchived] = useState<ServerSolveSession | null>(null);
+  const [resultError, setResultError] = useState<string>();
+  const [resultRetry, setResultRetry] = useState(0);
+  // A finished session can arrive before its updated progress projection.
+  const [awaitingProgressFor, setAwaitingProgressFor] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ reason: unknown } | null>(null),
     [busy, setBusy] = useState(false),
     [compose, setCompose] = useState(false),
@@ -151,22 +164,11 @@ export default function LiveApp() {
   };
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const version = actionVersion.current;
-    const resultId = location.hash.startsWith("#result?")
-      ? new URLSearchParams(location.hash.split("?")[1]).get("session")
-      : null;
-    const finished =
-      resultId && /^[0-9a-f-]{36}$/i.test(resultId)
-        ? await api<ServerSolveSession>(
-            "/sessions/" + resultId,
-            "GET",
-            undefined,
-            signal,
-          )
-        : null;
     const next = await bootstrap(signal);
     if (signal?.aborted) return;
     if (version !== actionVersion.current) return;
     setData(next);
+    setAwaitingProgressFor(null);
     if (hybrid.enabled && next.personal_plan?.length) {
       const signature = JSON.stringify(next.personal_plan.map((item) => item.family_id));
       setRecommendationChanged(lastRecommendation.current !== undefined && lastRecommendation.current !== signature);
@@ -174,23 +176,50 @@ export default function LiveApp() {
     }
     setSession(
       (previous) =>
-        finished ??
         next.active_session ??
         (previous?.status === "completed" ? previous : null),
     );
     setFailure(null);
   }, []);
-  const gamePending = session?.result?.game_pending;
-  const pendingResultId = gamePending ? session?.id : undefined;
   useEffect(() => {
-    if (screen !== "result" || !pendingResultId) return;
+    const update = () => setResultId(requestedResultId());
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
+  const finished = resultId
+    ? archived?.id === resultId ? archived : session?.id === resultId && session.status !== "active" ? session : null
+    : session?.status !== "active" ? session : null;
+  const displayedSession = screen === "result" ? finished : session;
+  const pendingResult = !!finished?.result?.game_pending;
+  useEffect(() => {
+    if (!resultId) return;
+    const ctrl = new AbortController();
+    setResultError(undefined);
+    void api<ServerSolveSession>("/sessions/" + resultId, "GET", undefined, ctrl.signal)
+      .then((saved) => {
+        if (ctrl.signal.aborted) return;
+        if (saved.status === "active") {
+          setResultError(resultId);
+          return;
+        }
+        setArchived(saved);
+      }, () => {
+        if (!ctrl.signal.aborted) setResultError(resultId);
+      });
+    return () => ctrl.abort();
+  }, [resultId, resultRetry]);
+  useEffect(() => {
+    if (screen !== "result" || !resultId || !pendingResult) return;
     const ctrl = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const update = async () => {
       try {
         if (!document.hidden && !locked.current) {
-          const current = await api<ServerSolveSession>("/sessions/" + pendingResultId, "GET", undefined, ctrl.signal);
-          if (!current.result?.game_pending && !ctrl.signal.aborted) await refresh(ctrl.signal);
+          const saved = await api<ServerSolveSession>("/sessions/" + resultId, "GET", undefined, ctrl.signal);
+          if (!saved.result?.game_pending && !ctrl.signal.aborted) {
+            setArchived(saved);
+            await refresh(ctrl.signal);
+          }
         }
       } catch {
         // The next check can recover without replacing the saved learning result.
@@ -200,7 +229,7 @@ export default function LiveApp() {
     };
     timer = setTimeout(() => void update(), 5000);
     return () => { ctrl.abort(); clearTimeout(timer); };
-  }, [screen, pendingResultId, refresh]);
+  }, [screen, resultId, pendingResult, refresh]);
   useEffect(() => {
     const ctrl = new AbortController();
     const update = () => {
@@ -316,10 +345,12 @@ export default function LiveApp() {
             });
       actionVersion.current++;
       ids.current.delete(key);
+      if (next.status !== "active") setAwaitingProgressFor(next.id);
       setSession(next);
       setFailure(null);
       if (next.status !== "active") {
-        location.hash = "result?session=" + encodeURIComponent(next.id);
+        setResultId(next.id);
+        location.hash = resultHash(next.id);
         await refresh();
       }
     } catch (e) {
@@ -335,9 +366,14 @@ export default function LiveApp() {
   }
   const game = data?.arena,
     progress = data?.progress;
+  const exam = progress?.exam;
+  const examSummary = exam && examTotals(exam);
   const jump = goScreen,
     dailyGoal = game?.daily_goal;
   const active = session?.status === "active";
+  const personalPlan = data?.personal_plan?.[0];
+  const homeGoal = exam && examHomeGoal(exam, active ? session.item?.number : progress?.history[0]?.number, active ? undefined : personalPlan?.number);
+  const personalReason = exam && !active ? personalPlan?.reason : undefined;
   const personal = () =>
     active
       ? jump("solve")
@@ -350,12 +386,16 @@ export default function LiveApp() {
     mistakeCount: data.progress.errors_total,
     motion: data.preferences.motion,
     personalAvailable: true,
+    personalReason,
     recommendedNode:
       (data.personal_plan?.[0] && practiceNodeForFamily(data.catalog, data.personal_plan[0].family_id)) ??
-      Object.entries(data.progress.skills ?? data.progress.families)
+      (exam ? Object.entries(exam.types)
+        .filter(([, state]) => state.stage === "gap" || state.stage === "check" || state.review_due)
+        .map(([id]) => practiceNodeForFamily(data.catalog, id))
+        .find(Boolean) : Object.entries(data.progress.skills ?? data.progress.families)
         .filter(([, v]) => ["gap", "reopened", "practice"].includes(v.stage))
         .map(([id]) => practiceNodeForFamily(data.catalog, id))
-        .find(Boolean),
+        .find(Boolean)),
   };
   const arenaScreen = (
     ["league", "season", "daily", "challenges"] as NextScreen[]
@@ -364,7 +404,7 @@ export default function LiveApp() {
     .filter((a) => !a.earned && a.target > 0)
     .sort((a, b) => b.current / b.target - a.current / a.target)[0];
   const reveal = data?.awards.find((award) => award.id === revealId);
-  const resultAwards = (session?.result?.award_ids ?? []).flatMap((id) => {
+  const resultAwards = (displayedSession?.result?.award_ids ?? []).flatMap((id) => {
     const award = data?.awards.find((candidate) => candidate.id === id);
     return award && !award.seen_at ? [award] : [];
   });
@@ -480,7 +520,7 @@ export default function LiveApp() {
                         <p className="nx-practice-plan">
                           {active
                             ? session.position + " из " + session.count
-                            : "Подборка по результатам ОГЭ"}
+                            : personalReason ?? "Подборка по твоим ответам"}
                         </p>
                       </div>
                       <div className="nx-practice-actions">
@@ -497,8 +537,12 @@ export default function LiveApp() {
                       </div>
                     </section>
                     <section className="club-goal">
-                      <Metric label="Цель дня" {...dailyGoal} />
-                      <a href="#progress">Мой прогресс →</a>
+                      <Metric label={exam ? "Цель дня · задания с ответом" : "Цель дня"} {...dailyGoal} />
+                      <a href={progressHash(homeGoal?.number)}>{homeGoal
+                        ? homeGoal.stage === "unchecked" && !progress.total?.answered_tasks
+                          ? `Начнём с №${homeGoal.number}`
+                          : `№${homeGoal.number} · закреплено ${examTypeCount(homeGoal.confirmed, homeGoal.total)}`
+                        : "Мой прогресс"} <ChevronRight size={16} aria-hidden="true" /></a>
                     </section>
                     <section className="nx-agenda">
                       <h2>Сегодня в клубе</h2>
@@ -561,14 +605,18 @@ export default function LiveApp() {
                 />
               )}
               {(screen === "solve" || screen === "result") &&
-                (session ? (
+                (displayedSession ? (
                   <ServerSolve
-                    session={session}
+                    session={displayedSession}
                     onAction={action}
                     backHandler={solverBack}
                     loadMaterial={loadMaterial}
                     refresh={refresh}
-                    exit={() => session.status === "active" ? leaveSolver("practice") : goScreen(session.mode === "exam" ? "exam" : "practice")}
+                    examProgress={exam}
+                    examProgressCurrent={awaitingProgressFor !== displayedSession.id}
+                    onNextFocus={(focus) => void start(examFocusRequest(focus))}
+                    busy={busy}
+                    exit={() => displayedSession.status === "active" ? leaveSolver("practice") : goScreen(displayedSession.mode === "exam" ? "exam" : "practice")}
                     awardActions={resultAwards.map((award) => (
                       <button key={award.id} className="nx-award-alert ln-result-award" type="button" onClick={() => setRevealId(award.id)}>
                         <span>Открыта награда<strong>{describeAward(award, data.awards).resultTitle}</strong></span>
@@ -576,6 +624,10 @@ export default function LiveApp() {
                       </button>
                     ))}
                   />
+                ) : screen === "result" && resultId ? (
+                  resultError === resultId
+                    ? <TrainingStatus kind="error" title="Не удалось открыть итог" onRetry={() => setResultRetry((retry) => retry + 1)} />
+                    : <TrainingStatus title="Открываем итог…" />
                 ) : (
                   <>
                     <h1>Практика</h1>
@@ -627,7 +679,7 @@ export default function LiveApp() {
                   <span>{unseenAwards.length} <ChevronRight size={16} aria-hidden="true" /></span>
                 </button>}
                 <Shelf awards={data.awards} ids={data.preferences.favorites} />
-                <StudyShortcuts />
+                <StudyShortcuts exam={examSummary} />
               </section>}
               {screen === "settings" && (
                 <section className="sport-settings">
@@ -717,6 +769,8 @@ export default function LiveApp() {
               {screen === "progress" && (
                 <LiveProgress
                   data={data}
+                  launch={(request) => void start(request)}
+                  busy={busy}
                   replay={(id) =>
                     void start({ mode: "mistakes", record_id: id })
                   }

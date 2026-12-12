@@ -41,6 +41,7 @@ class VisualBreakdown:
     assisted: int  # All remaining verified answers, including repeats or unknown assistance.
     unsolved: int
     skipped: int
+    independent_label: str = "Самостоятельно"
 
     @property
     def total(self) -> int:
@@ -91,6 +92,8 @@ class VisualTile:
     answered: int
     rate: str
     enough: bool
+    status: str = ""
+    stage: str = ""
 
 
 @dataclass(frozen=True)

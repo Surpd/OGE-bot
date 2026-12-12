@@ -1,3 +1,4 @@
+import { progressHash } from "./practice-model";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { animate as tween, motion as Motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import type { AwardProgress } from "../rewards";
@@ -17,6 +18,7 @@ type PlanEntry = {
   number: number;
   title: string;
   topic?: string;
+  reason?: string;
   position: number;
   status: "current" | "done" | "upcoming";
 };
@@ -25,6 +27,8 @@ type Training = {
   count?: number;
   position?: number;
   title?: string;
+  number?: number;
+  reason?: string;
   plan: PlanEntry[];
   partialPlan?: boolean;
   busy?: boolean;
@@ -33,6 +37,8 @@ type Study = {
   confirmed: number;
   total?: number;
   hasHistory: boolean;
+  examNumbers?: boolean;
+  goal?: { number: number; confirmed: number; total: number; next?: string; first: boolean };
   change?: { value: number; label: string };
   exam?: { score: number; max?: number };
 };
@@ -138,10 +144,11 @@ export function TrainingTile({ training, onStart, onComposition, motion }: {
       <div className="hybrid-training-copy">
         <h2>{training.title ?? (resume ? "Начатая тренировка" : "Персональная тренировка")}</h2>
         <p>{unavailable ? "Подборка недоступна" : resume && training.position && training.count
-          ? `Задание ${training.position} из ${training.count}`
+          ? `${training.number ? `№${training.number} · ` : ""}Задание ${training.position} из ${training.count}`
           : training.state === "complete" ? training.count ? `Ещё ${itemCount(training.count)}` : "Тренировка завершена"
           : training.state === "updated" && training.count ? `Новая подборка · ${itemCount(training.count)}`
           : training.count ? itemCount(training.count) : "Подборка готова"}</p>
+        {training.reason && !resume && !unavailable && <p>{training.reason}</p>}
       </div>
       <Motion.img key={trainingPose[training.state]} className="hybrid-bop"
         src={`./club/poses/${trainingPose[training.state]}.webp`} alt="" draggable={false} width="220" height="220" fetchPriority="high"
@@ -165,23 +172,26 @@ export function TrainingTile({ training, onStart, onComposition, motion }: {
   );
 }
 
-export function GoalTile({ goal, motion, onEdit }: { goal?: Meter; motion?: boolean; onEdit?: () => void }) {
+export function GoalTile({ goal, motion, onEdit, showUnit }: {
+  goal?: Meter; motion?: boolean; onEdit?: () => void; showUnit?: boolean;
+}) {
   const animate = useAnimate(motion);
   const value = goal?.progress ?? 0;
   const state = !goal?.target ? "unavailable" : value === 0 ? "empty"
     : value > goal.target ? "exceeded" : value === goal.target ? "complete" : "partial";
+  const label = goal && value >= goal.target ? "Цель дня выполнена" : "Цель дня";
   return (
     <section className="hybrid-goal" data-state={state}>
       <h2>{onEdit ? <button className="hybrid-goal-edit" type="button" aria-haspopup="dialog" onClick={onEdit}>
-        {goal && value >= goal.target ? "Цель дня выполнена" : "Цель дня"}
-      </button> : "Цель дня"}</h2>
+        {label}
+      </button> : label}{showUnit && <small className="hybrid-goal-unit"> · задания с ответом</small>}</h2>
       {goal && goal.target > 0 ? (
         <>
           <div className="hybrid-goal-value" aria-hidden="true">
             <Ratio value={Math.min(value, goal.target)} max={goal.target} />
             {(state === "complete" || state === "exceeded") && <Check size={18} />}
           </div>
-          <Bar meter={goal} label="Цель дня" animate={animate} segmented={goal.target <= 15} />
+          <Bar meter={goal} label={showUnit ? "Цель дня · задания с ответом" : "Цель дня"} animate={animate} segmented={goal.target <= 15} />
           {value > goal.target && <small className="hybrid-goal-total">С ответом за день — {itemCount(value)}</small>}
         </>
       ) : <span className="hybrid-label">Нет данных</span>}
@@ -191,20 +201,25 @@ export function GoalTile({ goal, motion, onEdit }: { goal?: Meter; motion?: bool
 
 export function ProgressTile({ progress, onOpen, motion }: { progress?: Study; motion?: boolean } & ActionProps) {
   const animate = useAnimate(motion);
+  const study = progress?.goal ?? progress;
   return (
     <button type="button" className="hybrid-progress" onClick={onOpen}
       data-state={!progress ? "unavailable" : progress.hasHistory ? "active" : "empty"}>
       <span className="hybrid-tile-art" aria-hidden="true"><ProductIcon name="practice" size={64} /></span>
       <span className="hybrid-progress-copy">
         <b>Учебный прогресс <ArrowRight size={17} /></b>
-        {progress && (progress.hasHistory || progress.total !== undefined) ? (
+        {progress?.goal?.first ? (
+          <span className="hybrid-label">Начнём с №{progress.goal.number}</span>
+        ) : study && (progress?.hasHistory || study.total !== undefined) ? (
           <>
-            <StudyCount value={progress.confirmed} max={progress.total} animate={animate}
-              from={progress.confirmed - (progress.change?.value ?? 0)} />
-            <span className="hybrid-label">Навыков закреплено</span>
-            {!!progress.total && (
+            <StudyCount value={study.confirmed} max={study.total} animate={animate}
+              from={study.confirmed - (progress?.change?.value ?? 0)} />
+            <span className="hybrid-label">{progress?.goal ? `№${progress.goal.number} · типов закреплено`
+              : progress?.examNumbers ? "Номеров ОГЭ закреплено" : "Навыков закреплено"}</span>
+            {progress?.goal?.next && <span className="hybrid-label hybrid-focus-copy">{progress.goal.next}</span>}
+            {!!study.total && (
               <span className="hybrid-progress-track" aria-hidden="true"
-                style={{ "--fill": `${100 * Math.min(progress.total, progress.confirmed) / progress.total}%` } as CSSProperties}>
+                style={{ "--fill": `${100 * Math.min(study.total, study.confirmed) / study.total}%` } as CSSProperties}>
                 <span />
               </span>
             )}
@@ -316,7 +331,7 @@ export function TrainingComposition({ training, open, onOpenChange, onStart }: {
             {training.plan.map((item) => (
               <li key={item.id} value={item.position} data-status={item.status} aria-current={item.status === "current" ? "step" : undefined}>
                 <span>№{item.number}</span>
-                <div><b>{item.title}</b>{item.topic && <small>{item.topic}</small>}</div>
+                <div><b>{item.title}</b>{(item.reason || item.topic) && <small>{item.reason || item.topic}</small>}</div>
                 {item.status === "done" ? <span aria-label="Выполнено"><Check size={18} /></span>
                   : item.status === "current" && <small>Сейчас</small>}
               </li>
@@ -351,7 +366,7 @@ export default function HybridHome({ data, go, onPersonal, onGoal, motion = true
           <TrainingTile training={data.training} onStart={start} onComposition={() => setComposition(true)} motion={motion} />
         </div>
       </div>
-      <GoalTile goal={data.goal} motion={motion} onEdit={onGoal ? () => setEditingGoal(true) : undefined} />
+      <GoalTile goal={data.goal} showUnit={data.progress?.examNumbers} motion={motion} onEdit={onGoal ? () => setEditingGoal(true) : undefined} />
       {onGoal && <Sheet title="Цель дня" open={editingGoal} onOpenChange={setEditingGoal}>
         <p>Засчитываются задания, на которые ты ответил в боте или приложении. Несколько попыток в одном задании считаются один раз.</p>
         <div className="nx-goal-choices">
@@ -363,7 +378,10 @@ export default function HybridHome({ data, go, onPersonal, onGoal, motion = true
             }}>{itemCount(n)}</button>)}
         </div>
       </Sheet>}
-      <ProgressTile progress={data.progress} onOpen={() => go("progress")} motion={motion} />
+      <ProgressTile progress={data.progress} onOpen={() => {
+        if (data.progress?.goal) location.hash = progressHash(data.progress.goal.number);
+        else go("progress");
+      }} motion={motion} />
       <section className="hybrid-events" aria-label="События">
         <h2>События</h2>
         <div className="hybrid-row-events">

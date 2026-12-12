@@ -12,11 +12,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.adaptive.content_types import TYPES_BY_FAMILY, TYPES_BY_ID
 from app.adaptive.engine import Stage, family_status
+from app.adaptive.exam_progress import load_progress, type_title
 from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import adaptive_skill_id, title
 from app.adaptive.taxonomy import load_taxonomy
 from app.bot.adaptive import catalog
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.mini_app_awards import TERRITORIES, achievement_progress, mark_seen
 from app.mini_app_economy import arena, periods, try_sync_game
 from app.mini_app_league import join, league_lock, withdraw
@@ -41,6 +42,7 @@ from app.mini_app_sessions import (
     owner_id,
     personal_plan,
     present,
+    project,
     read_item,
     receipt,
     remember,
@@ -238,6 +240,38 @@ async def journal_snapshot(
     return source.number, snapshot, context, photos
 
 
+async def _journal_exam(
+    repo: PostgresRepository, learner: int, record_id: str,
+) -> dict[str, Any]:
+    source, problem, position = parse_record_ref(record_id)
+    task = f"{problem}:{position}" if position else str(problem)
+    extra: dict[str, Any] = {}
+    async with repo._pool.acquire() as conn, conn.transaction():
+        owner = await owner_id(conn, learner)
+        if source == "ordinary":
+            saved = await conn.fetchrow(
+                """SELECT s.id,s.state->'result'->'exam_outcomes' AS outcomes
+                   FROM issued_problems p JOIN sessions s ON p.session_id=s.id
+                   WHERE p.user_id=$1 AND s.user_id=$1 AND p.id=$2 AND s.mode='mini_app'
+                   AND s.finished_at IS NOT NULL AND s.state ? 'result'""",
+                owner, problem,
+            )
+            if saved:
+                extra["session_id"] = saved["id"]
+                if saved["outcomes"]:
+                    for item in json.loads(saved["outcomes"]):
+                        if item.get("task") == task:
+                            return {**extra, "exam_outcome": item, "family_name": item["title"]}
+        await project(conn, owner)
+        exam = await load_progress(
+            conn, owner, practice_catalog(catalog()),
+            await conn.fetchval("SELECT clock_timestamp()"),
+        )
+        if details := exam.outcomes({task}):
+            extra.update(exam_outcome=details[0], family_name=details[0]["title"])
+    return extra
+
+
 def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
     routes = APIRouter(prefix=prefix)
 
@@ -292,10 +326,16 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
                 if (skill_id := adaptive_skill_id(f)) in progress
             }
             awards = await achievement_progress(conn, owner, game, now)
-            plan = personal_plan(learner, owner, records, insights, now)
+            exam = None
+            if get_settings().oge_exam_progress_enabled:
+                exam = await load_progress(conn, owner, families, now)
+                plan = exam.plan(families, 5, f"{owner}:{periods(now)[0]}")
+            else:
+                plan = personal_plan(learner, owner, records, insights, now)
             return {
                 "catalog": public_catalog(subtypes),
                 "progress": {"families": legacy_progress, "skills": progress,
+                             **({"exam": exam.public()} if exam else {}),
                              "numbers": insights["numbers"], "types": type_progress,
                              "total": insights["total"], "written": written,
                              "history": recent["history"], "errors": errors["errors"],
@@ -308,10 +348,14 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
                 "preferences": public_preferences(prefs),
                 "personal_plan": [
                     {"family_id": part.family, "number": part.number,
-                     "title": title(adaptive_skill_id(part.family)), "reason": part.reason}
+                     "title": (type_title(part.family) if exam
+                               else title(adaptive_skill_id(part.family))),
+                     "reason": part.reason}
                     for part in plan.reasons
                 ],
-                "active_session": await present(conn, active, prefix=prefix) if active else None,
+                "active_session": (
+                    await present(conn, active, prefix=prefix, exam=exam) if active else None
+                ),
                 "capabilities": {"written": bool(subtypes), "exam_max": 19},
             }
 
@@ -419,6 +463,8 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
             "solution": [math_text(step, snapshot) for step in solution if isinstance(step, str)]
             if can_review else [],
             "drawing_unavailable": detail["drawing_unavailable"] and not photos,
+            **(await _journal_exam(repo, learner, record_id)
+               if get_settings().oge_exam_progress_enabled and not locked else {}),
         }
 
     @routes.get("/journal/{record_id}/materials/{index}")
@@ -436,7 +482,7 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
     @routes.get("/sessions/{session_id}")
     async def get_session(request: Request, session_id: UUID) -> dict[str, Any]:
         repo, learner = repo_learner(request)
-        async with repo._pool.acquire() as conn:
+        async with repo._pool.acquire() as conn, conn.transaction():
             owner = await owner_id(conn, learner)
             row = await require_session(conn, owner, session_id)
             return await present(conn, row, prefix=prefix)

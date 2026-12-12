@@ -3,7 +3,9 @@ import type { FormEvent, ReactNode, RefObject } from "react";
 import { Tabs } from "@base-ui/react/tabs";
 import { MathText } from "../MathText";
 import { MatchingAnswer, NumberAnswer, answerReady } from "./answer-input";
-import { BopBeat } from "./BopBeat";
+import { BopBeat, type BopEvent } from "./BopBeat";
+import { examMissingNote, examOutcomeLabel, examTypeEvidence, examTypeLabel, examTypeNext, type ExamChange, type ExamFocus, type ExamOutcome, type ExamProgress, type ExamType } from "./exam-progress";
+import { progressHash } from "./practice-model";
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Lightbulb, SkipForward } from "./icons";
 import { MaterialImage } from "./material-viewer";
 import type { MaterialLoader } from "./material-viewer";
@@ -34,6 +36,8 @@ export type ServerSolveItem = {
   answer_options?: { value: string; text?: string; image?: string }[];
   multiple?: boolean;
   number_title?: string;
+  exam_reason?: string;
+  exam_outcome?: ExamOutcome;
   context?: string;
   materials: ServerMaterial[];
   instruction: string;
@@ -94,6 +98,9 @@ export type ServerSolveSession = {
     written_max?: number;
     learning_changes?: { family_id: string; title: string; before: string; after: string; practice: number }[];
     learning_details?: SkillResult[];
+    exam_changes?: ExamChange[];
+    exam_outcomes?: ExamOutcome[];
+    exam_next?: ExamFocus | null;
   } | null;
 };
 
@@ -112,6 +119,10 @@ type ServerSolveProps = {
   loadMaterial: MaterialLoader;
   refresh?: () => Promise<void>;
   awardActions?: ReactNode[];
+  examProgress?: ExamProgress;
+  examProgressCurrent?: boolean;
+  onNextFocus?: (focus: ExamFocus) => void;
+  busy?: boolean;
   backHandler: RefObject<(() => void) | null>;
   exit: () => void;
 };
@@ -206,7 +217,7 @@ function PhotoInput({
   );
 }
 
-function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, backHandler }: ServerSolveProps & { item: ServerSolveItem }) {
+function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, backHandler, examProgress }: ServerSolveProps & { item: ServerSolveItem }) {
   const [edit, setEdit] = useState({ value: item.draft, attempt: item.attempts });
   const draft = edit.attempt === item.attempts ? edit.value : item.draft;
   const leaving = useRef(false);
@@ -264,7 +275,7 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
   const showOptions = usesOptions && (canAnswer || revealCorrect);
   const code = item.input === "code" || item.input === "matching";
   const policy = {
-    instruction: item.instruction,
+    instruction: item.instruction === "Введите ответ." ? "" : item.instruction,
     digits: item.allowed_digits,
     minus: item.allow_minus ?? !code,
     decimal: item.allow_decimal ?? !code,
@@ -393,8 +404,9 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
       <article className="ln-problem">
         <div className="ln-problem-head">
           <span className="ln-badge">№{item.number}</span>
-          <h1 ref={heading} tabIndex={-1}>{item.number_title ?? item.title}</h1>
+          <h1 ref={heading} tabIndex={-1}>{examProgress && item.number <= 19 ? item.title : item.number_title ?? item.title}</h1>
         </div>
+        {item.exam_reason && <p className="ln-exam-task-reason">{item.exam_reason}</p>}
         <div className="ln-prompt ln-remote-prompt"><MathText text={item.display_prompt ?? item.prompt} /></div>
         {!item.context && (!usesGraphs || !showOptions) && (usesGraphs ? item.materials.slice(0, 1) : item.materials).map((material) => <MaterialImage key={material.id} src={material.url} label={material.title} load={loadMaterial} />)}
       </article>
@@ -412,7 +424,10 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
       {item.hint && <div className="ln-note ln-hint"><strong>Подсказка</strong><p><MathText text={item.display_hint ?? item.hint} /></p></div>}
       {!scored && item.attempts === 1 && !terminal && !written && (
         <div className="ln-solve-reaction">
-          <p className="ln-feedback" role="status">Пока неверно. Осталась одна попытка.</p>
+          <div role="status">
+            <p className="ln-feedback">Пока неверно. Осталась одна попытка.</p>
+            {item.exam_outcome && <p className="ln-exam-task-reason">{item.exam_outcome.text}</p>}
+          </div>
           <div className="ln-solve-pose"><BopBeat event="difficulty" sequence={session.position} /></div>
         </div>
       )}
@@ -421,15 +436,19 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
           <p className={item.outcome === "failed" ? "ln-verdict ln-wrong" : "ln-verdict ln-correct"} role="status">
             {item.outcome === "submitted" ? "Ответ сохранён" : item.outcome === "solved" ? "Верно" : item.outcome === "failed" ? "Попытки закончились" : item.outcome === "solution_viewed" ? "Открыт разбор" : "Пропущено"}
           </p>
-          {!scored && item.outcome !== "skipped" && (item.outcome !== "solved" || item.milestone
+          {!scored && item.outcome !== "skipped" && (item.exam_outcome || item.outcome !== "solved" || item.milestone
             || item.hints_used > 0 || item.attempts > 1 || session.position % 3 !== 0) && (
-            <div className="ln-solve-pose"><BopBeat sequence={session.position} event={item.outcome !== "solved" ? "review"
-              : item.milestone === "gap_closed" ? "recovery" : item.milestone === "skill_confirmed" ? "mastery"
+            <div className="ln-solve-pose"><BopBeat sequence={session.position} event={
+              item.exam_outcome ? examBeat(item.exam_outcome)
+              : item.outcome !== "solved" ? "review"
+              : !examProgress && item.milestone === "gap_closed" ? "recovery"
+              : !examProgress && item.milestone === "skill_confirmed" ? "mastery"
               : item.hints_used > 0 ? "assisted" : item.attempts > 1 ? "repair"
               : item.previous_independent ? "streak" : "correct"} /></div>
           )}
         </div>
       )}
+      {terminal && item.exam_outcome && <p className="ln-exam-task-reason">{item.exam_outcome.text}</p>}
       {item.feedback?.answer && !revealCorrect && <p className="ln-note">Ответ <MathText text={item.feedback.display_answer ?? item.feedback.answer} /></p>}
       {hasGrade && (
         <div className="ln-note ln-written-grade" role="status">
@@ -630,8 +649,77 @@ function SkillProgress({ skill }: { skill: SkillResult }) {
   );
 }
 
+function examBeat(outcome: ExamOutcome): BopEvent {
+  if (!outcome.solved) return "review";
+  if (outcome.reason === "corrected") return "repair";
+  if (outcome.reason === "helped") return "assisted";
+  if (outcome.reason === "review") return "recovery";
+  return outcome.credited ? "correct" : "finish";
+}
+
+function ExamResultWork({ outcomes, changes, next, nextState, onNext, busy }: {
+  outcomes: ExamOutcome[];
+  changes: ExamChange[];
+  next?: ExamFocus | null;
+  nextState?: ExamType;
+  onNext?: (focus: ExamFocus) => void;
+  busy?: boolean;
+}) {
+  const credited = outcomes.filter((entry) => entry.credited).length;
+  const confirmed = changes.filter(({ before, after }) => before.stage !== "confirmed" && after.stage === "confirmed").length;
+  const focusNumber = next?.number ?? changes[0]?.number ?? outcomes[0]?.number;
+  const grouped = new Map<string, number>();
+  for (const outcome of outcomes) {
+    const label = examOutcomeLabel(outcome);
+    grouped.set(label, (grouped.get(label) ?? 0) + 1);
+  }
+  const mainOutcome = outcomes.find(({ credited: counted }) => !counted) ?? outcomes[0];
+  const remaining = changes.filter(({ after }) => after.practice > 0 && after.stage !== "confirmed");
+  const evidence = remaining.find(({ type_id }) => type_id === mainOutcome?.type_id && type_id) ?? remaining[0];
+  const evidenceMatchesNext = evidence && next?.type_id && evidence.type_id === next.type_id;
+  const nextEvidence = nextState ?? (evidenceMatchesNext ? evidence?.after : undefined);
+  const singleType = outcomes.length > 0 && outcomes.every(({ type_id }) => type_id === outcomes[0].type_id);
+  const ownTitle = singleType && !evidence && outcomes[0].type_id !== next?.type_id ? outcomes[0].title : null;
+  return <>
+    <section className="ln-exam-work" aria-labelledby="ln-exam-work-title">
+      <h2 id="ln-exam-work-title">Как засчиталась работа</h2>
+      <p>{ownTitle && <><strong>{ownTitle}</strong> · </>}В зачёт — {credited}{confirmed > 0 && ` · закреплено типов — ${confirmed}`}</p>
+      {grouped.size > 0 && <p>{[...grouped].map(([label, count]) => `${label} — ${count}`).join(" · ")}</p>}
+      {mainOutcome && !mainOutcome.credited && <p>{mainOutcome.text}</p>}
+      {evidence && !evidenceMatchesNext && <p>
+        <strong>{evidence.title}</strong> · {examTypeEvidence(evidence.after)}
+      </p>}
+    </section>
+    {next && onNext && next.focus.length > 0 && <div className="ln-exam-next">
+      <strong>Дальше · №{next.number} · {next.title}</strong>
+      {nextEvidence && nextEvidence.stage !== "unchecked" && <p>Сейчас · {examTypeEvidence(nextEvidence)}</p>}
+      {next.next && <p>{next.next}</p>}
+      <button className="ln-primary ln-result-exit" type="button" disabled={busy} onClick={() => onNext(next)}>
+        Следующая задача <ArrowRight size={18} aria-hidden="true" />
+      </button>
+    </div>}
+    <div className="ln-exam-links">
+      <a className="ln-text-button" href={progressHash(focusNumber)}>
+        {focusNumber ? `Прогресс по №${focusNumber}` : "Учебный прогресс"} <ArrowRight size={16} aria-hidden="true" />
+      </a>
+      <a className="ln-text-button" href={progressHash(undefined, "journal")}>
+        История заданий <ArrowRight size={16} aria-hidden="true" />
+      </a>
+    </div>
+    {outcomes.length > 1 && <details className="ln-server-result-details">
+      <summary><ChevronRight size={17} aria-hidden="true" /> Задания и зачёт</summary>
+      <ol className="ln-exam-outcomes">
+        {outcomes.map((entry, index) => <li key={entry.task ?? index}>
+          <div><strong>№{entry.number} · {entry.title}</strong></div>
+          <p>{entry.text}</p>
+        </li>)}
+      </ol>
+    </details>}
+  </>;
+}
+
 export function ServerSolve(props: ServerSolveProps) {
-  const { session, exit, awardActions = [] } = props;
+  const { session, exit, awardActions = [], examProgress, examProgressCurrent = true, onNextFocus, busy } = props;
   if (session.status === "active" && session.item) {
     return <ServerQuestion {...props} item={session.item} key={session.item.id} />;
   }
@@ -640,12 +728,23 @@ export function ServerSolve(props: ServerSolveProps) {
   const hasWrittenResult = session.mode === "written" || result?.written_max !== undefined;
   const scoredResult = session.mode === "exam" || hasWrittenResult;
   const scoreMaximum = scoredResult ? result?.exam_max ?? result?.written_max : result?.total;
+  const examOutcomes = result?.exam_outcomes;
+  const legacyMasteryResult = !!examProgress && !examOutcomes && result?.exam_changes === undefined && !scoredResult;
+  const savedNext = result?.exam_next;
+  const currentFocus = examProgressCurrent && savedNext ? examProgress?.types[savedNext.type_id] : undefined;
+  const next = !currentFocus || !savedNext ? savedNext : currentFocus.stage === "confirmed" && !currentFocus.review_due
+    ? null : { ...savedNext, focus: currentFocus.focus ?? savedNext.focus, next: currentFocus.next ?? savedNext.next };
+  const examChanges = result?.exam_changes?.filter(({ before, after }) =>
+    before.stage !== after.stage || before.practice !== after.practice || before.review_due !== after.review_due ||
+    before.missing.length !== after.missing.length);
   const changes = result?.learning_changes ?? [];
   const evidence = result?.learning_details ?? [];
   const details = evidence.filter((skill) => skill.with_hint > 0 || skill.retried > 0 ||
     skill.steps.some(({ before, after, reason }) =>
       before.stage !== after.stage || before.practice !== after.practice || reason === "independent_review"));
-  const masteryCount = evidence.length
+  const masteryCount = examChanges
+    ? examChanges.filter(({ before, after }) => before.stage !== "confirmed" && after.stage === "confirmed").length
+    : evidence.length
     ? evidence.filter((skill) => skill.steps.at(-1)?.after.stage === "confirmed" &&
       skill.steps.some(({ reason }) => reason === "skill_confirmed" || reason === "gap_closed")).length
     : changes.filter((change) => change.before !== "confirmed" && change.after === "confirmed").length;
@@ -661,7 +760,7 @@ export function ServerSolve(props: ServerSolveProps) {
     reviews > 0 && `Повторено после перерыва — ${reviews}`,
   ].filter(Boolean);
   const legacyChanges = evidence.length ? [] : changes.filter((change) => change.before !== change.after);
-  const strong = result && result.total > 0 && result.total === result.independent;
+  const strong = result && result.total > 0 && result.total === result.independent && (!examOutcomes || examOutcomes.every(({ credited }) => credited));
   const [firstAward, ...otherAwards] = awardActions;
   return (
     <section className="ln-screen ln-result ln-server-result">
@@ -687,10 +786,10 @@ export function ServerSolve(props: ServerSolveProps) {
           </div>
           {!hasWrittenResult && (
             <div className="ln-result-stats ln-server-result-stats">
-              <div><strong>{result.independent}</strong><small>Самостоятельно</small></div>
+              <div><strong>{result.independent}</strong><small>{examOutcomes ? "Новые задачи с первой попытки без подсказки" : "Самостоятельно"}</small></div>
               {!scoredResult && <div aria-live="polite">
                 <strong>{result.xp_pending ? "…" : "+" + result.xp}</strong>
-                <small>{result.xp_pending ? "XP начисляются" : "Получено XP"}</small>
+                <small>{result.xp_pending ? "XP начисляются" : examOutcomes ? "XP за активность" : "Получено XP"}</small>
                 {!result.xp_pending && result.xp === 0 && result.xp_reasons?.map((reason) => <small key={reason}>{{
                   mode: "В этом режиме XP не начисляется", daily_limit: "Достигнут дневной лимит XP",
                   repeat: "Вариант уже учтён для XP", no_solution: "Нет верных решений",
@@ -698,23 +797,48 @@ export function ServerSolve(props: ServerSolveProps) {
               </div>}
             </div>
           )}
-          {!scoredResult && (
+          {examOutcomes && <ExamResultWork outcomes={examOutcomes} changes={result.exam_changes ?? []}
+            next={next} nextState={currentFocus ?? undefined} onNext={onNextFocus} busy={busy} />}
+          {!examOutcomes && (!scoredResult || !!examChanges?.length) && (
             <div className="ln-result-summary">
-              {masteryCount > 0 && <p>{mastery}</p>}
-              {(progress.length > 0 || masteryCount === 0) &&
-                <p>{progress.length ? progress.join(" · ") : "Без продвижения по навыкам"}</p>}
+              {examChanges ? <p>{masteryCount > 0 ? `Закреплено типов — ${masteryCount}`
+                : examChanges.length ? "Прогресс по типам обновился" : "Без изменений в освоении типов"}</p> : <>
+                {masteryCount > 0 && <p>{mastery}</p>}
+                {(progress.length > 0 || masteryCount === 0) &&
+                  <p>{progress.length ? progress.join(" · ") : "Без продвижения по навыкам"}</p>}
+              </>}
+              {legacyMasteryResult && <>
+                <p>Закрепление в этом итоге показано по прежним правилам.</p>
+                <a className="ln-text-button" href={progressHash()}>
+                  Текущий учебный прогресс <ArrowRight size={16} aria-hidden="true" />
+                </a>
+              </>}
             </div>
           )}
         </>
       )}
-      <button className="ln-primary ln-result-exit" type="button" onClick={exit}>
+      <button className={examOutcomes ? "ln-secondary" : "ln-primary ln-result-exit"} type="button" onClick={exit}>
         {session.mode === "exam" ? "К пробникам" : "К практике"} <ArrowRight size={18} aria-hidden="true" />
       </button>
       {result && firstAward}
-      {result && ((!scoredResult && (details.length > 0 || legacyChanges.length > 0)) || otherAwards.length > 0) && (
+      {result && ((examChanges ? examChanges.length > 0 : !scoredResult && (details.length > 0 || legacyChanges.length > 0)) || otherAwards.length > 0) && (
         <details key={session.id} className="ln-server-result-details">
-          <summary><ChevronRight size={17} aria-hidden="true" /> Подробности тренировки</summary>
-          {!scoredResult && (details.length > 0 || legacyChanges.length > 0) && (
+          <summary><ChevronRight size={17} aria-hidden="true" /> {examOutcomes ? "Изменения по типам" : "Подробности тренировки"}</summary>
+          {examChanges ? examChanges.length > 0 && <ul className="ln-skill-changes" aria-label="Изменения по типам ОГЭ">
+            {examChanges.map(({ number, title, type_id, before, after }) => {
+              const next = examTypeNext(after);
+              const missing = examMissingNote(after);
+              const previous = examTypeLabel(before);
+              const current = examTypeLabel(after);
+              return <li key={type_id ?? `${number}:${title}`}>
+                <strong>№{number} · {title}</strong>
+                <span>{previous === current ? current : `${previous} → ${current}`}</span>
+                <small>{examTypeEvidence(after)}</small>
+                {next && <small>{next}</small>}
+                {missing && <small>{missing}</small>}
+              </li>;
+            })}
+          </ul> : !scoredResult && (details.length > 0 || legacyChanges.length > 0) && (
             <ul className="ln-skill-changes" aria-label="Изменения по навыкам">
               {details.map((skill) => <SkillProgress key={skill.family_id} skill={skill} />)}
               {legacyChanges.map((change) => (

@@ -356,3 +356,18 @@ async def test_history_shows_verified_photo_for_a_solved_problem_without_enablin
 
         await load_original_source(repository, user_id + 1, reference)
     assert await training_insights(repository, user_id) == before
+
+
+def test_task6_retry_replays_the_successful_seed_and_checks_all_mathematical_fields():
+    from app.math.generator import generate
+
+    snapshot = generate("OGE06-F002-MUL", 1, "0.6.0").to_snapshot()
+    assert snapshot["generation_attempts"] == 2 and snapshot["seed"] != 1
+    problem_id = str(snapshot["problem_id"])
+    _assert_regenerated(snapshot, problem_id)
+    for patch in (
+        {"generation_attempts": 0}, {"generation_attempts": 25}, {"generation_attempts": True},
+        {"condition": "другое условие"}, {"correct_answer": "999999"}, {"fingerprint": "other"},
+    ):
+        with pytest.raises(ValueError):
+            _assert_regenerated({**snapshot, **patch}, problem_id)

@@ -3,6 +3,7 @@ import { topics } from "../questions";
 import { bank, challengeIds, derive, localDay, recommended, shiftedDate, type AppState } from "../store";
 import type { Bootstrap } from "./api";
 import { examMaximum } from "./exam-score";
+import { examHomeGoal, examTotals, examTypeNext } from "./exam-progress";
 import { directions, sceneState, scenes, type Scene } from "./art-scenes";
 import type { HybridHomeData } from "./HybridHome";
 import { describeAward } from "./live-award-model";
@@ -151,17 +152,40 @@ export function liveHybridData(
       : session?.status === "completed" && session.mode === "personal" ? "complete"
       : recommendationChanged ? "updated" : progress.history.length ? "ready" : "new",
     position: active?.position,
+    number: progress.exam ? current?.number : undefined,
+    reason: progress.exam ? plan[0]?.reason : undefined,
     count: active?.count ?? fallbackCount,
     plan: active ? current ? [{
       id: current.id, number: current.number, title: current.title, position: active.position, status: current.outcome === "issued" ? "current" : "done",
     }] : [] : plan.map((item, index) => ({
       id: `${item.family_id}-${index}`, number: item.number, title: item.title,
-      topic: topics[item.number - 1], position: index + 1, status: "upcoming",
+      topic: topics[item.number - 1], reason: progress.exam ? item.reason : undefined, position: index + 1, status: "upcoming",
     })),
     partialPlan: !!active && (!current || active.count > 1),
     busy,
   };
-  const totals = arena.territories.reduce((acc, item) => ({
+  const examProgress = progress.exam && examTotals(progress.exam);
+  const preferredNumber = current?.number ?? progress.history[0]?.number;
+  const goal = progress.exam && examHomeGoal(progress.exam, preferredNumber, active ? undefined : plan[0]?.number);
+  const numberCatalog = goal && data.catalog.numbers.find(({ number }) => number === goal.number);
+  const types = goal ? goal.number <= 5
+    ? data.catalog.stories.flatMap(({ families }) => families
+      .filter(({ number }) => number === goal.number).map(({ id, title }) => ({ id, title, family_ids: [id] })))
+    : numberCatalog?.topics?.flatMap(({ types, skills }) => types ?? skills)
+      ?? numberCatalog?.families.map(({ id, title }) => ({ id, title, family_ids: [id] })) ?? [] : [];
+  const typeStates = types.flatMap(({ id }) => progress.exam?.types[id] ? [progress.exam.types[id]] : []);
+  const family = current?.family_id ?? progress.history[0]?.family_id ?? plan[0]?.family_id;
+  const preferred = types.find(({ id, family_ids }) => family && (id === family || family_ids.includes(family)));
+  const preferredState = preferred && progress.exam?.types[preferred.id];
+  const focus = preferredState && (preferredState.stage !== "confirmed" || preferredState.review_due)
+    ? preferredState : typeStates.find(({ stage }) => stage === "gap" || stage === "check")
+    ?? typeStates.find(({ stage }) => stage === "practice")
+    ?? typeStates.find(({ review_due }) => review_due);
+  const closestStep = focus && (focus.practice > 0 && focus.stage !== "confirmed"
+    ? `Зачтено ${focus.practice} · цель ${focus.target} из ${focus.window}`
+    : examTypeNext(focus));
+  const focusTitle = focus && types.find(({ id }) => progress.exam?.types[id] === focus)?.title;
+  const totals = examProgress ?? arena.territories.reduce((acc, item) => ({
     confirmed: acc.confirmed + item.confirmed, total: acc.total + item.target,
   }), { confirmed: 0, total: 0 });
   const exam = progress.exams?.[0];
@@ -171,6 +195,10 @@ export function liveHybridData(
     day: arena.day, training, goal: arena.daily_goal, streak: arena.streak,
     progress: {
       confirmed: totals.confirmed, total: totals.total || undefined,
+      ...(examProgress && { examNumbers: true }),
+      goal: goal ? { ...goal, first: goal.stage === "unchecked" && !progress.total?.answered_tasks,
+        next: closestStep && closestStep !== training.reason
+          ? focusTitle ? `${focusTitle} · ${closestStep}` : closestStep : undefined } : undefined,
       hasHistory: !!(progress.total?.answered_tasks || progress.history.length || totals.confirmed || exam),
       exam: exam ? { score: exam.score, max: exam.max_points } : undefined,
     },
