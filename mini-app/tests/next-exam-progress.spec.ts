@@ -295,6 +295,95 @@ test("results present exam type changes and preserve score, XP and the legacy fa
   mode = "legacy";
   await page.reload();
   await expect(page.getByText("Закреплён 1 навык")).toBeVisible({ timeout: 25_000 });
+  const previousRules = page.getByText("Закрепление в этом итоге показано по прежним правилам.", { exact: true });
+  const currentProgress = page.getByRole("link", { name: "Текущий учебный прогресс" });
+  await expect(previousRules).toBeVisible();
+  await expect(currentProgress).toHaveAttribute("href", "#progress");
+  await expect(page.getByText("+25", { exact: true })).toBeVisible();
+  await capture(page, info, "10-legacy-result");
+  await currentProgress.click();
+  await expect(page).toHaveURL(/#progress$/);
+  await expect(page.getByRole("heading", { name: "Первая часть · №1–19" })).toBeVisible();
+
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: {
+    ...fixture, progress: { ...fixture.progress, exam: undefined },
+  } }));
+  await page.goto(url);
+  await expect(page.getByText("Закреплён 1 навык")).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText("+25", { exact: true })).toBeVisible();
+  await expect(previousRules).toHaveCount(0);
+  await expect(currentProgress).toHaveCount(0);
+});
+
+test("a completed result keeps its saved progress while bootstrap is delayed or fails", async ({ page }, info) => {
+  const id = "f73eae3a-3123-4444-a765-000000000003";
+  const title = "Обратная величина суммы или разности дробей";
+  const focus = ["OGE06-F003-UNIT-SUM"];
+  const before: ExamType = { ...unchecked, focus, next: "Попробуй новую задачу самостоятельно" };
+  const after: ExamType = { ...before, stage: "practice", practice: 1,
+    next: "Реши новый вариант с первой попытки без подсказки." };
+  const active: ServerSolveSession = {
+    id, mode: "number", status: "active", position: 1, count: 1,
+    item: { id: "last-task", number: 6, family_id: focus[0], title,
+      prompt: "Найди число, обратное сумме 1/2 и 1/4.", instruction: "Дай ответ", materials: [],
+      input: "numeric", attempts: 1, hints_used: 0, outcome: "solved", draft: "4/3" },
+  };
+  const completed: ServerSolveSession = {
+    id, mode: "number", status: "completed", position: 1, count: 1,
+    result: { correct: 1, total: 1, independent: 1, xp: 10,
+      exam_outcomes: [{ number: 6, title, type_id: reciprocal, reason: "correct", credited: true,
+        solved: true, text: "Зачтено для закрепления с первой попытки без подсказки." }],
+      exam_changes: [{ number: 6, title, type_id: reciprocal, before, after }],
+      exam_next: { number: 6, title, type_id: reciprocal, focus, next: after.next! },
+    },
+  };
+  let finished = false;
+  let recovered = false;
+  let releaseRefresh!: () => void;
+  let markRefreshRequested!: () => void;
+  const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  const refreshRequested = new Promise<void>((resolve) => { markRefreshRequested = resolve; });
+  await page.route("**/api/mini-app/v1/bootstrap", async (route) => {
+    if (finished && !recovered) {
+      markRefreshRequested();
+      await refreshGate;
+      await route.fulfill({ status: 503, json: { detail: "temporarily_unavailable" } });
+      return;
+    }
+    await route.fulfill({ json: {
+      ...fixture, active_session: finished ? null : active,
+      progress: { ...fixture.progress, exam: { ...fixture.progress.exam!, types: {
+        ...fixture.progress.exam!.types, [reciprocal]: recovered ? { ...after, practice: 2 } : before,
+      } } },
+    } });
+  });
+  await page.route(`**/api/mini-app/v1/sessions/${id}/next`, async (route) => {
+    finished = true;
+    await route.fulfill({ json: completed });
+  });
+  await page.route(`**/api/mini-app/v1/sessions/${id}`, (route) => route.fulfill({ json: completed }));
+  await page.goto("/next.html?mode=server#solve");
+  await page.getByRole("button", { name: "К результату", exact: true }).click({ timeout: 25_000 });
+  await refreshRequested;
+  try {
+    const recommendation = page.locator(".ln-exam-next");
+    await expect(recommendation).toContainText("Сейчас · Зачтено 1 · цель 3 из последних 4");
+    await expect(recommendation).toContainText(after.next!);
+    await expect(recommendation).not.toContainText(before.next!);
+    await expect(page.getByRole("button", { name: "Следующая задача" })).toBeEnabled();
+    await capture(page, info, "11-result-refresh-pending");
+    releaseRefresh();
+    await expect(page.getByRole("button", { name: "Обновить", exact: true })).toBeVisible();
+    await expect(recommendation).toContainText("Сейчас · Зачтено 1 · цель 3 из последних 4");
+    await expect(page.getByText("+10", { exact: true })).toBeVisible();
+    recovered = true;
+    await page.getByRole("button", { name: "Обновить", exact: true }).click();
+    await expect(recommendation).toContainText("Сейчас · Зачтено 2 · цель 3 из последних 4");
+    await expect(page.getByRole("region", { name: "Как засчиталась работа" })).toContainText("В зачёт — 1");
+    await expect(page.getByRole("button", { name: "Обновить", exact: true })).toHaveCount(0);
+  } finally {
+    releaseRefresh();
+  }
 });
 
 test("history opens a saved result without replacing the active practice", async ({ page }) => {

@@ -76,6 +76,8 @@ async function learner(page: Page, request: APIRequestContext) {
 }
 
 async function capture(page: Page, info: TestInfo, name: string) {
+  await expect(page.locator("main")).toHaveAttribute("aria-busy", "false");
+  await expect(page.locator(".training-status:visible")).toHaveCount(0);
   if (!captureDir) return;
   await mkdir(captureDir, { recursive: true });
   await page.evaluate(() => document.fonts.ready);
@@ -150,7 +152,7 @@ test("новичок проходит выбранный тип и видит в
   await node.click();
   const started = await startSelectedType(page, fraction, 5);
   expect(started.input).toMatchObject({ number: 6, count: 5, type_ids: ["oge06_type_reciprocal"] });
-  await expect(page.getByText(fraction, { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: fraction, exact: true })).toBeVisible();
   const first = started.session;
   const fingerprints = new Set<string>();
   const firstValue = await qa.answerFor(first);
@@ -164,6 +166,7 @@ test("новичок проходит выбранный тип и видит в
   const wrong = secondValue.answer === "0" ? "1" : "0";
   const failedTry = await submit(page, wrong);
   expect(failedTry.item).toMatchObject({ outcome: "issued", attempts: 1 });
+  await expect(page.locator(".ln-feedback")).toHaveText("Пока неверно. Осталась одна попытка.");
   await capture(page, info, "03-first-error");
 
   await page.evaluate(() => window.dispatchEvent(new Event("test-telegram-back")));
@@ -418,11 +421,11 @@ test("длинный №16 сохраняет выбор, показывает �
   await expect(savedPicker.getByRole("group", { name: "Количество заданий" })
     .getByRole("button", { name: "3", exact: true })).toHaveAttribute("aria-pressed", "true");
   await savedPicker.getByRole("button", { name: "Прогресс", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /^№16/ })).toBeVisible();
-  await capture(page, info, "11-circle-overview-small");
+  await expect(page.locator("#lp-types-title")).toHaveText(/^№16/);
   await expect(page.locator(".lp-exam-types > li")).toHaveCount(21);
+  await capture(page, info, "11-circle-overview-small");
   const long = page.getByText("Окружность около равностороннего треугольника", { exact: true });
-  await long.locator("xpath=ancestor::details[1]").locator("summary").click();
+  await long.locator("xpath=ancestor::details[1]").locator(":scope > summary").click();
   await long.evaluate((title) => title.scrollIntoView({ block: "center" }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(346);
   await capture(page, info, "12-circle-scroll-small");

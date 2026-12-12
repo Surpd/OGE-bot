@@ -130,6 +130,8 @@ export default function LiveApp() {
   const [archived, setArchived] = useState<ServerSolveSession | null>(null);
   const [resultError, setResultError] = useState<string>();
   const [resultRetry, setResultRetry] = useState(0);
+  // A finished session can arrive before its updated progress projection.
+  const [awaitingProgressFor, setAwaitingProgressFor] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ reason: unknown } | null>(null),
     [busy, setBusy] = useState(false),
     [compose, setCompose] = useState(false),
@@ -166,6 +168,7 @@ export default function LiveApp() {
     if (signal?.aborted) return;
     if (version !== actionVersion.current) return;
     setData(next);
+    setAwaitingProgressFor(null);
     if (hybrid.enabled && next.personal_plan?.length) {
       const signature = JSON.stringify(next.personal_plan.map((item) => item.family_id));
       setRecommendationChanged(lastRecommendation.current !== undefined && lastRecommendation.current !== signature);
@@ -342,6 +345,7 @@ export default function LiveApp() {
             });
       actionVersion.current++;
       ids.current.delete(key);
+      if (next.status !== "active") setAwaitingProgressFor(next.id);
       setSession(next);
       setFailure(null);
       if (next.status !== "active") {
@@ -609,6 +613,7 @@ export default function LiveApp() {
                     loadMaterial={loadMaterial}
                     refresh={refresh}
                     examProgress={exam}
+                    examProgressCurrent={awaitingProgressFor !== displayedSession.id}
                     onNextFocus={(focus) => void start(examFocusRequest(focus))}
                     busy={busy}
                     exit={() => displayedSession.status === "active" ? leaveSolver("practice") : goScreen(displayedSession.mode === "exam" ? "exam" : "practice")}

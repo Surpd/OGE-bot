@@ -120,6 +120,7 @@ type ServerSolveProps = {
   refresh?: () => Promise<void>;
   awardActions?: ReactNode[];
   examProgress?: ExamProgress;
+  examProgressCurrent?: boolean;
   onNextFocus?: (focus: ExamFocus) => void;
   busy?: boolean;
   backHandler: RefObject<(() => void) | null>;
@@ -718,7 +719,7 @@ function ExamResultWork({ outcomes, changes, next, nextState, onNext, busy }: {
 }
 
 export function ServerSolve(props: ServerSolveProps) {
-  const { session, exit, awardActions = [], examProgress, onNextFocus, busy } = props;
+  const { session, exit, awardActions = [], examProgress, examProgressCurrent = true, onNextFocus, busy } = props;
   if (session.status === "active" && session.item) {
     return <ServerQuestion {...props} item={session.item} key={session.item.id} />;
   }
@@ -728,9 +729,10 @@ export function ServerSolve(props: ServerSolveProps) {
   const scoredResult = session.mode === "exam" || hasWrittenResult;
   const scoreMaximum = scoredResult ? result?.exam_max ?? result?.written_max : result?.total;
   const examOutcomes = result?.exam_outcomes;
+  const legacyMasteryResult = !!examProgress && !examOutcomes && result?.exam_changes === undefined && !scoredResult;
   const savedNext = result?.exam_next;
-  const currentFocus = savedNext && examProgress?.types[savedNext.type_id];
-  const next = !currentFocus ? savedNext : currentFocus.stage === "confirmed" && !currentFocus.review_due
+  const currentFocus = examProgressCurrent && savedNext ? examProgress?.types[savedNext.type_id] : undefined;
+  const next = !currentFocus || !savedNext ? savedNext : currentFocus.stage === "confirmed" && !currentFocus.review_due
     ? null : { ...savedNext, focus: currentFocus.focus ?? savedNext.focus, next: currentFocus.next ?? savedNext.next };
   const examChanges = result?.exam_changes?.filter(({ before, after }) =>
     before.stage !== after.stage || before.practice !== after.practice || before.review_due !== after.review_due ||
@@ -804,6 +806,12 @@ export function ServerSolve(props: ServerSolveProps) {
                 {masteryCount > 0 && <p>{mastery}</p>}
                 {(progress.length > 0 || masteryCount === 0) &&
                   <p>{progress.length ? progress.join(" · ") : "Без продвижения по навыкам"}</p>}
+              </>}
+              {legacyMasteryResult && <>
+                <p>Закрепление в этом итоге показано по прежним правилам.</p>
+                <a className="ln-text-button" href={progressHash()}>
+                  Текущий учебный прогресс <ArrowRight size={16} aria-hidden="true" />
+                </a>
               </>}
             </div>
           )}
