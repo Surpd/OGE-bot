@@ -836,9 +836,7 @@ async def _curriculum_picker(
     scope = _curriculum_scope(number, (topic_mask, skill_mask, BLOCK_SIZE, level))
     exam = await load_exam_progress(repository, learner, practice_catalog(catalog()))
     progress_data = exam.public() if exam is not None else {}
-    history, insights = (
-        await _learner_inputs(repository, learner, insights) if exam is None else ([], insights)
-    )
+    history = await overview(repository, learner) if exam is None else []
     state = {skill: value for _, skill, value, _ in history}
     topics = topics_for_number(number)
     skills = skills_for_number(number, include_practice=True)
