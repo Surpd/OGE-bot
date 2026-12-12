@@ -2,6 +2,41 @@
 
 from random import Random
 from typing import Any
+from uuid import UUID
+
+import asyncpg
+
+
+async def order_mixed_families(
+    conn: asyncpg.Connection | asyncpg.Pool, owner: UUID, number: int,
+    candidates: list[str], seed: str,
+) -> list[str]:
+    """Prefer unseen, then least recently issued families across the learning archive."""
+    families = sorted(candidates)
+    Random(seed).shuffle(families)
+    records = await conn.fetch(
+        """WITH issues AS (
+             SELECT family_id,issued_at FROM issued_problems
+               WHERE user_id=$1 AND family_id=ANY($2::text[])
+             UNION ALL
+             SELECT p.family_id,p.issued_at FROM mixed_training_problems p
+               JOIN mixed_training_sessions s ON s.id=p.session_id
+               WHERE s.user_id=$1 AND p.number=$3 AND p.family_id=ANY($2::text[])
+             UNION ALL
+             SELECT sc.snapshot->'questions'->(q.position::int-1)->>'family_id',
+                    coalesce(q.adaptive_issued_at,s.started_at)
+               FROM oge15_sessions s JOIN oge15_scenarios sc ON sc.id=s.scenario_id
+               JOIN oge15_question_progress q ON q.session_id=s.id
+               WHERE s.user_id=$1 AND q.position=$3 AND q.status<>'pending'
+                 AND sc.snapshot->'questions'->(q.position::int-1)->>'family_id'
+                     =ANY($2::text[])
+           )
+           SELECT family_id,max(issued_at) AS latest FROM issues GROUP BY family_id""",
+        owner, families, number,
+    )
+    issued = {record["family_id"]: record["latest"] for record in records}
+    families.sort(key=lambda family: (family in issued, issued.get(family)))
+    return families
 
 
 def reserve_number(

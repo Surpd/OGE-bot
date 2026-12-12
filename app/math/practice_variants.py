@@ -42,6 +42,8 @@ from app.math.oge07_graph import (
     FONT_GENERATOR_VERSION as NUMBER_LINE_VERSION,
 )
 from app.math.oge07_graph import (
+    N01_FAMILY,
+    N01_PRACTICE_VERSION,
     N02_EXAM_VERSION,
     N02_FAMILY,
     N03_EXAM_VERSION,
@@ -389,6 +391,14 @@ _FINAL_VARIANTS: dict[str, tuple[str, _Candidates]] = {
     R005: (
         R005_QUADRILATERAL_VERSION,
         partial(build_task12_candidate_batch, r005_version=R005_QUADRILATERAL_VERSION),
+    ),
+    N01_FAMILY: (
+        N01_PRACTICE_VERSION,
+        partial(
+            build_task7_candidate_batch,
+            family_ids=(N01_FAMILY,),
+            n01_version=N01_PRACTICE_VERSION,
+        ),
     ),
     **{
         family: (

@@ -28,7 +28,10 @@ from app.math.numbers import (
     generate,
 )
 from app.math.oge07_graph import (
+    FONT_GENERATOR_VERSION,
     GRAPH_SOURCES,
+    N01_FAMILY,
+    N01_PRACTICE_VERSION,
     audit_graph_explanation,
     audit_graph_problem,
     audit_png,
@@ -321,6 +324,78 @@ def test_graph_snapshot_restores_identical_png_and_answer(monkeypatch) -> None:
 
     monkeypatch.setattr(oge07_graph, "render_png", unexpected_render)
     assert validate_task7_snapshot(snapshot)
+
+
+def test_n01_practice_varies_distractors_and_keeps_old_layout_versioned() -> None:
+    signatures = set()
+    for seed in range(32):
+        problem = generate_graph_problem(N01_FAMILY, seed, N01_PRACTICE_VERSION)
+        snapshot = problem.to_snapshot()
+        assert problem.generator_version == N01_PRACTICE_VERSION
+        assert audit_graph_problem(problem)
+        assert audit_graph_explanation(problem)
+        assert validate_task7_snapshot(snapshot)
+
+        match = re.fullmatch(
+            r"Какой точке на координатной прямой соответствует число √(\d+)\?",
+            problem.condition,
+        )
+        assert match
+        radicand = int(match[1])
+        base = math.isqrt(radicand)
+        plotted = problem.graph_model["points"]
+        target = next(point for point in plotted if point["value_exact"] == {"sqrt": radicand})
+        target_label = str(target["label"])
+        distractors = [point for point in plotted if point is not target]
+        offsets = []
+        for point in distractors:
+            coordinate = point["value_exact"]
+            value = Fraction(coordinate["numerator"], coordinate["denominator"])
+            assert value.numerator // value.denominator != base
+            offsets.append(value - base)
+        signatures.add(tuple(sorted(offsets)))
+
+        # Independently locate √n between neighboring integer tick pixels.
+        lo = Fraction(*problem.graph_model["axis_min"])
+        hi = Fraction(*problem.graph_model["axis_max"])
+        projection_map = projection(problem.graph_model)
+        expected_x = 72 + round((math.sqrt(radicand) - float(lo)) / float(hi - lo) * 816)
+        lower_tick = 72 + round((base - float(lo)) / float(hi - lo) * 816)
+        upper_tick = 72 + round((base + 1 - float(lo)) / float(hi - lo) * 816)
+        assert lower_tick < projection_map[target_label] < upper_tick
+        assert projection_map[target_label] == expected_x
+
+    assert len(signatures) >= 24
+
+    issued = build_task7_candidate_batch({}, 143_007, family_ids=(N01_FAMILY,), limit=1)
+    assert issued and issued[0]["generator_version"] == N01_PRACTICE_VERSION
+    assert oge07_graph.supports_graph_version(N01_FAMILY, N01_PRACTICE_VERSION)
+    assert not oge07_graph.supports_graph_version("OGE07-N02", N01_PRACTICE_VERSION)
+    assert not oge07_graph.supports_graph_version("OGE07-N04", N01_PRACTICE_VERSION)
+    foreign_version = generate_graph_problem("OGE07-N04", 0, FONT_GENERATOR_VERSION).to_snapshot()
+    foreign_version["generator_version"] = N01_PRACTICE_VERSION
+    assert not validate_task7_snapshot(foreign_version)
+
+    previous = generate_graph_problem(N01_FAMILY, 0, FONT_GENERATOR_VERSION)
+    assert previous.generator_version == FONT_GENERATOR_VERSION
+    previous_points = sorted(
+        Fraction(point["value_exact"]["numerator"], point["value_exact"]["denominator"])
+        for point in previous.graph_model["points"]
+        if isinstance(point["value_exact"], dict) and "sqrt" not in point["value_exact"]
+    )
+    previous_target = next(
+        point
+        for point in previous.graph_model["points"]
+        if "sqrt" in point["value_exact"]
+    )
+    previous_base = math.isqrt(int(previous_target["value_exact"]["sqrt"]))
+    assert previous_points == sorted(
+        [
+            Fraction(previous_base) - Fraction(3, 2),
+            Fraction(previous_base) - Fraction(3, 4),
+            Fraction(previous_base) + Fraction(5, 4),
+        ]
+    )
 
 
 @pytest.mark.parametrize("family", (*FAMILIES, *GRAPH_SOURCES))

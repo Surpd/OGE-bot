@@ -3,13 +3,12 @@
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from random import Random
 from typing import Any
 from uuid import UUID
 
 import asyncpg
 
-from app.adaptive.mixed_rotation import preview_plan, reserve_number
+from app.adaptive.mixed_rotation import order_mixed_families, preview_plan, reserve_number
 from app.adaptive.skills import adaptive_skill_id, related_families
 from app.math.probability import INDEPENDENT_TRIALS
 
@@ -279,30 +278,10 @@ class Session:
         number, rotation = reserve_number(
             scope["mixed_rotation"], set(catalog.values()), scope["mixed_batch"],
         )
-        families = sorted(family for family, value in catalog.items() if value == number)
-        Random(f"{scope['plan_seed']}:{number}:{row['position']}").shuffle(families)
-        records = await self.pool.fetch(
-            """WITH issues AS (
-                 SELECT family_id,issued_at FROM issued_problems
-                   WHERE user_id=$1 AND family_id=ANY($2::text[])
-                 UNION ALL
-                 SELECT p.family_id,p.issued_at FROM mixed_training_problems p
-                   JOIN mixed_training_sessions s ON s.id=p.session_id
-                   WHERE s.user_id=$1 AND p.number=$3 AND p.family_id=ANY($2::text[])
-                 UNION ALL
-                 SELECT sc.snapshot->'questions'->(q.position::int-1)->>'family_id',
-                        coalesce(q.adaptive_issued_at,s.started_at)
-                   FROM oge15_sessions s JOIN oge15_scenarios sc ON sc.id=s.scenario_id
-                   JOIN oge15_question_progress q ON q.session_id=s.id
-                   WHERE s.user_id=$1 AND q.position=$3 AND q.status<>'pending'
-                     AND sc.snapshot->'questions'->(q.position::int-1)->>'family_id'
-                         =ANY($2::text[])
-               )
-               SELECT family_id,max(issued_at) AS latest FROM issues GROUP BY family_id""",
-            row["owner"], families, number,
+        families = await order_mixed_families(
+            self.pool, row["owner"], number, [f for f, n in catalog.items() if n == number],
+            f"{scope['plan_seed']}:{number}:{row['position']}",
         )
-        issued = {record["family_id"]: record["latest"] for record in records}
-        families.sort(key=lambda family: (family in issued, issued.get(family)))
         return number, families, rotation
 
     async def save(

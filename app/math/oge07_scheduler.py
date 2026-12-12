@@ -17,6 +17,8 @@ from app.math.oge07_graph import (
     EXAM_GRAPH_VERSIONS,
     FONT_GENERATOR_VERSION,
     GRAPH_SOURCES,
+    N01_FAMILY,
+    N01_PRACTICE_VERSION,
     N02_FAMILY,
     N03_FAMILY,
     N05_FAMILY,
@@ -41,6 +43,7 @@ def build_task7_candidate_batch(
     limit: int = MAX_CANDIDATES,
     c04_version: str | None = None,
     c02_version: str | None = None,
+    n01_version: str | None = N01_PRACTICE_VERSION,
     n02_version: str | None = None,
     n03_version: str | None = None,
     n05_version: str | None = None,
@@ -50,6 +53,7 @@ def build_task7_candidate_batch(
     graph_versions = {
         family: version
         for family, version in (
+            (N01_FAMILY, n01_version),
             (N02_FAMILY, n02_version), (N03_FAMILY, n03_version), (N05_FAMILY, n05_version)
         )
         if version is not None and version in (EXAM_GRAPH_VERSIONS[family], FONT_GENERATOR_VERSION)

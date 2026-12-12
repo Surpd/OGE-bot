@@ -748,10 +748,10 @@ async def _curriculum_plan(
         owner = await conn.fetchval(
             "SELECT id FROM users WHERE telegram_user_id=$1", store.learner,
         )
-        recent = await recent_families(conn, owner) if owner else ()
+        recent = await recent_families(conn, owner, available) if owner else ()
     return plan_scoped(
         history, available, size=scope["block_size"], seed=seed, as_of=datetime.now(UTC),
-        recent_families=recent,
+        recent_families=recent, balance_types=bool(scope.get("type_ids") or scope.get("topic_ids")),
     )
 
 

@@ -1,6 +1,6 @@
 import json
 
-from app.adaptive.content_types import types_for_number
+from app.adaptive.content_types import TYPES_BY_ID, types_for_number
 from app.adaptive.practice import (
     confirmed_versions,
     practice_catalog,
@@ -13,6 +13,20 @@ from app.bot.adaptive import _curriculum_scope, catalog, generate, problem_data
 from app.math.oge07_graph import N02_EXAM_VERSION, N02_FAMILY
 from app.math.practice_variants import scoped_snapshot, verified_versions
 from app.mini_app_math import public_catalog, solve_presentation
+
+
+def test_oge07_types_follow_the_visible_mathematical_action() -> None:
+    # Keep public type IDs stable: open Mini App selections refer to them.
+    assert TYPES_BY_ID["oge07_type_interval"].family_ids == ("OGE07-C01", "OGE07-C04")
+    assert TYPES_BY_ID["oge07_type_point_value"].family_ids == (
+        "OGE07-N02", "OGE07-N03", "OGE07-N05",
+    )
+    assert TYPES_BY_ID["oge07_type_rational_order"].family_ids == ("OGE07-C06",)
+    assert TYPES_BY_ID["oge07_type_root_bounds"].family_ids == ("OGE07-C02", "OGE07-C03")
+    assert TYPES_BY_ID["oge07_type_root_point"].family_ids == ("OGE07-N01", "OGE07-N04")
+    assert TYPES_BY_ID["oge07_type_interval"].title == "Рациональное число и числовой промежуток"
+    assert TYPES_BY_ID["oge07_type_rational_order"].title == "Между какими целыми лежит дробь"
+    assert TYPES_BY_ID["oge07_type_root_bounds"].title == "Квадратные корни в промежутках"
 
 
 def test_common_picker_covers_all_numbers_and_stable_skill_bits() -> None:
