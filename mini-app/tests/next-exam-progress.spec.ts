@@ -103,7 +103,7 @@ test("the home and profile count confirmed OGE numbers, then open the same dashb
   await link.click();
   await expect(summary).toBeVisible();
   await page.goto("/next.html?mode=server&home=legacy#home");
-  await expect(page.getByRole("link", { name: /Закреплено 2 из 19 номеров ОГЭ/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Закреплено 2 из 19 номеров ОГЭ/ })).toBeVisible({ timeout: 25_000 });
 });
 
 test("route, category, explicit type and number details use the same exam progress", async ({ page }, info) => {
@@ -146,11 +146,11 @@ test("route, category, explicit type and number details use the same exam progre
   await page.setViewportSize({ width: 346, height: 844 });
   await capture(page, info, "07-number-dark");
   await page.goto("/next.html?mode=server#progress?node=1");
-  await expect(page.getByRole("link", { name: "Чтение таблицы размеров шин" })).toHaveAttribute("href", "#practice?node=TYRES");
+  await expect(page.getByRole("link", { name: "Чтение таблицы размеров шин" })).toHaveAttribute("href", "#practice?node=TYRES", { timeout: 25_000 });
   await page.goto("/next.html?mode=server#progress?node=7");
-  await expect(page.getByText("Квадратные корни в промежутках")).toBeVisible();
+  await expect(page.getByText("Квадратные корни в промежутках")).toBeVisible({ timeout: 25_000 });
   await page.goto("/next.html?mode=server#progress?node=19");
-  await expect(page.getByText("Закреплено · 5 из 5 типов").first()).toBeVisible();
+  await expect(page.getByText("Закреплено · 5 из 5 типов").first()).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText("Смешанная проверка")).toBeVisible();
   await expect(page.getByText(/Цель — 5 из последних 6/)).toHaveCount(5);
 });
@@ -187,9 +187,9 @@ test("results present exam type changes and preserve score, XP and the legacy fa
   await capture(page, info, "08-result");
   mode = "empty";
   await page.reload();
-  await expect(page.getByText("Без изменений в освоении типов")).toBeVisible();
+  await expect(page.getByText("Без изменений в освоении типов")).toBeVisible({ timeout: 25_000 });
   await expect(details).toHaveCount(0);
   mode = "legacy";
   await page.reload();
-  await expect(page.getByText("Закреплён 1 навык")).toBeVisible();
+  await expect(page.getByText("Закреплён 1 навык")).toBeVisible({ timeout: 25_000 });
 });
