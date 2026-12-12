@@ -309,6 +309,7 @@ test("results present exam type changes and preserve score, XP and the legacy fa
     ...fixture, progress: { ...fixture.progress, exam: undefined },
   } }));
   await page.goto(url);
+  await page.reload();
   await expect(page.getByText("Закреплён 1 навык")).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText("+25", { exact: true })).toBeVisible();
   await expect(previousRules).toHaveCount(0);
