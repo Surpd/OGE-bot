@@ -33,6 +33,7 @@ type Study = {
   confirmed: number;
   total?: number;
   hasHistory: boolean;
+  examNumbers?: boolean;
   change?: { value: number; label: string };
   exam?: { score: number; max?: number };
 };
@@ -201,7 +202,7 @@ export function ProgressTile({ progress, onOpen, motion }: { progress?: Study; m
           <>
             <StudyCount value={progress.confirmed} max={progress.total} animate={animate}
               from={progress.confirmed - (progress.change?.value ?? 0)} />
-            <span className="hybrid-label">Навыков закреплено</span>
+            <span className="hybrid-label">{progress.examNumbers ? "Номеров ОГЭ закреплено" : "Навыков закреплено"}</span>
             {!!progress.total && (
               <span className="hybrid-progress-track" aria-hidden="true"
                 style={{ "--fill": `${100 * Math.min(progress.total, progress.confirmed) / progress.total}%` } as CSSProperties}>

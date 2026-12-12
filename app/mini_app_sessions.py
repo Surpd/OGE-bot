@@ -17,6 +17,7 @@ from fastapi import HTTPException
 
 from app.adaptive.content_types import TYPES_BY_FAMILY
 from app.adaptive.engine import CURRENT
+from app.adaptive.exam_progress import load_progress, type_key, type_title
 from app.adaptive.mixed_rotation import order_mixed_families, preview_plan, reserve_number
 from app.adaptive.planner import PlanResult, plan_scoped, recent_families
 from app.adaptive.practice import (
@@ -289,13 +290,16 @@ def present_item(
         "Введите ответ." if number not in {7, 11, 13, 19}
         else answer_instruction(number, snapshot)
     )
+    exam_mode = get_settings().oge_exam_progress_enabled
+    family = item["family_id"]
     return {
-        "id": item_id, "number": number, "family_id": item["family_id"],
-        "title": title(adaptive_skill_id(item["family_id"])),
+        "id": item_id, "number": number, "family_id": family,
+        "title": type_title(family) if exam_mode else title(adaptive_skill_id(family)),
         "prompt": prompt_text(number, snapshot), **presentation,
         "context": state.get("context", ""), "materials": materials,
         "instruction": instruction, **input_spec(number, snapshot), "attempts": attempts,
-        "milestone": item["milestone"], "previous_independent": item["previous_independent"],
+        "milestone": None if exam_mode else item["milestone"],
+        "previous_independent": item["previous_independent"],
         "hints_used": hint_count, "has_hint": not scored and hint_count < len(hints),
         "hint": hint, "display_hint": math_text(hint, snapshot) if hint else None,
         "outcome": outcome, "draft": state.get("draft", ""),
@@ -405,10 +409,16 @@ async def build_plan(
         excluded = list(set(available) - set(eligible))
         if mode == "personal":
             now = await conn.fetchval("SELECT clock_timestamp()")
-            selection = personal_plan(
-                learner, owner, values, insights, now, number=number, size=count,
-                excluded=excluded, available=eligible,
-            )
+            if get_settings().oge_exam_progress_enabled:
+                exam = await load_progress(conn, owner, available, now)
+                selection = exam.plan(eligible, count, f"{owner}:{periods(now)[0]}")
+                scope[VARIANT_ROTATION] = ROTATION_VERSION
+                scope["exam_plan"] = True
+            else:
+                selection = personal_plan(
+                    learner, owner, values, insights, now, number=number, size=count,
+                    excluded=excluded, available=eligible,
+                )
         else:
             selection = _select(
                 mode, learner, values, insights, number=number, size=count, seed=str(seed),
@@ -422,6 +432,8 @@ async def build_plan(
     for family in selected:
         backups = [f for f in eligible if f != family and available[f] == available[family]]
         rng.shuffle(backups)
+        if scope.get("exam_plan"):
+            backups.sort(key=lambda f: type_key(f) != type_key(family))
         if scoped:
             backups = [f for f in backups if adaptive_skill_id(f) == adaptive_skill_id(family)]
         exact = requested and not scoped and mode != "mixed"
@@ -682,7 +694,16 @@ async def finalize(
         row["id"],
     )
     state["result"] = dict(total)
-    state["result"]["learning_details"] = await session_learning(conn, row)
+    if get_settings().oge_exam_progress_enabled:
+        now = await conn.fetchval("SELECT clock_timestamp()")
+        exam = await load_progress(conn, owner, practice_catalog(catalog()), now)
+        tasks = await conn.fetch(
+            "SELECT id::text AS task FROM issued_problems WHERE user_id=$1 AND session_id=$2",
+            owner, row["id"],
+        )
+        state["result"]["exam_changes"] = exam.changes({item["task"] for item in tasks})
+    else:
+        state["result"]["learning_details"] = await session_learning(conn, row)
     state.pop("baseline", None)
     state["status"] = "abandoned" if abandoned else "completed"
     if state["mode"] == "exam" and not abandoned:

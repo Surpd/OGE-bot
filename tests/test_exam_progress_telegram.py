@@ -1,0 +1,121 @@
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+from app.adaptive.exam_progress import ExamProgress, Observation, type_key
+from app.bot import adaptive
+from app.bot.bop_v3.layout import render
+from app.bot.bop_v3.scene import project
+from app.bot.exam_progress import type_action
+from app.bot.progress import _include_exam_types, progress_keyboard, render_progress
+from app.bot.progress_image import overview_card, render_progress_image
+from app.bot.visual_cards import render_card
+from app.persistence.training_insights import summarize
+
+ADD = "OGE06-F001-ADD"
+SUB = "OGE06-F001-SUB"
+QUADRATIC = "OGE09-K3"
+MIXED = "OGE19-MIXED"
+CIRCLES = "OGE19-CIRCLES"
+
+
+async def test_personal_start_persists_exam_plan_and_resumes_it(monkeypatch):
+    now = datetime.now(UTC).timestamp()
+    available = {ADD: 6, SUB: 6, QUADRATIC: 9, MIXED: 19, CIRCLES: 19}
+    exam = ExamProgress(available, [
+        Observation(QUADRATIC, "error-1", now - 60, "wrong"),
+        Observation(QUADRATIC, "error-2", now - 30, "wrong"),
+    ], now)
+    store = SimpleNamespace(
+        current=AsyncMock(return_value=None), start=AsyncMock(),
+        excluded_for_learner=AsyncMock(return_value=[ADD]),
+    )
+    repository = SimpleNamespace(_pool=object(), personal_enabled=AsyncMock(return_value=True))
+    message = SimpleNamespace(from_user=SimpleNamespace(id=42))
+    load = AsyncMock(return_value=exam)
+    legacy = AsyncMock(side_effect=AssertionError("legacy planner inputs"))
+    settings = SimpleNamespace(oge_adaptive_enabled=True)
+    monkeypatch.setattr(adaptive, "get_settings", lambda: settings)
+    monkeypatch.setattr(adaptive, "Session", lambda *args: store)
+    monkeypatch.setattr(adaptive, "catalog", lambda: available)
+    monkeypatch.setattr(adaptive, "practice_catalog", lambda choices: choices)
+    monkeypatch.setattr(adaptive, "load_exam_progress", load)
+    monkeypatch.setattr(adaptive, "_learner_inputs", legacy)
+    monkeypatch.setattr(adaptive, "present", AsyncMock())
+
+    await adaptive.start(message, repository)
+    plan = store.start.await_args.args[0]
+    assert len(plan) == 5 and plan[0] == QUADRATIC
+    assert ADD not in plan and MIXED not in plan and SUB in plan
+    assert store.start.await_args.kwargs["scope"]["persisted_plan"]
+
+    store.current.return_value = {"strategy": "personal", "scope": {}}
+    await adaptive.start(message, repository)
+    load.assert_awaited_once_with(repository, 42, available)
+    store.start.assert_awaited_with([])
+
+
+async def test_progress_uses_exam_numbers_and_grouped_type_actions_without_personal(monkeypatch):
+    now = datetime.now(UTC).timestamp()
+    available = {ADD: 6, SUB: 6, QUADRATIC: 9}
+    exam = ExamProgress(available, [
+        Observation(ADD, "won-1", now - 80, "correct"),
+        Observation(ADD, "won-2", now - 70, "correct"),
+        Observation(ADD, "won-3", now - 60, "correct"),
+        Observation(SUB, "won-4", now - 50, "correct"),
+        Observation(QUADRATIC, "error-1", now - 40, "wrong"),
+        Observation(QUADRATIC, "error-2", now - 30, "wrong"),
+    ], now)
+    repository = SimpleNamespace(personal_enabled=AsyncMock(return_value=False))
+    monkeypatch.setattr(adaptive, "load_exam_progress", AsyncMock(return_value=exam))
+    insights = summarize([])
+
+    await adaptive.progress_target(repository, 42, insights)
+
+    overview = render_progress(insights)
+    assert "Закреплено · №6" in overview and "Нужна практика · №9" in overview
+    assert "personal_tip" not in insights
+    card = overview_card(insights)
+    assert card.tiles[5].stage == "confirmed" and card.tiles[5].correct == 1
+    assert card.tiles[8].stage == "gap"
+    assert render_progress_image(insights).startswith(b"\x89PNG")
+    dense = {
+        **insights,
+        "exam_progress": {"numbers": dict.fromkeys(
+            map(str, range(1, 20)), {"stage": "practice", "confirmed": 3, "total": 6},
+        )},
+    }
+    assert render(project(overview_card(dense))).startswith(b"\x89PNG")
+
+    _include_exam_types(insights, 6, available)
+    body = render_progress(insights, "number:6")
+    assert "Сумма и разность дробей · Закреплено" in body
+    assert "Закреплено · типы: 1/1" in body
+    assert "Навыки" not in body
+    markup = progress_keyboard("number:6", number=6, insights=insights)
+    actions = [item.callback_data for row in markup.inline_keyboard for item in row]
+    callback = type_action(6, type_key(ADD))
+    assert callback in actions
+    number, choice = adaptive._practice_args(callback.split(":")[2:])
+    monkeypatch.setattr(adaptive, "catalog", lambda: available)
+    monkeypatch.setattr(adaptive, "practice_catalog", lambda choices, **kwargs: choices)
+    scope = adaptive._curriculum_scope(number, choice)
+    assert set(scope["eligible_families"]) == {ADD, SUB}
+
+
+def test_result_shows_type_status_when_target_count_is_met_before_diversity():
+    now = datetime.now(UTC).timestamp()
+    exam = ExamProgress({ADD: 6, SUB: 6}, [
+        Observation(ADD, f"won-{i}", now - 80 + i, "correct") for i in range(4)
+    ], now)
+
+    result, = adaptive._exam_practice(exam.changes({"won-3"}))
+    assert result.label == "№6 · Сумма и разность дробей"
+    assert result.count == result.target
+    assert not result.confirmed
+    assert "Закрепляется" in result.status
+    card = adaptive._result_card(
+        "Тренировка завершена", {"issued": 1, "solved": 1, "independent": 1},
+        [], exam_types=(result,),
+    )
+    assert render_card(card).startswith(b"\x89PNG")

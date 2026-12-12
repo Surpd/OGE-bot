@@ -1,0 +1,356 @@
+"""Read-only exam practice projection. The original achievement ledger stays authoritative."""
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from random import Random
+from typing import Any
+from uuid import UUID
+
+import asyncpg
+
+from app.adaptive.content_types import TYPES_BY_FAMILY
+from app.adaptive.planner import PlanResult, SelectionReason
+from app.adaptive.skills import title
+
+# Each label describes a distinct question the pupil must have answered.
+# Families outside these groups are interchangeable for the purpose of credit.
+_ACTIONS = {
+    "OGE06": {
+        "Сложение": "F001-ADD", "Вычитание": "F001-SUB",
+        "Умножение": "F002-MUL", "Деление": "F002-DIV",
+        "Сократить дробь": "F008-REDUCED-NUMERATOR",
+        "Привести к заданному знаменателю": "F009-PRESCRIBED-NUMERATOR",
+        "Умножить десятичные дроби": "F004-DEC-MUL",
+        "Разделить десятичные дроби": "F004-DEC-DIV",
+    },
+    "OGE07": {
+        "Подобрать промежуток": "C01", "Выбрать дробь": "C04",
+        "Найти точку по числу": "N02 N03", "Прочитать координату": "N05",
+        "Найти границы корня": "C02", "Выбрать корень из отрезка": "C03",
+        "Найти точку по корню": "N01", "Определить корень по точке": "N04",
+    },
+    "OGE08": {
+        "Общее основание": "R01", "Разложение основания": "R03",
+        "Одна переменная": "R10", "Несколько переменных": "R11",
+        "Корень из степени": "R04", "Произведение и частное корней": "R05",
+        "Сопряжённые множители": "R06", "Квадрат двучлена": "R08",
+    },
+    "OGE09": {
+        "Переменная с одной стороны": "L1", "Перенос слагаемых": "L2",
+        "Одни скобки": "L3 L4A", "Скобки в обеих частях": "L4B",
+        "Приведённое уравнение": "K2", "Неприведённое уравнение": "K3",
+    },
+    "OGE10": {
+        "Прочитать диаграмму": "F005-EULER-COUNTS F005-EQUAL-POINTS",
+        "Непересекающиеся группы": "F007-DISJOINT-UNION-RESIDUAL",
+        "Пересечение групп": "F009-OVERLAPPING-GROUPS",
+        "Дерево исходов": "F005-TREE", "Повторные испытания": "F003-INDEPENDENT-TRIALS",
+    },
+    "OGE11": {
+        "Различить виды графиков": "F01 F02 F07", "Распознать график корня": "F10",
+        "Знаки коэффициентов": "F03", "Выбрать формулу прямой": "F05 F06",
+    },
+    "OGE13": {
+        "Общий множитель": "Q01 Q02 Q03", "Разность квадратов": "Q06",
+    },
+    "OGE14": {
+        "Найти член по шагу": "A01 A05 A11", "Найти шаг по двум членам": "A02",
+        "Сумма при росте": "A03 A04 A08", "Сумма при убывании": "A06 A07",
+    },
+    "OGE15": {
+        "Сумма и внешний угол": "F01 F03 F05 F18",
+        "Биссектриса": "F02 F10", "Высота": "F04 F09",
+        "Середина стороны": "F23", "Свойства медианы": "F06 F07 F08",
+        "Длина средней линии": "F11", "Отношение площадей": "F12",
+        "Вычислить отношение": "F15 F22", "Найти сторону": "F16 F17",
+        "Основание и высота": "F19 F20", "Две стороны и синус": "F21",
+    },
+    "OGE16": {"Два диаметра": "A01", "Центральный угол": "A03"},
+    "OGE17": {
+        "Соседние углы": "P06", "Углы с диагональю": "P02",
+        "Найти площадь": "P01", "Восстановить высоту": "P05",
+        "Углы ромба": "R02", "Диагональ как биссектриса": "R03",
+        "Средняя линия": "T05", "Отрезки средней линии": "T04",
+    },
+    "OGE18": {
+        "Треугольник": "M01", "Трапеция": "M02",
+        "Параллелограмм": "A04", "Ромб": "A05",
+    },
+}
+ACTION = {
+    f"{number}-{family}": label
+    for number, groups in _ACTIONS.items()
+    for label, families in groups.items()
+    for family in families.split()
+}
+
+# These links only prompt a diagnostic example. They never share a score.
+_RELATED = (
+    {"OGE15-F14", "OGE16-A06", "OGE18-D05"},
+    {"OGE15-F11", "OGE18-M01"},
+    {"OGE17-T05", "OGE18-M02"},
+    {"OGE15-F20", "OGE18-A03"},
+    {"OGE17-P01", "OGE18-A04"},
+)
+DAY = 86400
+
+
+def type_key(family: str) -> str:
+    choice = TYPES_BY_FAMILY.get(family)
+    return choice.id if choice else family
+
+
+def type_title(family: str) -> str:
+    choice = TYPES_BY_FAMILY.get(family)
+    return choice.title if choice else title(family)
+
+
+@dataclass(frozen=True)
+class Observation:
+    family: str
+    task: str
+    at: float
+    outcome: str  # correct, wrong, helped, or issued (no reliable independent evidence)
+
+
+def _group(items: list[dict[str, Any]]) -> dict[str, Any]:
+    counts = Counter(item["stage"] for item in items)
+    if counts["gap"]:
+        stage = "gap"
+    elif counts["check"]:
+        stage = "check"
+    elif counts["confirmed"] == len(items):
+        stage = "confirmed"
+    elif counts["unchecked"] == len(items):
+        stage = "unchecked"
+    else:
+        stage = "practice"
+    return {"confirmed": counts["confirmed"], "total": len(items), "stage": stage}
+
+
+class ExamProgress:
+    def __init__(
+        self, available: Mapping[str, int], observations: Iterable[Observation], now: float,
+    ) -> None:
+        self.now = now
+        self.available = {f: n for f, n in available.items() if f != "OGE19-MIXED"
+                          and (1 <= n <= 5 or f in TYPES_BY_FAMILY)}
+        self.families: dict[str, list[str]] = defaultdict(list)
+        self.records: dict[str, list[Observation]] = defaultdict(list)
+        self.last_seen: dict[str, float] = {}
+        for family in self.available:
+            self.families[type_key(family)].append(family)
+        self.check_mixed = False
+        for event in observations:
+            if event.family == "OGE19-MIXED" and event.outcome == "wrong":
+                self.check_mixed = True
+            elif event.family.startswith("OGE19-") and event.outcome == "correct":
+                self.check_mixed = False
+            if event.family not in self.available:
+                continue
+            self.last_seen[event.family] = event.at
+            if event.outcome != "issued":
+                self.records[type_key(event.family)].append(event)
+        self.types = {k: self._status(k, self.records[k]) for k in self.families}
+
+    def _status(
+        self, key: str, rows: list[Observation], at: float | None = None,
+    ) -> dict[str, Any]:
+        now = self.now if at is None else at
+        actions = {ACTION[f] for f in self.families[key] if f in ACTION}
+        target = 5 if len(actions) >= 3 or key.startswith("oge19_") else 4 if actions else 3
+        recent = rows[-(target + 1):]
+        wins = sum(r.outcome == "correct" for r in recent)
+        # Repeating a familiar action does not erase another demonstrated action.
+        demonstrated: set[str] = set()
+        failures: Counter[str] = Counter()
+        for row in rows:
+            action = ACTION.get(row.family)
+            if not action:
+                continue
+            if row.outcome == "correct":
+                demonstrated.add(action)
+                failures[action] = 0
+            elif row.outcome == "wrong":
+                failures[action] += 1
+                if failures[action] >= 2:
+                    demonstrated.discard(action)
+        missing = sorted(actions - demonstrated)
+        errors = [r for r in recent if r.outcome == "wrong" and now - r.at <= 30 * DAY]
+        recovered = len(recent) >= 2 and all(r.outcome == "correct" for r in recent[-2:])
+        if not rows:
+            stage = "unchecked"
+        elif len(errors) >= 2 and not recovered:
+            stage = "gap"
+        elif wins >= target and not missing:
+            stage = "confirmed"
+        elif recent[-1].outcome != "correct":
+            stage = "check"
+        else:
+            stage = "practice"
+        due = stage == "confirmed" and (
+            recent[-1].outcome != "correct" or now - recent[-1].at >= 14 * DAY
+        )
+        return {
+            "stage": stage, "practice": min(wins, target), "target": target,
+            "window": target + 1, "missing": missing, "review_due": due,
+        }
+
+    def public(self) -> dict[str, Any]:
+        numbers: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        topics: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for key, families in self.families.items():
+            family = families[0]
+            numbers[str(self.available[family])].append(self.types[key])
+            if choice := TYPES_BY_FAMILY.get(family):
+                topics[choice.topic_id].append(self.types[key])
+        return {
+            "types": self.types,
+            "numbers": {k: _group(v) for k, v in numbers.items()},
+            "topics": {k: _group(v) for k, v in topics.items()},
+        }
+
+    def changes(self, tasks: set[str]) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = []
+        for key, rows in self.records.items():
+            first = None
+            for index, event in enumerate(rows):
+                if event.task not in tasks:
+                    continue
+                if first is None:
+                    first = index
+                if index + 1 < len(rows) and rows[index + 1].task in tasks:
+                    continue
+                result.append({
+                    "number": self.available[event.family], "title": type_title(event.family),
+                    "before": self._status(key, rows[:first], rows[first].at),
+                    "after": self._status(key, rows[:index + 1], event.at),
+                })
+                first = None
+        return result
+
+    def plan(self, eligible: Mapping[str, int], size: int, seed: str) -> PlanResult:
+        """Reserve a second, spaced opportunity for a gap, then rotate the remaining work."""
+        rng = Random(seed)
+        choices = sorted(self.available.keys() & eligible.keys())
+        if not choices:
+            return PlanResult((), ())
+        rng.shuffle(choices)
+        gaps = {r.family for k, rows in self.records.items() if self.types[k]["stage"] == "gap"
+                for r in rows[-6:] if r.outcome == "wrong"}
+        linked = set().union(*(group for group in _RELATED if group & gaps))
+        used: Counter[str] = Counter()
+        numbers: Counter[int] = Counter()
+        selected: list[SelectionReason] = []
+        last_type: dict[str, int] = {}
+        last_family: dict[str, int] = {}
+        by_number = Counter(self.available[f] for f in self.last_seen)
+        seen_order = sorted(self.last_seen, key=self.last_seen.__getitem__, reverse=True)
+        recent = {f: i for i, f in enumerate(seen_order[:10])}
+
+        def priority(family: str) -> tuple[int, str]:
+            key = type_key(family)
+            state = self.types[key]
+            history = self.records[key]
+            stage = state["stage"]
+            if stage == "gap" and family in gaps:
+                return 100, "Разберём повторяющиеся ошибки"
+            if history and history[-1].outcome != "correct" and history[-1].family == family:
+                return 90, "Проверим на новой задаче"
+            if self.check_mixed and eligible[family] == 19:
+                return 73, "Уточним тему после ошибки в утверждениях"
+            if stage == "confirmed":
+                if state["review_due"]:
+                    return 59, "Пора повторить"
+                return 0, "Повторение"
+            if history and ACTION.get(family) in state["missing"]:
+                return 83, "Ещё нужно проверить · " + ACTION[family]
+            if family in linked and stage == "unchecked":
+                return 68, "Проверим связанный тип"
+            if stage == "unchecked":
+                return 50, "Попробуем новый тип"
+            return 60, "Закрепим на новой задаче"
+
+        priorities = {f: priority(f) for f in choices}
+        for position in range(size):
+            def score(family: str, position: int = position) -> float:
+                key = type_key(family)
+                number = eligible[family]
+                base, _ = priorities[family]
+                value = float(base - 8 * numbers[number] - 4 * used[key])
+                if key in last_type:
+                    value -= 28 if base == 100 and used[key] == 1 else 90
+                    if position - last_type[key] < 3:
+                        value -= 60
+                if family in last_family:
+                    value -= 2
+                if family in recent:
+                    value -= (10 - recent[family]) / 2
+                if base == 50:
+                    value -= min(by_number[number], 10) / 4
+                return value
+
+            family = max(choices, key=score)
+            key = type_key(family)
+            number = eligible[family]
+            selected.append(SelectionReason(
+                position, family, number, priorities[family][1], score(family),
+            ))
+            used[key] += 1
+            numbers[number] += 1
+            last_type[key] = position
+            last_family[family] = position
+        return PlanResult(tuple(r.family for r in selected), tuple(selected))
+
+
+# Only the earliest presentation of a known mathematical variant can count.
+# Read identifiers from the original question, never guess a family from a v4 skill.
+_QUERY = """
+WITH issues AS (
+    SELECT e.source,e.task,e.number,e.variant,e.occurred,
+           row_number() OVER (PARTITION BY e.number,e.variant ORDER BY e.occurred,e.source,e.task)
+             AS presentation
+    FROM adaptive_evidence e
+    WHERE e.owner=$1 AND e.number BETWEEN 1 AND 19 AND e.outcome='issued'
+      AND e.source IN ('ordinary','personal','mixed','scenario')
+)
+SELECT i.task,i.number,coalesce(a.occurred,i.occurred) AS occurred,
+       coalesce(p.family_id,m.family_id,
+                sc.snapshot->'questions'->(i.number-1)->>'family_id') AS family,
+       CASE WHEN i.presentation>1 OR i.variant='' OR sl.selection='repeat'
+                 OR s.state->>'mode'='mistakes' THEN 'issued'
+            WHEN a.outcome='wrong' THEN 'wrong'
+            WHEN a.outcome='correct' AND a.assisted=false THEN 'correct'
+            WHEN a.outcome='solution' OR a.assisted=true THEN 'helped'
+            ELSE 'issued' END AS outcome
+FROM issues i
+LEFT JOIN issued_problems p ON p.user_id=$1 AND
+    p.id=CASE WHEN i.source IN ('ordinary','personal') THEN i.task::uuid END
+LEFT JOIN sessions s ON s.id=p.session_id
+LEFT JOIN adaptive_slots sl ON sl.problem=p.id
+LEFT JOIN mixed_training_problems m ON
+    m.id=CASE WHEN i.source='mixed' THEN i.task::uuid END
+LEFT JOIN oge15_sessions os ON os.user_id=$1 AND
+    os.id=CASE WHEN i.source='scenario' THEN split_part(i.task,':',1)::uuid END
+LEFT JOIN oge15_scenarios sc ON sc.id=os.scenario_id
+LEFT JOIN LATERAL (
+    SELECT outcome,assisted,occurred FROM adaptive_evidence a
+    WHERE a.owner=$1 AND a.source=i.source AND a.task=i.task
+      AND ((a.attempt=1 AND a.outcome IN ('correct','wrong')) OR a.outcome='solution')
+    ORDER BY a.occurred,a.ordinal LIMIT 1
+) a ON true
+ORDER BY coalesce(a.occurred,i.occurred),i.source,i.task
+"""
+
+
+async def load_progress(
+    conn: asyncpg.Connection, owner: UUID, available: dict[str, int], now: datetime,
+) -> ExamProgress:
+    rows = await conn.fetch(_QUERY, owner)
+    events = (
+        Observation(row["family"], row["task"], row["occurred"].timestamp(), row["outcome"])
+        for row in rows if available.get(row["family"]) == row["number"]
+    )
+    return ExamProgress(available, events, now.timestamp())

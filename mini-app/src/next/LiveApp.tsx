@@ -21,6 +21,7 @@ import {
   type Bootstrap,
 } from "./api";
 import { practiceNodeForFamily, type PracticeRequest } from "./practice-model";
+import { examTotals } from "./exam-progress";
 import type { ServerSolveAction, ServerSolveSession } from "./server-solve";
 import type { AppState } from "../store";
 import { ClubNav, goScreen, leaveSolver, useNavigation } from "./navigation";
@@ -335,6 +336,8 @@ export default function LiveApp() {
   }
   const game = data?.arena,
     progress = data?.progress;
+  const exam = progress?.exam;
+  const examSummary = exam && examTotals(exam);
   const jump = goScreen,
     dailyGoal = game?.daily_goal;
   const active = session?.status === "active";
@@ -352,10 +355,13 @@ export default function LiveApp() {
     personalAvailable: true,
     recommendedNode:
       (data.personal_plan?.[0] && practiceNodeForFamily(data.catalog, data.personal_plan[0].family_id)) ??
-      Object.entries(data.progress.skills ?? data.progress.families)
+      (exam ? Object.entries(exam.types)
+        .filter(([, state]) => state.stage === "gap" || state.stage === "check" || state.review_due)
+        .map(([id]) => practiceNodeForFamily(data.catalog, id))
+        .find(Boolean) : Object.entries(data.progress.skills ?? data.progress.families)
         .filter(([, v]) => ["gap", "reopened", "practice"].includes(v.stage))
         .map(([id]) => practiceNodeForFamily(data.catalog, id))
-        .find(Boolean),
+        .find(Boolean)),
   };
   const arenaScreen = (
     ["league", "season", "daily", "challenges"] as NextScreen[]
@@ -498,7 +504,8 @@ export default function LiveApp() {
                     </section>
                     <section className="club-goal">
                       <Metric label="Цель дня" {...dailyGoal} />
-                      <a href="#progress">Мой прогресс →</a>
+                      <a href="#progress">{examSummary
+                        ? `Закреплено ${examSummary.confirmed} из ${examSummary.total} номеров ОГЭ` : "Мой прогресс"} →</a>
                     </section>
                     <section className="nx-agenda">
                       <h2>Сегодня в клубе</h2>
@@ -627,7 +634,7 @@ export default function LiveApp() {
                   <span>{unseenAwards.length} <ChevronRight size={16} aria-hidden="true" /></span>
                 </button>}
                 <Shelf awards={data.awards} ids={data.preferences.favorites} />
-                <StudyShortcuts />
+                <StudyShortcuts exam={examSummary} />
               </section>}
               {screen === "settings" && (
                 <section className="sport-settings">

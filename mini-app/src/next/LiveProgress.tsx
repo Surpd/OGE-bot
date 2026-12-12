@@ -2,11 +2,15 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { MetricRail } from "./ArenaPresentation";
 import type { Bootstrap } from "./api";
 import LiveJournal from "./LiveJournal";
-import { ArrowRight, ProductIcon } from "./icons";
+import { ArrowRight, ChevronDown, ProductIcon } from "./icons";
 import {
-  evidenceFor, masterySummary, practiceContext, practiceHash, practiceNodes, summarizeNode,
+  examDiagnostic, examGroupLabel, examTotals, examTypeEvidence, examTypeLabel, examTypeNext,
+  type ExamProgress,
+} from "./exam-progress";
+import {
+  evidenceFor, examProgressForNode, masterySummary, practiceContext, practiceHash, practiceNodes, summarizeNode,
   typeResultLabel,
-  type PracticeNode,
+  type PracticeFamily, type PracticeNode,
 } from "./practice-model";
 import {
   activityDays, type ExamResult,
@@ -36,18 +40,22 @@ function dateLabel(value: string | undefined, full = false) {
   return Number.isFinite(time) ? (full ? fullDate : formatDate).format(time) : "";
 }
 
-function Summary({ total, confirmed, target }: {
-  total?: ProgressMetrics; confirmed: number; target: number;
+function Summary({ total, confirmed, target, exam }: {
+  total?: ProgressMetrics; confirmed: number; target: number; exam?: ReturnType<typeof examTotals>;
 }) {
   const rate = total?.success_rate;
+  const title = exam ? "Освоение номеров ОГЭ" : "Закрепление навыков";
   return <section className="sport-mastery">
     <img src="./club/icons/progress.webp" width="116" height="116" alt="" />
-    <h2>Закрепление навыков</h2>
+    <h2>{title}</h2>
     {target > 0 ? <>
       <strong>{confirmed}<small>/{target}</small></strong>
-      <MetricRail progress={confirmed} target={target} label="Закрепление навыков" />
+      <MetricRail progress={confirmed} target={target} label={title} />
     </> : <p>Данные по типам пока недоступны.</p>}
-    {total && <dl className="sport-study-stats">
+    {exam ? <dl className="sport-study-stats">
+      <div><dt>В процессе</dt><dd>{exam.practicing}</dd></div>
+      <div><dt>Требуют внимания</dt><dd>{exam.attention}</dd></div>
+    </dl> : total && <dl className="sport-study-stats">
       <div><dt>Решено верно</dt><dd>{report.format(total.correct)}</dd></div>
       {typeof rate === "number" && <div><dt>Доля верных</dt><dd>{report.format(Math.round(rate))}%</dd></div>}
     </dl>}
@@ -179,6 +187,71 @@ function Mastery({ territories, progress, nodes, selected, clear }: {
   </>;
 }
 
+function ExamTypeList({ families, exam, stories = [] }: {
+  families: PracticeFamily[]; exam: ExamProgress; stories?: PracticeNode[];
+}) {
+  const rows = families.filter(({ id }) => exam.types[id] || examDiagnostic(id));
+  if (!rows.length) return <p className="lp-detail-metric">Здесь появятся результаты по типам.</p>;
+  return <ul className="lp-exam-types">
+    {rows.map(({ id, title }) => {
+      const state = exam.types[id];
+      const next = state && examTypeNext(state);
+      const story = stories.find((node) => node.families.some((family) => family.id === id));
+      return <li key={id}>
+        {story ? <a href={practiceHash(story.id)}>{title}</a> : <span>{title}</span>}
+        <small>{examDiagnostic(id) ? "Смешанная проверка" : examTypeLabel(state)}</small>
+        {state && state.stage !== "unchecked" && <p>{examTypeEvidence(state)}</p>}
+        {next && <p>{next}</p>}
+      </li>;
+    })}
+  </ul>;
+}
+
+function ExamMastery({ exam, nodes, progress, selected, clear }: {
+  exam: ExamProgress; nodes: PracticeNode[]; progress: LiveProgressData; selected?: PracticeNode; clear: () => void;
+}) {
+  const stories = nodes.filter(({ number }) => !number);
+  return <section className="lp-card" aria-labelledby="lp-types-title">
+    <header className="lp-section-head">
+      <h2 id="lp-types-title">{selected ? `${selected.number ? `№${selected.number} · ` : ""}${selected.title}` : "Номера ОГЭ"}</h2>
+      {selected && <button className="lp-link" onClick={clear} type="button">Все номера</button>}
+    </header>
+    {!selected && <details className="lp-exam-rules">
+      <summary>Как закрепляются номера</summary>
+      <p>Решай новые задачи с первой попытки без подсказок. Для разных типов нужно 3 из 4, 4 из 5 или 5 из 6 последних задач. В некоторых типах важно решить задачи с разными постановками. Номер закрепляется, когда получаются все его основные типы.</p>
+    </details>}
+    <div className="lp-types lp-exam-numbers">
+      {(selected ? [selected] : nodes.filter(({ number }) => number && number <= 19)).map((node) => {
+        const group = examProgressForNode(node, exam);
+        const metrics = progress.numbers?.[node.id];
+        const practicalNumber = node.number && node.number <= 5;
+        return <details key={node.id} open={selected ? true : undefined}>
+          <summary data-status={summarizeNode(node, progress).status}>
+            <span className="sport-topic-no">{node.number ?? "1–5"}</span>
+            <span><strong>{node.title}</strong><small>{group ? examGroupLabel(group) : "Нет данных"}</small></span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </summary>
+          {metrics && metrics.answered_tasks > 0 && <p className="lp-detail-metric">
+            Верно: {metrics.correct}/{metrics.answered_tasks} · с первой попытки: {metrics.first_correct}
+          </p>}
+          {node.topics ? node.topics.map((topic) => {
+            const category = exam.topics[topic.id];
+            const ids = new Set((topic.types ?? topic.skills).map(({ id }) => id));
+            return <details key={topic.id} open={selected ? true : undefined}>
+              <summary><span><strong>{topic.title}</strong>{category && <small>{examGroupLabel(category)}</small>}</span>
+                <ChevronDown size={16} aria-hidden="true" /></summary>
+              <ExamTypeList families={node.families.filter(({ id }) => ids.has(id))} exam={exam} />
+            </details>;
+          }) : <ExamTypeList families={node.families} exam={exam} stories={practicalNumber ? stories : undefined} />}
+          <a className="lp-link" href={practiceHash(practicalNumber ? undefined : node.id)}>
+            {practicalNumber ? "Выбрать сюжет" : "Открыть в практике"} <ArrowRight size={16} />
+          </a>
+        </details>;
+      })}
+    </div>
+  </section>;
+}
+
 export function Exams({ results }: { results?: ExamResult[] }) {
   return <section className="lp-card" aria-labelledby="lp-exam-title">
     <header className="lp-section-head"><div><h2 id="lp-exam-title">Пробники</h2><p>Первичные баллы за завершённые варианты</p></div>
@@ -215,12 +288,15 @@ export function ProgressDashboard({ nodes, progress, territories, day, streak, j
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
-  const confirmed = territories.reduce((sum, area) => sum + area.confirmed, 0);
-  const target = territories.reduce((sum, area) => sum + area.target, 0);
+  const exam = progress.exam;
+  const totals = exam && examTotals(exam);
+  const confirmed = totals?.confirmed ?? territories.reduce((sum, area) => sum + area.confirmed, 0);
+  const target = totals?.total ?? territories.reduce((sum, area) => sum + area.target, 0);
+  const clear = () => { location.hash = "progress"; };
 
   return <div className="lp-progress sport-progress">
     <header className="lp-heading"><h1>Учебный прогресс</h1></header>
-    <Summary total={progress.total} confirmed={confirmed} target={target} />
+    <Summary total={progress.total} confirmed={confirmed} target={target} exam={totals} />
     <div className="lp-segment lp-segment-main" role="group" aria-label="Раздел учебного прогресса">
       {([["mastery", "Освоение"], ["journal", "История"], ["exams", "Пробники"]] as const).map(([id, label]) => (
         <button type="button" key={id} aria-pressed={view === id} onClick={() => {
@@ -230,9 +306,9 @@ export function ProgressDashboard({ nodes, progress, territories, day, streak, j
         }}>{label}</button>
       ))}
     </div>
-    {view === "mastery" && <Mastery territories={territories} progress={progress} nodes={nodes} selected={selected} clear={() => {
-      location.hash = "progress";
-    }} />}
+    {view === "mastery" && (exam && (selected?.number ?? 0) <= 19
+      ? <ExamMastery exam={exam} progress={progress} nodes={nodes} selected={selected} clear={clear} />
+      : <Mastery territories={territories} progress={progress} nodes={nodes} selected={selected} clear={clear} />)}
     {view === "journal" && <>
       {journal(selected)}
       {!selected && progress.activity?.some((row) => row.answered > 0) &&
@@ -243,7 +319,17 @@ export function ProgressDashboard({ nodes, progress, territories, day, streak, j
 }
 
 export default function LiveProgress({ data, replay }: {data: Bootstrap; replay: (id: string) => void}) {
-  const nodes = useMemo(() => practiceNodes({ catalog: data.catalog, progress: data.progress, launch: () => {} }), [data.catalog, data.progress]);
+  const nodes = useMemo(() => {
+    const exam = data.progress.exam;
+    const catalogNodes = practiceNodes({ catalog: data.catalog, progress: data.progress, launch: () => {} }, !!exam);
+    if (!exam) return catalogNodes;
+    const stories = catalogNodes.filter(({ number }) => !number);
+    const practical = [1, 2, 3, 4, 5].map((number): PracticeNode => ({
+      id: String(number), number, title: "Практические задачи",
+      families: stories.flatMap((story) => story.families.filter((family) => family.number === number)),
+    }));
+    return [...practical, ...catalogNodes];
+  }, [data.catalog, data.progress]);
   return <ProgressDashboard nodes={nodes} progress={data.progress} territories={data.arena.territories}
     day={data.arena.day} streak={data.arena.streak}
     journal={(selected) => <LiveJournal key={selected?.id} catalog={data.catalog} replay={replay} selected={selected} />} />;

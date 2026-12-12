@@ -4,6 +4,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { MathText } from "../MathText";
 import { MatchingAnswer, NumberAnswer, answerReady } from "./answer-input";
 import { BopBeat } from "./BopBeat";
+import { examTypeEvidence, examTypeLabel, examTypeNext, type ExamChange } from "./exam-progress";
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Lightbulb, SkipForward } from "./icons";
 import { MaterialImage } from "./material-viewer";
 import type { MaterialLoader } from "./material-viewer";
@@ -94,6 +95,7 @@ export type ServerSolveSession = {
     written_max?: number;
     learning_changes?: { family_id: string; title: string; before: string; after: string; practice: number }[];
     learning_details?: SkillResult[];
+    exam_changes?: ExamChange[];
   } | null;
 };
 
@@ -640,12 +642,17 @@ export function ServerSolve(props: ServerSolveProps) {
   const hasWrittenResult = session.mode === "written" || result?.written_max !== undefined;
   const scoredResult = session.mode === "exam" || hasWrittenResult;
   const scoreMaximum = scoredResult ? result?.exam_max ?? result?.written_max : result?.total;
+  const examChanges = result?.exam_changes?.filter(({ before, after }) =>
+    before.stage !== after.stage || before.practice !== after.practice || before.review_due !== after.review_due ||
+    before.missing.length !== after.missing.length);
   const changes = result?.learning_changes ?? [];
   const evidence = result?.learning_details ?? [];
   const details = evidence.filter((skill) => skill.with_hint > 0 || skill.retried > 0 ||
     skill.steps.some(({ before, after, reason }) =>
       before.stage !== after.stage || before.practice !== after.practice || reason === "independent_review"));
-  const masteryCount = evidence.length
+  const masteryCount = examChanges
+    ? examChanges.filter(({ before, after }) => before.stage !== "confirmed" && after.stage === "confirmed").length
+    : evidence.length
     ? evidence.filter((skill) => skill.steps.at(-1)?.after.stage === "confirmed" &&
       skill.steps.some(({ reason }) => reason === "skill_confirmed" || reason === "gap_closed")).length
     : changes.filter((change) => change.before !== "confirmed" && change.after === "confirmed").length;
@@ -698,11 +705,14 @@ export function ServerSolve(props: ServerSolveProps) {
               </div>}
             </div>
           )}
-          {!scoredResult && (
+          {(!scoredResult || !!examChanges?.length) && (
             <div className="ln-result-summary">
-              {masteryCount > 0 && <p>{mastery}</p>}
-              {(progress.length > 0 || masteryCount === 0) &&
-                <p>{progress.length ? progress.join(" · ") : "Без продвижения по навыкам"}</p>}
+              {examChanges ? <p>{masteryCount > 0 ? `Закреплено типов — ${masteryCount}`
+                : examChanges.length ? "Прогресс по типам обновился" : "Без изменений в освоении типов"}</p> : <>
+                {masteryCount > 0 && <p>{mastery}</p>}
+                {(progress.length > 0 || masteryCount === 0) &&
+                  <p>{progress.length ? progress.join(" · ") : "Без продвижения по навыкам"}</p>}
+              </>}
             </div>
           )}
         </>
@@ -711,10 +721,22 @@ export function ServerSolve(props: ServerSolveProps) {
         {session.mode === "exam" ? "К пробникам" : "К практике"} <ArrowRight size={18} aria-hidden="true" />
       </button>
       {result && firstAward}
-      {result && ((!scoredResult && (details.length > 0 || legacyChanges.length > 0)) || otherAwards.length > 0) && (
+      {result && ((examChanges ? examChanges.length > 0 : !scoredResult && (details.length > 0 || legacyChanges.length > 0)) || otherAwards.length > 0) && (
         <details key={session.id} className="ln-server-result-details">
           <summary><ChevronRight size={17} aria-hidden="true" /> Подробности тренировки</summary>
-          {!scoredResult && (details.length > 0 || legacyChanges.length > 0) && (
+          {examChanges ? examChanges.length > 0 && <ul className="ln-skill-changes" aria-label="Изменения по типам ОГЭ">
+            {examChanges.map(({ number, title, before, after }) => {
+              const next = examTypeNext(after);
+              const previous = examTypeLabel(before);
+              const current = examTypeLabel(after);
+              return <li key={`${number}:${title}`}>
+                <strong>№{number} · {title}</strong>
+                <span>{previous === current ? current : `${previous} → ${current}`}</span>
+                <small>{examTypeEvidence(after)}</small>
+                {next && <small>{next}</small>}
+              </li>;
+            })}
+          </ul> : !scoredResult && (details.length > 0 || legacyChanges.length > 0) && (
             <ul className="ln-skill-changes" aria-label="Изменения по навыкам">
               {details.map((skill) => <SkillProgress key={skill.family_id} skill={skill} />)}
               {legacyChanges.map((change) => (

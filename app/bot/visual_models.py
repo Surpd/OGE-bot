@@ -91,6 +91,8 @@ class VisualTile:
     answered: int
     rate: str
     enough: bool
+    status: str = ""
+    stage: str = ""
 
 
 @dataclass(frozen=True)

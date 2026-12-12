@@ -3,6 +3,7 @@ import { topics } from "../questions";
 import { bank, challengeIds, derive, localDay, recommended, shiftedDate, type AppState } from "../store";
 import type { Bootstrap } from "./api";
 import { examMaximum } from "./exam-score";
+import { examTotals } from "./exam-progress";
 import { directions, sceneState, scenes, type Scene } from "./art-scenes";
 import type { HybridHomeData } from "./HybridHome";
 import { describeAward } from "./live-award-model";
@@ -161,7 +162,8 @@ export function liveHybridData(
     partialPlan: !!active && (!current || active.count > 1),
     busy,
   };
-  const totals = arena.territories.reduce((acc, item) => ({
+  const examProgress = progress.exam && examTotals(progress.exam);
+  const totals = examProgress ?? arena.territories.reduce((acc, item) => ({
     confirmed: acc.confirmed + item.confirmed, total: acc.total + item.target,
   }), { confirmed: 0, total: 0 });
   const exam = progress.exams?.[0];
@@ -171,6 +173,7 @@ export function liveHybridData(
     day: arena.day, training, goal: arena.daily_goal, streak: arena.streak,
     progress: {
       confirmed: totals.confirmed, total: totals.total || undefined,
+      ...(examProgress && { examNumbers: true }),
       hasHistory: !!(progress.total?.answered_tasks || progress.history.length || totals.confirmed || exam),
       exam: exam ? { score: exam.score, max: exam.max_points } : undefined,
     },

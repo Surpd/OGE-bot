@@ -12,11 +12,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.adaptive.content_types import TYPES_BY_FAMILY, TYPES_BY_ID
 from app.adaptive.engine import Stage, family_status
+from app.adaptive.exam_progress import load_progress, type_title
 from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import adaptive_skill_id, title
 from app.adaptive.taxonomy import load_taxonomy
 from app.bot.adaptive import catalog
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.mini_app_awards import TERRITORIES, achievement_progress, mark_seen
 from app.mini_app_economy import arena, periods, try_sync_game
 from app.mini_app_league import join, league_lock, withdraw
@@ -292,10 +293,16 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
                 if (skill_id := adaptive_skill_id(f)) in progress
             }
             awards = await achievement_progress(conn, owner, game, now)
-            plan = personal_plan(learner, owner, records, insights, now)
+            exam = None
+            if get_settings().oge_exam_progress_enabled:
+                exam = await load_progress(conn, owner, families, now)
+                plan = exam.plan(families, 5, f"{owner}:{periods(now)[0]}")
+            else:
+                plan = personal_plan(learner, owner, records, insights, now)
             return {
                 "catalog": public_catalog(subtypes),
                 "progress": {"families": legacy_progress, "skills": progress,
+                             **({"exam": exam.public()} if exam else {}),
                              "numbers": insights["numbers"], "types": type_progress,
                              "total": insights["total"], "written": written,
                              "history": recent["history"], "errors": errors["errors"],
@@ -308,7 +315,9 @@ def router(settings: Settings, *, prefix: str = PREFIX) -> APIRouter:
                 "preferences": public_preferences(prefs),
                 "personal_plan": [
                     {"family_id": part.family, "number": part.number,
-                     "title": title(adaptive_skill_id(part.family)), "reason": part.reason}
+                     "title": (type_title(part.family) if exam
+                               else title(adaptive_skill_id(part.family))),
+                     "reason": part.reason}
                     for part in plan.reasons
                 ],
                 "active_session": await present(conn, active, prefix=prefix) if active else None,

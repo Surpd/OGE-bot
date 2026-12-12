@@ -166,6 +166,16 @@
   padding:0 0 6px;
 }
 .lp-types li small { text-align:end; color:var(--muted); max-width:20ch; }
+.lp-exam-rules { margin-top:8px; color:var(--muted); font-size:.8rem; }
+.lp-exam-rules summary { display:list-item; padding-block:12px; cursor:pointer; }
+.lp-exam-rules p { margin:0 0 8px; line-height:1.45; }
+.lp-exam-numbers summary svg { flex:none; margin-inline-start:auto; color:var(--muted); }
+.lp-exam-numbers summary small { margin-inline-start:0; }
+.lp-exam-numbers details[open] > summary svg { transform:rotate(180deg); }
+.lp-exam-numbers details details { padding-inline-start:13px; }
+.lp-types .lp-exam-types li { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:3px 8px; }
+.lp-exam-types li > p { grid-column:1 / -1; margin:0; color:var(--muted); line-height:1.35; }
+.lp-exam-types li > a { color:var(--rust); }
 .lp-detail-metric { margin:4px 0 7px 13px; color:var(--muted); font-size:.76rem; }
 .lp-link {
   display:inline-flex;

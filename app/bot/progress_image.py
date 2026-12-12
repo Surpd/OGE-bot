@@ -24,6 +24,7 @@ from aiogram.types import (
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 from app.bot.card_media import PHOTO_LIMIT, Photo, image_key, send_card_photo
+from app.bot.exam_progress import TILE_LABELS
 from app.bot.presentation import MathDeliveryUncertain
 from app.bot.visual_models import VisualCard, VisualEntry, VisualMetric, VisualSection, VisualTile
 from app.persistence.training_insights import (
@@ -142,6 +143,8 @@ def dashboard_tile_accent(correct: int, answered: int) -> str:
 def _recommendation(insights: dict[str, Any]) -> str:
     if insights.get("personal_tip"):
         return str(insights["personal_tip"])
+    if "exam_progress" in insights:
+        return "Выбери номер, чтобы посмотреть его типы."
     if insights["total"]["answered_tasks"] == 0:
         return "Начните со смешанной тренировки."
     number = recommended_number(insights["numbers"], insights.get("families"))
@@ -156,6 +159,7 @@ def _recommendation(insights: dict[str, Any]) -> str:
 def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Image:
     total = insights["total"]
     tiles = dashboard_tile_values(insights, task_count)
+    exam_numbers = insights.get("exam_progress", {}).get("numbers", {})
     row_count = (len(tiles) + GRID_COLUMNS - 1) // GRID_COLUMNS
     grid_bottom = GRID_TOP + row_count * TILE_HEIGHT + (row_count - 1) * TILE_GAP_Y
     right = WIDTH - PAD
@@ -249,6 +253,13 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
         draw.line((x, y + TILE_HEIGHT - 1, x + TILE_WIDTH, y + TILE_HEIGHT - 1),
                   fill=line, width=2)
         accent = _rate_color(correct, answered)
+        if exam := exam_numbers.get(str(number)):
+            stage = exam["stage"]
+            accent = PALETTE[{
+                "gap": "red", "check": "yellow", "practice": "blue", "confirmed": "green",
+            }.get(stage, "muted")]
+            correct, answered = exam["confirmed"], exam["total"]
+            rate, sufficient = TILE_LABELS[stage], stage != "unchecked"
         panel = "#E1E7E0"
         if answered:
             tint = 0.14 if sufficient else 0.085
@@ -269,7 +280,7 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
             max_width=86,
             size=34,
             bold=True,
-            fill=dashboard_tile_accent(correct, answered),
+            fill=accent if exam else dashboard_tile_accent(correct, answered),
         )
         draw_fitted_text(draw, (x + 12, y + 66), f"{correct}/{answered}", max_width=86, size=30)
         draw_fitted_text(
@@ -287,17 +298,19 @@ def render_overview(insights: dict[str, Any], task_count: int = 19) -> Image.Ima
     draw.line((PAD, footer + 19, right, footer + 19), fill=line, width=2)
     draw.text(
         (PAD, footer + 34),
-        "До 5 ответов процент предварительный.",
+        "По номерам №1–19 показаны закреплённые типы."
+        if exam_numbers else "До 5 ответов процент предварительный.",
         font=_font(26),
         fill=muted,
         anchor="lt",
     )
-    legend_width = 200
-    for i in range(legend_width):
-        gx = right - legend_width + i
-        draw.line((gx, footer + 38, gx, footer + 47), fill=_rate_color(i, legend_width - 1))
-    for x, label, anchor in ((right - legend_width, "0%", "lt"), (right, "100%", "rt")):
-        draw.text((x, footer + 56), label, font=_font(22), fill=muted, anchor=anchor)
+    if not exam_numbers or task_count == 25:
+        legend_width = 200
+        for i in range(legend_width):
+            gx = right - legend_width + i
+            draw.line((gx, footer + 38, gx, footer + 47), fill=_rate_color(i, legend_width - 1))
+        for x, label, anchor in ((right - legend_width, "0%", "lt"), (right, "100%", "rt")):
+            draw.text((x, footer + 56), label, font=_font(22), fill=muted, anchor=anchor)
     note = (
         "№20–25 · Первые работы с 2 баллами из оценённых GPT."
         if task_count == 25
@@ -355,7 +368,14 @@ def overview_card(insights: dict[str, Any]) -> VisualCard:
             "Баллы первых письменных работ",
         ),)
     tip = _recommendation(insights)
-    tiles = tuple(VisualTile(*tile) for tile in dashboard_tile_values(insights, count))
+    exam_numbers = insights.get("exam_progress", {}).get("numbers", {})
+    tiles = tuple(
+        VisualTile(
+            tile[0], state["confirmed"], state["total"], tile[3], tile[4],
+            TILE_LABELS[state["stage"]], state["stage"],
+        ) if (state := exam_numbers.get(str(tile[0]))) is not None else VisualTile(*tile)
+        for tile in dashboard_tile_values(insights, count)
+    )
     pose = "tablet-focused" if total.get("answered_tasks") else "peek-bottom-up"
     return VisualCard(
         "progress_summary", "Мой прогресс", identity or "Математика для ОГЭ",

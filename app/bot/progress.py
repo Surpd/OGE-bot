@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import base64
 from datetime import date, datetime
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 from uuid import UUID
 
 from aiogram.exceptions import TelegramBadRequest, TelegramNotFound
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, ReplyParameters
 from aiogram.utils.formatting import Bold, Text, as_list
 
+from app.bot.exam_progress import STAGE_LABELS, number_status
 from app.bot.visual_delivery import build_visual, visual_enabled
 from app.bot.visual_models import (
     VisualCard,
@@ -308,6 +309,8 @@ def _summary_action(insights: dict[str, Any]) -> tuple[str, str] | None:
 def _recommendation(insights: dict[str, Any]) -> str:
     if insights.get("personal_tip"):
         return str(insights["personal_tip"])
+    if "exam_progress" in insights:
+        return "Выбери номер, чтобы посмотреть его типы и продолжить тренировку."
     if insights["total"]["answered_tasks"] == 0:
         return "Начни со смешанной тренировки или выбери номер."
     number = recommended_number(insights["numbers"], insights.get("families"))
@@ -373,17 +376,43 @@ def _progress_page_parts(page: str) -> tuple[str, list[str]]:
     return parts[0], parts[1:]
 
 
-def _numbers_card(*, journal_origin: str | None = None) -> VisualCard:
+def _exam_number(insights: dict[str, Any], number: int) -> dict[str, Any] | None:
+    numbers = cast(dict[str, dict[str, Any]], insights.get("exam_progress", {}).get("numbers", {}))
+    return numbers.get(str(number))
+
+
+def _exam_overview(insights: dict[str, Any]) -> list[str]:
+    groups: dict[str, list[str]] = {}
+    for number in range(1, 20):
+        state = _exam_number(insights, number)
+        if state is not None:
+            groups.setdefault(state["stage"], []).append(f"№{number}")
+    return [
+        f"{STAGE_LABELS[stage]} · {', '.join(groups[stage])}"
+        for stage in ("confirmed", "practice", "gap", "check", "unchecked")
+        if stage in groups
+    ]
+
+
+def _numbers_card(*, journal_origin: str | None = None,
+                  insights: dict[str, Any] | None = None) -> VisualCard:
     from app.bot.menu import picker_title
     from app.bot.trainings import PART2_TRAININGS
     from app.config import get_settings
 
+    def entry(number: int, label: str) -> VisualEntry:
+        state = _exam_number(insights or {}, number)
+        return VisualEntry(
+            label, key=f"№{number}",
+            detail=STAGE_LABELS[state["stage"]] if state is not None else "",
+        )
+
     sections = [
         VisualSection("Практические задания", tuple(
-            VisualEntry("Практические задания", key=f"№{n}") for n in range(1, 6)
+            entry(n, "Практические задания") for n in range(1, 6)
         ), layout="practical"),
         VisualSection("", tuple(
-            VisualEntry(picker_title(n, _number_title(n)), key=f"№{n}") for n in range(6, 20)
+            entry(n, picker_title(n, _number_title(n))) for n in range(6, 20)
         ), layout="tiles"),
     ]
     if journal_origin is None and get_settings().oge_part2_enabled:
@@ -398,7 +427,7 @@ def _numbers_card(*, journal_origin: str | None = None) -> VisualCard:
         )
     return VisualCard(
         "progress_numbers", "Выбери номер", subtitle,
-        sections=tuple(sections),
+        sections=tuple(sections), personalized=bool(insights and insights.get("exam_progress")),
     )
 
 
@@ -581,6 +610,10 @@ def _number_card(
     if "confirmed_skills" in insights:
         skills = f"{insights['confirmed_skills']}/{insights['available_skill_count']}"
         metrics.append(VisualMetric(skills, "Навыков закреплено"))
+    if exam := _exam_number(insights, number):
+        metrics.insert(0, VisualMetric(
+            f"{exam['confirmed']}/{exam['total']}", STAGE_LABELS[exam["stage"]],
+        ))
     sections = []
     if answered:
         attempt_line = (
@@ -639,6 +672,9 @@ async def _include_family_states(
     from app.persistence.training_insights import METRICS
 
     adaptive_enabled = get_settings().oge_adaptive_enabled
+    if adaptive_enabled and insights.get("exam_progress"):
+        _include_exam_types(insights, number, practice_catalog(catalog()))
+        return
     states = (
         {f: state for n, f, state, _ in await overview(repository, user_id) if n == number}
         if adaptive_enabled else {}
@@ -706,6 +742,35 @@ async def _include_family_states(
         row["diagnosis_key"] = status.key
 
 
+def _include_exam_types(
+    insights: dict[str, Any], number: int, available: dict[str, int],
+) -> None:
+    from app.adaptive.exam_progress import type_key
+    from app.bot.exam_progress import type_action, type_status, type_title
+    from app.persistence.training_insights import METRICS
+
+    states = insights["exam_progress"]["types"]
+    keys = {type_key(family) for family, position in available.items() if position == number}
+    rows = {
+        key: {
+            "family_id": key, "number": number, "name": type_title(key),
+            "diagnosis_key": states[key]["stage"], "diagnosis": type_status(states[key]),
+            **dict.fromkeys(METRICS, 0),
+        }
+        for key in keys.intersection(states)
+    }
+    for row in insights["families"]:
+        if row["number"] != number:
+            continue
+        if (target := rows.get(type_key(row["family_id"]))) is not None:
+            for metric in METRICS:
+                target[metric] += row.get(metric, 0)
+    insights["families"] = [
+        row for row in insights["families"] if row["number"] != number
+    ] + list(rows.values())
+    insights["available_families"] = {key: type_action(number, key) for key in rows}
+
+
 def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
     """Render text fallback, number details, history/error lists, or a record."""
     section, parts = _progress_page_parts(page)
@@ -719,11 +784,13 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
                 f"Пропущено: {total['skipped']}",
                 f"Задач с ответом: {total['answered_tasks']} · Выдано: {total['issued']}",
                 "",
+                *_exam_overview(insights),
                 _recommendation(insights),
             )
         )
     if section == "details":
-        return "Подробнее по номерам\n\nВыберите номер задания."
+        return "\n".join(("Подробнее по номерам", "", *_exam_overview(insights),
+                          "Выберите номер задания."))
     if section == "number" and parts and parts[0].isdigit():
         number = int(parts[0])
         values = insights["numbers"].get(number, {})
@@ -737,6 +804,8 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
             f"Успешность: {success_label(values)}",
             f"Выдано: {values.get('issued', 0)} · Пропущено: {values.get('skipped', 0)}",
         ]
+        if exam := _exam_number(insights, number):
+            lines.insert(2, number_status(exam))
         if "independent_count" in insights:
             lines.append(f"Новых вариантов самостоятельно: {insights['independent_count']}")
             if any(insights.get(key) for key in ("open_gaps", "in_practice", "closed_gaps")):
@@ -1141,7 +1210,7 @@ async def progress_navigation(
         output_page = "details"
         markup = progress_keyboard(output_page)
         if visual_enabled("progress_numbers", message, user_id):
-            visual = build_visual("progress_numbers", _numbers_card)
+            visual = build_visual("progress_numbers", lambda: _numbers_card(insights=insights))
     elif section == "number" and len(parts) >= 2 and parts[1].isdigit():
         number = int(parts[1])
         if number not in range(1, 20):
