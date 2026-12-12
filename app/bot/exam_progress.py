@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from app.adaptive.exam_progress import ExamProgress
 
 STAGE_LABELS = {
-    "unchecked": "Ещё не решал",
+    "unchecked": "Ещё не проверено",
     "practice": "Закрепляется",
     "check": "Нужно проверить",
     "gap": "Нужно потренировать",
@@ -62,7 +62,9 @@ def type_status(state: Mapping[str, Any]) -> str:
     stage = state.get("stage", "unchecked")
     label = STAGE_LABELS[stage]
     if stage == "confirmed":
-        return f"{label} · пора повторить" if state.get("review_due") else label
+        if state.get("review_due"):
+            return f"{label} · {state.get('next') or 'пора повторить'}"
+        return label
     parts = [label]
     if stage != "unchecked" and state.get("window"):
         parts.append(f"зачтено {state['practice']} из {state['target']}")

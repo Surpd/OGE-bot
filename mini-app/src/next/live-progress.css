@@ -179,6 +179,12 @@
 .lp-exam-types li > strong { overflow-wrap:anywhere; }
 .lp-types .lp-exam-types li > small { max-width:none; text-align:start; }
 .lp-exam-types .lp-link { justify-self:start; }
+.lp-types .lp-exam-types li[data-unchecked=true] { grid-template-columns:minmax(0,1fr) auto; column-gap:8px; }
+.lp-exam-types li[data-unchecked=true] > :is(strong, small) { grid-column:1 / -1; }
+.lp-exam-types details.lp-type-rule { padding-inline-start:0; border-top:0; color:var(--muted); }
+.lp-exam-types .lp-type-rule[open], .lp-exam-types .lp-type-rule[open] + .lp-link { grid-column:1 / -1; }
+.lp-exam-types .lp-type-rule summary { font-size:inherit; }
+.lp-exam-types .lp-type-rule p { margin:0 0 7px; line-height:1.35; }
 .lp-exam-actions { display:flex; flex-wrap:wrap; gap:0 12px; }
 .lp-exam-detail .lp-exam-actions { margin-top:4px; }
 .lp-exam-types .lp-link, .lp-exam-actions .lp-link, .lp-exams .lp-link { min-height:44px; margin:0; }

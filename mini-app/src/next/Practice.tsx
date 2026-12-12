@@ -14,7 +14,7 @@ import {
   storyIcons, summarizeNode, territories,
   type LivePractice, type PracticeFamily, type PracticeNode, type PracticeRequest,
 } from "./practice-model";
-import { examDiagnostic, examMissingNote, examStageLabel, examTypeCount, examTypeEvidence, examTypeLabel, examTypeNext, type ExamGroup } from "./exam-progress";
+import { examDiagnostic, examMissingNote, examStageLabel, examTypeCount, examTypeEvidence, examTypeGoal, examTypeLabel, examTypeNext, type ExamGroup } from "./exam-progress";
 import "./practice.css";
 import "./training-picker.css";
 
@@ -551,8 +551,10 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
                 {families.map((family) => {
                   const enabled = launchable(family, !!live);
                   const examType = enabled ? progress.exam?.types[family.id] : undefined;
-                  const next = examType && examTypeNext(examType);
-                  const missing = examType && examMissingNote(examType);
+                  const started = examType && examType.stage !== "unchecked";
+                  const firstChoice = examType && !started && checked.length === 1 && checkedSet.has(family.id);
+                  const next = started && examTypeNext(examType);
+                  const missing = started && examMissingNote(examType);
                   const limitReached = custom && checked.length >= 50 && !checkedSet.has(family.id);
                   return <label key={family.id} className="pp-family">
                     <input type="checkbox" disabled={!enabled || limitReached} checked={checkedSet.has(family.id)} onChange={(event) => {
@@ -564,9 +566,11 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
                     <span className="pp-family-mark" aria-hidden="true"><Check size={14} /></span>
                     <span><strong>{family.number && !detail.number ? `№${family.number} · ` : ""}{family.title}</strong>
                       <small>{detailLabel(family, detail, !!live, progress)}</small>
-                      {examType && examType.stage !== "confirmed" && <small>{examTypeEvidence(examType)}</small>}
+                      {started && examType.stage !== "confirmed" && <small>{examTypeEvidence(examType)}</small>}
                       {next && <small>{next}</small>}
                       {missing && <small>{missing}</small>}
+                      {firstChoice && <small>{examTypeGoal(examType)}</small>}
+                      {firstChoice && examType.missing.length > 0 && <small>Проверь разные действия: {examType.missing.join(", ")}.</small>}
                     </span>
                   </label>;
                 })}

@@ -33,7 +33,15 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:next
+        env:
+          EXAM_PROGRESS_CAPTURE_DIR: ${{ runner.temp }}/exam-progress-ui
       - run: npm run test:pilot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exam-progress-ui
+          path: ${{ runner.temp }}/exam-progress-ui
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -86,6 +94,7 @@ jobs:
           MINI_APP_REVIEW_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/review_exam
           MINI_APP_TEST_URL: http://127.0.0.1:8020
           EXAM_JOURNEY_LIVE_URL: http://127.0.0.1:8020
+          EXAM_JOURNEY_CAPTURE_DIR: ${{ runner.temp }}/exam-progress-journeys
         run: |
           PGPASSWORD=postgres createdb -h 127.0.0.1 -U postgres review_exam
           export EXAM_JOURNEY_PYTHON="$PWD/.venv/bin/python"
@@ -95,3 +104,9 @@ jobs:
           curl --retry 90 --retry-delay 1 --retry-connrefused -fsS "$MINI_APP_TEST_URL/next.html" > /dev/null
           cd mini-app
           npm run test:next -- tests/next-exam-journey.spec.ts --project=chromium --workers=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exam-progress-journeys
+          path: ${{ runner.temp }}/exam-progress-journeys
+          retention-days: 14

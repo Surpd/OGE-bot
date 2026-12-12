@@ -4,7 +4,7 @@ import type { Bootstrap } from "./api";
 import LiveJournal from "./LiveJournal";
 import { ArrowRight, ChevronDown, ProductIcon } from "./icons";
 import {
-  examDiagnostic, examGroupLabel, examMissingNote, examRules, examTotals, examTypeEvidence, examTypeLabel, examTypeNext,
+  examDiagnostic, examGroupLabel, examMissingNote, examRules, examTotals, examTypeEvidence, examTypeGoal, examTypeLabel, examTypeNext,
   type ExamProgress,
 } from "./exam-progress";
 import {
@@ -198,18 +198,24 @@ function ExamTypeList({ families, exam, number, stories, launch, busy }: {
     {rows.map((family) => {
       const { id, title } = family;
       const state = exam.types[id];
-      const next = state && examTypeNext(state);
-      const missing = state && examMissingNote(state);
+      const started = state && state.stage !== "unchecked";
+      const next = started && examTypeNext(state);
+      const missing = started && examMissingNote(state);
       const story = stories.find((node) => node.families.some((item) => item.id === id));
       const focus = state?.focus?.length ? state.focus : family.familyIds ?? [id];
       const action = state?.stage === "confirmed" ? "Повторить тип" : "Тренировать тип";
       const train = family.available && state && launch && focus.length > 0;
-      return <li key={id}>
+      return <li key={id} data-unchecked={!!state && !started}>
         <strong>{title}</strong>
         <small>{examDiagnostic(id) ? "Смешанная проверка" : examTypeLabel(state)}</small>
-        {state && state.stage !== "confirmed" && <p>{examTypeEvidence(state)}</p>}
+        {started && state.stage !== "confirmed" && <p>{examTypeEvidence(state)}</p>}
         {next && <p>{next}</p>}
         {missing && <p>{missing}</p>}
+        {state && !started && <details className="lp-type-rule">
+          <summary>Как закрепить</summary>
+          <p>{examTypeGoal(state)}</p>
+          {state.missing.length > 0 && <p>Проверь разные действия: {state.missing.join(", ")}.</p>}
+        </details>}
         {train && <button className="lp-link" type="button" disabled={busy}
           aria-label={`${action} «${title}»`}
           onClick={() => launch(examFocusRequest({ number, focus }, story))}>
@@ -227,7 +233,7 @@ function ExamMastery({ exam, nodes, progress, selected, clear, launch, busy }: {
   launch?: LiveLaunch; busy?: boolean;
 }) {
   const stories = nodes.filter(({ number }) => !number);
-  const title = selected ? `${selected.number ? `№${selected.number} · ` : ""}${selected.title}` : "Номера ОГЭ";
+  const title = selected ? `${selected.number ? `№${selected.number} · ` : ""}${selected.title}` : "Первая часть · №1–19";
   return <section className="lp-card" aria-labelledby="lp-types-title">
     <header className="lp-section-head">
       <h2 id="lp-types-title">{title}</h2>

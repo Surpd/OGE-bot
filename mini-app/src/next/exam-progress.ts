@@ -39,7 +39,7 @@ export type ExamFocus = { number: number; title: string; focus: string[]; next: 
 export const examRules = "Для закрепления решай новые задачи верно с первой попытки без подсказки. В зависимости от типа нужно 3 из 4, 4 из 5 или 5 из 6 последних задач. Если у типа несколько действий, каждое нужно выполнить самостоятельно. Старые условия не засчитываются. Ошибка, решение с подсказкой или просмотр разбора могут занять место среди последних задач. Через 14 дней без проверки тип стоит повторить, зачёт сохраняется. Номер закрепляется, когда закреплены все его основные типы.";
 
 export const examStageLabel: Record<ExamStage, string> = {
-  unchecked: "Ещё не решал",
+  unchecked: "Ещё не проверено",
   practice: "Закрепляется",
   check: "Нужно проверить",
   gap: "Нужно потренировать",
@@ -93,6 +93,10 @@ export function examTypeEvidence(type: ExamType) {
   return `Зачтено ${type.practice} · цель ${type.target} из последних ${type.window}`;
 }
 
+export function examTypeGoal(type: ExamType) {
+  return `Верно с первой попытки без подсказки: ${type.target} из последних ${type.window} новых задач.`;
+}
+
 export function examOutcomeLabel(outcome: ExamOutcome) {
   return ({
     correct: "Верно с первой попытки",
@@ -122,6 +126,6 @@ export function examTypeNext(type: ExamType) {
   if (type.stage === "confirmed") return "";
   if (type.missing.length) return `Осталось проверить: ${type.missing.join(", ")}.`;
   if (type.stage === "gap") return "Разбери ошибку и попробуй новый вариант.";
-  if (type.stage === "unchecked") return "Попробуй решить первую задачу этого типа.";
+  if (type.stage === "unchecked") return "Попробуй новую задачу самостоятельно";
   return "Реши новый вариант с первой попытки без подсказки.";
 }

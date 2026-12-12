@@ -170,9 +170,9 @@ export function liveHybridData(
   const numberCatalog = goal && data.catalog.numbers.find(({ number }) => number === goal.number);
   const types = goal ? goal.number <= 5
     ? data.catalog.stories.flatMap(({ families }) => families
-      .filter(({ number }) => number === goal.number).map(({ id }) => ({ id, family_ids: [id] })))
+      .filter(({ number }) => number === goal.number).map(({ id, title }) => ({ id, title, family_ids: [id] })))
     : numberCatalog?.topics?.flatMap(({ types, skills }) => types ?? skills)
-      ?? numberCatalog?.families.map(({ id }) => ({ id, family_ids: [id] })) ?? [] : [];
+      ?? numberCatalog?.families.map(({ id, title }) => ({ id, title, family_ids: [id] })) ?? [] : [];
   const typeStates = types.flatMap(({ id }) => progress.exam?.types[id] ? [progress.exam.types[id]] : []);
   const family = current?.family_id ?? progress.history[0]?.family_id ?? plan[0]?.family_id;
   const preferred = types.find(({ id, family_ids }) => family && (id === family || family_ids.includes(family)));
@@ -184,6 +184,7 @@ export function liveHybridData(
   const closestStep = focus && (focus.practice > 0 && focus.stage !== "confirmed"
     ? `Зачтено ${focus.practice} · цель ${focus.target} из ${focus.window}`
     : examTypeNext(focus));
+  const focusTitle = focus && types.find(({ id }) => progress.exam?.types[id] === focus)?.title;
   const totals = examProgress ?? arena.territories.reduce((acc, item) => ({
     confirmed: acc.confirmed + item.confirmed, total: acc.total + item.target,
   }), { confirmed: 0, total: 0 });
@@ -196,7 +197,8 @@ export function liveHybridData(
       confirmed: totals.confirmed, total: totals.total || undefined,
       ...(examProgress && { examNumbers: true }),
       goal: goal ? { ...goal, first: goal.stage === "unchecked" && !progress.total?.answered_tasks,
-        next: closestStep && closestStep !== training.reason ? closestStep : undefined } : undefined,
+        next: closestStep && closestStep !== training.reason
+          ? focusTitle ? `${focusTitle} · ${closestStep}` : closestStep : undefined } : undefined,
       hasHistory: !!(progress.total?.answered_tasks || progress.history.length || totals.confirmed || exam),
       exam: exam ? { score: exam.score, max: exam.max_points } : undefined,
     },

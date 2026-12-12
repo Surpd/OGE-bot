@@ -262,6 +262,12 @@ test("новичок проходит выбранный тип и видит в
   await page.getByRole("button", { name: "Главная", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Сегодня" })).toBeVisible();
   await capture(page, info, "08-home-after");
+  await page.setViewportSize({ width: 346, height: 750 });
+  const study = page.getByRole("button", { name: /Учебный прогресс/ });
+  await expect(study).toContainText(fraction);
+  expect(await page.locator("main").evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(346);
+  await capture(page, info, "08b-home-small");
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await page.getByRole("button", { name: "Состав тренировки", exact: true }).click();
   const composition = page.getByRole("dialog");
@@ -285,6 +291,43 @@ test("новичок проходит выбранный тип и видит в
     personal = await advance(page);
   }
   expect(personal.result?.correct).toBe(1);
+});
+
+test("старый итог сохраняет результат занятия, а следующий шаг учитывает новые решения", async ({ page, request }, info) => {
+  const qa = await learner(page, request);
+  const family = "OGE06-F003-UNIT-SUM";
+  const key = "oge06_type_reciprocal";
+  const first = await qa.post("/sessions", { mode: "custom", number: 6, family_ids: [family], count: 1 });
+  const value = await qa.answerFor(first);
+  const path = "/sessions/" + first.id;
+  await qa.post(path + "/answer", { item_id: first.item!.id, answer: value.answer, attempt: 0 });
+  const completed = await qa.post(path + "/next", { item_id: first.item!.id });
+  expect(completed.result?.exam_changes?.[0]?.after).toMatchObject({ stage: "practice", practice: 1 });
+
+  const second = await seedSingle(qa, family);
+  expect(second).not.toBe(value.fingerprint);
+  expect((await qa.get<Bootstrap>("/bootstrap")).progress.exam?.types[key])
+    .toMatchObject({ stage: "practice", practice: 2 });
+
+  await qa.open("result?session=" + completed.id);
+  await expect(page.getByRole("heading", { name: "Тренировка завершена" })).toBeVisible();
+  const recommendation = page.locator(".ln-exam-next");
+  await expect(recommendation).toContainText("Зачтено 2 · цель 3 из последних 4");
+  await page.getByText("Изменения по типам", { exact: true }).click();
+  const historic = page.getByRole("list", { name: "Изменения по типам ОГЭ" });
+  await expect(historic).toContainText("Зачтено 1 · цель 3 из последних 4");
+  await capture(page, info, "16-archive-current-next");
+
+  const third = await seedSingle(qa, family);
+  expect(new Set([value.fingerprint, second, third]).size).toBe(3);
+  expect((await qa.get<Bootstrap>("/bootstrap")).progress.exam?.types[key])
+    .toMatchObject({ stage: "confirmed", practice: 3 });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Тренировка завершена" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Следующая задача" })).toHaveCount(0);
+  await page.getByText("Изменения по типам", { exact: true }).click();
+  await expect(historic).toContainText("Зачтено 1 · цель 3 из последних 4");
+  expect((await qa.get<ServerSolveSession>(path)).result).toEqual(completed.result);
 });
 
 test("достигнут порог умножения, подсказанное действие закрывает деление", async ({ page, request }, info) => {
@@ -364,7 +407,17 @@ test("длинный №16 сохраняет выбор, показывает �
   expect(fresh.progress.exam?.numbers["16"]).toMatchObject({ stage: "practice", total: 21, confirmed: 1 });
   expect(fresh.progress.exam?.types.oge16_type_legs).toMatchObject({ stage: "confirmed", review_due: false });
 
-  await page.getByRole("link", { name: "Прогресс по №16" }).click();
+  await page.getByRole("button", { name: "К практике", exact: true }).click();
+  const selectedNode = page.locator("#practice-node-16 .pp-node");
+  await selectedNode.scrollIntoViewIfNeeded();
+  await selectedNode.click();
+  const savedPicker = page.getByRole("dialog", { name: /^№16/ });
+  await savedPicker.getByRole("button", { name: /Настроить состав/ }).click();
+  await expect(savedPicker.getByRole("checkbox", { checked: true })).toHaveCount(1);
+  await expect(savedPicker.getByRole("checkbox", { name: new RegExp(legs) })).toBeChecked();
+  await expect(savedPicker.getByRole("group", { name: "Количество заданий" })
+    .getByRole("button", { name: "3", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await savedPicker.getByRole("button", { name: "Прогресс", exact: true }).click();
   await expect(page.getByRole("heading", { name: /^№16/ })).toBeVisible();
   await capture(page, info, "11-circle-overview-small");
   await expect(page.locator(".lp-exam-types > li")).toHaveCount(21);

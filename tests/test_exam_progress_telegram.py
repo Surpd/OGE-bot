@@ -2,12 +2,12 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from app.adaptive.exam_progress import ExamProgress, Observation, type_key
+from app.adaptive.exam_progress import DAY, ExamProgress, Observation, type_key
 from app.adaptive.practice import practice_catalog
 from app.bot import adaptive
 from app.bot.bop_v3.layout import render
 from app.bot.bop_v3.scene import project
-from app.bot.exam_progress import type_action
+from app.bot.exam_progress import type_action, type_status
 from app.bot.progress import _include_exam_types, _number_card, progress_keyboard, render_progress
 from app.bot.progress_image import overview_card, render_progress_image
 from app.bot.visual_cards import render_card
@@ -144,3 +144,36 @@ def test_type_cards_render_long_names_in_full_number_16():
             break
     else:
         raise AssertionError(f"{title} отсутствует в карточках №16")
+
+
+def test_confirmed_type_explains_the_reason_for_another_check():
+    now = datetime.now(UTC).timestamp()
+    family = "OGE15-F14"
+    wins = [Observation(family, f"won-{i}", now - 60 + i, "correct") for i in range(3)]
+    for outcome, expected in (
+        ("wrong", "Проверь себя на похожей задаче"),
+        ("helped", "Попробуй без подсказки"),
+    ):
+        exam = ExamProgress({family: 15}, [*wins, Observation(family, "check", now, outcome)], now)
+        state = exam.types[type_key(family)]
+        assert state["stage"] == "confirmed" and state["review_due"]
+        assert type_status(state) == f"Закреплено · {expected}"
+        assert "перерыва" not in type_status(state)
+
+    after_break = ExamProgress({family: 15}, wins, now + 15 * DAY)
+    assert type_status(after_break.types[type_key(family)]) == "Закреплено · Повтори после перерыва"
+
+
+def test_old_unverified_answer_does_not_claim_the_pupil_never_practised():
+    now = datetime.now(UTC).timestamp()
+    family = "OGE15-F14"
+    exam = ExamProgress({family: 15}, [
+        Observation(family, "old-solved", now - 60, "issued", "correct", "unknown"),
+    ], now)
+    state = exam.types[type_key(family)]
+    assert state["stage"] == "unchecked" and state["practice"] == 0
+    assert type_status(state) == "Ещё не проверено"
+    assert state["next"] == "Попробуй новую задачу самостоятельно"
+    outcome, = exam.outcomes({"old-solved"})
+    assert outcome["solved"] and not outcome["credited"]
+    assert outcome["reason"] == "unknown"

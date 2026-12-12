@@ -260,7 +260,7 @@ class ExamProgress:
         elif stage == "confirmed":
             step = ""
         elif not rows:
-            step = "Попробуй первую задачу"
+            step = "Попробуй новую задачу самостоятельно"
         else:
             step = "Реши ещё один вариант самостоятельно"
         return {

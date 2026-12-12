@@ -4,7 +4,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { MathText } from "../MathText";
 import { MatchingAnswer, NumberAnswer, answerReady } from "./answer-input";
 import { BopBeat, type BopEvent } from "./BopBeat";
-import { examMissingNote, examOutcomeLabel, examTypeEvidence, examTypeLabel, examTypeNext, type ExamChange, type ExamFocus, type ExamOutcome, type ExamProgress } from "./exam-progress";
+import { examMissingNote, examOutcomeLabel, examTypeEvidence, examTypeLabel, examTypeNext, type ExamChange, type ExamFocus, type ExamOutcome, type ExamProgress, type ExamType } from "./exam-progress";
 import { progressHash } from "./practice-model";
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Lightbulb, SkipForward } from "./icons";
 import { MaterialImage } from "./material-viewer";
@@ -656,10 +656,11 @@ function examBeat(outcome: ExamOutcome): BopEvent {
   return outcome.credited ? "correct" : "finish";
 }
 
-function ExamResultWork({ outcomes, changes, next, onNext, busy }: {
+function ExamResultWork({ outcomes, changes, next, nextState, onNext, busy }: {
   outcomes: ExamOutcome[];
   changes: ExamChange[];
   next?: ExamFocus | null;
+  nextState?: ExamType;
   onNext?: (focus: ExamFocus) => void;
   busy?: boolean;
 }) {
@@ -675,6 +676,7 @@ function ExamResultWork({ outcomes, changes, next, onNext, busy }: {
   const remaining = changes.filter(({ after }) => after.practice > 0 && after.stage !== "confirmed");
   const evidence = remaining.find(({ type_id }) => type_id === mainOutcome?.type_id && type_id) ?? remaining[0];
   const evidenceMatchesNext = evidence && next?.type_id && evidence.type_id === next.type_id;
+  const nextEvidence = nextState ?? (evidenceMatchesNext ? evidence?.after : undefined);
   const singleType = outcomes.length > 0 && outcomes.every(({ type_id }) => type_id === outcomes[0].type_id);
   const ownTitle = singleType && !evidence && outcomes[0].type_id !== next?.type_id ? outcomes[0].title : null;
   return <>
@@ -689,7 +691,7 @@ function ExamResultWork({ outcomes, changes, next, onNext, busy }: {
     </section>
     {next && onNext && next.focus.length > 0 && <div className="ln-exam-next">
       <strong>Дальше · №{next.number} · {next.title}</strong>
-      {evidenceMatchesNext && <p>{examTypeEvidence(evidence.after)}</p>}
+      {nextEvidence && nextEvidence.stage !== "unchecked" && <p>Сейчас · {examTypeEvidence(nextEvidence)}</p>}
       {next.next && <p>{next.next}</p>}
       <button className="ln-primary ln-result-exit" type="button" disabled={busy} onClick={() => onNext(next)}>
         Следующая задача <ArrowRight size={18} aria-hidden="true" />
@@ -794,7 +796,7 @@ export function ServerSolve(props: ServerSolveProps) {
             </div>
           )}
           {examOutcomes && <ExamResultWork outcomes={examOutcomes} changes={result.exam_changes ?? []}
-            next={next} onNext={onNextFocus} busy={busy} />}
+            next={next} nextState={currentFocus ?? undefined} onNext={onNextFocus} busy={busy} />}
           {!examOutcomes && (!scoredResult || !!examChanges?.length) && (
             <div className="ln-result-summary">
               {examChanges ? <p>{masteryCount > 0 ? `Закреплено типов — ${masteryCount}`

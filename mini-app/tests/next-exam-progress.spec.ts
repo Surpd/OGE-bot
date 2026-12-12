@@ -91,6 +91,7 @@ test("the home shows a near goal while the profile shows all OGE numbers", async
   await page.goto("/next.html?mode=server#home");
   const tile = page.getByRole("button", { name: /Учебный прогресс.*№6 · типов закреплено/ });
   await expect(tile).toContainText(/1\s*\/\s*3/, { timeout: 25_000 });
+  await expect(tile).toContainText("Произведение и частное дробей · Зачтено 4 · цель 4 из 5");
   await expect(page.getByText("· задания с ответом", { exact: true })).toBeVisible();
   await tile.scrollIntoViewIfNeeded();
   await capture(page, info, "01-home");
@@ -100,7 +101,7 @@ test("the home shows a near goal while the profile shows all OGE numbers", async
   const summary = page.getByRole("progressbar", { name: "Закреплено номеров ОГЭ" });
   await expect(summary).toHaveAttribute("value", "2");
   await expect(summary).toHaveAttribute("max", "19");
-  await expect(page.getByRole("heading", { name: "Номера ОГЭ" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Первая часть · №1–19" })).toBeVisible();
   await expect(page.getByText("Закреплено типов", { exact: true })).toBeVisible();
   await expect(page.getByText("Как засчитываются задачи")).toBeVisible();
   await page.getByRole("button", { name: "Письменная" }).click();
@@ -117,6 +118,40 @@ test("the home shows a near goal while the profile shows all OGE numbers", async
   await expect(summary).toBeVisible();
   await page.goto("/next.html?mode=server&home=legacy#home");
   await expect(page.getByRole("link", { name: /№6 · закреплено 1 из 3 типов/ })).toBeVisible({ timeout: 25_000 });
+});
+
+test("new types stay concise while their conditions are available before practice", async ({ page }, info) => {
+  const exam = fixture.progress.exam!;
+  const freshProducts = { ...needsDivision, stage: "unchecked", practice: 0,
+    missing: ["Умножение", "Деление"], next: "Попробуй новую задачу самостоятельно" };
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: {
+    ...fixture, progress: { ...fixture.progress, exam: {
+      ...exam, numbers: { ...exam.numbers, 6: { stage: "unchecked", confirmed: 0, total: 3 } },
+      topics: { ...exam.topics, [topic]: { stage: "unchecked", confirmed: 0, total: 3 } },
+      types: { ...exam.types, [fractions]: { ...paired, stage: "unchecked", practice: 0 },
+        [products]: freshProducts, [reciprocal]: unchecked },
+    } },
+  } }));
+  await page.setViewportSize({ width: 346, height: 750 });
+  await page.goto("/next.html?mode=server#progress?node=6");
+  const product = page.locator(".lp-exam-types > li").filter({ hasText: "Произведение и частное дробей" });
+  await expect(product.getByText("Ещё не проверено", { exact: true })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText(/^Зачтено 0/)).toHaveCount(0);
+  const condition = "Верно с первой попытки без подсказки: 4 из последних 5 новых задач.";
+  await expect(product.getByText(condition, { exact: true })).toBeHidden();
+  await product.getByText("Как закрепить", { exact: true }).click();
+  await expect(product.getByText(condition, { exact: true })).toBeVisible();
+  await expect(product.getByText("Проверь разные действия: Умножение, Деление.")).toBeVisible();
+  await expect(product.getByRole("button", { name: /Тренировать тип/ })).toBeVisible();
+  await capture(page, info, "09-new-type-conditions");
+  await page.goto("/next.html?mode=server#practice?node=6");
+  const picker = page.getByRole("dialog");
+  await picker.getByRole("button", { name: /Настроить состав/ }).click();
+  await picker.getByRole("button", { name: "Снять выбор", exact: true }).click();
+  await picker.locator(".pp-family").filter({ hasText: "Произведение и частное дробей" }).click();
+  await expect(picker.getByText(condition, { exact: true })).toBeVisible();
+  await expect(picker.getByText("Проверь разные действия: Умножение, Деление.")).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Начать", exact: true })).toBeEnabled();
 });
 
 test("route, category, explicit type and number details use the same exam progress", async ({ page }, info) => {
@@ -218,7 +253,7 @@ test("results present exam type changes and preserve score, XP and the legacy fa
   await expect(page.getByText(/Ошибка исправлена — 1/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Как засчиталась работа" })
     .getByText("Верно со второй попытки. Для закрепления нужна верная первая попытка.")).toBeVisible();
-  await expect(page.getByText("Зачтено 4 · цель 4 из последних 5", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText("Сейчас · Зачтено 4 · цель 4 из последних 5", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Прогресс по №6" })).toHaveAttribute("href", "#progress?node=6");
   await expect(page.getByRole("link", { name: "История заданий" })).toHaveAttribute("href", "#progress?view=journal");
   await page.route("**/api/mini-app/v1/sessions", (route) => route.fulfill({ status: 422, json: { detail: "fixture" } }));
