@@ -2743,7 +2743,7 @@ async def show_progress_details(
         repository,
         render_progress(insights, "details"),
         reply_markup=progress_keyboard("details"),
-        visual=(build_visual("progress_numbers", _numbers_card)
+        visual=(build_visual("progress_numbers", lambda: _numbers_card(insights=insights))
                 if visual_enabled("progress_numbers", message, user_id) else None),
     )
 

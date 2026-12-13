@@ -1,0 +1,162 @@
+{
+  "result": {
+    "correct": 10,
+    "total": 10,
+    "independent": 10,
+    "xp": 100,
+    "award_ids": [
+      "independent-1",
+      "weekly:2026-12-14:active_one",
+      "independent-5",
+      "xp-50",
+      "runs-1"
+    ],
+    "next": {
+      "next": "Осталось проверить · Перенос слагаемых",
+      "focus": [
+        "OGE09-L2"
+      ],
+      "title": "Линейное уравнение без раскрытия скобок",
+      "number": 9,
+      "type_id": "oge09_type_linear"
+    },
+    "outcomes": [
+      {
+        "number": 9,
+        "title": "Линейное уравнение со скобками",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Неполное уравнение с квадратом",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Полное квадратное уравнение",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Нулевое произведение и общий множитель",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Линейное уравнение без раскрытия скобок",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Линейное уравнение со скобками",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Нулевое произведение и общий множитель",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Полное квадратное уравнение",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Линейное уравнение без раскрытия скобок",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Неполное уравнение с квадратом",
+        "credited": true,
+        "reason": "correct"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "family": "OGE09-L4B",
+      "number": 9,
+      "prompt": "Решите уравнение: -x + 3(x + 3) = 4(3 - x) - 3",
+      "answer": "0"
+    },
+    {
+      "family": "OGE09-K6",
+      "number": 9,
+      "prompt": "Найдите больший корень уравнения -100 + x² = 0",
+      "answer": "10"
+    },
+    {
+      "family": "OGE09-K3",
+      "number": 9,
+      "prompt": "Найдите меньший корень уравнения 2x² - x = 1",
+      "answer": "-0,5"
+    },
+    {
+      "family": "OGE09-K5",
+      "number": 9,
+      "prompt": "Найдите меньший корень уравнения (2x - 1)·(-2x + 10) = 0",
+      "answer": "0,5"
+    },
+    {
+      "family": "OGE09-L5",
+      "number": 9,
+      "prompt": "Решите уравнение: 7 - x/3 = x/11",
+      "answer": "16,5"
+    },
+    {
+      "family": "OGE09-L6",
+      "number": 9,
+      "prompt": "Решите уравнение: (x + 2)/8 + 2 = x/3",
+      "answer": "10,8"
+    },
+    {
+      "family": "OGE09-K1",
+      "number": 9,
+      "prompt": "Найдите меньший корень уравнения 20x² = 3x",
+      "answer": "0"
+    },
+    {
+      "family": "OGE09-K2",
+      "number": 9,
+      "prompt": "Найдите меньший корень уравнения x² - 15x = -44",
+      "answer": "4"
+    },
+    {
+      "family": "OGE09-L1",
+      "number": 9,
+      "prompt": "Решите уравнение: -2x + 8 = -7",
+      "answer": "7,5"
+    },
+    {
+      "family": "OGE09-K6",
+      "number": 9,
+      "prompt": "Найдите меньший корень уравнения -4x² = -25",
+      "answer": "-2,5"
+    }
+  ],
+  "types": [
+    "Линейное уравнение со скобками",
+    "Неполное уравнение с квадратом",
+    "Полное квадратное уравнение",
+    "Нулевое произведение и общий множитель",
+    "Линейное уравнение без раскрытия скобок",
+    "Линейное уравнение со скобками",
+    "Нулевое произведение и общий множитель",
+    "Полное квадратное уравнение",
+    "Линейное уравнение без раскрытия скобок",
+    "Неполное уравнение с квадратом"
+  ],
+  "history": 10,
+  "xp": 100
+}

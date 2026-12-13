@@ -1,0 +1,88 @@
+diff --git a/app/adaptive/exam_progress.py b/app/adaptive/exam_progress.py
+index 38b7e5bd..4d56b1a4 100644
+--- a/app/adaptive/exam_progress.py
++++ b/app/adaptive/exam_progress.py
+@@ -11,6 +11,7 @@ from uuid import UUID
+ import asyncpg
+ 
+ from app.adaptive.content_types import TYPES_BY_FAMILY
++from app.adaptive.gap_practice import DIAGONAL_ACTION
+ from app.adaptive.planner import PlanResult, SelectionReason
+ from app.adaptive.skills import title
+ 
+@@ -116,6 +117,16 @@ class Observation:
+     finish: str = ""  # what eventually happened to this card
+     excluded: str = ""
+     with_hint: bool = False
++    source_id: str = ""
++
++
++def action_for(row: Observation) -> str | None:
++    if row.family == "OGE17-T03":
++        if row.source_id == "463031":
++            return DIAGONAL_ACTION
++        if row.source_id != "323796":
++            return None
++    return ACTION.get(row.family)
+ 
+ 
+ def _explain(event: Observation, review: bool, unfinished: bool = False) -> tuple[str, str]:
+@@ -210,6 +221,8 @@ class ExamProgress:
+     ) -> dict[str, Any]:
+         now = self.now if at is None else at
+         actions = {ACTION[f] for f in self.families[key] if f in ACTION}
++        if "OGE17-T03" in self.families[key]:
++            actions.add(DIAGONAL_ACTION)
+         target = 5 if len(actions) >= 3 or key.startswith("oge19_") else 4 if actions else 3
+         recent = rows[-(target + 1):]
+         wins = sum(r.outcome == "correct" for r in recent)
+@@ -217,7 +230,7 @@ class ExamProgress:
+         demonstrated: set[str] = set()
+         failures: Counter[str] = Counter()
+         for row in rows:
+-            action = ACTION.get(row.family)
++            action = action_for(row)
+             if not action:
+                 continue
+             if row.outcome == "correct":
+@@ -250,10 +263,11 @@ class ExamProgress:
+             step = ("Попробуй решить самостоятельно" if last.finish == "solution"
+                     else "Попробуй без подсказки" if last.outcome == "helped"
+                     else "Проверь себя на похожей задаче")
+-            if last.family in ACTION:
+-                step += " · " + ACTION[last.family]
++            if label := action_for(last):
++                step += " · " + label
+         elif missing and rows:
+-            focus = [f for f in focus if ACTION.get(f) == missing[0]]
++            focus = [f for f in focus if ACTION.get(f) == missing[0]
++                     or (f == "OGE17-T03" and missing[0] == DIAGONAL_ACTION)]
+             step = "Осталось проверить · " + missing[0]
+         elif due:
+             step = "Повтори после перерыва"
+@@ -397,6 +411,8 @@ class ExamProgress:
+                 if state["review_due"]:
+                     return 59, "Пора повторить"
+                 return 0, "Повторение"
++            if history and family == "OGE17-T03" and DIAGONAL_ACTION in state["missing"]:
++                return 83, "Осталось проверить · " + DIAGONAL_ACTION
+             if history and ACTION.get(family) in state["missing"]:
+                 return 83, "Осталось проверить · " + ACTION[family]
+             if family in linked and stage == "unchecked":
+@@ -449,6 +465,7 @@ WITH issues AS (
+       AND e.source IN ('ordinary','personal','mixed','scenario')
+ )
+ SELECT i.task,i.number,coalesce(a.occurred,i.occurred) AS occurred,
++       coalesce(p.snapshot,m.snapshot)#>>'{sources,0,task_id}' AS source_id,
+        coalesce(p.family_id,m.family_id,
+                 sc.snapshot->'questions'->(i.number-1)->>'family_id') AS family,
+        CASE WHEN i.presentation>1 OR sl.selection='repeat' OR s.state->>'mode'='mistakes'
+@@ -498,7 +515,7 @@ async def load_progress(
+         Observation(
+             row["family"], row["task"], row["occurred"].timestamp(),
+             "issued" if row["excluded"] else row["outcome"],
+-            row["finish"], row["excluded"], row["with_hint"],
++            row["finish"], row["excluded"], row["with_hint"], row["source_id"] or "",
+         )
+         for row in rows if available.get(row["family"]) == row["number"]
+     )

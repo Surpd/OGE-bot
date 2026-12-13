@@ -8,8 +8,10 @@ from uuid import UUID
 
 import asyncpg
 
+from app.adaptive.finite_review import mark_review
 from app.adaptive.mixed_rotation import order_mixed_families, preview_plan, reserve_number
 from app.adaptive.skills import adaptive_skill_id, related_families
+from app.math.oge17_candidates import SOURCES as QUADRILATERALS
 from app.math.probability import INDEPENDENT_TRIALS
 
 OPEN_PRACTICE = {"number", "family"}
@@ -247,7 +249,8 @@ class Session:
                 "SELECT EXISTS(SELECT FROM adaptive_dirty WHERE owner=$1)", owner,
             ):
                 await sync(conn, owner)
-            if family.startswith("OGE10-F005-") or family == INDEPENDENT_TRIALS:
+            if (family.startswith("OGE10-F005-") or family == INDEPENDENT_TRIALS
+                    or family in QUADRILATERALS):
                 # The same seen variants are returned in issue order for event rotation.
                 rows = await conn.fetch(
                     """SELECT variant FROM (
@@ -332,6 +335,8 @@ class Session:
             )
             if duplicate != repeat:
                 return False
+            if repeat:
+                await mark_review(conn, row["owner"], candidate)
             await conn.execute(
                 """INSERT INTO issued_problems(id,user_id,family_id,generator_version,
                 seed,fingerprint,snapshot) VALUES($1,$2,$3,$4,$5,$6,$7)""",

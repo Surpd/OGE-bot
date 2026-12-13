@@ -156,6 +156,13 @@ def _tariff_inputs(
         targets = cast(tuple[int, ...], model["targets_minutes"])
         return tuple((target, tuple(i for i, value in enumerate(minutes) if value == target))
                      for target in targets)
+    if family == "TARIFF-F02-MONTHS-GB":
+        gb = cast(tuple[int, ...], context["gb_quarters"])
+        targets = cast(tuple[int, ...], model["targets_gb_quarters"])
+        return tuple((target, gb.index(target)) for target in targets)
+    if family == "TARIFF-F06-COUNT-ONE-LIMIT":
+        limit = cast(int, tariff["included_minutes"])
+        return tuple((value > limit) - (value < limit) for value in minutes)
     if family == "TARIFF-F04-MONTHLY-BILL":
         month = cast(int, model["month_index"])
         data = cast(tuple[int, ...], context["gb_quarters"])

@@ -37,7 +37,12 @@ CASES = list(csv.DictReader(Path('reports/scenario-material-coverage.csv').open(
 
 
 @lru_cache
-def saved(story, seed):
+def saved(story, seed, family=None):
+    if family == "TARIFF-F02-MONTHS-GB":
+        return build_practice_plan(
+            PracticeRequest(PracticeMode.SINGLE, int(seed), story, 1, family),
+            scenario_training.public_registry(),
+        ).snapshot
     return build_practice_plan(
         PracticeRequest(PracticeMode.FULL, int(seed), story), scenario_training.public_registry(),
     ).snapshot
@@ -47,14 +52,14 @@ def test_matrix_covers_exact_public_registry():
     assert {row['family'] for row in CASES} == set().union(
         *scenario_training.PUBLIC_FAMILIES.values()
     )
-    assert len(CASES) == 40
+    assert len(CASES) == 41
     assert 'ROUTE' not in {row['story'] for row in CASES}
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('case', CASES, ids=lambda c: c['family'])
 async def test_required_payload_before_question_on_every_path(case, monkeypatch):
-    original = saved(case['story'], case['seed'])
+    original = saved(case['story'], case['seed'], case['family'])
     # Restart JSON roundtrip, never a new world.
     snapshot = ScenarioSnapshot.from_snapshot(json.loads(json.dumps(original.to_snapshot())))
     position = int(case['position'])
@@ -165,7 +170,7 @@ async def test_required_payload_before_question_on_every_path(case, monkeypatch)
 
 @pytest.mark.parametrize('family', [
     'GARDEN-01-IDENTIFY', 'FLAT-01-ROOM-MATCH', 'PAPER-F01', 'TARIFF-F01-MONTHS-MINUTES',
-    'STOVE-F01-CAPACITY-LIMITS', 'STOVE-F02-ATTRIBUTE-MATCH',
+    'STOVE-F01-CAPACITY-LIMITS', 'STOVE-F02-ATTRIBUTE-MATCH', 'TARIFF-F02-MONTHS-GB',
 ])
 def test_matching_grid_is_a_blank_student_response_form(family, monkeypatch):
     from unittest.mock import Mock
@@ -173,7 +178,7 @@ def test_matching_grid_is_a_blank_student_response_form(family, monkeypatch):
     table = Mock(return_value=b'blank png')
     monkeypatch.setattr(scenario_materials, 'table', table)
     case = next(c for c in CASES if c['family'] == family)
-    snapshot = saved(case['story'], case['seed'])
+    snapshot = saved(case['story'], case['seed'], family)
     assert scenario_materials.answer_grid_photo(snapshot, 1) == b'blank png'
     rows = table.call_args.args[1]
     fields = snapshot.questions[0].math_model['answer_grid']['columns']

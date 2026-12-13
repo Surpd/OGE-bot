@@ -26,6 +26,8 @@ def axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
             if p.get("mode") == 1
             else "угол при большем основании"
         }
+    if family == "OGE17-T03":
+        return {"Угол 45°": "при основании" if "height" in p else "с диагональю"}
     if family == "OGE17-T05":
         known = p.get("known")
         if known is None:

@@ -1,6 +1,7 @@
 import { questions, type Question } from "../questions";
 import { bank, recommended, type AppState } from "../store";
 import type { Launch, NextScreen } from "./model";
+import { examGroupForTypes, examGroupLabel, type ExamFocus, type ExamProgress } from "./exam-progress";
 import { scoreMatch } from "./vendor/action-search";
 import catalog from "./practice-catalog.json";
 
@@ -13,6 +14,8 @@ export interface PracticeFamily {
   ids?: string[];
   published?: boolean;
   familyIds?: string[];
+  type_id?: string;
+  type_title?: string;
   mathType?: boolean;
 }
 
@@ -68,9 +71,11 @@ export interface LivePractice {
     skills?: Record<string, PracticeEvidence>;
     types?: Record<string, { answered_tasks: number; correct: number }>;
     written?: Record<string, WrittenPracticeEvidence>;
+    exam?: ExamProgress;
   };
   recommendedNode?: string;
   personalAvailable?: boolean;
+  personalReason?: string;
   activeMode?: string;
   mistakeCount?: number;
   motion?: boolean;
@@ -130,10 +135,32 @@ function mergeFamilies(staticFamilies: PracticeFamily[], live?: CatalogNode) {
   ];
 }
 
+function practicalTypes(families: PracticeFamily[]) {
+  const groups = new Map<string, PracticeFamily>();
+  for (const family of families) {
+    const id = family.type_id ?? family.id;
+    const existing = groups.get(id);
+    if (!existing && !family.type_id && !family.type_title) {
+      groups.set(id, family);
+      continue;
+    }
+    const available = !!existing?.available || family.available;
+    const familyIds = [
+      ...(existing?.familyIds ?? (existing?.available ? [existing.id] : [])),
+      ...(family.available ? [family.id] : []),
+    ];
+    groups.set(id, {
+      ...(existing ?? family), id, type_id: id, available, familyIds,
+      title: family.type_title ?? existing?.type_title ?? existing?.title ?? family.title,
+    });
+  }
+  return [...groups.values()].sort((left, right) => (left.number ?? 0) - (right.number ?? 0));
+}
+
 const source: PracticeCatalog = catalog;
 export function practiceNodes(live?: LivePractice, showTypes = false): PracticeNode[] {
   const withStatus = (node: PracticeNode, remote?: CatalogNode) => {
-    const families = remote?.topics
+    const entries = remote?.topics
       ? remote.topics.flatMap((topic) => {
         const types = showTypes ? topic.types : undefined;
         return (types ?? topic.skills).map((item): PracticeFamily => ({
@@ -142,6 +169,9 @@ export function practiceNodes(live?: LivePractice, showTypes = false): PracticeN
         }));
       })
       : mergeFamilies(node.families, remote);
+    const families = live?.progress.exam && (node.number ?? 1) <= 5 && !remote?.topics
+      ? practicalTypes(entries)
+      : entries;
     return {
       ...node,
       topics: remote?.topics,
@@ -169,10 +199,28 @@ export function nodeChildren(nodes: PracticeNode[], territory: (typeof territori
 export function practiceNodeForFamily(catalog: PracticeCatalog, familyId: string) {
   const matches = (node: CatalogNode) => node.available !== false &&
     (node.families.some((family) => family.id === familyId && family.available) ||
-      node.topics?.some(({ skills }) => skills.some(
+      node.topics?.some(({ skills, types }) => [...skills, ...types ?? []].some(
         (skill) => skill.id === familyId || skill.family_ids.includes(familyId),
       )));
   return catalog.stories.find(matches)?.id ?? catalog.numbers.find(matches)?.number.toString();
+}
+
+export function examFocusRequest(focus: Pick<ExamFocus, "number" | "focus">, node?: PracticeNode): PracticeRequest {
+  return {
+    mode: "custom", number: focus.number, family_ids: focus.focus,
+    ...(node && !node.number && { scenario_id: node.id }), count: 1,
+  };
+}
+
+export function progressHash(node?: string | number, view?: "journal" | "exams" | "written") {
+  const params = new URLSearchParams();
+  if (node) params.set("node", String(node));
+  if (view) params.set("view", view);
+  return "#progress" + (params.size ? "?" + params.toString() : "");
+}
+
+export function resultHash(id: string) {
+  return "#result?session=" + encodeURIComponent(id);
 }
 
 export function practiceHash(node?: string, view?: "training") {
@@ -276,6 +324,11 @@ export function masteryIds(node: PracticeNode, topicId?: string): string[] {
     : node.families.filter(({ available }) => available).map(({ id }) => id);
 }
 
+export function examProgressForNode(node: PracticeNode, exam?: ExamProgress) {
+  if (!exam) return undefined;
+  return node.number ? exam.numbers[node.id] : examGroupForTypes(exam, node.families.map(({ id }) => id));
+}
+
 export function summarizeNode(
   node: PracticeNode,
   progress: LivePractice["progress"],
@@ -289,6 +342,12 @@ export function summarizeNode(
       status: (written?.issued || total) ? "in-progress" : "unstarted",
       label: total ? `${written?.first_full ?? 0}/${total} на 2 балла` : "Письменное решение",
     };
+  }
+  if (progress.exam) {
+    const exam = examProgressForNode(node, progress.exam);
+    if (!exam) return { status: "unstarted", label: "Нет данных" };
+    const status = { confirmed: "mastered", unchecked: "unstarted", practice: "in-progress", check: "attention", gap: "attention" }[exam.stage];
+    return { status, label: examGroupLabel(exam), completed: exam.confirmed, total: exam.total };
   }
   const { confirmed: completed, total, started } = masterySummary(progress, masteryIds(node));
   return {

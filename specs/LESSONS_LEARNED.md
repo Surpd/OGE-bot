@@ -1,14 +1,34 @@
 # Инженерные уроки проекта
 
+### Действие в рекомендации и итоговая карточка
+
+Одно семейство может проверять разные действия. Сохраняем выбранную проекцию до выдачи и проверяем её по условию и снимку задачи (T03, `tests/test_gap_practice.py`). Проверяем и готовую карточку Telegram. Отбор строк по позиции терял смысловую метрику зачёта при смене шаблона (`tests/test_exam_progress_telegram.py`).
+
+### Сохранённый итог и актуальная рекомендация
+
+Результат завершённого занятия остаётся снимком того времени. В той же карточке
+следующая задача опирается на текущее состояние: обновляйте одновременно её
+состав, причину и счётчик. Проверяйте повторное открытие первого итога после
+второго самостоятельного решения и после закрепления типа. Отсутствие надёжных
+наблюдений в новой методике не означает, что ученик никогда не решал этот тип.
+Сразу после завершения bootstrap ещё может содержать состояние до занятия.
+До принятого обновления используйте снимок завершённого результата; ошибка
+обновления не должна подменять его прежним прогрессом или скрывать сам итог.
+[Связанная история](../mini-app/tests/next-exam-journey.spec.ts) ·
+[Историческая самостоятельность и причины проверки](../tests/test_exam_progress_telegram.py).
+
 Короткие повторно используемые правила, не журнал изменений. Перед новой разработкой
 прочитать уроки, применимые к затрагиваемым слоям.
 
 | ID | Компонент | Подтверждённая ошибка и причина | Принцип предотвращения | Применимость | Регрессионная проверка | Статус |
 |---|---|---|---|---|---|---|
+| EXAM-replay | Повтор №6 | Генератор сохраняет seed удачной конструкции. При воспроизведении число попыток могло отличаться и блокировало верное условие. | Проверять границы служебного счётчика отдельно, строго сверять условие, ответ и идентификатор. В журнале сверять первую и последнюю попытки при переходе между каналами. | Повтор и история | `tests/test_error_replay.py`, `tests/test_exam_cross_channel.py`, `tests/test_exam_journey.py` | covered |
+| EXAM-types | Прогресс | Общий навык давал зачёт соседней постановке без собственной попытки. | Восстанавливать тип из исходного задания, требовать проверки разных действий и отделять рекомендацию от зачёта. | Персональная выдача №1–19 | `tests/test_exam_progress.py`, `tests/test_exam_personal_api.py` | covered |
 | NAV-save | Telegram | Вход в сохранённый №17 искал отсутствующий обработчик после принятия revision. | Проверять первый вход и возврат к реальному сохранению через тот же диспетчер с новым Repository. | Числовые тренировки | `tests/test_inline_dispatcher_postgres.py` | covered |
 | LL-01 | Math rendering | AST мог отображаться как другая структура, если проверять только значение. | Независимо разбирать видимое условие и сохранять значимые нули, знаки и скобки. | Генераторы №6/№9 | `tests/test_oge9_math.py::test_equation_generator_is_deterministic_and_rendered_equation_has_exact_roots`; `tests/test_oge6_quality.py::test_generator_is_deterministic_and_rendered_condition_has_independent_oracle`; `tests/test_oge6_quality.py::test_oracle_rejects_rendered_decimal_family_shape_changes` | covered |
 | LL-02 | Math quality | Корректные случайные значения сами по себе не подтверждают экзаменационное соответствие. | Сопоставлять отдельный шаблон с task-ID/URL, конструкцией и форматом ответа. | Генераторы №6/№9 | `tests/test_oge9_math.py::test_catalog_grouping_prototypes_have_separate_visible_generators`; полного теста полноты ссылок реестра нет | partial |
 | LL-03 | PostgreSQL | Memory/unit-тесты не выявляют ошибки SQL-проекции и персистентности. | Проверять PostgreSQL операции, счётчики и восстановление новым repository. | Все тренировки | `tests/test_oge9_postgres.py::test_task9_postgres_hints_answers_and_snapshots_survive_repository_restart`; `tests/test_webhook.py::test_postgres_task6_flow_survives_restart_and_locks_duplicate_answers` | covered |
+| FINITE-ID | Короткие серии | При использовании индекса условия как seed у разных учеников совпал первичный ключ выдачи. | Разделять идентификатор выдачи и математический отпечаток. На границе цикла возвращать старейшее условие только как повтор. | Конечные генераторы | `tests/test_oge17_candidates.py`, две учётные записи и 19-я задача R05 в `reports/gap-practice/acceptance.py` | covered |
 | LL-04 | SQL/repository | Репозиторий читал поле, которого не было в SELECT подсказок. | Сверять row-поля с SELECT и держать адресный PG тест. | PostgreSQL | `tests/test_oge9_postgres.py::test_task9_postgres_hints_answers_and_snapshots_survive_repository_restart` | covered |
 | LL-05 | Session/UI | Экран ввода и сохранённая задача могли расходиться при паузе, меню или рестарте. | Хранить экран отдельно; отвечать только на активное задание и актуальный prompt. | №6/№9 | `tests/test_task6_flow.py::test_menu_and_restart_restore_the_same_active_problem_and_counts`; `tests/test_task9_flow.py::test_task9_pause_resume_and_old_prompt_reply_are_safe`; смешанные сессии проверяются в `tests/test_task9_flow.py::test_mixed_sessions_progress_pauses_and_continue_restores_latest_training` | covered |
 | LL-06 | Telegram events | Устаревшее событие или повторный переход мог затронуть новую задачу. | Связывать callback с problem ID и ID исходного сообщения; проверять состояние под блокировкой. | №6/№9 | `tests/test_task6_flow.py::test_repeated_old_transition_callback_does_not_advance_twice`; `tests/test_task9_flow.py::test_old_callback_and_double_next_do_not_skip_multiple_problems`; `tests/test_oge9_postgres.py::test_postgres_mixed_sessions_are_independent_and_stale_actions_are_serialized` | covered |

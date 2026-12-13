@@ -112,7 +112,11 @@ test("увеличенный текст, состав начатой трени�
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "Состав тренировки" }).click();
-  await dialog.getByRole("button", { name: "Продолжить" }).click();
+  const resume = dialog.getByRole("button", { name: "Продолжить" });
+  await expect(resume).toBeInViewport({ ratio: 1 });
+  await dialog.locator("li").last().scrollIntoViewIfNeeded();
+  await expect(resume).toBeInViewport({ ratio: 1 });
+  await resume.click();
   await expect(page).toHaveURL(/#solve$/);
   await expect(page.getByRole("textbox", { name: "Ответ", exact: true })).toBeVisible();
 });

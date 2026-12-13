@@ -3,12 +3,15 @@
 from collections.abc import Callable, Collection
 from functools import partial
 
+from app.math import oge17_candidates
 from app.math.equations import ENABLED_FAMILIES as EQUATION_FAMILIES
 from app.math.equations import (
+    EQUATION_CANDIDATE_VERSION,
     EQUATION_EXAM_VERSION,
     EQUATION_VARIATION_VERSION,
     K3_PRACTICE_VERSION,
     L4A_EXAM_VERSION,
+    generate_equation,
 )
 from app.math.formulas import (
     R002,
@@ -193,7 +196,28 @@ _AUTHORED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
 }
 
 
+def _common_factor(state: dict[str, object], seed: int) -> list[dict[str, object]]:
+    recent = state.get("recent_fingerprints", [])
+    for offset in range(32):
+        p = generate_equation("OGE09-K1", (seed + offset) % 2**63, EQUATION_CANDIDATE_VERSION)
+        if isinstance(recent, list) and p.fingerprint not in recent:
+            return [p.to_snapshot()]
+    return []
+
+
 _VERIFIED_VARIANTS: dict[str, tuple[str, _Candidates]] = {
+    "OGE09-K1": (EQUATION_CANDIDATE_VERSION, _common_factor),
+    **{
+        family: (
+            oge17_candidates.VERSION,
+            partial(
+                build_task17_candidate_batch,
+                enabled_families=(family,),
+                generator_version=oge17_candidates.VERSION,
+            ),
+        )
+        for family in ("OGE17-P04", "OGE17-R05", "OGE17-R06", "OGE17-T03", "OGE17-T09", "OGE17-T10")
+    },
     **{
         family: (
             ARITHMETIC_EXAM_CONTENT_VERSION,
@@ -493,6 +517,15 @@ def finite_trial_reuse_history(
     family: str, seen: list[str], version: str | None = None,
 ) -> list[str] | None:
     """On a complete cycle, release just the oldest independent-trials condition."""
+    if version == oge17_candidates.VERSION and family in oge17_candidates.ANGLES:
+        from app.math.oge17_generator import fingerprint
+
+        pool = {fingerprint(family, p) for p in oge17_candidates.domain(family)}
+        ordered = dict.fromkeys(fp for fp in seen if fp in pool)
+        if len(ordered) != len(pool):
+            return None
+        oldest = next(iter(ordered))
+        return [fp for fp in seen if fp != oldest]
     if family != INDEPENDENT_TRIALS:
         return finite_grid_reuse_history(family, seen, version)
     used = list(
@@ -528,10 +561,11 @@ def scoped_snapshot(
     seed: int,
     version: str,
     seen: list[str],
+    *, projection_source: str | None = None,
 ) -> dict[str, object] | None:
     spec = _VERIFIED_VARIANTS.get(family)
     if spec is not None and spec[0] == version:
-        return _versioned_snapshot(family, seed, version, seen, spec[1])
+        return _versioned_snapshot(family, seed, version, seen, spec[1], projection_source)
     older = _OLDER_VERIFIED_VARIANTS.get((family, version))
     if older is not None:
         return _versioned_snapshot(family, seed, version, seen, older)
@@ -544,12 +578,15 @@ def _versioned_snapshot(
     version: str,
     seen: list[str],
     build: _Candidates,
+    projection_source: str | None = None,
 ) -> dict[str, object] | None:
     state: dict[str, object] = {
         "selected_family_id": family,
         "family_queue": [family],
         "recent_fingerprints": seen,
     }
+    if projection_source and family == "OGE17-T03":
+        state["projection_source"] = projection_source
     if family in FAMILY_THEMES:
         state["recent_proposition_ids"] = [part for key in seen[-10:] for part in key.split(":")]
     for snapshot in build(state, seed):

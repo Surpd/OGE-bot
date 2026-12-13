@@ -11,7 +11,7 @@ from fractions import Fraction
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
-from app.math import oge17_exam
+from app.math import oge17_candidates, oge17_exam
 from app.math.answer_policy import format_decimal
 from app.math.oge17_models import (
     EXAM_VARIATION_VERSION,
@@ -49,6 +49,9 @@ def parameters(
     rng = random.Random(f"{generator_version}:{family}:{seed}")
     from app.math import oge17_additional, oge17_trapezoids
 
+    if generator_version == oge17_candidates.VERSION:
+        domain = oge17_candidates.domain(family)
+        return domain[seed % len(domain)].copy()
     if generator_version == EXAM_VARIATION_VERSION:
         return oge17_exam.parameters(family, rng)
     if family in oge17_trapezoids.FAMILIES:
@@ -255,12 +258,17 @@ def generate(
     practice = generator_version == PRACTICE_GENERATOR_VERSION
     exam = generator_version == EXAM_VARIATION_VERSION and family_id in oge17_exam.VARIED_FAMILIES
     legacy = generator_version == GENERATOR_VERSION and family_id in FAMILIES
-    if not (legacy or exam or (practice and family_id == MIDLINE_FAMILY)):
+    trial = generator_version == oge17_candidates.VERSION and family_id in oge17_candidates.SOURCES
+    if not (legacy or exam or trial or (practice and family_id == MIDLINE_FAMILY)):
         raise ValueError("Unknown №17 generator contract")
     if type(seed) is not int or not 0 <= seed < 2**63:
         raise ValueError("Invalid seed")
     params = parameters(family_id, seed, generator_version)
     return _pack(family_id, seed, params, generator_version)
+
+
+def fingerprint(family: str, semantic: dict[str, int]) -> str:
+    return hashlib.sha256(json.dumps([family, semantic], sort_keys=True).encode()).hexdigest()
 
 
 def _pack(
@@ -270,7 +278,14 @@ def _pack(
     from app.math.oge17_render import audit_png, render
 
     exam = generator_version == EXAM_VARIATION_VERSION
-    data = oge17_exam.build(family, p) if exam else build(family, p)
+    trial = generator_version == oge17_candidates.VERSION
+    sources: tuple[str, ...]
+    if trial:
+        data = oge17_candidates.build(family, p)
+        sources = (oge17_candidates.source(family, p),)
+    else:
+        data = oge17_exam.build(family, p) if exam else build(family, p)
+        sources = oge17_exam.sources(family, p, SOURCES[family]) if exam else SOURCES[family]
     # Fingerprint excludes nonessential layout, reflection, scale and redundant data.
     semantic = (
         {"angle_b": p["angle_b"]}
@@ -306,12 +321,10 @@ def _pack(
         answer_policy_version=POLICY.version,
         sources=[] if practice else [
             {"task_id": i, "url": f"https://math-oge.sdamgia.ru/problem?id={i}"}
-            for i in (oge17_exam.sources(family, p, SOURCES[family]) if exam else SOURCES[family])
+            for i in sources
         ],
         provenance="authored_practice" if practice else "generated_analogue",
-        fingerprint=hashlib.sha256(
-            json.dumps([family, semantic], sort_keys=True).encode()
-        ).hexdigest(),
+        fingerprint=fingerprint(family, semantic),
     )
     result = audit_math(data)
     if POLICY.format(result) != data["correct_answer"]:
@@ -347,6 +360,10 @@ def from_snapshot(snapshot: dict[str, Any], *, expected_problem_id: str) -> Quad
         # of the deterministic mathematical/rendering contract.
         replayed = replay.to_snapshot()
         issued = dict(snapshot)
+        if "_finite_review" in issued:
+            if (issued["family_id"] not in oge17_candidates.ANGLES
+                    or issued.pop("_finite_review") not in ("practice", "recheck")):
+                raise ValueError("Invalid review metadata")
         issued.pop("selection_attempts", None)
         issued.pop("_family_queue_after", None)
         issued.pop("_last_family_after", None)

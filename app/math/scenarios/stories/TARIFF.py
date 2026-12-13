@@ -1,7 +1,7 @@
 """Source-constrained generator for the connected OGE 1–5 tariff block.
 
-Only the compatible set represented by Reshu OGE variant 71946582 is
-implemented here. Research-only and blocked constructions remain unavailable.
+The complete block follows Reshu OGE variant 71946582. Reviewed alternate
+questions are available only for explicit single-family practice.
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from hashlib import sha256
 from html import escape
@@ -36,6 +36,8 @@ from app.math.scenario_engine import (
 )
 
 GENERATOR_VERSION = "tariff-v4"
+SINGLE_GENERATOR_VERSION = "tariff-single-v1"
+SINGLE_MATRIX_VERSION = "tariff-single-compatible-v1"
 _BASE_FEE_CENTS = (30_000, 35_000, 40_000)
 _FEE_INCREASE_PERCENTS = range(10, 51, 2)
 MATRIX_VERSION = "tariff-compatible-71946582-v1"
@@ -55,8 +57,10 @@ MONTHS = (
     "декабрь",
 )
 MINUTES_FAMILY = "TARIFF-F01-MONTHS-MINUTES"
+GB_MONTHS_FAMILY = "TARIFF-F02-MONTHS-GB"
 BILL_FAMILY = "TARIFF-F04-MONTHLY-BILL"
 MINIMUM_FAMILY = "TARIFF-F05-EXTREMUM"
+COUNT_MINUTES_FAMILY = "TARIFF-F06-COUNT-ONE-LIMIT"
 PERCENT_FAMILY = "TARIFF-F09-PERCENT-FEE"
 ISP_FAMILY = "TARIFF-F12-HOME-ISP"
 COUNT_BASE_FAMILY = "TARIFF-F08-COUNT-BASE-PRICE"
@@ -64,8 +68,10 @@ SET_A = "71946582-A"
 
 FAMILY_SOURCES: Mapping[str, tuple[str, ...]] = {
     MINUTES_FAMILY: ("442722", "461831"),
+    GB_MONTHS_FAMILY: ("406563",),
     BILL_FAMILY: ("461832",),
     MINIMUM_FAMILY: ("461833",),
+    COUNT_MINUTES_FAMILY: ("408888",),
     COUNT_BASE_FAMILY: ("441667",),
     PERCENT_FAMILY: ("461834",),
     ISP_FAMILY: ("461835",),
@@ -78,10 +84,9 @@ SET_A_SOURCES: Mapping[str, tuple[str, ...]] = {
     PERCENT_FAMILY: ("461834",),
     ISP_FAMILY: ("461835",),
 }
+SINGLE_FAMILY_POSITIONS = {GB_MONTHS_FAMILY: 1, COUNT_MINUTES_FAMILY: 3}
 DISABLED_FAMILIES = (
-    ("TARIFF-F02-MONTHS-GB", 1, FamilyStatus.ENABLED_CANDIDATE, ("406563",)),
     ("TARIFF-F03-TRENDS", 3, FamilyStatus.ENABLED_CANDIDATE, ("406675", "406676")),
-    ("TARIFF-F06-COUNT-ONE-LIMIT", 3, FamilyStatus.ENABLED_CANDIDATE, ("408888",)),
     ("TARIFF-F07-COUNT-BOTH-LIMITS", 3, FamilyStatus.RESEARCH_ONLY, ("408888",)),
     (COUNT_BASE_FAMILY, 3, FamilyStatus.ENABLED_CANDIDATE, ("441667",)),
     ("TARIFF-F10-PERCENT-TRAFFIC", 4, FamilyStatus.RESEARCH_ONLY, ("461834",)),
@@ -253,6 +258,33 @@ class TariffGenerator:
         )
 
 
+    def generate_scenario_for_family(
+        self, seed: int, position: int, family_id: str,
+    ) -> ScenarioDraft:
+        scenario = self.generate_scenario(seed)
+        if family_id not in SINGLE_FAMILY_POSITIONS:
+            return scenario
+        if SINGLE_FAMILY_POSITIONS[family_id] != position:
+            raise ValueError("Alternate TARIFF family is at a different position")
+        context = {**scenario.context, "single_family": family_id}
+        if family_id == COUNT_MINUTES_FAMILY:
+            minutes = cast(tuple[int, ...], scenario.context["minutes"])
+            tariff = cast(Mapping[str, JsonValue], scenario.context["tariff"])
+            # Select an interior grid point so equality and overage both matter.
+            limit = Random(seed ^ 0x4C494D4954).choice(sorted(minutes)[4:9])
+            context["tariff"] = {**tariff, "included_minutes": limit}
+        return replace(
+            scenario,
+            generator_version=SINGLE_GENERATOR_VERSION,
+            compatibility_matrix_version=SINGLE_MATRIX_VERSION,
+            context=context,
+            provenance=(
+                *scenario.provenance,
+                *(f"https://math-oge.sdamgia.ru/problem?id={i}" for i in FAMILY_SOURCES[family_id]),
+            ),
+        )
+
+
 class TariffRenderer:
     @staticmethod
     def _chart_svg(context: Mapping[str, object]) -> bytes:
@@ -376,6 +408,10 @@ class TariffRenderer:
         gb = context["gb_quarters"]
         if not isinstance(minutes, tuple | list) or not isinstance(gb, tuple | list):
             raise ValueError("Invalid scenario series")
+        table_note = (
+            "" if scenario.generator_version == SINGLE_GENERATOR_VERSION
+            else "В отдельной приложенной таблице приведены варианты домашнего интернета.\n"
+        )
         shared = (
             "За каждый месяц года показаны расход минут исходящих вызовов и мобильного интернета.\n"
             "На графике сплошная линия — минуты (левая шкала), пунктирная — интернет в ГБ (правая шкала).\n"  # noqa: E501
@@ -384,7 +420,7 @@ class TariffRenderer:
             f"Сверх пакета: {_as_int(tariff['extra_minute_cents']) / 100:g} руб./мин.; интернет — "
             f"{_rubles(_as_int(tariff['data_pack_price_cents']))} руб. за {_as_int(tariff['data_pack_quarters']) / 4:g} ГБ. "  # noqa: E501
             f"За год отправлено {tariff['annual_sms']} SMS.\n"
-            "В отдельной приложенной таблице приведены варианты домашнего интернета.\n"
+            f"{table_note}"
             "Месяцы указаны в календарном порядке с января по декабрь."
         )
         assets: list[ScenarioAssetRef] = []
@@ -590,6 +626,79 @@ class TariffQuestionBuilder:
         )
 
 
+    def build_question_for_family(
+        self, scenario: ScenarioDraft, position: int, family_id: str,
+    ) -> QuestionDraft:
+        if family_id not in SINGLE_FAMILY_POSITIONS:
+            question = self.build_question(scenario, position)
+            if question.family_id != family_id:
+                raise ValueError("Unsupported TARIFF question family for this position")
+            return question
+        if (
+            scenario.generator_version != SINGLE_GENERATOR_VERSION
+            or scenario.context.get("single_family") != family_id
+            or SINGLE_FAMILY_POSITIONS[family_id] != position
+        ):
+            raise ValueError("Alternate TARIFF family requires its single-practice scenario")
+
+        if family_id == GB_MONTHS_FAMILY:
+            quarters = cast(tuple[int, ...], scenario.context["gb_quarters"])
+            indexes = Random(scenario.seed ^ 0x47424D4F4E).sample(range(12), 4)
+            targets = tuple(quarters[i] for i in indexes)
+            labels = tuple(f"{value / 4:g}".replace(".", ",") + " ГБ" for value in targets)
+            answer = "".join(str(i + 1) for i in indexes)
+            condition = (
+                "Найдите номера месяцев, в которых расход мобильного интернета составил "
+                f"соответственно {', '.join(labels)}. "
+                "Запишите эти номера подряд в указанном порядке без разделителей."
+            )
+            hints = (
+                "Выберите пунктирную линию и правую шкалу графика.",
+                "Для каждого значения найдите месяц и сохраните порядок значений в условии.",
+            )
+            steps = tuple(
+                f"{label} — {MONTHS[index]} ({index + 1})."
+                for label, index in zip(labels, indexes, strict=True)
+            ) + (f"Записываем номера месяцев подряд и получаем {answer}.",)
+            model: dict[str, JsonValue] = {
+                "targets_gb_quarters": targets,
+                "answer_grid": {
+                    "columns": labels,
+                    "header": "Расход",
+                    "row": "Номер месяца",
+                },
+            }
+        else:
+            minutes = cast(tuple[int, ...], scenario.context["minutes"])
+            tariff = cast(Mapping[str, JsonValue], scenario.context["tariff"])
+            limit = _as_int(tariff["included_minutes"])
+            qualifying = [str(i) for i, value in enumerate(minutes, 1) if value <= limit]
+            answer = str(len(qualifying))
+            condition = (
+                "В скольких месяцах года расход исходящих минут был в пределах пакета тарифа?"
+            )
+            hints = (
+                "Найдите в описании тарифа количество минут в пакете.",
+                "Посчитайте точки сплошной линии на уровне лимита или ниже.",
+            )
+            steps = (
+                f"В пакет входит {limit} мин.",
+                f"Лимит соблюдён в месяцах с номерами {', '.join(qualifying)}.",
+                f"Всего таких месяцев {answer}.",
+            )
+            model = {"included_minutes": limit}
+
+        return QuestionDraft(
+            position, scenario.seed, family_id, SINGLE_GENERATOR_VERSION, condition,
+            f"tariff.{family_id.lower()}", "1", answer, hints, steps,
+            {
+                **model,
+                "source_ids": FAMILY_SOURCES[family_id],
+                "content_kind": "generated_analogue",
+            },
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class TariffAnswerPolicy:
     policy_id: str
@@ -597,8 +706,12 @@ class TariffAnswerPolicy:
 
     def accepts(self, raw_answer: str, canonical_answer: str) -> bool:
         normalized = raw_answer.strip().replace("\u00a0", "").replace(" ", "")
-        if self.policy_id.endswith("months-minutes"):
+        if self.policy_id.endswith(("months-minutes", "months-gb")):
             return bool(re.fullmatch(r"\d{4,8}", normalized)) and normalized == canonical_answer
+        if self.policy_id.endswith("count-one-limit"):
+            return bool(re.fullmatch(r"(?:[1-9]|1[0-2])", normalized)) and (
+                normalized == canonical_answer
+            )
         if not re.fullmatch(r"\d+(?:[.,]\d{1,2})?", normalized):
             return False
         try:
@@ -612,9 +725,17 @@ class TariffOracle:
         self.renderer = renderer
 
     def validate_scenario(self, scenario: ScenarioDraft) -> None:
-        if scenario.story_code != "TARIFF" or scenario.generator_version != GENERATOR_VERSION:
-            raise ValueError("Unexpected TARIFF scenario version")
         context = cast(Mapping[str, object], scenario.context)
+        if scenario.story_code != "TARIFF":
+            raise ValueError("Unexpected TARIFF scenario story")
+        if scenario.generator_version == SINGLE_GENERATOR_VERSION:
+            if (
+                scenario.compatibility_matrix_version != SINGLE_MATRIX_VERSION
+                or context.get("single_family") not in SINGLE_FAMILY_POSITIONS
+            ):
+                raise ValueError("Unexpected TARIFF single-practice compatibility matrix")
+        elif scenario.generator_version != GENERATOR_VERSION:
+            raise ValueError("Unexpected TARIFF scenario version")
         if context.get("compatible_set_id") != SET_A:
             raise ValueError("Only source-verified compatible set 71946582 is supported")
         minutes, gb = context.get("minutes"), context.get("gb_quarters")
@@ -646,6 +767,11 @@ class TariffOracle:
             raise ValueError("Annual SMS total does not prove zero monthly overage")
         if Counter(_as_int(value) for value in minutes).most_common(1)[0][1] != 1:
             raise ValueError("The selected minute values would not be uniquely identifiable")
+        single_family = context.get("single_family")
+        if single_family == COUNT_MINUTES_FAMILY:
+            limit = _as_int(tariff["included_minutes"])
+            if limit not in sorted(_as_int(value) for value in minutes)[4:9]:
+                raise ValueError("Minute limit must align with an interior graph point")
         isp = context.get("isp")
         if not isinstance(isp, Mapping):
             raise ValueError("Home internet table is missing")
@@ -859,6 +985,70 @@ class TariffOracle:
             raise ValueError("Visible ISP table must list exactly three plans")
         return {"plans": plans}
 
+    @staticmethod
+    def _validate_gb_months(question: QuestionDraft, gb: list[int]) -> None:
+        match = re.fullmatch(
+            r"Найдите номера месяцев, в которых расход мобильного интернета составил "
+            r"соответственно (.+)\. "
+            r"Запишите эти номера подряд в указанном порядке без разделителей\.",
+            question.condition,
+        )
+        if match is None:
+            raise ValueError("Visible GB prompt must request an ordered month code")
+        labels = tuple(match.group(1).split(", "))
+        if len(labels) != 4 or any(
+            re.fullmatch(r"\d+(?:,\d{1,2})? ГБ", label) is None for label in labels
+        ):
+            raise ValueError("Visible GB prompt must show four input values in GB")
+        targets = tuple(_gb_quarters(label.removesuffix(" ГБ")) for label in labels)
+        if (
+            len(set(targets)) != 4
+            or question.math_model.get("targets_gb_quarters") != targets
+            or question.math_model.get("answer_grid") != {
+                "columns": labels, "header": "Расход", "row": "Номер месяца",
+            }
+        ):
+            raise ValueError("Visible GB prompt differs from its answer table or model")
+        month_numbers = []
+        for target in targets:
+            matches = [month for month, usage in enumerate(gb, 1) if usage == target]
+            if len(matches) != 1:
+                raise ValueError("Each requested GB value must identify exactly one month")
+            month_numbers.append(matches[0])
+        answer = "".join(map(str, month_numbers))
+        if answer != question.canonical_answer:
+            raise ValueError("GB month-code answer mismatches the visible target order")
+        if question.solution_steps != (
+            *(
+                f"{label} — {MONTHS[number - 1]} ({number})."
+                for label, number in zip(labels, month_numbers, strict=True)
+            ),
+            f"Записываем номера месяцев подряд и получаем {answer}.",
+        ):
+            raise ValueError("GB month-code solution differs from the graph")
+
+    @staticmethod
+    def _validate_minute_count(
+        question: QuestionDraft, minutes: list[int], limit: int,
+    ) -> None:
+        if question.condition != (
+            "В скольких месяцах года расход исходящих минут был в пределах пакета тарифа?"
+        ):
+            raise ValueError("Visible question must ask for the inclusive minute limit")
+        if question.math_model.get("included_minutes") != limit:
+            raise ValueError("Visible minute limit does not match the question model")
+        over_limit = {month for month, usage in enumerate(minutes, 1) if usage > limit}
+        answer = str(12 - len(over_limit))
+        if answer != question.canonical_answer:
+            raise ValueError("Minute-limit count differs from the visible graph and tariff")
+        included = ", ".join(str(month) for month in range(1, 13) if month not in over_limit)
+        if question.solution_steps != (
+            f"В пакет входит {limit} мин.",
+            f"Лимит соблюдён в месяцах с номерами {included}.",
+            f"Всего таких месяцев {answer}.",
+        ):
+            raise ValueError("Minute-limit solution differs from the visible graph")
+
     def validate_question(
         self, scenario: ScenarioDraft, question: QuestionDraft, rendered: RenderedScenario
     ) -> None:
@@ -869,6 +1059,26 @@ class TariffOracle:
             "gb_quarters": gb,
             "tariff": visible_tariff,
         }
+        if len(question.hints) != 2 or not question.solution_steps:
+            raise ValueError("Each tariff question requires two hints and a worked solution")
+        if question.family_id in SINGLE_FAMILY_POSITIONS:
+            if (
+                scenario.generator_version != SINGLE_GENERATOR_VERSION
+                or question.generator_version != SINGLE_GENERATOR_VERSION
+                or scenario.context.get("single_family") != question.family_id
+                or SINGLE_FAMILY_POSITIONS[question.family_id] != question.position
+                or question.scenario_seed != scenario.seed
+            ):
+                raise ValueError("Question differs from the compatible TARIFF single-practice set")
+            if question.family_id == GB_MONTHS_FAMILY:
+                self._validate_gb_months(question, gb)
+            else:
+                tariff = cast(Mapping[str, JsonValue], scenario.context["tariff"])
+                limit = visible_tariff["included_minutes"]
+                if limit != tariff["included_minutes"]:
+                    raise ValueError("Visible minute limit differs from the tariff world")
+                self._validate_minute_count(question, minutes, limit)
+            return
         expected_family = {
             1: MINUTES_FAMILY,
             2: BILL_FAMILY,
@@ -878,8 +1088,6 @@ class TariffOracle:
         }.get(question.position)
         if question.family_id != expected_family or question.scenario_seed != scenario.seed:
             raise ValueError("Question family or seed differs from the compatible source set")
-        if len(question.hints) != 2 or not question.solution_steps:
-            raise ValueError("Each tariff question requires two hints and a worked solution")
         if question.position == 1:
             found = re.findall(r"(\d+) мин", question.condition)
             if len(found) != 4:
@@ -970,14 +1178,11 @@ class TariffOracle:
             raise ValueError("TARIFF bundle must contain all five ordered questions")
         if any(question.scenario_seed != scenario.seed for question in questions):
             raise ValueError("TARIFF questions must share one scenario seed")
-        expected_families = (
-            MINUTES_FAMILY,
-            BILL_FAMILY,
-            MINIMUM_FAMILY,
-            PERCENT_FAMILY,
-            ISP_FAMILY,
-        )
-        if tuple(question.family_id for question in questions) != expected_families:
+        expected_families = list(IMPLEMENTED_FAMILIES)
+        if scenario.generator_version == SINGLE_GENERATOR_VERSION:
+            single_family = cast(str, scenario.context["single_family"])
+            expected_families[SINGLE_FAMILY_POSITIONS[single_family] - 1] = single_family
+        if [question.family_id for question in questions] != expected_families:
             raise ValueError("TARIFF bundle differs from its researched compatible set")
         graph = next(
             (
@@ -1033,7 +1238,8 @@ class _Adapter:
 
 
 def build_adapter(*, enabled_families: frozenset[str] = frozenset()) -> StoryAdapter:
-    unknown = enabled_families - frozenset(IMPLEMENTED_FAMILIES)
+    supported_families = (*IMPLEMENTED_FAMILIES, *SINGLE_FAMILY_POSITIONS)
+    unknown = enabled_families - frozenset(supported_families)
     if unknown:
         raise ValueError(f"Cannot enable unsupported TARIFF families: {sorted(unknown)}")
     generator = TariffGenerator()
@@ -1042,7 +1248,7 @@ def build_adapter(*, enabled_families: frozenset[str] = frozenset()) -> StoryAda
     oracle = TariffOracle(renderer)
     policies = {
         (f"tariff.{family.lower()}", "1"): TariffAnswerPolicy(f"tariff.{family.lower()}")
-        for family in IMPLEMENTED_FAMILIES
+        for family in supported_families
     }
     registrations = (
         *(
@@ -1059,7 +1265,7 @@ def build_adapter(*, enabled_families: frozenset[str] = frozenset()) -> StoryAda
                 f"tariff.{family_id.lower()}",
                 "1",
                 family_id in enabled_families,
-                SET_A_SOURCES[family_id],
+                SET_A_SOURCES.get(family_id, FAMILY_SOURCES[family_id]),
             )
             for position, family_id in (
                 (1, MINUTES_FAMILY),
@@ -1067,6 +1273,7 @@ def build_adapter(*, enabled_families: frozenset[str] = frozenset()) -> StoryAda
                 (3, MINIMUM_FAMILY),
                 (4, PERCENT_FAMILY),
                 (5, ISP_FAMILY),
+                *((position, family) for family, position in SINGLE_FAMILY_POSITIONS.items()),
             )
         ),
     )

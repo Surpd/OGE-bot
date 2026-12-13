@@ -9,7 +9,8 @@ from uuid import UUID, uuid4
 
 from PIL import Image, ImageChops
 
-from app.adaptive.content_types import practice_topic_id, types_for_number
+from app.adaptive.content_types import TYPES_BY_ID, practice_topic_id, types_for_number
+from app.adaptive.gap_practice import MONTHS
 from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import title, written
 from app.adaptive.sources import scenario_variant
@@ -48,11 +49,19 @@ STORY_MATERIALS = {
 def public_catalog(written_available: set[str]) -> dict[str, Any]:
     registry = public_registry()
     families = practice_catalog(catalog())
+    def shared_type(family: str) -> dict[str, str]:
+        if family not in MONTHS.family_ids:
+            return {}
+        alias = {"type_id": MONTHS.id} if family != MONTHS.id else {}
+        return {"type_title": MONTHS.title, **alias}
+
     stories: list[dict[str, Any]] = []
     for story, name in STORIES.items():
         items = [
-            {"id": f.family_id, "number": f.position, "title": title(f.family_id),
-             "available": f.family_id in families}
+            {"id": f.family_id, "number": f.position,
+             "title": TYPES_BY_ID[f.family_id].title if f.family_id in TYPES_BY_ID
+             else title(f.family_id),
+             "available": f.family_id in families, **shared_type(f.family_id)}
             for f in registry.adapter(story).family_registry
         ]
         stories.append({
@@ -62,7 +71,7 @@ def public_catalog(written_available: set[str]) -> dict[str, Any]:
         })
     numbers: list[dict[str, Any]] = [
         {"number": entry.number, "title": entry.title, "available": entry.available,
-         "families": [{"id": f, "title": title(f), "available": True}
+         "families": [{"id": f, "title": title(f), "available": True, **shared_type(f)}
                       for f, n in families.items() if n == entry.number]}
         for entry in TRAININGS
     ]
@@ -123,8 +132,11 @@ def story_question(scene_data: dict[str, Any], number: int) -> dict[str, Any]:
 
 def ordinary_question(
     family: str, seen: list[str], *, generator_version: str | None = None,
+    projection_source: str | None = None,
 ) -> dict[str, Any] | None:
-    snapshot = generate(family, seen, generator_version=generator_version)
+    snapshot = generate(
+        family, seen, generator_version=generator_version, projection_source=projection_source,
+    )
     if snapshot is None or snapshot["fingerprint"] in seen:
         return None
     return snapshot
@@ -282,11 +294,13 @@ def input_spec(number: int, snapshot: dict[str, Any]) -> dict[str, Any]:
             "input": "code", "allowed_digits": "123",
             "code_min_length": 3, "code_max_length": 3,
         }
-    if isinstance(policy, str) and policy.endswith("months-minutes"):
+    if isinstance(policy, str) and policy.endswith(("months-minutes", "months-gb")):
         return {
             "input": "code", "allowed_digits": "0123456789",
             "code_min_length": 4, "code_max_length": 8, "code_ignore_spaces": True,
         }
+    if isinstance(policy, str) and policy.endswith("count-one-limit"):
+        return {"input": "numeric", "allow_minus": False, "allow_decimal": False}
     integer_only = policy in (PRESCRIBED_NUMERATOR.policy_id, REDUCED_NUMERATOR.policy_id)
     return {"input": "numeric", "allow_minus": True, "allow_decimal": not integer_only}
 

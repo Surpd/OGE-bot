@@ -378,7 +378,8 @@ def create_app(
             )
 
     @application.get("/health")
-    async def health() -> dict[str, str]:
+    async def health(response: Response) -> dict[str, str]:
+        response.headers["X-Bop-Exam-Progress"] = "1" if settings.oge_exam_progress_enabled else "0"
         return {"status": "ok"}
 
     @application.post("/telegram/test-webhook")

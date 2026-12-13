@@ -436,7 +436,9 @@ async def _postgres_insights(repository: Any, user_id: int, page: str,
              i.snapshot->>'story_code' AS story_code,
              CASE WHEN scoring.locked AND (
                 p.outcome IN ('solved','failed') OR s.state->'exam_entries' ? (p.id::text)
-             ) THEN 'submitted' ELSE p.outcome END AS outcome, p.issued_at,
+             ) THEN 'submitted'
+               WHEN s.state->>'unfinished_task'=p.id::text THEN 'unfinished'
+               ELSE p.outcome END AS outcome, p.issued_at,
              NOT scoring.locked AND EXISTS (
                  SELECT 1 FROM attempts_all a WHERE a.problem_id=p.id
                    AND a.user_id=p.user_id AND a.source='ordinary'
@@ -630,7 +632,9 @@ async def training_record_detail(repository: Any, telegram_user_id: int,
                      THEN substring(p.family_id from '^OGE0?([0-9]{1,2})-')::int
                      WHEN p.snapshot->>'number' ~ '^[1-5]$'
                      THEN (p.snapshot->>'number')::int
-                     ELSE 0 END AS number,p.family_id,p.outcome,p.issued_at,
+                     ELSE 0 END AS number,p.family_id,
+                     CASE WHEN s.state->>'unfinished_task'=p.id::text THEN 'unfinished'
+                          ELSE p.outcome END AS outcome,p.issued_at,
                      p.snapshot->>'condition' AS condition,p.snapshot,
                      p.snapshot->>'story_code' AS story_code,
                      COALESCE(s.mode='mini_app' AND s.state->>'mode' IN ('exam','challenge')

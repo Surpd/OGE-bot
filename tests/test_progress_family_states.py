@@ -10,9 +10,11 @@ async def test_number_detail_uses_global_streak_and_keeps_unseen_types(monkeypat
     from app.adaptive.skills import adaptive_skill_id
     from app.bot.adaptive import catalog, skill_training_callback
 
-    families = [f for f, n in catalog().items() if n == 9]
-    first = families[0]
-    second = next(f for f in families if adaptive_skill_id(f) != adaptive_skill_id(first))
+    # Practice adds K1 whenever №9 is present. Use its base skill to keep
+    # two distinct skills and exercise grouping of the two product forms.
+    first, second = "OGE09-L1", "OGE09-K5"
+    assert catalog()[first] == catalog()[second] == 9
+    assert adaptive_skill_id("OGE09-K1") == adaptive_skill_id(second)
     first_action = skill_training_callback(9, adaptive_skill_id(first))
     second_action = skill_training_callback(9, adaptive_skill_id(second))
     state = State(stage=Stage.PRACTICE, practice=2, independent_count=4, reviewed_at=1737417600)

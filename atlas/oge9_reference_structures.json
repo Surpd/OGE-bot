@@ -165,46 +165,57 @@
       "group": "linear",
       "name": "Дробные коэффициенты при x",
       "reference_ids": [
-        "316225"
+        "316225",
+        "316278"
       ],
       "urls": [
-        "https://oge.sdamgia.ru/problem?id=316225"
+        "https://oge.sdamgia.ru/problem?id=316225",
+        "https://oge.sdamgia.ru/problem?id=316278"
       ],
       "format": "single_numeric_root",
       "status": "research_only",
-      "generator_id": null,
-      "notes": "Помета Д29 сама по себе не подтверждает современный статус/ответную политику.",
-      "construction_description": "Линейное уравнение с дробными коэффициентами при x.",
-      "characteristic_ranges": "Образец 316225: знаменатели 7 и 3 из формулировки 3−x/7=x/3.",
-      "manual_difficulty": "Средняя; привести дробные коэффициенты к общему знаменателю.",
-      "answer_policy": "Требуется проверить формат каждого источника; не использовать Д29 как доказательство современной политики.",
-      "difference_from_neighbors": "От L2 отличается рациональными коэффициентами.",
-      "status_reason": "Помета Д29 сама по себе не подтверждает современный статус/ответную политику.",
-      "source_type": "catalog or historical diagnostic example"
+      "generator_id": "OGE09-L5",
+      "notes": "Сверены условие и числовой ключ: 316225 → 6,3; 316278 → 15,75. Метка зависит от представления каталога (Д29 / 9).",
+      "construction_description": "c − x/d = x/e, где d и e — различные положительные целые знаменатели.",
+      "characteristic_ranges": "Знаменатели 2..12, НОК ≤72, 0<|c|≤10, после умножения |c·НОК|≤360. Для аналога d<e, чтобы перестановка знаменателей не раздувала пул.",
+      "manual_difficulty": "Умножить обе части на общий знаменатель, собрать члены с x, разделить на коэффициент.",
+      "answer_policy": "oge9.numeric-single-root v1, точное число до двух десятичных знаков, |x|≤50.",
+      "difference_from_neighbors": "От L2 отличается дробными коэффициентами, от L6 — одночленами в числителях.",
+      "status_reason": "Генератор принят локально как исследовательский кандидат. Атрибуция к современной экзаменационной волне требует отдельной сверки.",
+      "source_type": "catalog_verified",
+      "generator_version": "0.7.0",
+      "source_evidence_url": "https://oge.sdamgia.ru/test?print=true&svg=0&theme=7&ttest=true&wclones=1"
     },
     {
       "id": "OGE09-L6",
       "group": "linear",
       "name": "Линейные выражения в числителях дробей",
       "reference_ids": [
+        "316315",
         "311755",
         "316341"
       ],
       "urls": [
+        "https://math-oge.sdamgia.ru/problem?id=316315",
         "https://oge.sdamgia.ru/problem?id=311755",
         "https://oge.sdamgia.ru/problem?id=316341"
       ],
       "format": "single_numeric_root",
       "status": "research_only",
-      "generator_id": null,
-      "notes": "Нужна отдельная проверка видимых знаменателей и современного статуса.",
-      "construction_description": "Дробные черты содержат линейные выражения в числителях.",
-      "characteristic_ranges": "Примеры 311755 и 316341; точные границы знаменателей/чисел требуют отдельной проверки исходных страниц.",
-      "manual_difficulty": "Средняя/высокая; умножение на общий знаменатель и проверка ограничений.",
-      "answer_policy": "Не включено: статус прототипов/политика ответа ещё не подтверждены.",
+      "generator_id": "OGE09-L6",
+      "notes": "Числовые ключи: 316315 → 3; 311755 → −20; 316341 → 36. 311755 использует ненулевые коэффициенты при x, 316341 переносит дробь на левую сторону. Эти формы остаются за пределами кандидата.",
+      "construction_description": "(x+b)/d + c = x/e, где b и c ненулевые целые, d≠e — положительные целые знаменатели.",
+      "characteristic_ranges": "Знаменатели 2..9, НОК ≤40, |b| и |c|≤8; модуль ненулевого свободного члена после умножения не более 350.",
+      "manual_difficulty": "Умножить обе стороны на общий знаменатель, раскрыть линейный числитель и собрать подобные. ОДЗ — все действительные числа.",
+      "answer_policy": "oge9.numeric-single-root v1, точное число до двух десятичных знаков, |x|≤50.",
       "difference_from_neighbors": "От L5 отличается линейными числителями дробей.",
-      "status_reason": "Нужна отдельная проверка видимых знаменателей и современного статуса.",
-      "source_type": "catalog or historical diagnostic example"
+      "status_reason": "Генератор принят локально по конструкции 316315. Атрибуция к современной экзаменационной волне требует отдельной сверки.",
+      "source_type": "catalog_verified",
+      "generator_version": "0.7.0",
+      "generated_reference_ids": [
+        "316315"
+      ],
+      "source_evidence_url": "https://oge.sdamgia.ru/test?print=true&svg=0&theme=7&ttest=true&wclones=1"
     },
     {
       "id": "OGE09-L7",
@@ -219,38 +230,47 @@
       "format": "single_numeric_root",
       "status": "research_only",
       "generator_id": null,
-      "notes": "Формулировка может быть оболочкой структуры L2; не отдельное семейство.",
+      "notes": "По карточке 338500 оба выражения линейные; после приравнивания получается L2.",
       "construction_description": "Словесная задача: значения двух линейных выражений должны быть равны.",
       "characteristic_ranges": "Образец 338500: 7x−2 и 3x+6, малые целые коэффициенты.",
       "manual_difficulty": "Низкая; приравнять выражения и решить линейное уравнение.",
-      "answer_policy": "single_numeric_root в образце, но отдельный генератор не нужен до доказательства новой математической структуры.",
-      "difference_from_neighbors": "Математически может быть оболочкой L2, отличается формулировкой.",
-      "status_reason": "Формулировка может быть оболочкой структуры L2; не отдельное семейство.",
-      "source_type": "catalog or historical diagnostic example"
+      "answer_policy": "Ответ №338500: 2, одно число. Самостоятельная математическая конструкция отсутствует.",
+      "difference_from_neighbors": "Математика L2 с вопросом о равенстве значений вместо готового уравнения.",
+      "status_reason": "Дубликат конструкции L2. Словесная метка Д29 остаётся исследовательским вариантом формулировки.",
+      "source_type": "catalog_verified"
     },
     {
       "id": "OGE09-K1",
       "group": "quadratic",
       "name": "Неполное ax²+bx=0 с общим множителем x",
       "reference_ids": [
+        "448849",
+        "449682"
+      ],
+      "urls": [
+        "https://math-oge.sdamgia.ru/problem?id=448849",
+        "https://math-oge.sdamgia.ru/problem?id=449682"
+      ],
+      "format": "lesser_numeric_root",
+      "status": "enabled_scoped",
+      "generator_id": "OGE09-K1",
+      "notes": "Каталог относит 448849 к досрочной, 449682 к основной волне ОГЭ 2024 года. В обоих случаях просят меньший корень, ключ 0.",
+      "construction_description": "ax² = bx, a>0, b≠0; после переноса x(ax−b)=0 с двумя различными корнями 0 и b/a.",
+      "characteristic_ranges": "В генераторе взаимно простые a и b, 1≤a≤20, 1≤|b|≤120, |b/a|≤16. Оба корня представимы точной десятичной записью до двух знаков.",
+      "manual_difficulty": "Перенести линейный член, вынести x, найти корень второй скобки и сравнить с нулём.",
+      "answer_policy": "oge9.numeric-lesser-root v1, одно число. Карточки 111 и 338915 со сцепленными ответами остаются историческими.",
+      "difference_from_neighbors": "От K6 отличается наличием линейного члена и нулевого корня.",
+      "status_reason": "Принято в тренировках. Вынесение x и готовое произведение проверяются отдельно в одном типе.",
+      "source_type": "exam_attributed_not_independently_verified",
+      "generator_version": "0.7.0",
+      "historical_reference_ids": [
         "111",
         "338915"
       ],
-      "urls": [
+      "historical_urls": [
         "https://oge.sdamgia.ru/problem?id=111",
         "https://oge.sdamgia.ru/problem?id=338915"
-      ],
-      "format": "historical_root_sequence_candidate",
-      "status": "research_only",
-      "generator_id": null,
-      "notes": "Требует отдельного подтверждения актуального числового формата ответа; не включать сцепленные исторические ключи.",
-      "construction_description": "Неполное квадратное ax²+bx=0 с вынесением общего множителя x.",
-      "characteristic_ranges": "Примеры 111 и 338915; 338915 содержит 4x²+7=7+24x, но каталожные клоны могут просить оба корня последовательностью.",
-      "manual_difficulty": "Низкая; вынести x за скобки.",
-      "answer_policy": "Историческая sequence-политика не входит в числовой режим; требуется типоспецифичный источник.",
-      "difference_from_neighbors": "От K6 отличается наличием линейного члена и нулевого корня.",
-      "status_reason": "Требует отдельного подтверждения актуального числового формата ответа; не включать сцепленные исторические ключи.",
-      "source_type": "catalog or historical diagnostic example"
+      ]
     },
     {
       "id": "OGE09-K2",

@@ -1,0 +1,93 @@
+{
+  "before": {
+    "stage": "confirmed",
+    "practice": 3,
+    "target": 3,
+    "window": 4,
+    "missing": [],
+    "review_due": false,
+    "focus": [
+      "OGE09-K5"
+    ],
+    "next": "",
+    "last": "correct"
+  },
+  "after": {
+    "stage": "practice",
+    "practice": 3,
+    "target": 4,
+    "window": 5,
+    "missing": [
+      "Вынести x за скобки"
+    ],
+    "review_due": false,
+    "focus": [
+      "OGE09-K1"
+    ],
+    "next": "Осталось проверить · Вынести x за скобки",
+    "last": "correct"
+  },
+  "connected": {
+    "stage": "confirmed",
+    "practice": 4,
+    "target": 4,
+    "window": 5,
+    "missing": [],
+    "review_due": false,
+    "focus": [
+      "OGE09-K5",
+      "OGE09-K1"
+    ],
+    "next": "",
+    "last": "correct"
+  },
+  "old_confirmed_types": 1,
+  "new_confirmed_types": 0,
+  "unchanged": {
+    "old_sessions": 3,
+    "history": 3,
+    "xp": 30,
+    "earned_awards": [
+      "daily:2026-12-13:independent_three",
+      "independent-1",
+      "runs-1",
+      "weekly:2026-12-14:active_one"
+    ]
+  },
+  "check": {
+    "result": {
+      "correct": 1,
+      "total": 1,
+      "independent": 1,
+      "xp": 10,
+      "award_ids": [],
+      "next": {
+        "next": "Попробуй новую задачу самостоятельно",
+        "focus": [
+          "OGE09-L1",
+          "OGE09-L2",
+          "OGE09-L5"
+        ],
+        "title": "Линейное уравнение без раскрытия скобок",
+        "number": 9,
+        "type_id": "oge09_type_linear"
+      },
+      "outcomes": [
+        {
+          "number": 9,
+          "title": "Нулевое произведение и общий множитель",
+          "credited": true,
+          "reason": "correct"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "family": "OGE09-K1",
+        "number": 9,
+        "prompt": "Найдите меньший корень уравнения 5x² = 77x",
+        "answer": "0"
+      }
+    ]
+  }
+}

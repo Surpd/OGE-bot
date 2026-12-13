@@ -267,6 +267,33 @@ async def test_gallery_routes_emit_the_card_images_in_bot_api(navigation_pool): 
         )
 
 
+async def test_release_gallery_with_exam_progress_and_mini_app(navigation_pool):  # noqa: F811
+    async with navigation_pool.acquire() as db:
+        await import_bank(db)
+    token = test_settings.set(Settings(
+        _env_file=None, oge_adaptive_enabled=True, oge_exam_progress_enabled=True,
+        oge_part2_enabled=True, oge_visual_v3_all_users=True, mini_app_enabled=True,
+        mini_app_public_url="https://bop.example.test/next.html",
+    ))
+    try:
+        captures = await capture_routes(
+            PostgresRepository(navigation_pool), ScenarioPostgresRepository(navigation_pool),
+            layered=True,
+        )
+    finally:
+        test_settings.reset(token)
+    assert ["Открыть bop Math"] in captures["welcome"][1]["keyboard"]
+    target = os.getenv("BOP_RELEASE_GALLERY_CAPTURE")
+    if target:
+        out = Path(target)
+        out.mkdir(parents=True, exist_ok=True)
+        for name, (media, _) in captures.items():
+            (out / f"{name}.png").write_bytes(media)
+        (out / "dispatcher.json").write_text(json.dumps(
+            {name: proof for name, (_, proof) in captures.items()}, ensure_ascii=False, indent=2,
+        ) + "\n", encoding="utf-8")
+
+
 @pytest.mark.parametrize("all_users", [False, True])
 async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(
     navigation_pool, all_users,  # noqa: F811
@@ -308,4 +335,4 @@ async def test_layered_pilot_routes_emit_1000_px_v3_and_keep_callback_contract(
             (out / f"{name}.png").write_bytes(media)
         (out / "dispatcher.json").write_text(json.dumps(
             {name: proof for name, (_, proof) in captures.items()}, ensure_ascii=False, indent=2,
-        ) + "\n")
+        ) + "\n", encoding="utf-8")
