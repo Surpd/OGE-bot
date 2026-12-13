@@ -54,7 +54,8 @@ async function checkImage(page: Page) {
 }
 
 async function submitForItem(page: Page, item: NonNullable<ServerSolveSession["item"]>, answer: string) {
-  if (item.input === "choice") {
+  // Multi-select №19 stores a code but presents numbered checkboxes.
+  if (item.input === "choice" || (item.multiple && item.answer_options)) {
     const choices = page.locator("label.ln-choice-label");
     for (const digit of answer) {
       await choices.filter({ has: page.locator('input[value="' + digit + '"]') }).click();
