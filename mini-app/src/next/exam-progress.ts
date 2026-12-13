@@ -9,6 +9,7 @@ export type ExamType = {
   window: number;
   missing: string[];
   review_due: boolean;
+  expanded?: boolean;
   focus?: string[];
   next?: string;
   last?: string;
@@ -27,7 +28,7 @@ export type ExamOutcome = {
   title: string;
   type_id: string | null;
   task?: string;
-  reason: "correct" | "review" | "corrected" | "helped" | "wrong" | "solution" | "skipped" |
+  reason: "correct" | "review" | "recheck" | "corrected" | "helped" | "wrong" | "solution" | "skipped" |
     "repeat" | "unknown" | "diagnostic" | "pending";
   text: string;
   credited: boolean;
@@ -36,7 +37,7 @@ export type ExamOutcome = {
 
 export type ExamFocus = { number: number; title: string; focus: string[]; next: string; type_id: string };
 
-export const examRules = "Для закрепления решай новые задачи верно с первой попытки без подсказки. В зависимости от типа нужно 3 из 4, 4 из 5 или 5 из 6 последних задач. Если у типа несколько действий, каждое нужно выполнить самостоятельно. Старые условия не засчитываются. Ошибка, решение с подсказкой или просмотр разбора могут занять место среди последних задач. Через 14 дней без проверки тип стоит повторить, зачёт сохраняется. Номер закрепляется, когда закреплены все его основные типы.";
+export const examRules = "Для закрепления решай новые задачи верно с первой попытки без подсказки. В зависимости от типа нужно 3 из 4, 4 из 5 или 5 из 6 последних задач. Если у типа несколько действий, каждое нужно выполнить самостоятельно. Знакомое условие обычно не влияет на зачёт. После полного круга и перерыва не меньше 24 часов оно может засчитаться для повторной проверки, без XP. Ошибка, решение с подсказкой или просмотр разбора могут занять место среди последних задач. Через 14 дней без проверки тип стоит повторить, зачёт сохраняется. Номер закрепляется, когда закреплены все его основные типы.";
 
 export const examStageLabel: Record<ExamStage, string> = {
   unchecked: "Ещё не проверено",
@@ -93,6 +94,8 @@ export function examTypeEvidence(type: ExamType) {
   return `Зачтено ${type.practice} · цель ${type.target} из последних ${type.window}`;
 }
 
+export const examExpansionNote = "В этот тип добавили новое действие. Прежние решения сохранены.";
+
 export function examTypeGoal(type: ExamType) {
   return `Верно с первой попытки без подсказки: ${type.target} из последних ${type.window} новых задач.`;
 }
@@ -101,6 +104,7 @@ export function examOutcomeLabel(outcome: ExamOutcome) {
   return ({
     correct: "Верно с первой попытки",
     review: "Повторено самостоятельно",
+    recheck: "Проверено повторно",
     corrected: "Ошибка исправлена",
     helped: "Решено с подсказкой",
     wrong: "Была ошибка",

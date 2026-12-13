@@ -123,7 +123,10 @@ class EquationProblem:
         }:
             snapshot.update(content_provenance="generated_analogue")
         if self.generator_version == EQUATION_CANDIDATE_VERSION:
-            snapshot.update(content_mode="research_only", content_provenance="generated_analogue")
+            snapshot.update(
+                content_mode="practice" if self.family_id == "OGE09-K1" else "research_only",
+                content_provenance="generated_analogue",
+            )
         return snapshot
 
 

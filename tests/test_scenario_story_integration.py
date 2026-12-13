@@ -115,7 +115,9 @@ def test_family_backlog_covers_all_research_families_and_preserves_distinct_stat
         "available_to_students", "reason", "source_ids", "next_action",
     }
     assert all(required <= item.keys() for item in families)
-    assert all(item["available_to_students"] is False for item in families)
+    assert {item["family_id"] for item in families if item["available_to_students"]} == {
+        "TARIFF-F02-MONTHS-GB",
+    }
     states = {item["implementation_status"] for item in families}
     assert {
         "implemented_but_disabled", "not_implemented", "research_only",

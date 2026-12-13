@@ -11,8 +11,10 @@ from uuid import UUID
 import asyncpg
 
 from app.adaptive.content_types import TYPES_BY_FAMILY
+from app.adaptive.gap_practice import ACTIONS, DIAGONAL_ACTION, MONTHS
 from app.adaptive.planner import PlanResult, SelectionReason
 from app.adaptive.skills import title
+from app.math.oge17_candidates import ANGLES
 
 # Each label describes a distinct question the pupil must have answered.
 # Families outside these groups are interchangeable for the purpose of credit.
@@ -86,6 +88,8 @@ ACTION = {
     for family in families.split()
 }
 
+ACTION.update(ACTIONS)
+
 # These links only prompt a diagnostic example. They never share a score.
 _RELATED = (
     {"OGE15-F14", "OGE16-A06", "OGE18-D05"},
@@ -98,11 +102,15 @@ DAY = 86400
 
 
 def type_key(family: str) -> str:
+    if family in MONTHS.family_ids:
+        return MONTHS.id
     choice = TYPES_BY_FAMILY.get(family)
     return choice.id if choice else family
 
 
 def type_title(family: str) -> str:
+    if family in MONTHS.family_ids:
+        return MONTHS.title
     choice = TYPES_BY_FAMILY.get(family)
     return choice.title if choice else title(family)
 
@@ -116,6 +124,19 @@ class Observation:
     finish: str = ""  # what eventually happened to this card
     excluded: str = ""
     with_hint: bool = False
+    source_id: str = ""
+    recheck: bool = False
+    variant: str = ""
+    issued_at: float = 0
+
+
+def action_for(row: Observation) -> str | None:
+    if row.family == "OGE17-T03":
+        if row.source_id == "463031":
+            return DIAGONAL_ACTION
+        if row.source_id != "323796":
+            return None
+    return ACTION.get(row.family)
 
 
 def _explain(event: Observation, review: bool, unfinished: bool = False) -> tuple[str, str]:
@@ -145,6 +166,10 @@ def _explain(event: Observation, review: bool, unfinished: bool = False) -> tupl
     else:
         reason, text = "correct", "Зачтено для закрепления с первой попытки без подсказки."
 
+    if event.recheck and event.outcome == "correct":
+        return "recheck", "Повторная проверка пройдена. Решение зачтено без XP."
+    if event.recheck:
+        text += " Повторная проверка знакомой задачи, без XP."
     if event.excluded:
         if solved:
             text = "Верно с подсказкой." if event.with_hint else "Задача решена."
@@ -192,6 +217,7 @@ class ExamProgress:
             self.families[type_key(family)].append(family)
         self.events: list[Observation] = []
         self.check_mixed = False
+        finite: dict[str, dict[str, float]] = defaultdict(dict)
         for event in observations:
             self.events.append(event)
             if event.family == "OGE19-MIXED" and event.outcome == "wrong":
@@ -201,15 +227,41 @@ class ExamProgress:
             if event.family not in self.available:
                 continue
             self.last_seen[event.family] = event.at
+            if event.family in ANGLES and event.variant:
+                seen = finite[event.family]
+                seen[event.variant] = max(seen.get(event.variant, 0), event.issued_at)
             if event.outcome != "issued":
                 self.records[type_key(event.family)].append(event)
+        self.resting = {
+            f for f, seen in finite.items()
+            if len(seen) >= len(ANGLES[f]) and now - min(seen.values()) < DAY
+        }
         self.types = {k: self._status(k, self.records[k]) for k in self.families}
+        for state in self.types.values():
+            if state["focus"] and self.resting.issuperset(state["focus"]):
+                state["next"] = "Все варианты знакомы. Вернись к проверке через сутки"
+
+    def projection_source(self) -> str | None:
+        """Freeze the direction named in a T03 recommendation, including a failed attempt."""
+        key = type_key("OGE17-T03")
+        rows = self.records.get(key)
+        if not rows:
+            return None
+        last = rows[-1]
+        if last.outcome != "correct" and action_for(last):
+            return last.source_id
+        missing = self.types[key]["missing"]
+        if not missing:
+            return None
+        return "463031" if missing[0] == DIAGONAL_ACTION else "323796"
 
     def _status(
         self, key: str, rows: list[Observation], at: float | None = None,
     ) -> dict[str, Any]:
         now = self.now if at is None else at
         actions = {ACTION[f] for f in self.families[key] if f in ACTION}
+        if "OGE17-T03" in self.families[key]:
+            actions.add(DIAGONAL_ACTION)
         target = 5 if len(actions) >= 3 or key.startswith("oge19_") else 4 if actions else 3
         recent = rows[-(target + 1):]
         wins = sum(r.outcome == "correct" for r in recent)
@@ -217,7 +269,7 @@ class ExamProgress:
         demonstrated: set[str] = set()
         failures: Counter[str] = Counter()
         for row in rows:
-            action = ACTION.get(row.family)
+            action = action_for(row)
             if not action:
                 continue
             if row.outcome == "correct":
@@ -250,10 +302,11 @@ class ExamProgress:
             step = ("Попробуй решить самостоятельно" if last.finish == "solution"
                     else "Попробуй без подсказки" if last.outcome == "helped"
                     else "Проверь себя на похожей задаче")
-            if last.family in ACTION:
-                step += " · " + ACTION[last.family]
+            if label := action_for(last):
+                step += " · " + label
         elif missing and rows:
-            focus = [f for f in focus if ACTION.get(f) == missing[0]]
+            focus = [f for f in focus if ACTION.get(f) == missing[0]
+                     or (f == "OGE17-T03" and missing[0] == DIAGONAL_ACTION)]
             step = "Осталось проверить · " + missing[0]
         elif due:
             step = "Повтори после перерыва"
@@ -263,7 +316,21 @@ class ExamProgress:
             step = "Попробуй новую задачу самостоятельно"
         else:
             step = "Реши ещё один вариант самостоятельно"
+        expanded = False
+        if rows and missing and stage == "practice" and any(
+            f in ACTIONS and f not in {"OGE09-K5", "OGE17-T01", "OGE17-T03"}
+            and ACTIONS[f] in missing for f in self.families[key]
+        ):
+            # Reconstruct the prior rule, only when the original evidence still suffices.
+            old = {ACTION[f] for f in self.families[key] if f in ACTION and f not in ACTIONS}
+            old_target = 4 if old else 3
+            original = [r for r in rows if r.family not in ACTIONS
+                        or r.family in {"OGE09-K5", "OGE17-T01"}]
+            expanded = old <= demonstrated and sum(
+                r.outcome == "correct" for r in original[-(old_target + 1):]
+            ) >= old_target
         return {
+            **({"expanded": True} if expanded else {}),
             "stage": stage, "practice": min(wins, target), "target": target,
             "window": target + 1, "missing": missing, "review_due": due,
             "focus": focus, "next": step, "last": last.outcome if last else "",
@@ -331,7 +398,7 @@ class ExamProgress:
                     "task": event.task, "number": self.available.get(event.family, 19),
                     "type_id": key,
                     "title": type_title(event.family), "reason": reason, "text": text,
-                    "credited": reason in {"correct", "review"},
+                    "credited": reason in {"correct", "review", "recheck"},
                     "solved": event.finish == "correct" or event.outcome == "correct",
                 })
             if event.outcome != "issued":
@@ -344,7 +411,7 @@ class ExamProgress:
         visited = {item["type_id"] for item in outcomes}
         choices = [
             k for k, fs in self.families.items() if self.available[fs[0]] in numbers
-            and self.types[k]["next"]
+            and self.types[k]["next"] and not self.resting.issuperset(self.types[k]["focus"])
         ]
         if not choices:
             return None
@@ -368,6 +435,7 @@ class ExamProgress:
         choices = sorted(self.available.keys() & eligible.keys())
         if not choices:
             return PlanResult((), ())
+        choices = [f for f in choices if f not in self.resting] or choices
         rng.shuffle(choices)
         gaps = {r.family for k, rows in self.records.items() if self.types[k]["stage"] == "gap"
                 for r in rows[-6:] if r.outcome == "wrong"}
@@ -397,6 +465,8 @@ class ExamProgress:
                 if state["review_due"]:
                     return 59, "Пора повторить"
                 return 0, "Повторение"
+            if history and family == "OGE17-T03" and state["missing"]:
+                return 83, "Осталось проверить · " + state["missing"][0]
             if history and ACTION.get(family) in state["missing"]:
                 return 83, "Осталось проверить · " + ACTION[family]
             if family in linked and stage == "unchecked":
@@ -449,9 +519,15 @@ WITH issues AS (
       AND e.source IN ('ordinary','personal','mixed','scenario')
 )
 SELECT i.task,i.number,coalesce(a.occurred,i.occurred) AS occurred,
+       i.variant,i.occurred AS issued_at,
+       coalesce(p.snapshot->>'_finite_review'='recheck' AND i.presentation>1
+                AND s.state->>'mode' IS DISTINCT FROM 'mistakes',false) AS recheck,
+       coalesce(p.snapshot,m.snapshot)#>>'{sources,0,task_id}' AS source_id,
        coalesce(p.family_id,m.family_id,
                 sc.snapshot->'questions'->(i.number-1)->>'family_id') AS family,
-       CASE WHEN i.presentation>1 OR sl.selection='repeat' OR s.state->>'mode'='mistakes'
+       CASE WHEN s.state->>'mode'='mistakes'
+                 OR ((i.presentation>1 OR sl.selection='repeat')
+                     AND p.snapshot->>'_finite_review' IS DISTINCT FROM 'recheck')
                  THEN 'repeat'
             WHEN coalesce(i.variant,'')='' OR (a.outcome='correct' AND a.assisted IS NULL)
                  OR (a.outcome IS NULL AND (final.outcome IN ('correct','wrong')
@@ -498,7 +574,8 @@ async def load_progress(
         Observation(
             row["family"], row["task"], row["occurred"].timestamp(),
             "issued" if row["excluded"] else row["outcome"],
-            row["finish"], row["excluded"], row["with_hint"],
+            row["finish"], row["excluded"], row["with_hint"], row["source_id"] or "",
+            row["recheck"], row["variant"] or "", row["issued_at"].timestamp(),
         )
         for row in rows if available.get(row["family"]) == row["number"]
     )

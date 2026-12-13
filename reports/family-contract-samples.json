@@ -1538,6 +1538,12 @@
     "unsafe_variants": 0,
     "variants": 32
   },
+  "TARIFF-F02-MONTHS-GB": {
+    "distinct_answers": 32,
+    "distinct_models": 32,
+    "unsafe_variants": 0,
+    "variants": 32
+  },
   "TARIFF-F04-MONTHLY-BILL": {
     "distinct_answers": 9,
     "distinct_models": 11,

@@ -146,6 +146,32 @@ def test_type_cards_render_long_names_in_full_number_16():
         raise AssertionError(f"{title} отсутствует в карточках №16")
 
 
+def test_number_png_keeps_exam_credit_visible_and_omits_legacy_sample_threshold():
+    from app.bot.bop_v3.scene import Stats
+
+    now = datetime.now(UTC).timestamp()
+    available = {ADD: 6, SUB: 6}
+    for families in ((ADD,), (ADD, ADD, ADD, SUB)):
+        exam = ExamProgress(available, [
+            Observation(family, f"won-{index}", now - 60 + index, "correct")
+            for index, family in enumerate(families)
+        ], now)
+        insights = summarize([])
+        insights["exam_progress"] = exam.public()
+        _include_exam_types(insights, 6, available)
+        card = _number_card(insights, 6)
+        scene = project(card)
+        visible = [metric for block in scene.blocks if isinstance(block, Stats)
+                   for metric in block.metrics]
+        state = exam.public()["numbers"]["6"]
+        assert any(metric.label == "Типов закреплено" and
+                   metric.value == f"{state['confirmed']} из {state['total']}"
+                   for metric in visible)
+        assert not card.hint
+        assert "Данных недостаточно для оценки" not in render_progress(insights, "number:6")
+        assert render(scene).startswith(b"\x89PNG")
+
+
 def test_confirmed_type_explains_the_reason_for_another_check():
     now = datetime.now(UTC).timestamp()
     family = "OGE15-F14"

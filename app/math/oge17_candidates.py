@@ -1,4 +1,4 @@
-"""Source-shaped №17 candidates. Only explicit, versioned trials can request these."""
+"""Reviewed №17 practice families. Explicit versioning keeps older snapshots reproducible."""
 
 from __future__ import annotations
 

@@ -360,6 +360,10 @@ def from_snapshot(snapshot: dict[str, Any], *, expected_problem_id: str) -> Quad
         # of the deterministic mathematical/rendering contract.
         replayed = replay.to_snapshot()
         issued = dict(snapshot)
+        if "_finite_review" in issued:
+            if (issued["family_id"] not in oge17_candidates.ANGLES
+                    or issued.pop("_finite_review") not in ("practice", "recheck")):
+                raise ValueError("Invalid review metadata")
         issued.pop("selection_attempts", None)
         issued.pop("_family_queue_after", None)
         issued.pop("_last_family_after", None)

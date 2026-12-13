@@ -16,7 +16,8 @@ PYTHAGORAS = "OGE15-F14"
 
 def project(*records: tuple[str, str], days: int = 0) -> ExamProgress:
     return ExamProgress(AVAILABLE, [
-        Observation(family, str(i), NOW - len(records) + i, outcome)
+        Observation(family, str(i), NOW - len(records) + i, outcome,
+                    source_id=("323796", "463031")[i % 2] if family == "OGE17-T03" else "")
         for i, (family, outcome) in enumerate(records)
     ], NOW + DAY * days)
 

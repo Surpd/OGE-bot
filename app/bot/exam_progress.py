@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.adaptive.content_types import TYPES_BY_ID, types_for_number
 from app.adaptive.engine import CURRENT
+from app.adaptive.gap_practice import MONTHS
 from app.adaptive.session import BLOCK_SIZE
 from app.adaptive.skills import title
 from app.adaptive.store import sync
@@ -26,6 +27,7 @@ STAGE_LABELS = {
 TILE_LABELS = {
     **STAGE_LABELS,
     "unchecked": "Нет данных",
+    "practice": "В работе",
     "check": "Проверить",
     "gap": "Трудности",
 }
@@ -34,13 +36,16 @@ EXAM_RULE = (
     "подсказки. У каждого типа своя цель, например 4 зачёта из 5 последних проверок. "
     "Если у типа есть разные действия, нужно показать каждое.\n\n"
     "Исправление со второй попытки, решение с подсказкой и разбор остаются в истории. "
-    "Знакомое условие и пропуск без ответа не меняют зачёт.\n\n"
+    "Пропуск и обычный повтор не меняют зачёт. После полного круга короткой серии "
+    "через сутки возможна повторная проверка без XP.\n\n"
     "Номер закреплён, когда закреплены все его типы. После перерыва полезно повторить "
     "закреплённый тип. Этот прогресс показывает, что получилось в тренировках."
 )
 
 
 def type_title(identifier: str) -> str:
+    if identifier == MONTHS.id:
+        return MONTHS.title
     item = TYPES_BY_ID.get(identifier)
     return item.title if item else title(identifier)
 
@@ -54,7 +59,8 @@ def type_action(number: int, identifier: str, state: Mapping[str, Any] | None = 
                 return f"train:family:{focus[0]}"
             return f"train:g:{number}:0:{-(1 << index)}:{BLOCK_SIZE}:0"
     if number <= 5:
-        return f"train:family:{identifier}"
+        family = state["focus"][0] if state and state.get("focus") else identifier
+        return f"train:family:{family}"
     return f"train:number:{number}"
 
 
@@ -65,7 +71,7 @@ def type_status(state: Mapping[str, Any]) -> str:
         if state.get("review_due"):
             return f"{label} · {state.get('next') or 'пора повторить'}"
         return label
-    parts = [label]
+    parts = ["Есть новое действие" if state.get("expanded") else label]
     if stage != "unchecked" and state.get("window"):
         parts.append(f"зачтено {state['practice']} из {state['target']}")
     step = state.get("next", "")
@@ -84,7 +90,7 @@ def number_status(state: Mapping[str, Any]) -> str:
         return label
     if state["stage"] == "confirmed":
         return f"{label} · все типы ({state['confirmed']} из {state['total']})"
-    return f"{label} · закреплено типов {state['confirmed']}/{state['total']}"
+    return f"{label} · закреплено типов {state['confirmed']} из {state['total']}"
 
 
 def exam_progress_enabled() -> bool:

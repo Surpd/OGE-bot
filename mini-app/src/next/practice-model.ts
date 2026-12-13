@@ -14,6 +14,8 @@ export interface PracticeFamily {
   ids?: string[];
   published?: boolean;
   familyIds?: string[];
+  type_id?: string;
+  type_title?: string;
   mathType?: boolean;
 }
 
@@ -133,10 +135,32 @@ function mergeFamilies(staticFamilies: PracticeFamily[], live?: CatalogNode) {
   ];
 }
 
+function practicalTypes(families: PracticeFamily[]) {
+  const groups = new Map<string, PracticeFamily>();
+  for (const family of families) {
+    const id = family.type_id ?? family.id;
+    const existing = groups.get(id);
+    if (!existing && !family.type_id && !family.type_title) {
+      groups.set(id, family);
+      continue;
+    }
+    const available = !!existing?.available || family.available;
+    const familyIds = [
+      ...(existing?.familyIds ?? (existing?.available ? [existing.id] : [])),
+      ...(family.available ? [family.id] : []),
+    ];
+    groups.set(id, {
+      ...(existing ?? family), id, type_id: id, available, familyIds,
+      title: family.type_title ?? existing?.type_title ?? existing?.title ?? family.title,
+    });
+  }
+  return [...groups.values()].sort((left, right) => (left.number ?? 0) - (right.number ?? 0));
+}
+
 const source: PracticeCatalog = catalog;
 export function practiceNodes(live?: LivePractice, showTypes = false): PracticeNode[] {
   const withStatus = (node: PracticeNode, remote?: CatalogNode) => {
-    const families = remote?.topics
+    const entries = remote?.topics
       ? remote.topics.flatMap((topic) => {
         const types = showTypes ? topic.types : undefined;
         return (types ?? topic.skills).map((item): PracticeFamily => ({
@@ -145,6 +169,9 @@ export function practiceNodes(live?: LivePractice, showTypes = false): PracticeN
         }));
       })
       : mergeFamilies(node.families, remote);
+    const families = live?.progress.exam && (node.number ?? 1) <= 5 && !remote?.topics
+      ? practicalTypes(entries)
+      : entries;
     return {
       ...node,
       topics: remote?.topics,

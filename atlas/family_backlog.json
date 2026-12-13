@@ -789,14 +789,14 @@
       "story": "TARIFF",
       "family_id": "TARIFF-F02-MONTHS-GB",
       "original_status": "enabled_candidate",
-      "implementation_status": "implemented_but_disabled",
+      "implementation_status": "enabled_single",
       "implemented_in_code": true,
-      "available_to_students": false,
+      "available_to_students": true,
       "reason": "Реализован только для явно выбранного одиночного вопроса tariff-single-v1. В общую пятёрку не входит.",
       "source_ids": [
         "406563"
       ],
-      "next_action": "Проверить отдельную выдачу в клиентах перед решением о публикации."
+      "next_action": "Чередовать с F01 в практике. Состав общей пятёрки сохранён."
     },
     {
       "story": "TARIFF",

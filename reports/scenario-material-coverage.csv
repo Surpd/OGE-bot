@@ -23,6 +23,7 @@ STOVE-F11-CONDITIONAL-TWO-DISCOUNTS,STOVE,3,4,0,"Размеры парной/д�
 STOVE-F06-PURCHASE-EXTRA-COSTS,STOVE,4,3,0,"Размеры парной/двери в контексте; каталог: тип, диапазон объёма, масса, цена",single/full/resume/mix/mix-adjacent/replay/history,offline payload/order + immutable snapshot
 STOVE-F05-WALL-AREA-NET,STOVE,13,3,,Размеры парной/двери в контексте; числовой текст без каталога,single/full/resume/mix/mix-adjacent/replay/history,offline payload/order + immutable snapshot
 TARIFF-F01-MONTHS-MINUTES,TARIFF,0,1,0,Условия тарифа в контексте; график минут/ГБ по месяцам,single/full/resume/mix/mix-adjacent/replay/history,offline payload/order + immutable snapshot
+TARIFF-F02-MONTHS-GB,TARIFF,0,1,0,График минут/ГБ по месяцам и пустая сетка ответа,single/resume/short-mixed/personal/replay/history,offline payload/order + immutable snapshot
 TARIFF-F04-MONTHLY-BILL,TARIFF,0,2,0,Условия тарифа в контексте; график минут/ГБ по месяцам,single/full/resume/mix/mix-adjacent/replay/history,offline payload/order + immutable snapshot
 TARIFF-F05-EXTREMUM,TARIFF,0,3,0,Условия тарифа в контексте; график минут/ГБ по месяцам,single/full/resume/mix/mix-adjacent/replay/history,offline payload/order + immutable snapshot
 TARIFF-F09-PERCENT-FEE,TARIFF,0,4,,Условия тарифа в контексте; исходная и новая абонплата в вопросе,single/full/resume/mix/mix-adjacent/replay/history,offline payload/order + immutable snapshot

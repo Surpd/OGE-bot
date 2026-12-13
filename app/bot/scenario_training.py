@@ -93,6 +93,7 @@ PUBLIC_FAMILIES = {
     "TARIFF": frozenset(
         {
             "TARIFF-F01-MONTHS-MINUTES",
+            "TARIFF-F02-MONTHS-GB",
             "TARIFF-F04-MONTHLY-BILL",
             "TARIFF-F05-EXTREMUM",
             "TARIFF-F09-PERCENT-FEE",

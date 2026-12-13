@@ -4,7 +4,7 @@ import type { Bootstrap } from "./api";
 import LiveJournal from "./LiveJournal";
 import { ArrowRight, ChevronDown, ProductIcon } from "./icons";
 import {
-  examDiagnostic, examGroupLabel, examMissingNote, examRules, examTotals, examTypeEvidence, examTypeGoal, examTypeLabel, examTypeNext,
+  examDiagnostic, examExpansionNote, examGroupLabel, examMissingNote, examRules, examTotals, examTypeEvidence, examTypeGoal, examTypeLabel, examTypeNext,
   type ExamProgress,
 } from "./exam-progress";
 import {
@@ -208,7 +208,11 @@ function ExamTypeList({ families, exam, number, stories, launch, busy }: {
       return <li key={id} data-unchecked={!!state && !started}>
         <strong>{title}</strong>
         <small>{examDiagnostic(id) ? "Смешанная проверка" : examTypeLabel(state)}</small>
-        {started && state.stage !== "confirmed" && <p>{examTypeEvidence(state)}</p>}
+        {started && state.stage !== "confirmed" && <p className="lp-type-evidence">
+          <span>{examTypeEvidence(state)}</span>
+          <progress value={state.practice} max={state.target} aria-label={`Самостоятельные решения: ${title}`} />
+        </p>}
+        {state?.expanded && <p>{examExpansionNote}</p>}
         {next && <p>{next}</p>}
         {missing && <p>{missing}</p>}
         {state && !started && <details className="lp-type-rule">

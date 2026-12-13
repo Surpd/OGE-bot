@@ -18,6 +18,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from app.adaptive.content_types import TYPES_BY_ID, practice_topic_id, types_for_number
 from app.adaptive.engine import CURRENT, Stage
 from app.adaptive.exam_progress import type_key
+from app.adaptive.finite_review import review_label
 from app.adaptive.planner import (
     History,
     NumberPerformance,
@@ -189,6 +190,7 @@ def generate(
     *,
     probability_event: int | None = None,
     generator_version: str | None = None,
+    projection_source: str | None = None,
 ) -> dict[str, Any] | None:
     if skill in OGE13_FAMILIES and generator_version in SUPPORTED_GENERATOR_VERSIONS:
         assert generator_version is not None
@@ -201,7 +203,10 @@ def generate(
         )
         return candidates[0] if candidates else None
     if generator_version is not None:
-        return scoped_snapshot(skill, secrets.randbits(63), generator_version, seen)
+        return scoped_snapshot(
+            skill, secrets.randbits(63), generator_version, seen,
+            projection_source=projection_source,
+        )
     number = catalog().get(skill)
     if number is None:
         return None
@@ -508,6 +513,8 @@ async def present(
     position = f"№{data['number']} — задание {row['position'] + 1}"
     if strategy not in OPEN_PRACTICE:
         position += f" из {len(skills)}"
+    if label := review_label(data, exam_progress_enabled()):
+        position += "\n" + label
     await _send_problem(
         message,
         repository,
@@ -638,6 +645,9 @@ async def _issue_task(
                 version = scope.get("generator_version", version)
             if version:
                 kwargs["generator_version"] = version
+            if (skill == "OGE17-T03" and scope.get("projection_source")
+                    and (strategy == "personal" or skill not in skills[:position])):
+                kwargs["projection_source"] = scope["projection_source"]
             if not exact and not repeat and uses_variant_rotation(scope, skill):
                 recent = await recent_content(store.pool, row["owner"], skill)
                 candidate = await asyncio.to_thread(
@@ -998,7 +1008,7 @@ def _mode_plan(
             size=BLOCK_SIZE, seed=seed or str(learner),
         )
     if strategy == "family":
-        return [family] * 5 if family is not None and family in catalog() else []
+        return [family] * 5 if family is not None and family in practice_catalog(catalog()) else []
     return list(_select(
         strategy, learner, history, insights, number=number, excluded=excluded, seed=seed,
         available=available, exam=exam,
@@ -1099,7 +1109,8 @@ async def start(
         if store is None:
             return
         story_number = strategy == "number" and number is not None and 1 <= number <= 5
-        available = practice_catalog(catalog()) if strategy in {"personal", "mixed"} else None
+        available = (practice_catalog(catalog())
+                     if strategy in {"personal", "mixed", "family"} else None)
         exam = (
             await load_exam_progress(repository, learner, available)
             if strategy == "personal" and available is not None else None
@@ -1144,9 +1155,17 @@ async def start(
         scope.update(curriculum)
         scope["plan_seed"] = plan_seed
         if available is not None:
-            scope["practice_versions"] = confirmed_versions(available)
+            scope["practice_versions"] = confirmed_versions(
+                {family: available[family]} if family and family in available else available
+            )
         if strategy == "personal":
             scope["persisted_plan"] = True
+        if "OGE17-T03" in skills and strategy != "mixed":
+            exam = exam or await load_exam_progress(
+                repository, learner, practice_catalog(catalog()),
+            )
+            if exam and (direction := exam.projection_source()):
+                scope["projection_source"] = direction
         if mixed_catalog:
             await store.start(skills, strategy=strategy, scope=scope, mixed_catalog=mixed_catalog)
         else:
@@ -1255,7 +1274,8 @@ def family_area_keyboard(number: int, page: int = 0) -> InlineKeyboardMarkup:
 
 
 def story_area_keyboard(number: int, story: str, families: tuple[str, ...]) -> InlineKeyboardMarkup:
-    rows = [[button("Все типы", f"train:story-all:{number}:{story}")]]
+    both = "Обе шкалы" if number == 1 and story == "TARIFF" else "Все типы"
+    rows = [[button(both, f"train:story-all:{number}:{story}")]]
     rows.extend([[button(title(family), f"train:family:{family}")] for family in families])
     rows.append([button("↩ К сюжетам", f"train:area:{number}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1275,14 +1295,15 @@ def picker_card(number: int, page: int = 0, story: str | None = None) -> VisualC
     page_size = (len(families) or 1) if story else 5
     pages = max(1, (len(families) + page_size - 1) // page_size)
     page = min(max(0, page), pages - 1)
+    scales = number == 1 and story == "TARIFF"
     return VisualCard(
-        screen="types", title="Выбери тип",
+        screen="types", title="Выбери шкалу" if scales else "Выбери тип",
         subtitle=f"№{number}" + (f" · {STORY_NAMES[story]}" if story else ""),
         sections=(VisualSection("", tuple(
             VisualEntry(title(skill), key=str(i)) for i, skill in
             enumerate(families[page * page_size:(page + 1) * page_size], page * page_size + 1)
         )),),
-        note=f"Страница {page + 1} из {pages}",
+        note="Обе шкалы идут в один зачёт" if scales else f"Страница {page + 1} из {pages}",
     )
 
 
@@ -1332,9 +1353,9 @@ async def _family_picker_visual(
         if exam is not None:
             states = exam.public()["types"]
             matching = {
-                type_title(family): states[family] for family in story_families(number).get(
+                title(family): states[type_key(family)] for family in story_families(number).get(
                     story or "", (),
-                ) if family in states
+                ) if type_key(family) in states
             }
             card = replace(card, personalized=True, sections=tuple(
                 replace(section, entries=tuple(
@@ -1654,7 +1675,8 @@ def _same_number_recommendation(row: Any, item: SelectionReason | None) -> bool:
     scope = _scope(row) if row.get("scope") else {}
     family = scope.get("family")
     number = scope.get("number") if row.get("strategy") == "number" else (
-        catalog().get(family) if row.get("strategy") == "family" and isinstance(family, str)
+        practice_catalog(catalog()).get(family)
+        if row.get("strategy") == "family" and isinstance(family, str)
         else None
     )
     return number == item.number
@@ -1664,7 +1686,7 @@ def _result_training_name(row: Any) -> str:
     strategy = row.get("strategy")
     scope = _scope(row) if row.get("scope") else {}
     if strategy == "family" and (family := scope.get("family")):
-        if exam_progress_enabled() and (number := catalog().get(family)):
+        if exam_progress_enabled() and (number := practice_catalog(catalog()).get(family)):
             return f"№{number} · {type_title(type_key(family))}"
         return title(family)
     if strategy == "number" and (number := scope.get("number")):

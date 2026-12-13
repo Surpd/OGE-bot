@@ -273,7 +273,9 @@ def test_candidate_equations_have_verified_conditions_solutions_and_diversity(fa
         snapshot = problem.to_snapshot()
         repeated = generate_equation(family_id, seed, EQUATION_CANDIDATE_VERSION)
         assert snapshot == repeated.to_snapshot()
-        assert snapshot["content_mode"] == "research_only"
+        assert snapshot["content_mode"] == (
+            "practice" if family_id == "OGE09-K1" else "research_only"
+        )
         assert snapshot["content_provenance"] == "generated_analogue"
         assert _candidate_roots_from_text(family_id, problem.equation_text) == problem.roots
         assert Fraction(problem.correct_answer.replace(",", ".")) == problem.roots[0]
@@ -304,7 +306,8 @@ def test_candidate_catalog_evidence_matches_the_generated_snapshots():
     by_family = {entry["id"]: entry for entry in registry["structures"]}
     for family_id in CANDIDATE_FAMILIES:
         entry = by_family[family_id]
-        assert entry["status"] == "research_only"
+        expected = "enabled_scoped" if family_id == "OGE09-K1" else "research_only"
+        assert entry["status"] == expected
         assert entry["generator_id"] == family_id
         assert entry["generator_version"] == EQUATION_CANDIDATE_VERSION
         assert len(entry["reference_ids"]) == len(entry["urls"])
@@ -314,7 +317,7 @@ def test_candidate_catalog_evidence_matches_the_generated_snapshots():
 
 
 @pytest.mark.parametrize("family_id", CANDIDATE_FAMILIES)
-def test_candidates_require_explicit_version_and_stay_out_of_training(family_id):
+def test_candidates_require_explicit_version_and_stay_out_of_legacy_deck(family_id):
     assert family_id not in ENABLED_FAMILIES
     assert all(family_id not in _deck(seed) for seed in range(20))
     for version in (None, GENERATOR_VERSION):

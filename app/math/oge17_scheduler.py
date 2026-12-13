@@ -23,7 +23,7 @@ def build_task17_candidate_batch(
     available: tuple[str, ...]
     if generator_version == oge17_candidates.VERSION:
         if not enabled_families:
-            raise ValueError("№17 candidates require explicit trial families")
+            raise ValueError("№17 practice requires explicit families")
         available = tuple(oge17_candidates.SOURCES)
     elif generator_version == PRACTICE_GENERATOR_VERSION:
         available = (MIDLINE_FAMILY,)
@@ -50,6 +50,10 @@ def build_task17_candidate_batch(
         domain = (
             oge17_candidates.domain(family) if generator_version == oge17_candidates.VERSION else ()
         )
+        requested = state.get("projection_source")
+        if requested and family == "OGE17-T03" and domain:
+            if requested not in oge17_candidates.SOURCES[family]:
+                raise ValueError("Invalid trapezoid projection")
         start = rng.randrange(len(domain)) if domain else 0
         offsets: list[int] | range = range(len(domain) if domain else 12)
         if domain and family == "OGE17-T03" and isinstance(recent, list) and recent:
@@ -63,6 +67,9 @@ def build_task17_candidate_batch(
         for offset in offsets:
             if domain:
                 index = (start + offset) % len(domain)
+                if (requested and family == "OGE17-T03"
+                        and oge17_candidates.source(family, domain[index]) != requested):
+                    continue
                 key = fingerprint(family, domain[index])
                 if isinstance(recent, list) and key in recent:
                     continue

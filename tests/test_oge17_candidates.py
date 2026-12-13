@@ -63,6 +63,11 @@ def test_candidate_requires_explicit_version_and_family(family):
     )
     restored = from_snapshot(issued, expected_problem_id=issued["problem_id"])
     assert restored == generate(family, issued["seed"], trial.VERSION)
+    if family in trial.ANGLES:
+        for mode in ("practice", "recheck"):
+            assert from_snapshot(
+                {**issued, "_finite_review": mode}, expected_problem_id=issued["problem_id"],
+            ) == restored
     (another,) = build_task17_candidate_batch(
         {"recent_fingerprints": [issued["fingerprint"]]}, 9,
         enabled_families=(family,), generator_version=trial.VERSION,
@@ -113,16 +118,16 @@ def test_finite_set_exhaustion_never_reissues_a_recent_task(family):
     )
 
 
-def test_trial_registry_preserves_sources_and_hold_gate():
+def test_practice_registry_preserves_sources_and_release_gate():
     atlas = json.loads(Path("atlas/oge17_reference_structures.json").read_text(encoding="utf-8"))
     trials = {
-        row["family_id"]: row for row in atlas["backlog"]
+        row["family_id"]: row for row in atlas["scoped_families"]
         if row.get("generator_version") == trial.VERSION
     }
     assert set(trials) == set(trial.SOURCES)
     for family, row in trials.items():
-        assert row["status"] == "implemented_but_disabled"
-        assert row["gate"] == "HOLD"
+        assert row["status"] == "enabled_scoped"
+        assert row["gate"] == "practice"
         assert tuple(row["source_ids"]) == trial.SOURCES[family]
 
 

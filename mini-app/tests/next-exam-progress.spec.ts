@@ -84,7 +84,8 @@ async function capture(page: Page, info: TestInfo, name: string) {
   const dir = process.env.EXAM_PROGRESS_CAPTURE_DIR;
   if (!dir) return;
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: join(dir, `${info.project.name}-${name}.png`), animations: "disabled" });
+  await page.screenshot({ path: join(dir, `${info.project.name}-${name}.png`), animations: "disabled",
+    fullPage: name === "13-expanded-type-dark-large-text" });
 }
 
 test("the home shows a near goal while the profile shows all OGE numbers", async ({ page }, info) => {
@@ -104,6 +105,9 @@ test("the home shows a near goal while the profile shows all OGE numbers", async
   await expect(page.getByRole("heading", { name: "Первая часть · №1–19" })).toBeVisible();
   await expect(page.getByText("Закреплено типов", { exact: true })).toBeVisible();
   await expect(page.getByText("Как засчитываются задачи")).toBeVisible();
+  await page.getByText("Как засчитываются задачи").click();
+  await expect(page.getByText(/После полного круга и перерыва не меньше 24 часов.*без XP/)).toBeVisible();
+  await page.getByText("Как засчитываются задачи").click();
   await page.getByRole("button", { name: "Письменная" }).click();
   await expect(page.getByRole("heading", { name: "Письменная часть · №20–25" })).toBeVisible();
   await page.getByRole("button", { name: "Пробники", exact: true }).click();
@@ -208,6 +212,106 @@ test("route, category, explicit type and number details use the same exam progre
   await expect(page.getByText("Закреплено", { exact: true })).toHaveCount(5);
 });
 
+test("an expanded type shows its saved evidence and the action to check", async ({ page }, info) => {
+  const title = "Нулевое произведение и общий множитель";
+  const type = "oge09_type_quadratic_product";
+  const category = "oge09_topic_quadratic_equations";
+  const exam = fixture.progress.exam!;
+  const state: ExamType = {
+    ...paired, stage: "practice", expanded: true, missing: ["Вынести x за скобки"], focus: ["OGE09-K1"],
+    next: "Осталось проверить · Вынести x за скобки",
+  };
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: {
+    ...fixture,
+    catalog: { ...fixture.catalog, numbers: [...fixture.catalog.numbers, {
+      number: 9, title: "Уравнения", families: [], topics: [{
+        id: category, title: "Квадратные уравнения", skills: [],
+        types: [{ id: type, title, family_ids: ["OGE09-K5", "OGE09-K1"] }],
+      }],
+    }] },
+    progress: { ...fixture.progress, exam: { ...exam, types: { ...exam.types, [type]: state },
+      numbers: { ...exam.numbers, 9: { stage: "practice", confirmed: 0, total: 1 } },
+      topics: { ...exam.topics, [category]: { stage: "practice", confirmed: 0, total: 1 } } } },
+  } }));
+  await page.route("**/api/mini-app/v1/sessions", (route) => route.fulfill({ status: 422, json: { detail: "fixture" } }));
+  await page.setViewportSize({ width: 320, height: 690 });
+  await page.goto("/next.html?mode=server&theme=dark#progress?node=9");
+  await page.evaluate(() => { document.documentElement.style.fontSize = "150%"; });
+  const row = page.locator(".lp-exam-types > li").filter({ hasText: title });
+  await expect(row.getByText("В этот тип добавили новое действие. Прежние решения сохранены.")).toBeVisible({ timeout: 25_000 });
+  await expect(row.getByText(state.next!)).toBeVisible();
+  const evidence = row.getByRole("progressbar", { name: `Самостоятельные решения: ${title}` });
+  await expect(evidence).toHaveAttribute("value", "4");
+  await expect(evidence).toHaveAttribute("max", "4");
+  expect(await page.locator(".lp-segment-main").evaluate((tabs) =>
+    getComputedStyle(tabs).gridTemplateColumns.split(" ").length)).toBe(2);
+  for (const tab of await page.locator(".lp-segment-main button").all()) {
+    await expect(tab).toHaveCSS("white-space", "nowrap");
+  }
+  expect(await page.locator("main").evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(320);
+  await row.scrollIntoViewIfNeeded();
+  await capture(page, info, "13-expanded-type-dark-large-text");
+  const targeted = page.waitForRequest("**/api/mini-app/v1/sessions");
+  await row.getByRole("button", { name: /Тренировать тип/ }).tap();
+  expect((await targeted).postDataJSON()).toMatchObject({
+    mode: "custom", number: 9, family_ids: ["OGE09-K1"], count: 1,
+  });
+});
+
+test("one tariff type includes minutes and internet in selection, practice, and history", async ({ page }, info) => {
+  const title = "Месяцы по расходу минут или интернета";
+  const minutes = "TARIFF-F01-MONTHS-MINUTES";
+  const internet = "TARIFF-F02-MONTHS-GB";
+  const families = [
+    { id: minutes, type_title: title, number: 1, title: "Месяцы по расходу минут", available: true },
+    { id: internet, type_id: minutes, type_title: title, number: 1, title: "Месяцы по расходу интернета", available: true },
+  ];
+  const exam = fixture.progress.exam!;
+  const state: ExamType = { ...unchecked, stage: "practice", practice: 1, focus: [minutes, internet] };
+  await page.route("**/api/mini-app/v1/bootstrap", (route) => route.fulfill({ json: {
+    ...fixture,
+    catalog: { ...fixture.catalog, stories: [...fixture.catalog.stories, { id: "TARIFF", title: "Тарифы", families }],
+      numbers: [{ number: 1, title: "Практические задачи", families }, ...fixture.catalog.numbers] },
+    progress: { ...fixture.progress, exam: { ...exam, types: { ...exam.types, [minutes]: state },
+      numbers: { ...exam.numbers, 1: { stage: "practice", confirmed: 0, total: 2 } } } },
+  } }));
+  await page.route("**/api/mini-app/v1/sessions", (route) => route.fulfill({ status: 422, json: { detail: "fixture" } }));
+  await page.route("**/api/mini-app/v1/journal?*", (route) => route.fulfill({ json: { entries: [], total: 0, next: null } }));
+  await page.addInitScript((oldSelection) => {
+    localStorage.setItem("bop.practice.picker.v1.public", JSON.stringify({
+      drafts: { TARIFF: { selected: [oldSelection], count: 3 } }, customNode: "",
+    }));
+  }, internet);
+  await page.goto("/next.html?mode=server#progress?node=1");
+  const row = page.locator(".lp-exam-types > li").filter({ hasText: title });
+  await expect(row).toHaveCount(1, { timeout: 25_000 });
+  await expect(row.getByRole("progressbar")).toHaveAttribute("value", "1");
+  const direct = page.waitForRequest("**/api/mini-app/v1/sessions");
+  await row.getByRole("button", { name: /Тренировать тип/ }).tap();
+  expect((await direct).postDataJSON()).toMatchObject({
+    mode: "custom", number: 1, scenario_id: "TARIFF", family_ids: [minutes, internet], count: 1,
+  });
+
+  await page.goto("/next.html?mode=server#practice?node=TARIFF");
+  const picker = page.getByRole("dialog");
+  await picker.getByRole("button", { name: /Настроить состав/ }).click();
+  const choice = picker.getByRole("checkbox", { name: new RegExp(title) });
+  await expect(choice).toHaveCount(1);
+  await expect(choice).toBeChecked();
+  await capture(page, info, "14-tariff-type");
+  const both = page.waitForRequest("**/api/mini-app/v1/sessions");
+  await picker.getByRole("button", { name: "Начать", exact: true }).click();
+  expect((await both).postDataJSON()).toMatchObject({
+    mode: "custom", scenario_id: "TARIFF", family_ids: [minutes, internet], count: 3,
+  });
+  await page.goto("/next.html?mode=server#progress?node=TARIFF&view=journal");
+  const filter = page.getByRole("combobox", { name: "Тип", exact: true });
+  await expect(filter.getByRole("option", { name: title, exact: true })).toHaveCount(1);
+  const matching = page.waitForRequest((request) => new URL(request.url()).searchParams.getAll("family").includes(internet));
+  await filter.selectOption({ label: title });
+  expect(new URL((await matching).url()).searchParams.getAll("family")).toEqual([minutes, internet]);
+});
+
 test("results present exam type changes and preserve score, XP and the legacy fallback", async ({ page }, info) => {
   const id = "f73eae3a-3123-4444-a765-000000000001";
   const archived: ServerSolveSession = {
@@ -217,7 +321,7 @@ test("results present exam type changes and preserve score, XP and the legacy fa
         { number: 6, title: "Сумма и разность дробей", type_id: fractions, reason: "correct",
           credited: true, solved: true, text: "Зачтено для закрепления с первой попытки без подсказки." },
         { number: 6, title: "Произведение и частное дробей", type_id: products, reason: "corrected",
-          credited: false, solved: true, text: "Верно со второй попытки. Для закрепления нужна верная первая попытка." },
+          credited: false, solved: true, text: "Верно со второй попытки. В зачёте осталось 1 из 4." },
         { number: 6, title: "Произведение и частное дробей", type_id: products, reason: "review",
           credited: true, solved: true, text: "Верно с первой попытки. Закреплённый тип повторён." },
       ],
@@ -232,7 +336,10 @@ test("results present exam type changes and preserve score, XP and the legacy fa
   };
   let mode: "withChanges" | "long" | "empty" | "legacy" = "withChanges";
   const sampleOutcomes = archived.result?.exam_outcomes ?? [];
-  const longOutcomes = Array.from({ length: 19 }, (_, i) => ({ ...sampleOutcomes[i % sampleOutcomes.length], task: String(i + 1) }));
+  const longOutcomes = Array.from({ length: 19 }, (_, i) => ({
+    ...sampleOutcomes[i % sampleOutcomes.length], task: String(i + 1),
+    ...(i === 0 && { reason: "recheck" as const, text: "Знакомое условие зачтено для повторной проверки." }),
+  }));
   await page.route(`**/api/mini-app/v1/sessions/${id}`, (route) => route.fulfill({ json: {
     ...archived, result: {
       ...archived.result,
@@ -251,8 +358,11 @@ test("results present exam type changes and preserve score, XP and the legacy fa
   expect(await page.locator("main").evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(346);
   await expect(page.getByText(/закреплено типов — 1/)).toBeVisible();
   await expect(page.getByText(/Ошибка исправлена — 1/)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Как засчиталась работа" })
-    .getByText("Верно со второй попытки. Для закрепления нужна верная первая попытка.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Как засчиталась работа" }))
+    .not.toContainText("В зачёте осталось 1 из 4.");
+  await page.getByText("Задания и зачёт", { exact: true }).click();
+  await expect(page.locator(".ln-exam-outcomes")).toContainText("В зачёте осталось 1 из 4.");
+  await page.getByText("Задания и зачёт", { exact: true }).click();
   await expect(page.getByText("Сейчас · Зачтено 4 · цель 4 из последних 5", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Прогресс по №6" })).toHaveAttribute("href", "#progress?node=6");
   await expect(page.getByRole("link", { name: "История заданий" })).toHaveAttribute("href", "#progress?view=journal");
@@ -269,6 +379,7 @@ test("results present exam type changes and preserve score, XP and the legacy fa
   await expect(changes).toContainText("Осталось проверить · Деление");
   await expect(changes).toContainText("цель 4 из последних 5");
   await expect(page.getByText("Действия с дробями", { exact: true })).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
   await capture(page, info, "08-result");
   mode = "long";
   await page.reload();
@@ -277,6 +388,7 @@ test("results present exam type changes and preserve score, XP and the legacy fa
   await expect(page.getByRole("button", { name: "Следующая задача" })).toBeInViewport();
   const issued = page.locator(".ln-exam-outcomes li");
   await expect(issued.first()).toBeHidden();
+  await expect(page.getByText(/Проверено повторно — 1/)).toBeVisible();
   await page.getByText("Задания и зачёт", { exact: true }).click();
   await expect(issued).toHaveCount(19);
   await expect(issued.last()).toBeVisible();
@@ -380,14 +492,16 @@ test("a completed result keeps its saved progress while bootstrap is delayed or 
     recovered = true;
     await page.getByRole("button", { name: "Обновить", exact: true }).click();
     await expect(recommendation).toContainText("Сейчас · Зачтено 2 · цель 3 из последних 4");
-    await expect(page.getByRole("region", { name: "Как засчиталась работа" })).toContainText("В зачёт — 1");
+    const work = page.getByRole("region", { name: "Как засчиталась работа" });
+    await expect(work).toContainText("В зачёт — 1");
+    await expect(work).toContainText("После занятия · Зачтено 1 · цель 3 из последних 4");
     await expect(page.getByRole("button", { name: "Обновить", exact: true })).toHaveCount(0);
   } finally {
     releaseRefresh();
   }
 });
 
-test("history opens a saved result without replacing the active practice", async ({ page }) => {
+test("history opens a saved result without replacing the active practice", async ({ page }, info) => {
   const id = "f73eae3a-3123-4444-a765-000000000001";
   const active: ServerSolveSession = {
     id: "f73eae3a-3123-4444-a765-000000000002", mode: "number", status: "active", position: 2, count: 3,
@@ -412,6 +526,7 @@ test("history opens a saved result without replacing the active practice", async
   await page.getByRole("button", { name: /Открыть №6/ }).click({ timeout: 25_000 });
   await expect(page.getByRole("button", { name: "Решить похожую" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Повторить это условие" })).toBeVisible();
+  await capture(page, info, "12-journal-detail");
   await page.getByRole("link", { name: "Итог тренировки" }).click();
   await expect(page.getByRole("heading", { name: "Тренировка завершена" })).toBeVisible();
   await page.getByRole("link", { name: "Главная" }).click();

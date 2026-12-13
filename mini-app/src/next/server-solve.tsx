@@ -4,7 +4,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { MathText } from "../MathText";
 import { MatchingAnswer, NumberAnswer, answerReady } from "./answer-input";
 import { BopBeat, type BopEvent } from "./BopBeat";
-import { examMissingNote, examOutcomeLabel, examTypeEvidence, examTypeLabel, examTypeNext, type ExamChange, type ExamFocus, type ExamOutcome, type ExamProgress, type ExamType } from "./exam-progress";
+import { examExpansionNote, examMissingNote, examOutcomeLabel, examTypeEvidence, examTypeLabel, examTypeNext, type ExamChange, type ExamFocus, type ExamOutcome, type ExamProgress, type ExamType } from "./exam-progress";
 import { progressHash } from "./practice-model";
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Lightbulb, SkipForward } from "./icons";
 import { MaterialImage } from "./material-viewer";
@@ -412,7 +412,10 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
       </article>
       {session.story && item.number <= 5 && (
         <div className="ln-story-heading">
-          <h2>{session.story.title}</h2><span>Задание {item.number} из 5</span>
+          <h2>{session.story.title}</h2>
+          {(session.mode === "scenario" || session.mode === "exam") && (
+            <span>Задание {item.number} из 5</span>
+          )}
         </div>
       )}
       {item.context && <RemoteStory
@@ -521,7 +524,7 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
             <>
               <label className="ln-field-label" htmlFor="next-server-field">{canWrite ? "Твоё решение" : "Твои записи"}</label>
               <textarea className="ln-answer-input" id="next-server-field" maxLength={6000} rows={5} value={draft} onChange={(event) => setDraft(event.target.value)} />
-              {!canWrite && <p className="ln-format">Текст остаётся в черновике. Для оценки приложи фотографию.</p>}
+              {!canWrite && <p className="ln-format">Текст остаётся в черновике.{allowPhoto ? " Для оценки приложи фотографию." : ""}</p>}
               {allowPhoto && <PhotoInput file={photo} disabled={Boolean(pending)} onChange={(file) => {
                 setError("");
                 setPhoto(file);
@@ -653,7 +656,7 @@ function examBeat(outcome: ExamOutcome): BopEvent {
   if (!outcome.solved) return "review";
   if (outcome.reason === "corrected") return "repair";
   if (outcome.reason === "helped") return "assisted";
-  if (outcome.reason === "review") return "recovery";
+  if (outcome.reason === "review" || outcome.reason === "recheck") return "recovery";
   return outcome.credited ? "correct" : "finish";
 }
 
@@ -678,6 +681,8 @@ function ExamResultWork({ outcomes, changes, next, nextState, onNext, busy }: {
   const evidence = remaining.find(({ type_id }) => type_id === mainOutcome?.type_id && type_id) ?? remaining[0];
   const evidenceMatchesNext = evidence && next?.type_id && evidence.type_id === next.type_id;
   const nextEvidence = nextState ?? (evidenceMatchesNext ? evidence?.after : undefined);
+  const showSavedEvidence = evidence && (!evidenceMatchesNext ||
+    evidence.after.practice !== nextEvidence?.practice || evidence.after.target !== nextEvidence?.target);
   const singleType = outcomes.length > 0 && outcomes.every(({ type_id }) => type_id === outcomes[0].type_id);
   const ownTitle = singleType && !evidence && outcomes[0].type_id !== next?.type_id ? outcomes[0].title : null;
   return <>
@@ -685,14 +690,15 @@ function ExamResultWork({ outcomes, changes, next, nextState, onNext, busy }: {
       <h2 id="ln-exam-work-title">Как засчиталась работа</h2>
       <p>{ownTitle && <><strong>{ownTitle}</strong> · </>}В зачёт — {credited}{confirmed > 0 && ` · закреплено типов — ${confirmed}`}</p>
       {grouped.size > 0 && <p>{[...grouped].map(([label, count]) => `${label} — ${count}`).join(" · ")}</p>}
-      {mainOutcome && !mainOutcome.credited && <p>{mainOutcome.text}</p>}
-      {evidence && !evidenceMatchesNext && <p>
-        <strong>{evidence.title}</strong> · {examTypeEvidence(evidence.after)}
+      {outcomes.length === 1 && mainOutcome && !mainOutcome.credited && <p>{mainOutcome.text}</p>}
+      {showSavedEvidence && <p>
+        <strong>{evidence.title}</strong> · После занятия · {examTypeEvidence(evidence.after)}
       </p>}
     </section>
     {next && onNext && next.focus.length > 0 && <div className="ln-exam-next">
       <strong>Дальше · №{next.number} · {next.title}</strong>
       {nextEvidence && nextEvidence.stage !== "unchecked" && <p>Сейчас · {examTypeEvidence(nextEvidence)}</p>}
+      {nextEvidence?.expanded && <p>{examExpansionNote}</p>}
       {next.next && <p>{next.next}</p>}
       <button className="ln-primary ln-result-exit" type="button" disabled={busy} onClick={() => onNext(next)}>
         Следующая задача <ArrowRight size={18} aria-hidden="true" />
@@ -786,7 +792,7 @@ export function ServerSolve(props: ServerSolveProps) {
           </div>
           {!hasWrittenResult && (
             <div className="ln-result-stats ln-server-result-stats">
-              <div><strong>{result.independent}</strong><small>{examOutcomes ? "Новые задачи с первой попытки без подсказки" : "Самостоятельно"}</small></div>
+              <div><strong>{result.independent}</strong><small>{examOutcomes ? "С первой попытки без подсказки" : "Самостоятельно"}</small></div>
               {!scoredResult && <div aria-live="polite">
                 <strong>{result.xp_pending ? "…" : "+" + result.xp}</strong>
                 <small>{result.xp_pending ? "XP начисляются" : examOutcomes ? "XP за активность" : "Получено XP"}</small>

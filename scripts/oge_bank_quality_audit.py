@@ -245,6 +245,7 @@ SCENARIO_COMPLEXITY = {
     "STOVE-F11-CONDITIONAL-TWO-DISCOUNTS": 3,
     "STOVE-F12-ARCH-RADIUS": 3,
     "TARIFF-F01-MONTHS-MINUTES": 3,
+    "TARIFF-F02-MONTHS-GB": 3,
     "TARIFF-F04-MONTHLY-BILL": 2,
     "TARIFF-F05-EXTREMUM": 3,
     "TARIFF-F09-PERCENT-FEE": 2,
@@ -1710,7 +1711,14 @@ def _scenario_audit() -> tuple[dict[str, Any], dict[str, Any]]:
             score = len(snapshot.shared_context) + sum(len(q.condition) for q in snapshot.questions)
             if score > best_score:
                 best_plan, best_score = plan, score
-            for question in snapshot.questions:
+            samples = [(snapshot, q) for q in snapshot.questions]
+            if story == "TARIFF":
+                single = build_practice_plan(
+                    PracticeRequest(PracticeMode.SINGLE, seed, story, 1, "TARIFF-F02-MONTHS-GB"),
+                    registry,
+                ).snapshot
+                samples.append((single, single.questions[0]))
+            for snapshot, question in samples:
                 family = question.family_id
                 counts[family] += 1
                 if family not in plan_examples:

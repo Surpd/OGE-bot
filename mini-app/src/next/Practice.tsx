@@ -14,7 +14,7 @@ import {
   storyIcons, summarizeNode, territories,
   type LivePractice, type PracticeFamily, type PracticeNode, type PracticeRequest,
 } from "./practice-model";
-import { examDiagnostic, examMissingNote, examStageLabel, examTypeCount, examTypeEvidence, examTypeGoal, examTypeLabel, examTypeNext, type ExamGroup } from "./exam-progress";
+import { examDiagnostic, examExpansionNote, examMissingNote, examStageLabel, examTypeCount, examTypeEvidence, examTypeGoal, examTypeLabel, examTypeNext, type ExamGroup } from "./exam-progress";
 import "./practice.css";
 import "./training-picker.css";
 
@@ -291,8 +291,14 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
   const key = custom ? "custom" : node?.id ?? "";
   const draft = drafts[key] ?? { count: 5, selected: null };
   const relevant = custom ? nodes.filter((entry) => (entry.number ?? 1) < 20) : node ? [node] : [];
-  const allFamilies = relevant.flatMap((entry) => entry.families).filter((family) => launchable(family, !!live));
+  const availableFamilies = relevant.flatMap((entry) => entry.families).filter((family) => launchable(family, !!live));
+  const allFamilies = [...new Map(availableFamilies.map((family) => [family.id, family])).values()];
   const selectedIds = draft.selected && new Set(draft.selected);
+  for (const { id, type_id, familyIds } of allFamilies) {
+    if (selectedIds && type_id && familyIds?.some((member) => selectedIds.has(member))) {
+      selectedIds.add(id);
+    }
+  }
   const activeFamilies = allFamilies.filter(({ id }) => selectedIds?.has(id) ?? !custom);
   const checked = activeFamilies.map(({ id }) => id);
   const checkedSet = new Set(checked);
@@ -386,8 +392,9 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
       else {
         request.number = node?.number;
         if (node && !node.number) request.scenario_id = node.id;
-        request.family_ids = activeFamilies.filter((family) => !family.familyIds).map(({ id }) => id);
-        const skillIds = activeFamilies.filter((family) => family.familyIds && !family.mathType).map(({ id }) => id);
+        request.family_ids = activeFamilies.flatMap(({ id, familyIds, type_id }) =>
+          type_id ? familyIds ?? [id] : familyIds ? [] : [id]);
+        const skillIds = activeFamilies.filter((family) => family.familyIds && !family.mathType && !family.type_id).map(({ id }) => id);
         const typeIds = activeFamilies.filter((family) => family.mathType).map(({ id }) => id);
         if (skillIds.length) request.skill_ids = skillIds;
         if (typeIds.length) request.type_ids = typeIds;
@@ -567,6 +574,7 @@ export default function Practice({ state, go, launch, live, personalCount = 3 }:
                     <span><strong>{family.number && !detail.number ? `№${family.number} · ` : ""}{family.title}</strong>
                       <small>{detailLabel(family, detail, !!live, progress)}</small>
                       {started && examType.stage !== "confirmed" && <small>{examTypeEvidence(examType)}</small>}
+                      {examType?.expanded && <small>{examExpansionNote}</small>}
                       {next && <small>{next}</small>}
                       {missing && <small>{missing}</small>}
                       {firstChoice && <small>{examTypeGoal(examType)}</small>}

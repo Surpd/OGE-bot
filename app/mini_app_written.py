@@ -105,7 +105,11 @@ def present_written(
     return {
         "id": state["item_id"], "number": work["number"], "family_id": work["subtype_id"],
         "title": work["title"], "prompt": card["statement"], "materials": materials,
-        "instruction": "Запишите решение и приложите одно фото.", "input": "written",
+        "instruction": (
+            "Запишите решение и приложите одно фото."
+            if state["allow_photo"] and outcome == "issued" else "Сверьте решение с разбором."
+        ),
+        "input": "written",
         "attempts": 0, "hints_used": work["hints"], "outcome": outcome,
         "has_hint": outcome == "issued" and work["hints"] < min(2, len(card["hints"])),
         "hint": card["hints"][work["hints"] - 1] if work["hints"] else None,

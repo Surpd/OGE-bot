@@ -10,6 +10,7 @@ import asyncpg
 
 from app.adaptive.content_types import TYPES_BY_FAMILY
 from app.math import (
+    oge17_candidates,
     variation_06_08,
     variation_09_12,
     variation_13_15,
@@ -24,7 +25,7 @@ VARIANT_ROTATION = "content_variation"
 ROTATION_VERSION = 1
 _HISTORY_LENGTH = 10
 # These builders already order their finite pool or use explicit event rotation.
-_NATIVE_ROTATION = frozenset({INDEPENDENT_TRIALS, *GRAPH_FAMILIES})
+_NATIVE_ROTATION = frozenset({INDEPENDENT_TRIALS, *GRAPH_FAMILIES, *oge17_candidates.SOURCES})
 _NARROW_FAMILIES = frozenset().union(
     variation_06_08.NARROW_FAMILIES,
     variation_09_12.NARROW_FAMILIES,

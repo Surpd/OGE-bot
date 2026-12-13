@@ -252,7 +252,7 @@
         "https://math-oge.sdamgia.ru/problem?id=449682"
       ],
       "format": "lesser_numeric_root",
-      "status": "research_only",
+      "status": "enabled_scoped",
       "generator_id": "OGE09-K1",
       "notes": "Каталог относит 448849 к досрочной, 449682 к основной волне ОГЭ 2024 года. В обоих случаях просят меньший корень, ключ 0.",
       "construction_description": "ax² = bx, a>0, b≠0; после переноса x(ax−b)=0 с двумя различными корнями 0 и b/a.",
@@ -260,7 +260,7 @@
       "manual_difficulty": "Перенести линейный член, вынести x, найти корень второй скобки и сравнить с нулём.",
       "answer_policy": "oge9.numeric-lesser-root v1, одно число. Карточки 111 и 338915 со сцепленными ответами остаются историческими.",
       "difference_from_neighbors": "От K6 отличается наличием линейного члена и нулевого корня.",
-      "status_reason": "Генератор принят локально. Каталожная атрибуция волн не является прямой верификацией ФИПИ. Требуются CI и отдельное решение о включении.",
+      "status_reason": "Принято в тренировках. Вынесение x и готовое произведение проверяются отдельно в одном типе.",
       "source_type": "exam_attributed_not_independently_verified",
       "generator_version": "0.7.0",
       "historical_reference_ids": [

@@ -1127,12 +1127,12 @@ async def test_task_type_statistics_and_skill_streak_are_distinct(
 @pytest.mark.parametrize("position", [9, 18])
 async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mode, position):
     from app import mini_app_sessions
-    from app.math.equations import EQUATION_VARIATION_VERSION
+    from app.math.equations import EQUATION_CANDIDATE_VERSION, EQUATION_VARIATION_VERSION
     from app.math.oge18 import GRID_EXAM_VERSION, GRID_REVIEW_VERSION
 
     stock = {9: {"OGE09-L1": 9}, 18: {"OGE18-D06": 18}}[position]
     versions = (
-        {"OGE09-L1": EQUATION_VARIATION_VERSION}
+        {"OGE09-L1": EQUATION_VARIATION_VERSION, "OGE09-K1": EQUATION_CANDIDATE_VERSION}
         if position == 9 else {"OGE18-D06": GRID_REVIEW_VERSION, "OGE18-H02": GRID_EXAM_VERSION}
     )
     monkeypatch.setattr(mini_app_sessions, "catalog", lambda: stock)

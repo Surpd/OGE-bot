@@ -129,12 +129,21 @@ export default function LiveJournal({ catalog, selected, replay, exam, launch, b
     : (numberNode?.topics?.length ? [] : numberNode?.families ?? []);
   const mathTypes = practical ? [] : (topic ? [topic] : numberNode?.topics ?? [])
     .flatMap((item) => item.types ?? []);
-  const types = mathTypes.length > 0 ? mathTypes : familyTypes;
+  const familyTypeId = ({ id, type_id }: { id: string; type_id?: string }) => exam ? type_id ?? id : id;
+  const practicalOptions = [...new Map(familyTypes.map((family) => [
+    familyTypeId(family), { id: familyTypeId(family), title: (exam && family.type_title) || family.title },
+  ])).values()];
+  const types = mathTypes.length > 0 ? mathTypes : practicalOptions;
   const query = new URLSearchParams({ section });
   if (number) query.set("number", number);
   if (story) query.set("story", story.id);
   if (topic) query.set("topic", topic.id);
-  if (type) query.set(mathTypes.some(({ id }) => id === type) ? "type_id" : "family", type);
+  if (type && mathTypes.some(({ id }) => id === type)) query.set("type_id", type);
+  else if (type) {
+    for (const family of familyTypes.filter((item) => familyTypeId(item) === type)) {
+      query.append("family", family.id);
+    }
+  }
   if (cursor) {
     query.set("before_at", cursor.before_at);
     query.set("before_id", cursor.before_id);

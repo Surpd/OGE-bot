@@ -617,8 +617,8 @@ def _number_card(
         skills = f"{insights['confirmed_skills']}/{insights['available_skill_count']}"
         metrics.append(VisualMetric(skills, "Навыков закреплено"))
     if exam := _exam_number(insights, number):
-        metrics.insert(0, VisualMetric(
-            f"{exam['confirmed']}/{exam['total']}", STAGE_LABELS[exam["stage"]],
+        metrics.append(VisualMetric(
+            f"{exam['confirmed']} из {exam['total']}", "Типов закреплено",
         ))
     sections = []
     if answered:
@@ -655,7 +655,7 @@ def _number_card(
         "number_progress", f"№{number} · Прогресс", _number_title(number),
         sections=(*sections, *family_section), metrics=tuple(metrics), note=activity,
         hint=(f"Для оценки нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
-              if answered < MIN_ANSWERED_SAMPLE else ""),
+              if not exam and answered < MIN_ANSWERED_SAMPLE else ""),
         voice_event=voice_event,
         progress=VisualProgress(
             values.get("correct", 0), answered, success_label(values),
@@ -838,7 +838,7 @@ def render_progress(insights: dict[str, Any], page: str = "summary") -> str:
                 f"Закреплено навыков: {insights['confirmed_skills']} "
                 f"из {insights['available_skill_count']}"
             )
-        if int(answered) < MIN_ANSWERED_SAMPLE:
+        if not exam and int(answered) < MIN_ANSWERED_SAMPLE:
             lines.append(
                 f"Данных недостаточно для оценки: нужно {MIN_ANSWERED_SAMPLE} задач с ответом."
             )
