@@ -372,7 +372,12 @@ async def test_delayed_game_projection_reconciles_result_and_award_origin(api, m
     assert reloaded.status_code == 200, reloaded.text
     result = reloaded.json()["result"]
     assert result["xp"] == 10 and result["xp_pending"] is False
-    assert set(result["award_ids"]) == {"runs-1", "independent-1"}
+    expected = {"runs-1", "independent-1"}
+    # A learner who joins on Sunday can complete the one-day weekly goal immediately.
+    weekly = boot.json()["arena"]["weekly_challenges"]
+    if any(goal["id"] == "active_one" for goal in weekly):
+        expected.add(f"weekly:{ends_on}:active_one")
+    assert set(result["award_ids"]) == expected
     assert await pool.fetchval("SELECT count(*) FROM mini_app_xp WHERE owner=$1", owner) == 1
     profile = (await client.get("bootstrap", headers=headers)).json()
     assert profile["arena"]["xp"] == profile["arena"]["league"]["xp"] == 10
@@ -385,7 +390,7 @@ async def test_delayed_game_projection_reconciles_result_and_award_origin(api, m
     seen = await client.post("awards/seen", headers=headers, json={"ids": ["runs-1"]})
     assert seen.status_code == 200, seen.text
     reviewed = (await client.get(path, headers=headers)).json()["result"]
-    assert reviewed["award_ids"] == ["independent-1"]
+    assert set(reviewed["award_ids"]) == expected - {"runs-1"}
 
 
 @pytest.mark.asyncio

@@ -493,6 +493,17 @@ def finite_trial_reuse_history(
     family: str, seen: list[str], version: str | None = None,
 ) -> list[str] | None:
     """On a complete cycle, release just the oldest independent-trials condition."""
+    from app.math import oge17_candidates
+
+    if version == oge17_candidates.VERSION and family in oge17_candidates.ANGLES:
+        from app.math.oge17_generator import fingerprint
+
+        pool = {fingerprint(family, p) for p in oge17_candidates.domain(family)}
+        ordered = dict.fromkeys(fp for fp in seen if fp in pool)
+        if len(ordered) != len(pool):
+            return None
+        oldest = next(iter(ordered))
+        return [fp for fp in seen if fp != oldest]
     if family != INDEPENDENT_TRIALS:
         return finite_grid_reuse_history(family, seen, version)
     used = list(

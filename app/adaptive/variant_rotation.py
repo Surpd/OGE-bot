@@ -37,6 +37,7 @@ _NARROW_FAMILIES = frozenset().union(
 def uses_variant_rotation(scope: Mapping[str, Any], family: str) -> bool:
     return (
         scope.get(VARIANT_ROTATION) == ROTATION_VERSION
+        and family.startswith("OGE")
         and family in TYPES_BY_FAMILY
         and family not in _NATIVE_ROTATION
         and family not in _NARROW_FAMILIES
@@ -44,7 +45,7 @@ def uses_variant_rotation(scope: Mapping[str, Any], family: str) -> bool:
 
 
 def content_axes(family: str, snapshot: Mapping[str, Any]) -> dict[str, str]:
-    if family not in TYPES_BY_FAMILY:
+    if not family.startswith("OGE") or family not in TYPES_BY_FAMILY:
         return {}
     number = int(family[3:5])
     if number <= 8:

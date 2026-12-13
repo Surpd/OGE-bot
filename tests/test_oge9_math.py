@@ -1,11 +1,19 @@
+import json
+import math
 import re
+from dataclasses import replace
 from fractions import Fraction
 from itertools import groupby
+from pathlib import Path
 
 import pytest
 
+from app.math import equations
 from app.math.equations import (
+    CANDIDATE_FAMILIES,
     ENABLED_FAMILIES,
+    EQUATION_CANDIDATE_VERSION,
+    GENERATOR_VERSION,
     generate_equation,
     k6_parameter_domain,
     solve_rendered_equation,
@@ -203,3 +211,164 @@ def test_negative_coefficient_is_squared_as_a_signed_number_and_legacy_snapshot_
     assert expected in corrected.solution
     assert typeset_family_text(legacy.solution[2], legacy.to_snapshot()) == expected
     assert generate_equation("OGE09-K3", 64, corrected.generator_version) == corrected
+
+
+@pytest.mark.parametrize(
+    ("equation", "roots"),
+    [
+        ("3 - x/7 = x/3", (Fraction(63, 10),)),  # 316225
+        ("4 - x/7 = x/9", (Fraction(63, 4),)),  # 316278
+        ("(x + 1)/8 + 1 = x/2", (Fraction(3),)),  # 316315
+        ("(5x + 4)/2 + 3 = 9x/4", (Fraction(-20),)),  # 311755
+        ("(x - 6)/2 - x/3 = 3", (Fraction(36),)),  # 316341
+        ("7x - 2 = 3x + 6", (Fraction(2),)),  # 338500
+        ("8x² = 72x", (Fraction(0), Fraction(9))),  # 448849
+        ("10x² = 80x", (Fraction(0), Fraction(8))),  # 449682
+    ],
+)
+def test_candidate_reference_values_follow_the_visible_equation(equation, roots):
+    assert solve_rendered_equation(equation) == roots
+
+
+def _candidate_roots_from_text(family: str, text: str) -> tuple[Fraction, ...]:
+    if family == "OGE09-L5":
+        match = re.fullmatch(r"(-?\d+) - x/(\d+) = x/(\d+)", text)
+        assert match is not None
+        constant, left_den, right_den = map(int, match.groups())
+        multiple = math.lcm(left_den, right_den)
+        assert 2 <= left_den < right_den <= 12
+        assert multiple <= 72 and abs(constant * multiple) <= 360
+        # Both x terms move to the same side after clearing denominators.
+        slope = multiple // left_den + multiple // right_den
+        return (Fraction(constant * multiple, slope),)
+    if family == "OGE09-L6":
+        match = re.fullmatch(r"\(x ([+-]) (\d+)\)/(\d+) ([+-]) (\d+) = x/(\d+)", text)
+        assert match is not None
+        shift_sign, shift, left, constant_sign, constant, right = match.groups()
+        left_den, right_den = int(left), int(right)
+        multiple = math.lcm(left_den, right_den)
+        assert left_den != right_den and 2 <= left_den <= 9 and 2 <= right_den <= 9
+        assert multiple <= 40
+        scaled_shift = int(shift_sign + shift) * (multiple // left_den)
+        scaled_constant = int(constant_sign + constant) * multiple
+        assert 0 < abs(scaled_shift + scaled_constant) <= 350
+        slope = multiple // right_den - multiple // left_den
+        return (Fraction(scaled_shift + scaled_constant, slope),)
+    match = re.fullmatch(r"(\d*)x² = (-?)(\d*)x", text)
+    assert match is not None
+    leading = int(match[1] or "1")
+    slope = int(match[2] + (match[3] or "1"))
+    assert 1 <= leading <= 20 and 1 <= abs(slope) <= 120 and math.gcd(leading, slope) == 1
+    nonzero = Fraction(slope, leading)
+    assert abs(nonzero) <= 16
+    return tuple(sorted((Fraction(0), nonzero)))
+
+
+@pytest.mark.parametrize("family_id", CANDIDATE_FAMILIES)
+@pytest.mark.mass
+def test_candidate_equations_have_verified_conditions_solutions_and_diversity(family_id):
+    correct_answers = set()
+    for seed in range(250):
+        problem = generate_equation(family_id, seed, EQUATION_CANDIDATE_VERSION)
+        snapshot = problem.to_snapshot()
+        repeated = generate_equation(family_id, seed, EQUATION_CANDIDATE_VERSION)
+        assert snapshot == repeated.to_snapshot()
+        assert snapshot["content_mode"] == "research_only"
+        assert snapshot["content_provenance"] == "generated_analogue"
+        assert _candidate_roots_from_text(family_id, problem.equation_text) == problem.roots
+        assert Fraction(problem.correct_answer.replace(",", ".")) == problem.roots[0]
+        for step in problem.solution[:2]:
+            intermediate = step.partition(": ")[2].removesuffix(".").replace("−", "-")
+            assert solve_rendered_equation(intermediate) == problem.roots
+        assert problem.solution[-1].endswith(f"{problem.correct_answer}.")
+        correct_answers.add(problem.target_root)
+    assert min(correct_answers) < 0
+    if family_id == "OGE09-K1":
+        assert max(correct_answers) == 0
+    else:
+        assert max(correct_answers) > 0
+    assert any(value.denominator > 1 for value in correct_answers)
+
+    fingerprints: set[str] = set()
+    for seed in range(250, 1450):
+        problem = generate_equation(family_id, seed, EQUATION_CANDIDATE_VERSION)
+        fingerprints.add(problem.fingerprint)
+        if len(fingerprints) >= 200:
+            break
+    assert len(fingerprints) == 200
+
+
+def test_candidate_catalog_evidence_matches_the_generated_snapshots():
+    registry_path = Path(__file__).resolve().parents[1] / "atlas/oge9_reference_structures.json"
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    by_family = {entry["id"]: entry for entry in registry["structures"]}
+    for family_id in CANDIDATE_FAMILIES:
+        entry = by_family[family_id]
+        assert entry["status"] == "research_only"
+        assert entry["generator_id"] == family_id
+        assert entry["generator_version"] == EQUATION_CANDIDATE_VERSION
+        assert len(entry["reference_ids"]) == len(entry["urls"])
+        problem = generate_equation(family_id, 0, EQUATION_CANDIDATE_VERSION)
+        generated_references = entry.get("generated_reference_ids", entry["reference_ids"])
+        assert problem.reference_ids == tuple(generated_references)
+
+
+@pytest.mark.parametrize("family_id", CANDIDATE_FAMILIES)
+def test_candidates_require_explicit_version_and_stay_out_of_training(family_id):
+    assert family_id not in ENABLED_FAMILIES
+    assert all(family_id not in _deck(seed) for seed in range(20))
+    for version in (None, GENERATOR_VERSION):
+        with pytest.raises(KeyError):
+            generate_equation(family_id, 0, version)
+    with pytest.raises(KeyError):
+        generate_equation("OGE09-L1", 0, EQUATION_CANDIDATE_VERSION)
+
+
+@pytest.mark.parametrize("family_id", CANDIDATE_FAMILIES)
+def test_candidate_oracle_rejects_rewritten_prompt_or_policy(family_id):
+    problem = generate_equation(family_id, 0, EQUATION_CANDIDATE_VERSION)
+    with pytest.raises(ValueError, match="differs from its structure"):
+        validate_rendered_problem(replace(problem, condition=problem.equation_text))
+    with pytest.raises(ValueError, match="differs from its structure"):
+        validate_rendered_problem(replace(problem, answer_policy_version="wrong"))
+
+
+@pytest.mark.parametrize(
+    ("family_id", "same_root_equation", "condition"),
+    [
+        ("OGE09-L5", "6 - x/4 = x/2", "Решите уравнение: 6 - x/4 = x/2"),
+        ("OGE09-L6", "x + 20 = 2x", "Решите уравнение: x + 20 = 2x"),
+        ("OGE09-K1", "20x² = 74x", "Найдите меньший корень уравнения 20x² = 74x"),
+    ],
+)
+def test_same_roots_do_not_hide_changes_to_candidates(
+    family_id, same_root_equation, condition, monkeypatch
+):
+    problem = generate_equation(family_id, 0, EQUATION_CANDIDATE_VERSION)
+    assert solve_rendered_equation(same_root_equation) == problem.roots
+    monkeypatch.setattr(equations, "render_equation", lambda _: same_root_equation)
+    with pytest.raises(ValueError, match="Rendered sides differ"):
+        generate_equation(family_id, 0, EQUATION_CANDIDATE_VERSION)
+    if family_id == "OGE09-L6":
+        with pytest.raises(ValueError, match="differs from its structure"):
+            validate_rendered_problem(
+                replace(problem, equation_text=same_root_equation, condition=condition)
+            )
+
+
+@pytest.mark.parametrize("family_id", ("OGE09-L5", "OGE09-L6"))
+def test_candidate_fractions_render_in_the_shared_learner_notation(family_id):
+    from app.bot.math_notation import math_spans
+
+    problem = generate_equation(family_id, 0, EQUATION_CANDIDATE_VERSION)
+    condition_math = [span.latex for span in math_spans(problem.condition) if span.latex]
+    assert len(condition_math) == 1
+    assert condition_math[0].count(r"\frac") == 2
+    if family_id == "OGE09-L6":
+        assert r"\frac{\left(x + " in condition_math[0]
+
+
+def test_fraction_solution_stops_once_x_is_isolated():
+    example = generate_equation("OGE09-L6", 42, EQUATION_CANDIDATE_VERSION)
+    assert example.solution[-1].endswith("x = -16.")
+    assert len(example.solution) == 2

@@ -120,3 +120,17 @@ def test_statement_options_contain_only_public_text() -> None:
         {"text": "Второе", "value": "2"},
         {"text": "Третье", "value": "3"},
     ]
+
+
+def test_trial_angle_display_keeps_degrees_attached_to_the_value():
+    from app.math.oge17_candidates import VERSION
+    from app.mini_app_math import math_text
+
+    text = "Угол равен 36°. Половина другого угла равна 42,5°."
+    snapshot = {"family_id": "OGE17-R05", "generator_version": VERSION}
+    rendered = math_text(text, snapshot)
+    assert r"\(36^\circ\)." in rendered
+    assert r"\(42{,}5^\circ\)." in rendered
+    assert "°" not in rendered
+    legacy_text = math_text(text, {**snapshot, "generator_version": "oge17-quadrilaterals-3"})
+    assert r"\(36\)°." in legacy_text

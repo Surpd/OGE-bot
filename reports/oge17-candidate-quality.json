@@ -1,0 +1,55 @@
+{
+  "version": "oge17-quadrilaterals-trial-1",
+  "public": false,
+  "checks": [
+    {
+      "family": "OGE17-R05",
+      "unique_conditions": 18,
+      "unique_answers": 18,
+      "by_source": {
+        "472355": 18
+      }
+    },
+    {
+      "family": "OGE17-R06",
+      "unique_conditions": 35,
+      "unique_answers": 35,
+      "by_source": {
+        "472365": 35
+      }
+    },
+    {
+      "family": "OGE17-P04",
+      "unique_conditions": 26,
+      "unique_answers": 26,
+      "by_source": {
+        "340156": 26
+      }
+    },
+    {
+      "family": "OGE17-T03",
+      "unique_conditions": 1238,
+      "unique_answers": 133,
+      "by_source": {
+        "323796": 594,
+        "463031": 644
+      }
+    },
+    {
+      "family": "OGE17-T09",
+      "unique_conditions": 45,
+      "unique_answers": 45,
+      "by_source": {
+        "472260": 45
+      }
+    },
+    {
+      "family": "OGE17-T10",
+      "unique_conditions": 870,
+      "unique_answers": 44,
+      "by_source": {
+        "472266": 870
+      }
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "results": [
+    {
+      "result": {
+        "correct": 1,
+        "total": 1,
+        "independent": 1,
+        "xp": 10,
+        "award_ids": [
+          "independent-1",
+          "weekly:2026-12-14:active_one",
+          "runs-1"
+        ],
+        "next": {
+          "next": "Реши ещё один вариант самостоятельно",
+          "focus": [
+            "TARIFF-F01-MONTHS-MINUTES",
+            "TARIFF-F02-MONTHS-GB"
+          ],
+          "title": "Месяцы по расходу минут или интернета",
+          "number": 1,
+          "type_id": "TARIFF-F01-MONTHS-MINUTES"
+        },
+        "outcomes": [
+          {
+            "number": 1,
+            "title": "Месяцы по расходу минут или интернета",
+            "credited": true,
+            "reason": "correct"
+          }
+        ]
+      },
+      "rows": [
+        {
+          "family": "TARIFF-F02-MONTHS-GB",
+          "number": 1,
+          "prompt": "Найдите номера месяцев, в которых расход мобильного интернета составил соответственно 1,25 ГБ, 0 ГБ, 3 ГБ, 2,75 ГБ. Запишите эти номера подряд в указанном порядке без разделителей.",
+          "answer": "5173"
+        }
+      ]
+    },
+    {
+      "result": {
+        "correct": 1,
+        "total": 1,
+        "independent": 1,
+        "xp": 10,
+        "award_ids": [],
+        "next": {
+          "next": "Реши ещё один вариант самостоятельно",
+          "focus": [
+            "TARIFF-F06-COUNT-ONE-LIMIT"
+          ],
+          "title": "Месяцы без превышения пакета минут",
+          "number": 3,
+          "type_id": "TARIFF-F06-COUNT-ONE-LIMIT"
+        },
+        "outcomes": [
+          {
+            "number": 3,
+            "title": "Месяцы без превышения пакета минут",
+            "credited": true,
+            "reason": "correct"
+          }
+        ]
+      },
+      "rows": [
+        {
+          "family": "TARIFF-F06-COUNT-ONE-LIMIT",
+          "number": 3,
+          "prompt": "В скольких месяцах года расход исходящих минут был в пределах пакета тарифа?",
+          "answer": "7"
+        }
+      ]
+    }
+  ],
+  "xp": 20,
+  "history": 2
+}

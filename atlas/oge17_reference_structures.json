@@ -3,7 +3,8 @@
     "exam_number": 17,
     "candidate_families": 27,
     "catalog_prototypes": 45,
-    "implemented": 19,
+    "implemented": 25,
+    "implemented_but_disabled": 6,
     "public_enabled": 19,
     "source_originals_checked": 18,
     "research_ref": "origin/docs/geometry-15-19-codex-handoff",
@@ -1624,9 +1625,10 @@
       "source_ids": [
         "472355"
       ],
-      "status": "research_only",
+      "status": "implemented_but_disabled",
+      "generator_version": "oge17-quadrilaterals-trial-1",
       "gate": "HOLD",
-      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
+      "reason": "Для короткой серии нужна отдельная приёмка конечной ёмкости. Рисунки сверены. Выпуск закрыт до приёмки."
     },
     {
       "family_id": "OGE17-R06",
@@ -1634,9 +1636,10 @@
       "source_ids": [
         "472365"
       ],
-      "status": "research_only",
+      "status": "implemented_but_disabled",
+      "generator_version": "oge17-quadrilaterals-trial-1",
       "gate": "HOLD",
-      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
+      "reason": "Для короткой серии нужна отдельная приёмка конечной ёмкости. Рисунки сверены. Выпуск закрыт до приёмки."
     },
     {
       "family_id": "OGE17-R07",
@@ -1654,9 +1657,10 @@
       "source_ids": [
         "340156"
       ],
-      "status": "research_only",
+      "status": "implemented_but_disabled",
+      "generator_version": "oge17-quadrilaterals-trial-1",
       "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
+      "reason": "Для короткой серии нужна отдельная приёмка конечной ёмкости. Рисунки сверены. Выпуск закрыт до приёмки."
     },
     {
       "family_id": "OGE17-T03",
@@ -1665,9 +1669,10 @@
         "323796",
         "463031"
       ],
-      "status": "research_only",
+      "status": "implemented_but_disabled",
+      "generator_version": "oge17-quadrilaterals-trial-1",
       "gate": "HOLD",
-      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
+      "reason": "Проверены две разные постановки с углом 45°. Рисунки сверены. Выпуск закрыт до приёмки."
     },
     {
       "family_id": "OGE17-T09",
@@ -1675,9 +1680,10 @@
       "source_ids": [
         "472260"
       ],
-      "status": "research_only",
+      "status": "implemented_but_disabled",
+      "generator_version": "oge17-quadrilaterals-trial-1",
       "gate": "HOLD",
-      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
+      "reason": "Для короткой серии нужна отдельная приёмка конечной ёмкости. Рисунки сверены. Выпуск закрыт до приёмки."
     },
     {
       "family_id": "OGE17-T10",
@@ -1685,9 +1691,10 @@
       "source_ids": [
         "472266"
       ],
-      "status": "research_only",
+      "status": "implemented_but_disabled",
+      "generator_version": "oge17-quadrilaterals-trial-1",
       "gate": "HOLD",
-      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
+      "reason": "Рисунки сверены. Выпуск закрыт до приёмки."
     }
   ],
   "scoped_families": [
