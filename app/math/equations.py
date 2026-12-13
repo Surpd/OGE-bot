@@ -8,7 +8,8 @@ import random
 import re
 from dataclasses import dataclass
 from fractions import Fraction
-from itertools import combinations
+from functools import cache
+from itertools import combinations, permutations, product
 from uuid import NAMESPACE_URL, uuid5
 
 from app.math.answer_policy import AnswerFormat, AnswerPolicy, format_decimal
@@ -18,6 +19,7 @@ K3_SOLUTION_VERSION = "0.2.1"
 K3_PRACTICE_VERSION = "0.3.0"
 EQUATION_EXAM_VERSION = "0.5.0"
 EQUATION_VARIATION_VERSION = "0.6.0"
+EQUATION_CANDIDATE_VERSION = "0.7.0"
 L4A_EXAM_VERSION = "0.4.0"
 _EXPANDED_EXAM_FAMILIES = {"OGE09-L1", "OGE09-K2"}
 _L4A_FAMILY = "OGE09-L4A"
@@ -120,6 +122,8 @@ class EquationProblem:
             L4A_EXAM_VERSION, EQUATION_EXAM_VERSION, EQUATION_VARIATION_VERSION
         }:
             snapshot.update(content_provenance="generated_analogue")
+        if self.generator_version == EQUATION_CANDIDATE_VERSION:
+            snapshot.update(content_mode="research_only", content_provenance="generated_analogue")
         return snapshot
 
 
@@ -151,13 +155,20 @@ _SOURCES: dict[str, tuple[str, ...]] = {
     "OGE09-K6": ("357173",),
 }
 ENABLED_FAMILIES = tuple(_SOURCES)
+_CANDIDATE_SOURCES = {
+    "OGE09-L5": ("316225", "316278"),
+    "OGE09-L6": ("316315",),
+    "OGE09-K1": ("448849", "449682"),
+}
+CANDIDATE_FAMILIES = tuple(_CANDIDATE_SOURCES)
 FAMILY_GROUP = {
-    family: ("linear" if family.startswith("OGE09-L") else "quadratic") for family in _SOURCES
+    family: ("linear" if family.startswith("OGE09-L") else "quadratic")
+    for family in (*ENABLED_FAMILIES, *CANDIDATE_FAMILIES)
 }
 ROOT_SELECTION = {
     family: ("greater" if family == "OGE09-K2" else "lesser")
-    for family in _SOURCES
-    if family.startswith("OGE09-K")
+    for family, group in FAMILY_GROUP.items()
+    if group == "quadratic"
 }
 
 
@@ -231,7 +242,12 @@ def render_expr(expr: Expr) -> str:
             return f"{_fmt(expr.left.value)}{render_expr(expr.right)}"
         return f"{render_expr(expr.left)}·{render_expr(expr.right)}"
     if expr.operator == "/":
-        return f"({render_expr(expr.left)})/({render_expr(expr.right)})"
+        numerator, denominator = render_expr(expr.left), render_expr(expr.right)
+        if isinstance(expr.right, Number) and expr.right.value > 0 and "/" not in denominator:
+            if isinstance(expr.left, Operation):
+                numerator = f"({numerator})"
+            return f"{numerator}/{denominator}"
+        return f"({numerator})/({denominator})"
     left, right = render_expr(expr.left), render_expr(expr.right)
     if expr.operator == "+" and isinstance(expr.right, Number) and expr.right.value < 0:
         return f"{left} - {_fmt(-expr.right.value)}"
@@ -724,11 +740,77 @@ def _varied_equation(
     return Equation(terms(*parts), _n(0)), references
 
 
+_EXACT_DECIMAL_DENOMINATORS = {1, 2, 4, 5, 10, 20, 25, 50, 100}
+
+
+@cache
+def _l5_parameters() -> tuple[tuple[int, int, int], ...]:
+    parameters = []
+    for left_den, right_den in combinations(range(2, 13), 2):
+        multiple = math.lcm(left_den, right_den)
+        if multiple > 72:
+            continue
+        for constant in range(-10, 11):
+            if not constant or abs(constant * multiple) > 360:
+                continue
+            root = Fraction(constant * left_den * right_den, left_den + right_den)
+            if root.denominator in _EXACT_DECIMAL_DENOMINATORS and abs(root) <= 50:
+                parameters.append((left_den, right_den, constant))
+    return tuple(parameters)
+
+
+@cache
+def _l6_parameters() -> tuple[tuple[int, int, int, int], ...]:
+    parameters = []
+    for left_den, right_den in permutations(range(2, 10), 2):
+        multiple = math.lcm(left_den, right_den)
+        if multiple > 40:
+            continue
+        for shift, constant in product(range(-8, 9), repeat=2):
+            numerator = shift + left_den * constant
+            scaled_constant = numerator * (multiple // left_den)
+            if not shift or not constant or not 0 < abs(scaled_constant) <= 350:
+                continue
+            root = Fraction(numerator * right_den, left_den - right_den)
+            if root.denominator in _EXACT_DECIMAL_DENOMINATORS and abs(root) <= 50:
+                parameters.append((left_den, right_den, shift, constant))
+    return tuple(parameters)
+
+
+@cache
+def _k1_parameters() -> tuple[tuple[int, int], ...]:
+    return tuple(
+        (leading, slope)
+        for leading in sorted(_EXACT_DECIMAL_DENOMINATORS)
+        if leading <= 20
+        for slope in range(-120, 121)
+        if 0 < abs(slope) <= 16 * leading and math.gcd(leading, slope) == 1
+    )
+
+
+def _build_candidate_equation(family: str, rng: random.Random) -> Equation:
+    if family == "OGE09-L5":
+        left_den, right_den, constant = rng.choice(_l5_parameters())
+        return Equation(
+            _op("-", _n(constant), _op("/", _x(), _n(left_den))),
+            _op("/", _x(), _n(right_den)),
+        )
+    if family == "OGE09-L6":
+        left_den, right_den, shift, constant = rng.choice(_l6_parameters())
+        return Equation(
+            _op("+", _op("/", _op("+", _x(), _n(shift)), _n(left_den)), _n(constant)),
+            _op("/", _x(), _n(right_den)),
+        )
+    leading, slope = rng.choice(_k1_parameters())
+    return Equation(_op("*", _n(leading), _x2()), _op("*", _n(slope), _x()))
+
+
 def generate_equation(
     family_id: str, seed: int, generator_version: str | None = None
 ) -> EquationProblem:
-    if family_id not in _SOURCES:
-        raise KeyError(f"Equation family {family_id!r} is not enabled")
+    candidate = generator_version == EQUATION_CANDIDATE_VERSION
+    if family_id not in (_CANDIDATE_SOURCES if candidate else _SOURCES):
+        raise KeyError(f"Equation family {family_id!r} is unavailable for this generator version")
     if not -(2**63) <= seed < 2**63:
         raise ValueError("Seed must fit a signed 64-bit integer")
     if generator_version is None:
@@ -746,9 +828,11 @@ def generate_equation(
     revised_k3 = family_id == "OGE09-K3" and generator_version == K3_SOLUTION_VERSION
     seed_version = GENERATOR_VERSION if revised_k3 else generator_version
     rng = random.Random(f"{seed_version}:{family_id}:{seed}")
-    references = () if varied_k3 else _SOURCES[family_id]
     final_variation = generator_version == EQUATION_VARIATION_VERSION
-    if final_variation:
+    if candidate:
+        equation = _build_candidate_equation(family_id, rng)
+        references = _CANDIDATE_SOURCES[family_id]
+    elif final_variation:
         equation, references = _varied_equation(family_id, rng, seed)
     elif expanded_exam:
         equation, references = _build_expanded_exam_equation(family_id, rng, seed)
@@ -756,8 +840,10 @@ def generate_equation(
         equation, references = _build_exam_l4a(rng)
     elif FAMILY_GROUP[family_id] == "linear":
         equation = _build_linear(family_id, rng)
+        references = _SOURCES[family_id]
     else:
         equation = _build_quadratic(family_id, rng, varied_k3=varied_k3)
+        references = () if varied_k3 else _SOURCES[family_id]
     _check_manual_complexity(equation)
     roots = solve_equation(equation)
     if any(abs(root) > 100 for root in roots):
@@ -793,6 +879,19 @@ def generate_equation(
             solution = (*steps_for_factors, f"{requested.capitalize()} из корней: {answer}.")
             hints = ("Когда произведение равно нулю, хотя бы один множитель равен нулю.",
                      "Решите два линейных уравнения и сравните корни.")
+        elif candidate:
+            factor_text = _polynomial_text(b, a, Fraction(0))
+            nonzero_root = _format_root(-b / a)
+            solution = (
+                f"Перенесём линейный член влево: {_polynomial_text(c, b, a)} = 0.",
+                f"Вынесем x за скобки: x({factor_text}) = 0.",
+                f"Получаем x = 0 или {factor_text} = 0. Во втором случае x = {nonzero_root}.",
+                f"Меньший из корней: {answer}.",
+            )
+            hints = (
+                "Перенеси всё в левую часть и вынеси x за скобки.",
+                "Проверь, при каких x хотя бы один множитель равен нулю.",
+            )
         elif b == 0 and (c < 0 or final_variation):
             square = -c / a
             quadratic_term = _polynomial_text(Fraction(0), Fraction(0), a)
@@ -867,19 +966,28 @@ def generate_equation(
             )
     else:
         left, right = _poly(equation.left), _poly(equation.right)
-        expansion = (
-            "Раскроем скобки и приведём подобные: "
-            if _contains_group(equation.left) or _contains_group(equation.right)
-            else "Запишем уравнение и приведём подобные: "
-        )
+        if candidate:
+            multiple = math.lcm(*(value.denominator for value in (*left, *right)))
+            left = (left[0] * multiple, left[1] * multiple, left[2] * multiple)
+            right = (right[0] * multiple, right[1] * multiple, right[2] * multiple)
+            b, c = b * multiple, c * multiple
+            expansion = f"Умножим обе части на {multiple} и приведём подобные: "
+        else:
+            expansion = (
+                "Раскроем скобки и приведём подобные: "
+                if _contains_group(equation.left) or _contains_group(equation.right)
+                else "Запишем уравнение и приведём подобные: "
+            )
         solution = (
             f"{expansion}{_polynomial_text(*left)} = {_polynomial_text(*right)}.",
             "Соберём переменные и числа отдельно: "
             f"{_polynomial_text(Fraction(0), b, Fraction(0))} = {_fmt(-c)}.",
-            f"Разделим обе части на {_fmt(b)}: x = {answer}.",
         )
+        if not candidate or b != 1:
+            solution += (f"Разделим обе части на {_fmt(b)}: x = {answer}.",)
         hints = (
-            "Раскрой скобки и собери слагаемые с x отдельно от чисел.",
+            "Умножь обе части на наименьший общий знаменатель."
+            if candidate else "Раскрой скобки и собери слагаемые с x отдельно от чисел.",
             "Раздели свободную часть на коэффициент при x.",
         )
     structure_id = family_id.replace("OGE09-", "oge9.").lower().replace("-", ".")
@@ -911,7 +1019,9 @@ def generate_equation(
         solution=solution,
         fingerprint=fingerprint,
     )
-    if varied_k3 or varied_l4a or expanded_exam or final_variation:
+    if candidate:
+        _validate_candidate_equation_model(equation, equation_text)
+    if candidate or varied_k3 or varied_l4a or expanded_exam or final_variation:
         validate_rendered_problem(problem)
     return problem
 
@@ -1045,7 +1155,9 @@ def validate_rendered_problem(problem: EquationProblem) -> None:
         expected_target
     ):
         raise ValueError("Displayed condition and answer policy disagree")
-    if problem.generator_version == EQUATION_VARIATION_VERSION:
+    if problem.generator_version == EQUATION_CANDIDATE_VERSION:
+        _validate_candidate_display(problem, roots)
+    elif problem.generator_version == EQUATION_VARIATION_VERSION:
         family = problem.family_id
         if FAMILY_GROUP[family] == "linear":
             if len(roots) != 1 or problem.answer_target != "unique":
@@ -1119,6 +1231,41 @@ def validate_rendered_problem(problem: EquationProblem) -> None:
         _validate_visible_shape(problem.family_id, problem.equation_text)
     if len(problem.hints) not in {1, 2} or not problem.solution:
         raise ValueError("Problem must include hints and a worked solution")
+
+
+def _validate_candidate_equation_model(equation: Equation, equation_text: str) -> None:
+    left, right = equation_text.split("=", maxsplit=1)
+    if _RenderedParser(left).parse() != _poly(equation.left) or (
+        _RenderedParser(right).parse() != _poly(equation.right)
+    ):
+        raise ValueError("Rendered sides differ from the candidate's equation model")
+
+
+_CANDIDATE_SHAPES = {
+    "OGE09-L5": r"-?[1-9]\d* - x/(?:[2-9]|1[0-2]) = x/(?:[2-9]|1[0-2])",
+    "OGE09-L6": r"\(x [+-] [1-9]\d*\)/[2-9] [+-] [1-9]\d* = x/[2-9]",
+    "OGE09-K1": r"(?:[1-9]\d*)?x² = -?(?:[1-9]\d*)?x",
+}
+
+
+def _validate_candidate_display(problem: EquationProblem, roots: tuple[Fraction, ...]) -> None:
+    family = problem.family_id
+    target = ROOT_SELECTION.get(family, "unique")
+    prompt = (
+        "Найдите меньший корень уравнения " if target == "lesser" else "Решите уравнение: "
+    )
+    policy_id = "oge9.numeric-lesser-root" if target == "lesser" else POLICY.policy_id
+    if (
+        family not in _CANDIDATE_SHAPES
+        or not re.fullmatch(_CANDIDATE_SHAPES[family], problem.equation_text)
+        or problem.condition != prompt + problem.equation_text
+        or problem.reference_ids != _CANDIDATE_SOURCES[family]
+        or problem.answer_target != target
+        or (problem.answer_policy_id, problem.answer_policy_version) != (policy_id, POLICY.version)
+        or (target == "lesser" and (len(roots) != 2 or Fraction(0) not in roots))
+        or (target == "unique" and len(roots) != 1)
+    ):
+        raise ValueError("Visible candidate equation or answer target differs from its structure")
 
 
 def _validate_visible_shape(family_id: str, equation_text: str) -> None:

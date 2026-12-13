@@ -24,6 +24,8 @@ _STORIES = {
     "PAPER-F06": "Отношение диагонали к стороне",
     "PAPER-F07": "Масштабирование шрифта",
     "TARIFF-F01-MONTHS-MINUTES": "Месяцы и расход минут",
+    "TARIFF-F02-MONTHS-GB": "Месяцы и расход интернета",
+    "TARIFF-F06-COUNT-ONE-LIMIT": "Месяцы без превышения пакета минут",
     "TARIFF-F04-MONTHLY-BILL": "Плата за месяц",
     "TARIFF-F05-EXTREMUM": "Экстремум по диаграмме",
     "TARIFF-F09-PERCENT-FEE": "Изменение абонентской платы",

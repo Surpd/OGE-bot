@@ -7,6 +7,7 @@ import re
 from fractions import Fraction
 from typing import Any
 
+from app.math import oge17_candidates
 from app.math.answer_policy import format_decimal
 from app.math.oge17_exam import VARIED_FAMILIES
 from app.math.oge17_models import ENABLED_FAMILIES, EXAM_VARIATION_VERSION, FAMILIES, Point
@@ -47,7 +48,11 @@ def audit_math(data: dict[str, Any]) -> Fraction:
 
 def _audit(d: dict[str, Any]) -> Fraction:
     family = d["family_id"]
-    require(family in ENABLED_FAMILIES or family in VARIED_FAMILIES, "Unknown family")
+    trial = d.get("generator_version") == oge17_candidates.VERSION
+    if trial:
+        require(family in oge17_candidates.SOURCES, "Unknown candidate")
+    else:
+        require(family in ENABLED_FAMILIES or family in VARIED_FAMILIES, "Unknown family")
     p = d["exact_model"]["parameters"]
     require(all(type(v) is int and 0 < v <= 200 for v in p.values()), "Parameter bounds")
     points = {k: (float(v[0]), float(v[1])) for k, v in d["points"].items()}
@@ -66,6 +71,10 @@ def _audit(d: dict[str, Any]) -> Fraction:
     require(min(lengths) > 0.1, "Collapsed edge")
     require(close(cross(edges[1], edges[3]), 0), "Bases not parallel")
     area = abs(sum(cross(points[x], points[y]) for x, y in zip("ABCD", "BCDA", strict=True))) / 2
+    if trial:
+        from app.math.oge17_candidate_oracle import audit as audit_candidate
+
+        return audit_candidate(d, points)
     if d.get("generator_version") == EXAM_VARIATION_VERSION:
         from app.math.oge17_exam_oracle import audit as audit_exam
 

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import random
 
+from app.math import oge17_candidates
 from app.math.oge17_exam import VARIED_FAMILIES
-from app.math.oge17_generator import generate
+from app.math.oge17_generator import fingerprint, generate
 from app.math.oge17_models import (
     ENABLED_FAMILIES,
     EXAM_VARIATION_VERSION,
@@ -20,7 +21,11 @@ def build_task17_candidate_batch(
     generator_version: str = GENERATOR_VERSION,
 ) -> list[dict[str, object]]:
     available: tuple[str, ...]
-    if generator_version == PRACTICE_GENERATOR_VERSION:
+    if generator_version == oge17_candidates.VERSION:
+        if not enabled_families:
+            raise ValueError("№17 candidates require explicit trial families")
+        available = tuple(oge17_candidates.SOURCES)
+    elif generator_version == PRACTICE_GENERATOR_VERSION:
         available = (MIDLINE_FAMILY,)
     elif generator_version == EXAM_VARIATION_VERSION:
         available = VARIED_FAMILIES
@@ -42,10 +47,21 @@ def build_task17_candidate_batch(
     recent = state.get("recent_fingerprints", [])
     attempts = 0
     for i, family in enumerate(queue):
-        for _ in range(12):
+        domain = (
+            oge17_candidates.domain(family) if generator_version == oge17_candidates.VERSION else ()
+        )
+        start = rng.randrange(len(domain)) if domain else 0
+        for offset in range(len(domain) if domain else 12):
+            if domain:
+                candidate_seed = (start + offset) % len(domain)
+                key = fingerprint(family, domain[candidate_seed])
+                if isinstance(recent, list) and key in recent:
+                    continue
+            else:
+                candidate_seed = rng.randrange(2**63)
             attempts += 1
             try:
-                problem = generate(family, rng.randrange(2**63), generator_version).to_snapshot()
+                problem = generate(family, candidate_seed, generator_version).to_snapshot()
             except ValueError:
                 continue
             if isinstance(recent, list) and problem["fingerprint"] in recent:
