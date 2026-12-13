@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 from PIL import Image, ImageChops
 
-from app.adaptive.content_types import practice_topic_id, types_for_number
+from app.adaptive.content_types import TYPES_BY_ID, practice_topic_id, types_for_number
 from app.adaptive.practice import practice_catalog
 from app.adaptive.skills import title, written
 from app.adaptive.sources import scenario_variant
@@ -51,7 +51,9 @@ def public_catalog(written_available: set[str]) -> dict[str, Any]:
     stories: list[dict[str, Any]] = []
     for story, name in STORIES.items():
         items = [
-            {"id": f.family_id, "number": f.position, "title": title(f.family_id),
+            {"id": f.family_id, "number": f.position,
+             "title": TYPES_BY_ID[f.family_id].title if f.family_id in TYPES_BY_ID
+             else title(f.family_id),
              "available": f.family_id in families}
             for f in registry.adapter(story).family_registry
         ]
@@ -282,11 +284,13 @@ def input_spec(number: int, snapshot: dict[str, Any]) -> dict[str, Any]:
             "input": "code", "allowed_digits": "123",
             "code_min_length": 3, "code_max_length": 3,
         }
-    if isinstance(policy, str) and policy.endswith("months-minutes"):
+    if isinstance(policy, str) and policy.endswith(("months-minutes", "months-gb")):
         return {
             "input": "code", "allowed_digits": "0123456789",
             "code_min_length": 4, "code_max_length": 8, "code_ignore_spaces": True,
         }
+    if isinstance(policy, str) and policy.endswith("count-one-limit"):
+        return {"input": "numeric", "allow_minus": False, "allow_decimal": False}
     integer_only = policy in (PRESCRIBED_NUMERATOR.policy_id, REDUCED_NUMERATOR.policy_id)
     return {"input": "numeric", "allow_minus": True, "allow_decimal": not integer_only}
 

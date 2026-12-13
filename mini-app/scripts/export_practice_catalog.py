@@ -46,7 +46,7 @@ UNPUBLISHED_TITLES = {
     "ROUTE-F09-SHOPPING-MIN": "Выбор выгодной покупки по маршруту",
     "TARIFF-F02-MONTHS-GB": "Месяцы и расход интернета",
     "TARIFF-F03-TRENDS": "Чтение изменений на графике",
-    "TARIFF-F06-COUNT-ONE-LIMIT": "Число месяцев с превышением одного лимита",
+    "TARIFF-F06-COUNT-ONE-LIMIT": "Месяцы без превышения пакета минут",
     "TARIFF-F07-COUNT-BOTH-LIMITS": "Число месяцев с превышением двух лимитов",
     "TARIFF-F08-COUNT-BASE-PRICE": "Число месяцев с базовой платой",
     "TARIFF-F10-PERCENT-TRAFFIC": "Изменение интернет-трафика в процентах",

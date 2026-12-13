@@ -124,3 +124,36 @@ def test_trial_registry_preserves_sources_and_hold_gate():
         assert row["status"] == "implemented_but_disabled"
         assert row["gate"] == "HOLD"
         assert tuple(row["source_ids"]) == trial.SOURCES[family]
+
+
+@pytest.mark.parametrize("family", trial.ANGLES)
+def test_independent_issues_of_same_content_and_oldest_reuse(family):
+    from app.math.practice_variants import finite_trial_reuse_history
+
+    keys = [fingerprint(family, p) for p in trial.domain(family)]
+    assert finite_trial_reuse_history(family, keys[:-1], trial.VERSION) is None
+    assert finite_trial_reuse_history(family, keys) is None
+    fresh = finite_trial_reuse_history(family, ["other", *keys], trial.VERSION)
+    assert fresh == ["other", *keys[1:]]
+    first, second = (
+        build_task17_candidate_batch(
+            {"recent_fingerprints": fresh}, seed, enabled_families=(family,),
+            generator_version=trial.VERSION,
+        )[0] for seed in (123, 456)
+    )
+    assert first["fingerprint"] == second["fingerprint"] == keys[0]
+    assert first["problem_id"] != second["problem_id"]
+
+
+def test_alternate_base_and_diagonal_in_direct_t03_training():
+    family = "OGE17-T03"
+    seen = []
+    order = []
+    for seed in range(6):
+        item, = build_task17_candidate_batch(
+            {"recent_fingerprints": seen}, seed, enabled_families=(family,),
+            generator_version=trial.VERSION,
+        )
+        seen.append(item["fingerprint"])
+        order.append(item["sources"][0]["task_id"])
+    assert len(set(order[:2])) == 2 and order == order[:2] * 3

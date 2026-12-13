@@ -1,0 +1,641 @@
+{
+  "same_history": [
+    {
+      "family": "OGE09-K5",
+      "before": {
+        "stage": "practice",
+        "successes": 2,
+        "target": 3,
+        "missing": [],
+        "types": 153,
+        "by_number": {
+          "1": {
+            "confirmed": 0,
+            "total": 7,
+            "stage": "unchecked"
+          },
+          "3": {
+            "confirmed": 0,
+            "total": 10,
+            "stage": "unchecked"
+          },
+          "9": {
+            "confirmed": 0,
+            "total": 5,
+            "stage": "practice"
+          },
+          "17": {
+            "confirmed": 0,
+            "total": 13,
+            "stage": "unchecked"
+          }
+        },
+        "history": 2,
+        "xp": 20
+      },
+      "after": {
+        "stage": "practice",
+        "successes": 2,
+        "target": 4,
+        "missing": [
+          "Вынести x за скобки"
+        ],
+        "types": 155,
+        "by_number": {
+          "1": {
+            "confirmed": 0,
+            "total": 7,
+            "stage": "unchecked"
+          },
+          "3": {
+            "confirmed": 0,
+            "total": 11,
+            "stage": "unchecked"
+          },
+          "9": {
+            "confirmed": 0,
+            "total": 5,
+            "stage": "practice"
+          },
+          "17": {
+            "confirmed": 0,
+            "total": 14,
+            "stage": "unchecked"
+          }
+        },
+        "history": 2,
+        "xp": 20
+      },
+      "unchanged_rows": {
+        "mini_app_xp": 2,
+        "mini_app_awards": 3,
+        "attempts": 2,
+        "sessions": 1,
+        "issued_problems": 2
+      }
+    },
+    {
+      "family": "OGE09-K5",
+      "before": {
+        "stage": "confirmed",
+        "successes": 3,
+        "target": 3,
+        "missing": [],
+        "types": 153,
+        "by_number": {
+          "1": {
+            "confirmed": 0,
+            "total": 7,
+            "stage": "unchecked"
+          },
+          "3": {
+            "confirmed": 0,
+            "total": 10,
+            "stage": "unchecked"
+          },
+          "9": {
+            "confirmed": 1,
+            "total": 5,
+            "stage": "practice"
+          },
+          "17": {
+            "confirmed": 0,
+            "total": 13,
+            "stage": "unchecked"
+          }
+        },
+        "history": 3,
+        "xp": 30
+      },
+      "after": {
+        "stage": "practice",
+        "successes": 3,
+        "target": 4,
+        "missing": [
+          "Вынести x за скобки"
+        ],
+        "types": 155,
+        "by_number": {
+          "1": {
+            "confirmed": 0,
+            "total": 7,
+            "stage": "unchecked"
+          },
+          "3": {
+            "confirmed": 0,
+            "total": 11,
+            "stage": "unchecked"
+          },
+          "9": {
+            "confirmed": 0,
+            "total": 5,
+            "stage": "practice"
+          },
+          "17": {
+            "confirmed": 0,
+            "total": 14,
+            "stage": "unchecked"
+          }
+        },
+        "history": 3,
+        "xp": 30
+      },
+      "unchanged_rows": {
+        "mini_app_xp": 3,
+        "mini_app_awards": 3,
+        "attempts": 3,
+        "sessions": 1,
+        "issued_problems": 3
+      }
+    },
+    {
+      "family": "TARIFF-F01-MONTHS-MINUTES",
+      "before": {
+        "stage": "confirmed",
+        "successes": 3,
+        "target": 3,
+        "missing": [],
+        "types": 153,
+        "by_number": {
+          "1": {
+            "confirmed": 1,
+            "total": 7,
+            "stage": "practice"
+          },
+          "3": {
+            "confirmed": 0,
+            "total": 10,
+            "stage": "unchecked"
+          },
+          "9": {
+            "confirmed": 0,
+            "total": 5,
+            "stage": "unchecked"
+          },
+          "17": {
+            "confirmed": 0,
+            "total": 13,
+            "stage": "unchecked"
+          }
+        },
+        "history": 3,
+        "xp": 30
+      },
+      "after": {
+        "stage": "confirmed",
+        "successes": 3,
+        "target": 3,
+        "missing": [],
+        "types": 155,
+        "by_number": {
+          "1": {
+            "confirmed": 1,
+            "total": 7,
+            "stage": "practice"
+          },
+          "3": {
+            "confirmed": 0,
+            "total": 11,
+            "stage": "unchecked"
+          },
+          "9": {
+            "confirmed": 0,
+            "total": 5,
+            "stage": "unchecked"
+          },
+          "17": {
+            "confirmed": 0,
+            "total": 14,
+            "stage": "unchecked"
+          }
+        },
+        "history": 3,
+        "xp": 30
+      },
+      "unchanged_rows": {
+        "mini_app_xp": 3,
+        "mini_app_awards": 4,
+        "attempts": 3,
+        "sessions": 1,
+        "issued_problems": 3
+      }
+    }
+  ],
+  "individual": [
+    [
+      "TARIFF-F02-MONTHS-GB",
+      1,
+      "TARIFF-F01-MONTHS-MINUTES",
+      []
+    ],
+    [
+      "TARIFF-F06-COUNT-ONE-LIMIT",
+      3,
+      "TARIFF-F06-COUNT-ONE-LIMIT",
+      []
+    ],
+    [
+      "OGE09-L5",
+      9,
+      "oge09_type_linear",
+      [
+        "Переменная с одной стороны",
+        "Перенос слагаемых"
+      ]
+    ],
+    [
+      "OGE09-L6",
+      9,
+      "oge09_type_linear_brackets",
+      [
+        "Одни скобки",
+        "Скобки в обеих частях"
+      ]
+    ],
+    [
+      "OGE09-K1",
+      9,
+      "oge09_type_quadratic_product",
+      [
+        "Приравнять готовые множители к нулю"
+      ]
+    ],
+    [
+      "OGE17-R05",
+      17,
+      "oge17_type_rhombus_angles",
+      [
+        "Выбрать большую диагональ и найти угол с высотой",
+        "Диагональ как биссектриса",
+        "Углы ромба"
+      ]
+    ],
+    [
+      "OGE17-R06",
+      17,
+      "oge17_type_rhombus_angles",
+      [
+        "Диагональ как биссектриса",
+        "Найти острый угол по перпендикуляру",
+        "Углы ромба"
+      ]
+    ],
+    [
+      "OGE17-P04",
+      17,
+      "oge17_type_angles",
+      [
+        "Соседние углы",
+        "Углы с диагональю"
+      ]
+    ],
+    [
+      "OGE17-T03",
+      17,
+      "oge17_type_trapezoid_45",
+      [
+        "Найти основание по высоте"
+      ]
+    ],
+    [
+      "OGE17-T09",
+      17,
+      "oge17_type_trapezoid_diagonal",
+      [
+        "Восстановить угол по разности",
+        "Сложить части угла"
+      ]
+    ],
+    [
+      "OGE17-T10",
+      17,
+      "oge17_type_trapezoid_diagonal",
+      [
+        "Биссектриса и сумма углов треугольника",
+        "Сложить части угла"
+      ]
+    ]
+  ],
+  "series": [
+    {
+      "number": 9,
+      "types": [
+        "oge09_type_quadratic_product"
+      ],
+      "sequence": [
+        "OGE09-K1",
+        "OGE09-K5",
+        "OGE09-K5",
+        "OGE09-K1",
+        "OGE09-K1",
+        "OGE09-K5",
+        "OGE09-K5",
+        "OGE09-K1",
+        "OGE09-K5",
+        "OGE09-K1"
+      ],
+      "independent": 8,
+      "correct": 10,
+      "xp": 90,
+      "next": {
+        "next": "Попробуй новую задачу самостоятельно",
+        "focus": [
+          "OGE09-L1",
+          "OGE09-L2",
+          "OGE09-L5"
+        ],
+        "title": "Линейное уравнение без раскрытия скобок",
+        "number": 9,
+        "type_id": "oge09_type_linear"
+      }
+    },
+    {
+      "number": 17,
+      "types": [
+        "oge17_type_rhombus_angles",
+        "oge17_type_trapezoid_45"
+      ],
+      "sequence": [
+        "OGE17-T03",
+        "OGE17-R05",
+        "OGE17-T03",
+        "OGE17-R03",
+        "OGE17-T03",
+        "OGE17-R06",
+        "OGE17-R05",
+        "OGE17-T03",
+        "OGE17-R02",
+        "OGE17-T03"
+      ],
+      "independent": 8,
+      "correct": 10,
+      "xp": 90,
+      "next": {
+        "next": "Реши ещё один вариант самостоятельно",
+        "focus": [
+          "OGE17-R03",
+          "OGE17-R02",
+          "OGE17-R05",
+          "OGE17-R06"
+        ],
+        "title": "Углы ромба и их биссектрисы",
+        "number": 17,
+        "type_id": "oge17_type_rhombus_angles"
+      }
+    },
+    {
+      "number": 9,
+      "types": [],
+      "sequence": [
+        "OGE09-K2",
+        "OGE09-L3",
+        "OGE09-K1",
+        "OGE09-K5",
+        "OGE09-K1",
+        "OGE09-L2",
+        "OGE09-K3",
+        "OGE09-L4A",
+        "OGE09-K5",
+        "OGE09-K6"
+      ],
+      "independent": 8,
+      "correct": 10,
+      "xp": 90,
+      "next": {
+        "next": "Реши ещё один вариант самостоятельно",
+        "focus": [
+          "OGE09-K5",
+          "OGE09-K1"
+        ],
+        "title": "Нулевое произведение и общий множитель",
+        "number": 9,
+        "type_id": "oge09_type_quadratic_product"
+      }
+    },
+    {
+      "number": 17,
+      "types": [],
+      "sequence": [
+        "OGE17-T03",
+        "OGE17-P03",
+        "OGE17-T05",
+        "OGE17-E01",
+        "OGE17-E02",
+        "OGE17-T03",
+        "OGE17-T10",
+        "OGE17-E03",
+        "OGE17-T06",
+        "OGE17-T04"
+      ],
+      "independent": 8,
+      "correct": 10,
+      "xp": 90,
+      "next": {
+        "next": "Проверь себя на похожей задаче",
+        "focus": [
+          "OGE17-P03"
+        ],
+        "title": "Площади частей параллелограмма",
+        "number": 17,
+        "type_id": "oge17_type_parts"
+      }
+    },
+    {
+      "number": 1,
+      "types": [],
+      "sequence": [
+        "FLAT-01-ROOM-MATCH",
+        "STOVE-F01-CAPACITY-LIMITS",
+        "TYRES-TABLE-EXTREME",
+        "TARIFF-F01-MONTHS-MINUTES",
+        "PAPER-F01",
+        "TARIFF-F02-MONTHS-GB",
+        "STOVE-F02-ATTRIBUTE-MATCH",
+        "GARDEN-01-IDENTIFY",
+        "FLAT-01-ROOM-MATCH",
+        "STOVE-F01-CAPACITY-LIMITS"
+      ],
+      "independent": 8,
+      "correct": 10,
+      "xp": 90,
+      "next": {
+        "next": "Попробуй без подсказки",
+        "focus": [
+          "TYRES-TABLE-EXTREME"
+        ],
+        "title": "Чтение таблицы размеров шин",
+        "number": 1,
+        "type_id": "TYRES-TABLE-EXTREME"
+      }
+    },
+    {
+      "number": 3,
+      "types": [],
+      "sequence": [
+        "STOVE-F06-PURCHASE-EXTRA-COSTS",
+        "STOVE-F08-COST-COMPARISON",
+        "STOVE-F07-FIT-WOOD-DELIVERY",
+        "PAPER-F03",
+        "TARIFF-F05-EXTREMUM",
+        "STOVE-F05-WALL-AREA-NET",
+        "STOVE-F04-FLOOR-AREA",
+        "GARDEN-04-PERIMETER-POLYGON",
+        "TYRES-DIAMETER",
+        "TARIFF-F06-COUNT-ONE-LIMIT"
+      ],
+      "independent": 8,
+      "correct": 10,
+      "xp": 90,
+      "next": {
+        "next": "Попробуй без подсказки",
+        "focus": [
+          "STOVE-F07-FIT-WOOD-DELIVERY"
+        ],
+        "title": "Выбор печи с доставкой",
+        "number": 3,
+        "type_id": "STOVE-F07-FIT-WOOD-DELIVERY"
+      }
+    }
+  ],
+  "thresholds": [
+    {
+      "sequence": "R02 R03 R05 R05 R05 R06",
+      "before_last": {
+        "last": "correct",
+        "next": "Осталось проверить · Выбрать большую диагональ и найти угол с высотой",
+        "focus": [
+          "OGE17-R06"
+        ],
+        "stage": "practice",
+        "target": 5,
+        "window": 6,
+        "missing": [
+          "Выбрать большую диагональ и найти угол с высотой"
+        ],
+        "practice": 5,
+        "review_due": false
+      },
+      "final": {
+        "last": "correct",
+        "next": "",
+        "focus": [
+          "OGE17-R03",
+          "OGE17-R02",
+          "OGE17-R05",
+          "OGE17-R06"
+        ],
+        "stage": "confirmed",
+        "target": 5,
+        "window": 6,
+        "missing": [],
+        "practice": 5,
+        "review_due": false
+      }
+    },
+    {
+      "sequence": "P06 P02 P06 P02 P06 P04",
+      "before_last": {
+        "last": "correct",
+        "next": "Осталось проверить · Биссектриса и параллельные стороны",
+        "focus": [
+          "OGE17-P04"
+        ],
+        "stage": "practice",
+        "target": 5,
+        "window": 6,
+        "missing": [
+          "Биссектриса и параллельные стороны"
+        ],
+        "practice": 5,
+        "review_due": false
+      },
+      "final": {
+        "last": "correct",
+        "next": "",
+        "focus": [
+          "OGE17-P06",
+          "OGE17-P04",
+          "OGE17-P02"
+        ],
+        "stage": "confirmed",
+        "target": 5,
+        "window": 6,
+        "missing": [],
+        "practice": 5,
+        "review_due": false
+      }
+    },
+    {
+      "sequence": "T01 T10 T10 T10 T01 T09",
+      "before_last": {
+        "last": "correct",
+        "next": "Осталось проверить · Биссектриса и сумма углов треугольника",
+        "focus": [
+          "OGE17-T09"
+        ],
+        "stage": "practice",
+        "target": 5,
+        "window": 6,
+        "missing": [
+          "Биссектриса и сумма углов треугольника"
+        ],
+        "practice": 5,
+        "review_due": false
+      },
+      "final": {
+        "last": "correct",
+        "next": "",
+        "focus": [
+          "OGE17-T09",
+          "OGE17-T10",
+          "OGE17-T01"
+        ],
+        "stage": "confirmed",
+        "target": 5,
+        "window": 6,
+        "missing": [],
+        "practice": 5,
+        "review_due": false
+      }
+    },
+    {
+      "sequence": "T03 T03 T03 T03",
+      "before_last": {
+        "last": "correct",
+        "next": "Реши ещё один вариант самостоятельно",
+        "focus": [
+          "OGE17-T03"
+        ],
+        "stage": "practice",
+        "target": 4,
+        "window": 5,
+        "missing": [],
+        "practice": 3,
+        "review_due": false
+      },
+      "final": {
+        "last": "correct",
+        "next": "",
+        "focus": [
+          "OGE17-T03"
+        ],
+        "stage": "confirmed",
+        "target": 4,
+        "window": 5,
+        "missing": [],
+        "practice": 4,
+        "review_due": false
+      }
+    }
+  ],
+  "personal": {
+    "first": "OGE09-K1",
+    "after": "confirmed"
+  },
+  "finite_repeat": {
+    "family": "OGE17-R05",
+    "unique": 18,
+    "next": "repeat",
+    "xp": 0
+  }
+}

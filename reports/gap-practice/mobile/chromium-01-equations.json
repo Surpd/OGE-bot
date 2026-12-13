@@ -1,0 +1,123 @@
+{
+  "result": {
+    "correct": 5,
+    "total": 5,
+    "independent": 3,
+    "xp": 40,
+    "award_ids": [
+      "independent-1",
+      "weekly:2026-12-14:active_one",
+      "daily:2026-12-13:attempt_five",
+      "daily:2026-12-13:independent_three",
+      "runs-1"
+    ],
+    "next": {
+      "next": "Реши ещё один вариант самостоятельно",
+      "focus": [
+        "OGE09-K5",
+        "OGE09-K1"
+      ],
+      "title": "Нулевое произведение и общий множитель",
+      "number": 9,
+      "type_id": "oge09_type_quadratic_product"
+    },
+    "outcomes": [
+      {
+        "number": 9,
+        "title": "Нулевое произведение и общий множитель",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Нулевое произведение и общий множитель",
+        "credited": false,
+        "reason": "corrected"
+      },
+      {
+        "number": 9,
+        "title": "Нулевое произведение и общий множитель",
+        "credited": false,
+        "reason": "helped"
+      },
+      {
+        "number": 9,
+        "title": "Нулевое произведение и общий множитель",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 9,
+        "title": "Нулевое произведение и общий множитель",
+        "credited": true,
+        "reason": "correct"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "family": "OGE09-K1",
+      "number": 9,
+      "prompt": "Найдите меньший корень уравнения 10x² = -113x",
+      "answer": "-11,3"
+    },
+    {
+      "family": "OGE09-K5",
+      "number": 9,
+      "prompt": "Найдите меньший корень уравнения (-x - 1)·(-4x + 6) = 0",
+      "answer": "-1"
+    },
+    {
+      "family": "OGE09-K1",
+      "number": 9,
+      "prompt": "Найдите меньший корень уравнения x² = -16x",
+      "answer": "-16"
+    },
+    {
+      "family": "OGE09-K1",
+      "number": 9,
+      "prompt": "Найдите меньший корень уравнения 20x² = 117x",
+      "answer": "0"
+    },
+    {
+      "family": "OGE09-K5",
+      "number": 9,
+      "prompt": "Найдите больший корень уравнения (-4x + 2)·(2x - 4) = 0",
+      "answer": "2"
+    }
+  ],
+  "type_before": {
+    "stage": "unchecked",
+    "practice": 0,
+    "target": 4,
+    "window": 5,
+    "missing": [
+      "Вынести x за скобки",
+      "Приравнять готовые множители к нулю"
+    ],
+    "review_due": false,
+    "focus": [
+      "OGE09-K5",
+      "OGE09-K1"
+    ],
+    "next": "Попробуй новую задачу самостоятельно",
+    "last": ""
+  },
+  "type_after": {
+    "stage": "practice",
+    "practice": 3,
+    "target": 4,
+    "window": 5,
+    "missing": [],
+    "review_due": false,
+    "focus": [
+      "OGE09-K5",
+      "OGE09-K1"
+    ],
+    "next": "Реши ещё один вариант самостоятельно",
+    "last": "correct"
+  },
+  "history": 5,
+  "xp": 40,
+  "next_family": "OGE09-K1"
+}

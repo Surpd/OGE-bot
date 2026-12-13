@@ -1,0 +1,219 @@
+{
+  "result": {
+    "correct": 10,
+    "total": 10,
+    "independent": 10,
+    "xp": 100,
+    "award_ids": [
+      "independent-1",
+      "weekly:2026-12-14:active_one",
+      "independent-5",
+      "xp-50",
+      "runs-1"
+    ],
+    "next": {
+      "next": "Попробуй новую задачу самостоятельно",
+      "focus": [
+        "OGE17-E03"
+      ],
+      "title": "Пересечение диагоналей прямоугольника",
+      "number": 17,
+      "type_id": "oge17_type_half_diagonal"
+    },
+    "outcomes": [
+      {
+        "number": 17,
+        "title": "Углы ромба и их биссектрисы",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 17,
+        "title": "Основания и высота при угле 45°",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 17,
+        "title": "Основания и высота при угле 45°",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 17,
+        "title": "Углы ромба и их биссектрисы",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 17,
+        "title": "Основания и высота при угле 45°",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 17,
+        "title": "Углы ромба и их биссектрисы",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 17,
+        "title": "Основания и высота при угле 45°",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 17,
+        "title": "Углы ромба и их биссектрисы",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 17,
+        "title": "Углы ромба и их биссектрисы",
+        "credited": true,
+        "reason": "correct"
+      },
+      {
+        "number": 17,
+        "title": "Основания и высота при угле 45°",
+        "credited": true,
+        "reason": "review"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "family": "OGE17-R02",
+      "number": 17,
+      "prompt": "Один из углов ромба равен 143°. Найдите меньший угол этого ромба. Ответ дайте в градусах.",
+      "answer": "37"
+    },
+    {
+      "family": "OGE17-T03",
+      "number": 17,
+      "prompt": "Основания равнобедренной трапеции ABCD равны AD = 41 и BC = 15. Угол CAD между диагональю и основанием равен 45°. Найдите высоту трапеции.",
+      "answer": "28"
+    },
+    {
+      "family": "OGE17-T03",
+      "number": 17,
+      "prompt": "В равнобедренной трапеции ABCD с основаниями AD и BC угол BAD равен 45°. Высота BH равна 23, а меньшее основание BC равно 39. Найдите AD.",
+      "answer": "85"
+    },
+    {
+      "family": "OGE17-R05",
+      "number": 17,
+      "prompt": "В ромбе ABCD диагонали пересекаются в точке O. Из O на сторону AD опущен перпендикуляр OH. Угол AOH равен 39°. Найдите острый угол ромба в градусах.",
+      "answer": "78"
+    },
+    {
+      "family": "OGE17-T03",
+      "number": 17,
+      "prompt": "Основания равнобедренной трапеции ABCD равны AD = 30 и BC = 5. Угол CAD между диагональю и основанием равен 45°. Найдите высоту трапеции.",
+      "answer": "17,5"
+    },
+    {
+      "family": "OGE17-R02",
+      "number": 17,
+      "prompt": "Один из углов ромба равен 46°. Найдите больший угол этого ромба. Ответ дайте в градусах.",
+      "answer": "134"
+    },
+    {
+      "family": "OGE17-T03",
+      "number": 17,
+      "prompt": "В равнобедренной трапеции ABCD с основаниями AD и BC угол BAD равен 45°. Высота BH равна 25, а меньшее основание BC равно 31. Найдите AD.",
+      "answer": "81"
+    },
+    {
+      "family": "OGE17-R03",
+      "number": 17,
+      "prompt": "Острый угол ромба равен 69°. Сколько градусов составляет угол между стороной и меньшей диагональю ромба?",
+      "answer": "55,5"
+    },
+    {
+      "family": "OGE17-R06",
+      "number": 17,
+      "prompt": "В ромбе ABCD угол ADC равен 137°. На сторону AD опущена высота BH. Найдите угол между BH и большей диагональю ромба. Ответ дайте в градусах.",
+      "answer": "68,5"
+    },
+    {
+      "family": "OGE17-T03",
+      "number": 17,
+      "prompt": "Основания равнобедренной трапеции ABCD равны AD = 33 и BC = 21. Угол CAD между диагональю и основанием равен 45°. Найдите высоту трапеции.",
+      "answer": "27"
+    }
+  ],
+  "family_counts": {
+    "OGE17-R02": 2,
+    "OGE17-T03": 5,
+    "OGE17-R05": 1,
+    "OGE17-R03": 1,
+    "OGE17-R06": 1
+  },
+  "history": 10,
+  "xp": 100,
+  "personal": {
+    "result": {
+      "correct": 3,
+      "total": 3,
+      "independent": 3,
+      "xp": 0,
+      "award_ids": [
+        "daily:2026-12-13:numbers_three"
+      ],
+      "next": {
+        "next": "Осталось проверить · Общий множитель",
+        "focus": [
+          "OGE13-Q01",
+          "OGE13-Q02",
+          "OGE13-Q03"
+        ],
+        "title": "Неполное квадратное неравенство",
+        "number": 13,
+        "type_id": "oge13_type_quadratic_incomplete"
+      },
+      "outcomes": [
+        {
+          "number": 17,
+          "title": "Углы параллелограмма",
+          "credited": true,
+          "reason": "correct"
+        },
+        {
+          "number": 18,
+          "title": "Площадь составной фигуры",
+          "credited": true,
+          "reason": "correct"
+        },
+        {
+          "number": 13,
+          "title": "Неполное квадратное неравенство",
+          "credited": true,
+          "reason": "correct"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "family": "OGE17-P04",
+        "number": 17,
+        "prompt": "Биссектриса угла BAD параллелограмма ABCD пересекает сторону BC в точке E. Угол BEA равен 29°. Найдите острый угол параллелограмма в градусах.",
+        "answer": "58"
+      },
+      {
+        "family": "OGE18-A07",
+        "number": 18,
+        "prompt": "На клетчатой бумаге с размером клетки 1 × 1 изображена фигура. Найдите её площадь.",
+        "answer": "41"
+      },
+      {
+        "family": "OGE13-Q06",
+        "number": 13,
+        "prompt": "36x² >= 49",
+        "answer": "4"
+      }
+    ]
+  }
+}

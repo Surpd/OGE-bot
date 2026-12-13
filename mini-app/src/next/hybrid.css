@@ -711,8 +711,38 @@
   color: var(--hy-success);
 }
 
+.nx-sheet:has(> .hybrid-composition) {
+  display: flex;
+  flex-direction: column;
+}
+
+.nx-sheet:has(> .hybrid-composition)::after {
+  display: none;
+}
+
 .hybrid-composition {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 0;
   color: var(--hy-ink);
+}
+
+.hybrid-composition > .hybrid-plan-list {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.hybrid-composition .hybrid-plan-list li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hybrid-composition > button {
+  flex-shrink: 0;
 }
 
 .hybrid-plan-list {

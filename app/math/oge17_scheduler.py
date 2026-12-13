@@ -51,12 +51,24 @@ def build_task17_candidate_batch(
             oge17_candidates.domain(family) if generator_version == oge17_candidates.VERSION else ()
         )
         start = rng.randrange(len(domain)) if domain else 0
-        for offset in range(len(domain) if domain else 12):
+        offsets: list[int] | range = range(len(domain) if domain else 12)
+        if domain and family == "OGE17-T03" and isinstance(recent, list) and recent:
+            # Alternate the two 45° constructions, even with no client rotation metadata.
+            directions = {fingerprint(family, p): "height" in p for p in domain}
+            last = next((directions[fp] for fp in reversed(recent) if fp in directions), None)
+            if last is not None:
+                offsets = sorted(
+                    offsets, key=lambda i: ("height" in domain[(start + i) % len(domain)]) == last,
+                )
+        for offset in offsets:
             if domain:
-                candidate_seed = (start + offset) % len(domain)
-                key = fingerprint(family, domain[candidate_seed])
+                index = (start + offset) % len(domain)
+                key = fingerprint(family, domain[index])
                 if isinstance(recent, list) and key in recent:
                     continue
+                # A short domain indexes content, not a globally unique issuance.
+                cycle = rng.randrange(2**63 // len(domain))
+                candidate_seed = cycle * len(domain) + index
             else:
                 candidate_seed = rng.randrange(2**63)
             attempts += 1
