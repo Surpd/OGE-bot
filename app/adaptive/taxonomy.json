@@ -30,7 +30,7 @@
     {
       "id": "oge07_topic_roots",
       "number": 7,
-      "title": "Квадратные корни на числовой прямой"
+      "title": "Квадратные корни"
     },
     {
       "id": "oge08_powers_and_roots",
@@ -700,6 +700,14 @@
       "summary": "Находить среднюю линию трапеции по основаниям и связанным отрезкам."
     },
     {
+      "id": "oge17_trapezoid_projection",
+      "topic_id": "oge17_topic_trapezoids",
+      "title": "Проекции в трапеции",
+      "family_ids": [],
+      "summary": "Находить основания и высоту через катеты равнобедренного прямоугольного треугольника.",
+      "status": "practice_only"
+    },
+    {
       "id": "oge18_grid_lengths",
       "topic_id": "oge18_topic_lengths",
       "title": "Длины на клетчатой сетке",
@@ -924,6 +932,69 @@
     }
   ],
   "practice_families": [
+    {
+      "id": "OGE09-L5",
+      "skill_id": "oge09_linear_equations",
+      "identity": "constant denominators",
+      "status": "practice_only",
+      "generator_version": "0.7.0"
+    },
+    {
+      "id": "OGE09-L6",
+      "skill_id": "oge09_linear_equations",
+      "identity": "linear numerator",
+      "status": "practice_only",
+      "generator_version": "0.7.0"
+    },
+    {
+      "id": "OGE09-K1",
+      "skill_id": "oge09_zero_product",
+      "identity": "common variable factor",
+      "status": "practice_only",
+      "generator_version": "0.7.0"
+    },
+    {
+      "id": "OGE17-R05",
+      "skill_id": "oge17_quadrilateral_angles",
+      "identity": "rhombus perpendicular",
+      "status": "practice_only",
+      "generator_version": "oge17-quadrilaterals-trial-1"
+    },
+    {
+      "id": "OGE17-R06",
+      "skill_id": "oge17_quadrilateral_angles",
+      "identity": "altitude and longer diagonal",
+      "status": "practice_only",
+      "generator_version": "oge17-quadrilaterals-trial-1"
+    },
+    {
+      "id": "OGE17-P04",
+      "skill_id": "oge17_quadrilateral_angles",
+      "identity": "bisector and parallels",
+      "status": "practice_only",
+      "generator_version": "oge17-quadrilaterals-trial-1"
+    },
+    {
+      "id": "OGE17-T09",
+      "skill_id": "oge17_quadrilateral_angles",
+      "identity": "bisecting diagonal",
+      "status": "practice_only",
+      "generator_version": "oge17-quadrilaterals-trial-1"
+    },
+    {
+      "id": "OGE17-T10",
+      "skill_id": "oge17_quadrilateral_angles",
+      "identity": "angle difference",
+      "status": "practice_only",
+      "generator_version": "oge17-quadrilaterals-trial-1"
+    },
+    {
+      "id": "OGE17-T03",
+      "skill_id": "oge17_trapezoid_projection",
+      "identity": "projection onto trapezoid base at 45 degrees",
+      "status": "practice_only",
+      "generator_version": "oge17-quadrilaterals-trial-1"
+    },
     {
       "id": "OGE08-R11",
       "skill_id": "oge08_exponent_laws",

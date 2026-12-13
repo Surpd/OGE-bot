@@ -8,7 +8,10 @@ from pathlib import Path
 from app.math.numbers import FAMILIES as TEXT_FAMILIES
 from app.math.numbers import audit_condition, audit_explanation, generate
 from app.math.oge07_graph import (
+    FONT_GENERATOR_VERSION,
     GRAPH_SOURCES,
+    N01_FAMILY,
+    N01_PRACTICE_VERSION,
     audit_graph_explanation,
     audit_graph_problem,
     generate_graph_problem,
@@ -22,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def family_report(family_id: str) -> dict[str, object]:
     fingerprints: set[str] = set()
+    versions: set[str] = set()
     failures: list[dict[str, object]] = []
     for seed in range(SEEDS):
         if seed % 50 == 0:
@@ -33,7 +37,18 @@ def family_report(family_id: str) -> dict[str, object]:
                 family_id, problem.condition, problem.options, problem.correct_option_index
             ) and audit_explanation(problem) and validate_task7_snapshot(snapshot)
         else:
-            task = generate_graph_problem(family_id, seed)
+            version = None
+            if family_id in ENABLED_FAMILIES:
+                version = (
+                    N01_PRACTICE_VERSION
+                    if family_id == N01_FAMILY
+                    else FONT_GENERATOR_VERSION
+                )
+            task = (
+                generate_graph_problem(family_id, seed, version)
+                if version is not None
+                else generate_graph_problem(family_id, seed)
+            )
             snapshot = task.to_snapshot()
             valid = (
                 audit_graph_problem(task)
@@ -41,6 +56,7 @@ def family_report(family_id: str) -> dict[str, object]:
                 and validate_task7_snapshot(snapshot)
             )
         fingerprint = snapshot["fingerprint"]
+        versions.add(str(snapshot.get("generator_version", "")))
         if not valid:
             failures.append(
                 {"seed": seed, "reason": "independent oracle/snapshot validation failed"}
@@ -48,6 +64,7 @@ def family_report(family_id: str) -> dict[str, object]:
         fingerprints.add(str(fingerprint))
     return {
         "enabled": family_id in ENABLED_FAMILIES,
+        "generator_versions": sorted(versions),
         "seeds_checked": SEEDS,
         "unique_fingerprints": len(fingerprints),
         "oracle_failures": failures,

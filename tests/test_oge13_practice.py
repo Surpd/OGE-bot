@@ -7,6 +7,7 @@ from PIL import Image
 
 from app.bot.task_view import question_text, verified_photo
 from app.math.inequalities import (
+    EXAM_DIFFERENCE_HINT_VERSION,
     EXAM_PRACTICE_REFERENCES,
     EXAM_PRACTICE_VERSION,
     GENERATOR_VERSION,
@@ -145,10 +146,12 @@ def test_batches_use_opt_in_version_and_keep_determinism():
 
 
 def test_fractional_exam_boundaries_match_the_rendered_options_and_saved_answer():
-    task = generate("OGE13-Q06", 24, EXAM_PRACTICE_VERSION)
+    task = generate("OGE13-Q06", 176, EXAM_DIFFERENCE_HINT_VERSION)
     snapshot = task.to_snapshot()
     assert task.condition == "0 > 81x² - 16"
     assert task.solution_set == (Interval(Fraction(-4, 9), Fraction(4, 9)),)
+    assert "разность квадратов" in task.hints[0].lower()
+    assert "дискриминант" not in task.hints[0].lower()
     assert task.option_texts[task.correct_option_number - 1] == "(-4/9;4/9)"
     assert task.solution[-1] == "Ответ: (-4/9;4/9)."
     assert all("-4/9" in svg and "4/9" in svg for svg in task.option_svgs)
@@ -165,6 +168,42 @@ def test_fractional_exam_boundaries_match_the_rendered_options_and_saved_answer(
 
     wrong_labels = [text.replace("4/9", "0,44") for text in task.option_texts]
     assert not validate_snapshot({**snapshot, "option_texts": wrong_labels})
+
+
+def test_q06_hint_revision_preserves_old_versioned_snapshots():
+    old = generate("OGE13-Q06", 24, EXAM_PRACTICE_VERSION)
+    old_snapshot = old.to_snapshot()
+    assert old.generator_version == EXAM_PRACTICE_VERSION
+    assert old.hints[0] == "Вычислите дискриминант, чтобы определить число корней."
+    assert validate_snapshot(old_snapshot)
+    assert restore_graphic_snapshot(compact_snapshot(old_snapshot)) == old_snapshot
+    assert generate("OGE13-Q06", 24, EXAM_PRACTICE_VERSION).to_snapshot() == old_snapshot
+
+    revised = generate("OGE13-Q06", 24, EXAM_DIFFERENCE_HINT_VERSION)
+    revised_snapshot = revised.to_snapshot()
+    assert "разность квадратов" in revised.hints[0].lower()
+    assert validate_snapshot(revised_snapshot)
+    assert revised_snapshot["rendering_version"] == "svg-line-3"
+    assert revised_snapshot["fingerprint"] == revised.fingerprint
+    assert restore_graphic_snapshot(compact_snapshot(revised_snapshot)) == revised_snapshot
+    assert generate(
+        "OGE13-Q06", 24, EXAM_DIFFERENCE_HINT_VERSION
+    ).to_snapshot() == revised_snapshot
+
+    candidates = build_task13_candidate_batch(
+        {}, 42, limit=1, generator_version=EXAM_DIFFERENCE_HINT_VERSION,
+        family_ids=("OGE13-Q06",),
+    )
+    assert len(candidates) == 1
+    assert candidates[0]["family_id"] == "OGE13-Q06"
+    assert candidates[0]["generator_version"] == EXAM_DIFFERENCE_HINT_VERSION
+    assert validate_snapshot(candidates[0])
+    assert build_task13_candidate_batch(
+        {}, 42, limit=1, generator_version=EXAM_DIFFERENCE_HINT_VERSION,
+        family_ids=("OGE13-Q01",),
+    ) == []
+    with pytest.raises(ValueError, match="exam practice family"):
+        generate("OGE13-Q01", 24, EXAM_DIFFERENCE_HINT_VERSION)
 
 
 def test_exam_practice_has_two_answer_layouts_and_excludes_author_only_families():

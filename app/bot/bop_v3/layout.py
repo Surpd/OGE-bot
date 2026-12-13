@@ -259,6 +259,13 @@ class Layout:
 
     def tile(self, tile: VisualTile, design: str, x: float, y: float, width: float) -> float:
         self.text(f"№{tile.number}", x + 4, y, width - 8, 20, weight=630, display=True)
+        if tile.status:
+            tone = "accent-ink" if tile.stage in {"gap", "confirmed", "check"} else "muted"
+            end = self.text(tile.status, x + 4, y + 25, width - 8, 10.5, tone=tone)
+            if tile.answered and tile.stage != "unchecked":
+                return self.text(f"{tile.correct}/{tile.answered}", x + 4, end, width - 8,
+                                 11.5, tone="muted")
+            return end
         if design == "marks":
             tag = "—" if not tile.answered else "мало" if not tile.enough else tile.rate
             self.at(Canvas.rect, x + 4, y + 29, 6, 6, 1,

@@ -196,6 +196,8 @@
 .pp-mastered { --pp-fill:#4eae72; }
 .pp-in-progress .pp-pin { background:#bc441f; border-color:#8f2d10; color:#fff; }
 .pp-mastered .pp-pin { background:#2d734c; border-color:#1b5535; color:#fff; }
+.pp-attention { --pp-fill:var(--rust); }
+.pp-attention .pp-pin { border-color:var(--rust); }
 .pp-unavailable .pp-pin { border-style:dashed; box-shadow:none; filter:saturate(.6); }
 .pp-pin img { width:37px; height:37px; object-fit:contain; }
 .pp-node-copy { display:grid; grid-template-columns:minmax(0, 1fr); line-height:1.18; min-width:0; }

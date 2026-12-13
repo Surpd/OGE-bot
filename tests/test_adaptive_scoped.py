@@ -4,6 +4,7 @@ import json
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 
+from app.adaptive.content_types import TYPES_BY_FAMILY, TYPES_BY_ID
 from app.adaptive.engine import CURRENT, Evidence, Stage, State, apply
 from app.adaptive.planner import plan_scoped
 from app.adaptive.skills import adaptive_skill_id
@@ -13,6 +14,44 @@ from app.math.first_rotation import construction
 INCOMPLETE = ("OGE13-Q01", "OGE13-Q02", "OGE13-Q03")
 OTHER = ("OGE13-L01", "OGE13-S01", "OGE09-L1")
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def test_number_sessions_rotate_grid_area_methods_within_the_same_skill():
+    available = {f: 18 for f in TYPES_BY_FAMILY if f.startswith("OGE18-A")}
+    for seed in range(20):
+        recently_issued: list[str] = []
+        for batch in range(10):
+            plan = plan_scoped([], available, size=1, seed=seed + batch,
+                               recent_families=recently_issued)
+            recently_issued.insert(0, plan.slots[0])
+        assert {TYPES_BY_FAMILY[f].id for f in recently_issued} == {
+            TYPES_BY_FAMILY[f].id for f in available
+        }
+
+
+def test_explicit_types_share_slots_even_when_family_counts_differ():
+    types = ("oge07_type_point_value", "oge07_type_rational_order")
+    available = {family: 7 for key in types for family in TYPES_BY_ID[key].family_ids}
+    sequences = set()
+    for seed in range(20):
+        plan = plan_scoped([], available, balance_types=True, size=9, seed=seed)
+        sequence = tuple(TYPES_BY_FAMILY[family].id for family in plan.slots)
+        sequences.add(sequence)
+        assert sorted(Counter(sequence).values()) == [4, 5]
+        assert [reason.position for reason in plan.reasons] == list(range(9))
+        assert tuple(reason.family for reason in plan.reasons) == plan.slots
+    assert len(sequences) > 2
+
+
+def test_two_constructions_in_a_type_do_not_reveal_each_other_in_strict_alternation():
+    key = "oge07_type_root_bounds"
+    available = dict.fromkeys(TYPES_BY_ID[key].family_ids, 7)
+    sequences = {plan_scoped([], available, balance_types=True, size=10, seed=i).slots
+                 for i in range(20)}
+    assert len(sequences) > 2
+    for sequence in sequences:
+        assert sorted(Counter(sequence).values()) == [5, 5]
+        assert all(len(set(sequence[i:i + 3])) > 1 for i in range(8))
 
 
 def test_scoped_plan_varies_order_and_keeps_diagnostic_coverage():

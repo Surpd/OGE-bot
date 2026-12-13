@@ -136,6 +136,16 @@ def typeset_family_text(text: str, source: object) -> str:
                 f"{p['rows']} − {p['j']} переходов. "
                 f"aₙ = {seats} + ({p['rows']} − {p['j']}) · {p['d']}",
             )
+    if isinstance(source, dict) and isinstance(family, str) and family.startswith("OGE17-"):
+        from app.math.oge17_candidates import VERSION as QUADRILATERALS_TRIAL_VERSION
+
+        if source.get("generator_version") == QUADRILATERALS_TRIAL_VERSION:
+            # Keep each angle and its unit in one math box at narrow widths.
+            text = re.sub(
+                r"(?<![\d,])(\d+(?:,\d+)?)°",
+                lambda m: rf"\({m[1].replace(',', '{,}')}^\circ\)",
+                text,
+            )
     if family == "OGE16-D04":
         text = text.replace("AB/(2 sin C)", r"\(\frac{AB}{2\cdot\sin C}\)")
         text = re.sub(

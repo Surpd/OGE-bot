@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     telegram_webhook_secret: str | None = None
     webhook_base_url: str | None = None
     oge_adaptive_enabled: bool = False
+    oge_exam_progress_enabled: bool = False
     oge_adaptive_capture_only: bool = False
     oge_companion_adaptive_capture_only: bool = False
     oge_companion_adaptive_enabled: bool = False

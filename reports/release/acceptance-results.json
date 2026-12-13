@@ -1,0 +1,253 @@
+{
+  "check_catalog": {
+    "families": 237,
+    "goals": 154,
+    "issued": [
+      {
+        "number": 9,
+        "title": "Нулевое произведение и общий множитель"
+      },
+      {
+        "number": 17,
+        "title": "Углы параллелограмма"
+      },
+      {
+        "number": 17,
+        "title": "Углы ромба и их биссектрисы"
+      },
+      {
+        "number": 17,
+        "title": "Углы ромба и их биссектрисы"
+      },
+      {
+        "number": 17,
+        "title": "Основания и высота при угле 45°"
+      },
+      {
+        "number": 17,
+        "title": "Угол трапеции по диагонали"
+      },
+      {
+        "number": 17,
+        "title": "Угол трапеции по диагонали"
+      },
+      {
+        "number": 1,
+        "title": "Месяцы по расходу минут или интернета"
+      }
+    ],
+    "closed": 3
+  },
+  "newcomer": {
+    "result": {
+      "total": 5,
+      "correct": 3,
+      "independent": 1,
+      "xp": 20
+    },
+    "outcomes": [
+      "correct",
+      "corrected",
+      "helped",
+      "solution",
+      "skipped"
+    ],
+    "journal_attempts": 2,
+    "replay_xp": 0,
+    "abandoned_issued": 2,
+    "resume": true,
+    "idempotency": true
+  },
+  "addressed_practice": {
+    "type": "Произведение и частное дробей",
+    "before": 4,
+    "missing": "Деление",
+    "personal_reason": "Осталось проверить · Деление",
+    "after": "confirmed",
+    "next": "Попробуй новую задачу самостоятельно",
+    "weak_plan": "Разберём повторяющиеся ошибки",
+    "weak_after": 2,
+    "archived": true
+  },
+  "new_action_in_number_nine": {
+    "before": 3,
+    "missing": "Вынести x за скобки",
+    "after": 4,
+    "archived": true
+  },
+  "finite_geometry": {
+    "type": "Углы параллелограмма",
+    "distinct_issued_then_skipped": 26,
+    "immediate_label": "Знакомая задача · без зачёта и XP",
+    "immediate": {
+      "total": 1,
+      "correct": 1,
+      "independent": 0,
+      "xp": 0
+    },
+    "before": 2,
+    "missing": [
+      "Биссектриса и параллельные стороны"
+    ],
+    "wait": "Все варианты знакомы. Вернись к проверке через сутки",
+    "elapsed_hours": 25,
+    "delayed_label": "Повторная проверка · знакомая задача, без XP",
+    "rechecks": [
+      {
+        "total": 1,
+        "correct": 1,
+        "independent": 1,
+        "xp": 0
+      },
+      {
+        "total": 1,
+        "correct": 1,
+        "independent": 1,
+        "xp": 0
+      },
+      {
+        "total": 1,
+        "correct": 1,
+        "independent": 1,
+        "xp": 0
+      }
+    ],
+    "after": 5,
+    "stage": "confirmed",
+    "xp_unchanged": true
+  },
+  "mixed_and_categories": {
+    "category": "Ромбы",
+    "category_types": 2,
+    "category_result": {
+      "total": 5,
+      "correct": 5,
+      "independent": 5,
+      "xp": 50
+    },
+    "mixed_batches": [
+      [
+        10,
+        1,
+        12,
+        13,
+        3
+      ],
+      [
+        6,
+        7,
+        18,
+        15,
+        11
+      ],
+      [
+        19,
+        2,
+        17,
+        14,
+        9
+      ]
+    ]
+  },
+  "returning_learner": {
+    "route": {
+      "confirmed": 1,
+      "total": 21,
+      "stage": "practice"
+    },
+    "resumed": true,
+    "break_days": 15,
+    "reminder": "Повтори после перерыва",
+    "review_was_fresh": true,
+    "old_result": {
+      "total": 3,
+      "correct": 3,
+      "independent": 3,
+      "xp": 30
+    }
+  },
+  "story_written_and_exam": {
+    "scenario": {
+      "total": 5,
+      "correct": 5,
+      "independent": 5,
+      "xp": 50
+    },
+    "common_setting": true,
+    "follow_number": 1,
+    "written_max": 2,
+    "written_photo_disabled": true,
+    "written_draft_resumed": true,
+    "written_has_score": false,
+    "exam_score": 7,
+    "exam_max": 19,
+    "exam_lock_and_archive": true
+  },
+  "long_history": {
+    "tasks": 150,
+    "page_sizes": [
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6
+    ],
+    "xp": 100,
+    "bootstrap_ms": 305,
+    "oldest_result": {
+      "total": 15,
+      "correct": 15,
+      "independent": 15,
+      "xp": 100
+    },
+    "owner_isolation": true
+  },
+  "flag_roundtrip": {
+    "unchanged_records": [
+      {
+        "mini_app_xp": 6,
+        "mini_app_awards": 8,
+        "attempts": 14,
+        "sessions": 4,
+        "issued_problems": 25
+      },
+      {
+        "mini_app_xp": 150,
+        "mini_app_awards": 14,
+        "attempts": 150,
+        "sessions": 10,
+        "issued_problems": 150
+      },
+      {
+        "mini_app_xp": 3,
+        "mini_app_awards": 4,
+        "attempts": 3,
+        "sessions": 2,
+        "issued_problems": 4
+      }
+    ],
+    "legacy_result_retained": true,
+    "draft_retained": true
+  },
+  "failed": []
+}

@@ -82,6 +82,7 @@ test.describe("Решатель next.html", () => {
     await field.click();
     const keypad = page.getByRole("group", { name: "Клавиатура" });
     await expect(keypad.locator(".hg-row")).toHaveCount(3);
+    await capture(page, "geometry-dark-360-keypad");
     const digits = keypad.getByRole("button", { name: /^[0-9]$/ });
     await expect(digits).toHaveCount(10);
     for (const digit of await digits.all()) {
@@ -272,6 +273,25 @@ const navigationItem: NonNullable<ServerSolveSession["item"]> = {
   draft: "",
 };
 
+test("оси трёх графиков №11 можно читать в превью на телефоне", async ({ page }) => {
+  const url = "/api/mini-app/v1/sessions/fixture-session/items/fixture-item/materials/0";
+  await page.route("**" + url, (route) => route.fulfill({
+    path: join(process.cwd(), "../artifacts/oge11_release_examples/OGE11-F06.png"),
+    contentType: "image/png",
+  }));
+  await openLive(page, liveBootstrap({
+    id: "fixture-session", mode: "number", status: "active", position: 1, count: 1,
+    item: { ...navigationItem, number: 11, family_id: "OGE11-F06", title: "Графики функций",
+      materials: [{ kind: "image", id: "0", title: "Графики функций", url }] },
+  }));
+  const preview = page.locator(".ln-material-preview > img");
+  await expect(preview).toBeVisible();
+  for (const height of [844, 600]) {
+    await page.setViewportSize({ width: 390, height });
+    await expect.poll(() => preview.evaluate((image) => image.clientWidth)).toBeGreaterThan(300);
+  }
+});
+
 test("проверка ждёт числовой ответ и отправляет ноль один раз", async ({ page }) => {
   const item = navigationItem;
   const session: ServerSolveSession = {
@@ -434,6 +454,23 @@ for (const { origin, mode, start, label } of launchOrigins) {
     await page.getByRole("button", { name: exam ? "К пробникам" : "К практике" }).click();
     await expect(page).toHaveURL(exam ? /#exam$/ : /#practice$/);
     await expect(page.getByRole("heading", { name: exam ? "Пробники" : "Практика", exact: true })).toBeVisible();
+  });
+}
+
+for (const allowPhoto of [false, true]) {
+  test(`письменный черновик предлагает фото только при доступной загрузке: ${allowPhoto}`, async ({ page }) => {
+    const session: ServerSolveSession = {
+      id: "fixture-draft", mode: "written", status: "active", position: 1, count: 1,
+      item: {
+        ...navigationItem, number: 23, input: "written",
+        written: { allow_text: false, allow_photo: allowPhoto, score: null, max_score: 2, status: null, revision: 1 },
+      },
+    };
+    await openLive(page, liveBootstrap(session));
+    await expect(page.getByRole("textbox", { name: "Твои записи" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Текст остаётся в черновике.", { exact: !allowPhoto })).toBeVisible();
+    await expect(page.getByText("Для оценки приложи фотографию.", { exact: false })).toHaveCount(allowPhoto ? 1 : 0);
+    await expect(page.getByLabel("Выбрать фотографию", { exact: true })).toHaveCount(allowPhoto ? 1 : 0);
   });
 }
 

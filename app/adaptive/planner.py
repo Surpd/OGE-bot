@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from hashlib import sha256
 from random import Random
@@ -10,6 +10,7 @@ from uuid import UUID
 
 import asyncpg
 
+from app.adaptive.content_types import TYPES_BY_FAMILY
 from app.adaptive.engine import CURRENT, Stage, State
 from app.adaptive.skills import adaptive_skill_id
 from app.math.first_rotation import construction
@@ -226,12 +227,12 @@ def plan(
 
 
 async def recent_families(
-    conn: asyncpg.Connection, owner: UUID, *, limit: int = 20,
+    conn: asyncpg.Connection, owner: UUID, available: Mapping[str, int], *, limit: int = 100,
 ) -> tuple[str, ...]:
     rows = await conn.fetch(
-        """SELECT family_id FROM issued_problems WHERE user_id=$1
-           ORDER BY issued_at DESC,id DESC LIMIT $2""",
-        owner, limit,
+        """SELECT family_id FROM issued_problems WHERE user_id=$1 AND family_id=ANY($2::text[])
+           ORDER BY issued_at DESC,id DESC LIMIT $3""",
+        owner, list(available), limit,
     )
     return tuple(row["family_id"] for row in rows)
 
@@ -244,6 +245,46 @@ def plan_scoped(
     seed: int | str = 0,
     as_of: datetime | None = None,
     recent_families: Sequence[str] = (),
+    balance_types: bool = False,
+) -> PlanResult:
+    """Cover the mathematical types in a chosen category or custom selection."""
+    if balance_types and size > 0:
+        groups: dict[str, dict[str, int]] = {}
+        for family, number in available.items():
+            entry = TYPES_BY_FAMILY.get(family)
+            key = entry.id if entry else adaptive_skill_id(family)
+            groups.setdefault(key, {})[family] = number
+        if len(groups) > 1:
+            rng = Random(seed)
+            order: list[str] = []
+            while len(order) < size:
+                round_types = sorted(groups)
+                rng.shuffle(round_types)
+                order.extend(round_types[:size - len(order)])
+            choices = {
+                key: iter(_plan_by_skill(
+                    history, groups[key], size=count, seed=rng.getrandbits(63),
+                    as_of=as_of, recent_families=recent_families, explicit_type=True,
+                ).reasons)
+                for key, count in Counter(order).items()
+            }
+            reasons = tuple(replace(next(choices[key]), position=i) for i, key in enumerate(order))
+            return PlanResult(tuple(reason.family for reason in reasons), reasons)
+    return _plan_by_skill(
+        history, available, size=size, seed=seed, as_of=as_of, recent_families=recent_families,
+        explicit_type=balance_types,
+    )
+
+
+def _plan_by_skill(
+    history: History,
+    available: Mapping[str, int],
+    *,
+    size: int,
+    seed: int | str,
+    as_of: datetime | None,
+    recent_families: Sequence[str],
+    explicit_type: bool,
 ) -> PlanResult:
     """Choose content by learning skill, then order it using family diversity."""
     rng = Random(seed)
@@ -303,6 +344,14 @@ def plan_scoped(
             forced[single_operation[selected]] += 1
 
     recent = list(recent_families[:5])
+    # Once the learning skill and the construction quota are fixed, give
+    # another mathematical action in that skill a turn across short sessions.
+    types = {f: entry.id for f in available if (entry := TYPES_BY_FAMILY.get(f))}
+    recency: dict[str, int] = {}
+    for position, family in enumerate(recent_families):
+        if family in types:
+            recency.setdefault(types[family], position)
+    type_counts: Counter[str] = Counter()
     family_counts: Counter[str] = Counter()
     operation_counts: Counter[str] = Counter()
     queue: list[str] = []
@@ -315,9 +364,16 @@ def plan_scoped(
                     if operation_counts[operations[family]] == fewest]
         used = min(family_counts[family] for family in eligible)
         eligible = [family for family in eligible if family_counts[family] == used]
+        if not explicit_type and recency and all(f in types for f in eligible):
+            priority = {f: (type_counts[types[f]], -recency.get(types[f], len(recent_families)))
+                        for f in eligible}
+            best_priority = min(priority.values())
+            eligible = [f for f in eligible if priority[f] == best_priority]
         weights = [1 + (recent.index(family) if family in recent else 5) for family in eligible]
         family = rng.choices(eligible, weights=weights)[0]
         queue.append(family)
+        if family in types:
+            type_counts[types[family]] += 1
         family_counts[family] += 1
         operation_counts[operations[family]] += 1
 
@@ -330,15 +386,26 @@ def plan_scoped(
     previous = None
     slots: list[str] = []
     reasons: list[SelectionReason] = []
+    # With two equally represented constructions, forbidding every adjacent
+    # repeat reveals the rest of the exercise after the first question.
+    balanced_pair = (
+        explicit_type and len(operation_counts) == 2
+        and max(operation_counts.values()) - min(operation_counts.values()) <= 1
+    )
     while queue:
-        best = minimum_repeats(len(queue), previous)
         eligible_positions = []
-        for position, family in enumerate(queue):
-            operation = operations[family]
-            operation_counts[operation] -= 1
-            if int(operation == previous) + minimum_repeats(len(queue) - 1, operation) == best:
-                eligible_positions.append(position)
-            operation_counts[operation] += 1
+        if balanced_pair:
+            most = max(operation_counts.values())
+            eligible_positions = [i for i, family in enumerate(queue)
+                                  if operation_counts[operations[family]] == most]
+        else:
+            best = minimum_repeats(len(queue), previous)
+            for position, family in enumerate(queue):
+                operation = operations[family]
+                operation_counts[operation] -= 1
+                if int(operation == previous) + minimum_repeats(len(queue) - 1, operation) == best:
+                    eligible_positions.append(position)
+                operation_counts[operation] += 1
         if not slots and recent_operation:
             preferred = [
                 position for position in eligible_positions

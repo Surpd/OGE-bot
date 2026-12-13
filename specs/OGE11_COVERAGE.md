@@ -15,7 +15,7 @@ See `specs/OGE11_RELEASE_AUDIT.md` for source-by-source findings.
 | F07 | enabled | on | 340835 | graph letters А/Б/В → formula numbers 1/2/3; code 132 |
 | F08 | enabled | on | 341668 | formula letters А/Б/В → graph numbers 1/2/3; includes `1/(2x)`; code 132 |
 | F09 | research_only | off | subtype of F01/F02 | not a distinct generator |
-| F10 | research_only | off | 369530 | condition/solution conflict |
+| F10 | research-only historical source 369530; constrained extension 0.5.0 enabled | on for the audited extension | 369732, 369800 | SVGs independently checked; exact matching codes 132 and 321; 369530 remains excluded |
 | F11 | blocked | off | no confirmed example | shifted root/hyperbola forms unsupported |
 
 The listed catalog images were loaded from their original `get_file` resources
@@ -49,8 +49,12 @@ carry source-level records and implementation-family decisions.
 
 Quality numbers are in `reports/oge11-quality.json`. They cover generated
 mathematical analogues, independent mathematical and pixel oracles, and the
-renderer. They do not establish full exam-bank coverage. F09/F10 remain
-research-only and F11 remains blocked.
+renderer. They do not establish full exam-bank coverage. F09 remains
+research-only and F11 remains blocked. F10 practice version 0.5.0 is a narrow,
+source-backed extension: original SVGs for 369732 and 369800 were inspected,
+their formula-to-graph codes were independently solved, and the fixed
+`sqrt(x)` construction is bounded by the audit. The conflicting source 369530
+remains excluded. See [`atlas/oge11_release_audit.json`](../atlas/oge11_release_audit.json).
 
 
 ## Ordinary practice · linear graphs

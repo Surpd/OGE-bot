@@ -789,14 +789,14 @@
       "story": "TARIFF",
       "family_id": "TARIFF-F02-MONTHS-GB",
       "original_status": "enabled_candidate",
-      "implementation_status": "not_implemented",
-      "implemented_in_code": false,
-      "available_to_students": false,
-      "reason": "Кандидат не вошёл в ограниченный набор реализованных конструкций.",
+      "implementation_status": "enabled_single",
+      "implemented_in_code": true,
+      "available_to_students": true,
+      "reason": "Реализован только для явно выбранного одиночного вопроса tariff-single-v1. В общую пятёрку не входит.",
       "source_ids": [
         "406563"
       ],
-      "next_action": "Проверить источник 406563 и совместимость, затем добавить генератор, oracle и render проверки."
+      "next_action": "Чередовать с F01 в практике. Состав общей пятёрки сохранён."
     },
     {
       "story": "TARIFF",
@@ -843,14 +843,14 @@
       "story": "TARIFF",
       "family_id": "TARIFF-F06-COUNT-ONE-LIMIT",
       "original_status": "enabled_candidate",
-      "implementation_status": "not_implemented",
-      "implemented_in_code": false,
+      "implementation_status": "implemented_but_disabled",
+      "implemented_in_code": true,
       "available_to_students": false,
-      "reason": "Кандидат не вошёл в ограниченный набор реализованных конструкций.",
+      "reason": "Реализован только для явно выбранного одиночного вопроса tariff-single-v1. В общую пятёрку не входит.",
       "source_ids": [
         "408888"
       ],
-      "next_action": "Проверить источник 408888 и совместимость, затем добавить генератор, oracle и render проверки."
+      "next_action": "Проверить отдельную выдачу в клиентах перед решением о публикации."
     },
     {
       "story": "TARIFF",

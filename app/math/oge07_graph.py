@@ -30,6 +30,8 @@ FONT_DECIMAL_SPEC = "oge07-line-tenths-v2"
 LEGACY_VERSION = "1.1.0"
 GENERATOR_VERSION = "1.2.0"
 FONT_GENERATOR_VERSION = "1.6.0"
+N01_PRACTICE_VERSION = "1.7.0"
+N01_FAMILY = "OGE07-N01"
 N02_EXAM_VERSION = "1.3.0"
 N02_FAMILY = "OGE07-N02"
 _N02_REFERENCES = ("474133",)
@@ -42,6 +44,7 @@ _N05_REFERENCES = ("480152",)
 _N05_MIDPOINT_REFERENCES = ("317074",)
 
 EXAM_GRAPH_VERSIONS = {
+    N01_FAMILY: N01_PRACTICE_VERSION,
     N02_FAMILY: N02_EXAM_VERSION,
     N03_FAMILY: N03_EXAM_VERSION,
     N05_FAMILY: N05_EXAM_VERSION,
@@ -754,7 +757,8 @@ def generate_graph_problem(
 def _build_graph_problem(
     family_id: str, seed: int, png: bytes | None = None, version: str = GENERATOR_VERSION,
 ) -> GraphProblem:
-    use_font = version == FONT_GENERATOR_VERSION
+    use_font = version in (FONT_GENERATOR_VERSION, N01_PRACTICE_VERSION)
+    varied_n01 = family_id == N01_FAMILY and version == N01_PRACTICE_VERSION
     varied_n02 = _is_exam_generation(family_id, version, N02_FAMILY)
     varied_n03 = _is_exam_generation(family_id, version, N03_FAMILY)
     varied_n05 = _is_exam_generation(family_id, version, N05_FAMILY)
@@ -762,7 +766,11 @@ def _build_graph_problem(
         raise ValueError("Unknown graph generator version")
     if family_id not in GRAPH_SOURCES:
         raise ValueError("Unsupported OGE07 graph family")
-    version_key = EXAM_GRAPH_VERSIONS[family_id] if varied_n02 or varied_n03 or varied_n05 else "1"
+    version_key = (
+        EXAM_GRAPH_VERSIONS[family_id]
+        if varied_n01 or varied_n02 or varied_n03 or varied_n05
+        else "1"
+    )
     rng = random.Random(f"oge07-graph:{family_id}:{seed}:{version_key}")
     references = GRAPH_SOURCES[family_id]
     points: list[dict[str, object]]
@@ -897,18 +905,35 @@ def _build_graph_problem(
         radicand = rng.choice([v for v in range(12, 181) if math.isqrt(v) ** 2 != v])
         target = {"sqrt": radicand}
         base = math.isqrt(radicand)
-        coords = [
-            Fraction(base) - Fraction(3, 2),
-            Fraction(base) - Fraction(3, 4),
-            target,
-            Fraction(base) + Fraction(5, 4),
-        ]
+        if varied_n01:
+            distractor_cells = rng.sample((-3, -2, -1, 1, 2, 3, 4), 3)
+            distractors = [
+                Fraction(base + cell) + rng.choice((Fraction(1, 4), Fraction(1, 2), Fraction(3, 4)))
+                for cell in distractor_cells
+            ]
+            coords = [*distractors, target]
+        else:
+            # Preserve the exact 1.6.0 construction for saved snapshots and replays.
+            coords = [
+                Fraction(base) - Fraction(3, 2),
+                Fraction(base) - Fraction(3, 4),
+                target,
+                Fraction(base) + Fraction(5, 4),
+            ]
         condition = f"Какой точке на координатной прямой соответствует число √{radicand}?"
         hints = (
             "Сравните подкоренное число с квадратами соседних целых.",
             f"{base}² < {radicand} < {(base + 1) ** 2}.",
         )
         solution = (f"{base} < √{radicand} < {base + 1}; найдите точку в этом промежутке.",)
+        if varied_n01:
+            coords.sort(
+                key=lambda value: (
+                    math.sqrt(int(value["sqrt"]))
+                    if isinstance(value, dict)
+                    else float(value)
+                )
+            )
     elif family_id in {"OGE07-N02", "OGE07-N03"}:
         if family_id == "OGE07-N02":
             den = rng.choice((3, 4, 5, 8, 10, 12))
@@ -984,8 +1009,9 @@ def _build_graph_problem(
     elif varied_n05:
         axis_min, axis_max = tenths_low - Fraction(1, 5), tenths_high + Fraction(1, 5)
     else:
-        axis_min = Fraction(math.floor(float(min(numeric_values))) - 2)
-        axis_max = Fraction(math.ceil(float(max(numeric_values))) + 2)
+        padding = 1 if varied_n01 else 2
+        axis_min = Fraction(math.floor(float(min(numeric_values))) - padding)
+        axis_max = Fraction(math.ceil(float(max(numeric_values))) + padding)
     model = graph_model(
         family_id,
         axis_min,

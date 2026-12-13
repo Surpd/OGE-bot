@@ -372,7 +372,12 @@ async def test_delayed_game_projection_reconciles_result_and_award_origin(api, m
     assert reloaded.status_code == 200, reloaded.text
     result = reloaded.json()["result"]
     assert result["xp"] == 10 and result["xp_pending"] is False
-    assert set(result["award_ids"]) == {"runs-1", "independent-1"}
+    expected = {"runs-1", "independent-1"}
+    # A learner who joins on Sunday can complete the one-day weekly goal immediately.
+    weekly = boot.json()["arena"]["weekly_challenges"]
+    if any(goal["id"] == "active_one" for goal in weekly):
+        expected.add(f"weekly:{ends_on}:active_one")
+    assert set(result["award_ids"]) == expected
     assert await pool.fetchval("SELECT count(*) FROM mini_app_xp WHERE owner=$1", owner) == 1
     profile = (await client.get("bootstrap", headers=headers)).json()
     assert profile["arena"]["xp"] == profile["arena"]["league"]["xp"] == 10
@@ -385,7 +390,7 @@ async def test_delayed_game_projection_reconciles_result_and_award_origin(api, m
     seen = await client.post("awards/seen", headers=headers, json={"ids": ["runs-1"]})
     assert seen.status_code == 200, seen.text
     reviewed = (await client.get(path, headers=headers)).json()["result"]
-    assert reviewed["award_ids"] == ["independent-1"]
+    assert set(reviewed["award_ids"]) == expected - {"runs-1"}
 
 
 @pytest.mark.asyncio
@@ -1051,6 +1056,41 @@ async def test_verified_rational_graph_persists_in_number_practice(api):
 
 
 @pytest.mark.asyncio
+async def test_mixed_cycle_counts_only_delivered_questions_across_sessions(api):
+    client, _, _ = api
+    headers = auth(learner())
+    families = ["OGE06-F001-ADD", "OGE06-F001-SUB", "OGE09-L1", "OGE09-L2",
+                "OGE12-R001", "OGE12-R002"]
+    deliveries = []
+    for batch, count in enumerate([3, 2, 3]):
+        response = await client.post("sessions", headers=headers, json={
+            "request_id": str(uuid4()), "mode": "mixed", "count": count, "family_ids": families,
+        })
+        assert response.is_success, response.text
+        session = response.json()
+        path = f"sessions/{session['id']}"
+        for _ in range(count):
+            item = session["item"]
+            deliveries.append((item["number"], item["family_id"]))
+            resumed = await client.get(path, headers=headers)
+            assert resumed.json()["item"]["id"] == item["id"]
+            if batch == 0:
+                finished = await client.post(
+                    path + "/abandon", headers=headers, json=action(item["id"]),
+                )
+                assert finished.is_success
+                break
+            skipped = await client.post(path + "/skip", headers=headers, json=action(item["id"]))
+            assert skipped.is_success
+            response = await client.post(path + "/next", headers=headers, json=action(item["id"]))
+            assert response.is_success, response.text
+            session = response.json()
+    assert {number for number, _ in deliveries[:3]} == {6, 9, 12}
+    assert {number for number, _ in deliveries[3:]} == {6, 9, 12}
+    assert {family for _, family in deliveries} == set(families)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("number", "type_id", "skill_id"), [
     (7, "oge07_type_point_value", "oge07_compare_rational_numbers"),
     (9, "oge09_type_linear", "oge09_linear_equations"),
@@ -1087,12 +1127,12 @@ async def test_task_type_statistics_and_skill_streak_are_distinct(
 @pytest.mark.parametrize("position", [9, 18])
 async def test_confirmed_bank_version_is_issued_and_resumed(api, monkeypatch, mode, position):
     from app import mini_app_sessions
-    from app.math.equations import EQUATION_VARIATION_VERSION
+    from app.math.equations import EQUATION_CANDIDATE_VERSION, EQUATION_VARIATION_VERSION
     from app.math.oge18 import GRID_EXAM_VERSION, GRID_REVIEW_VERSION
 
     stock = {9: {"OGE09-L1": 9}, 18: {"OGE18-D06": 18}}[position]
     versions = (
-        {"OGE09-L1": EQUATION_VARIATION_VERSION}
+        {"OGE09-L1": EQUATION_VARIATION_VERSION, "OGE09-K1": EQUATION_CANDIDATE_VERSION}
         if position == 9 else {"OGE18-D06": GRID_REVIEW_VERSION, "OGE18-H02": GRID_EXAM_VERSION}
     )
     monkeypatch.setattr(mini_app_sessions, "catalog", lambda: stock)

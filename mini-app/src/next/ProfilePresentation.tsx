@@ -41,16 +41,17 @@ export function FavoriteRack({ children, count, onOpen }: {children?: ReactNode;
   </section>;
 }
 
-export function ProfileShortcut({ icon, label, href }: { icon: ProductIconName; label: string; href: string }) {
+export function ProfileShortcut({ icon, label, href, note }: { icon: ProductIconName; label: string; href: string; note?: string }) {
   return <a className="sport-profile-link sport-shortcut" href={href}>
-    <ProductIcon name={icon} size={36} /><strong>{label}</strong><ChevronRight size={17} />
+    <ProductIcon name={icon} size={36} /><strong>{label}{note && <small className="sport-shortcut-note">{note}</small>}</strong><ChevronRight size={17} />
   </a>;
 }
 
-export function StudyShortcuts() {
+export function StudyShortcuts({ exam }: { exam?: { confirmed: number; total: number } }) {
   return <div className="sport-shortcuts">
-    <ProfileShortcut icon="progress" label="Учебный прогресс" href="#progress" />
-    <ProfileShortcut icon="practice" label="История тренировок" href="#progress?view=journal" />
+    <ProfileShortcut icon="progress" label="Учебный прогресс" href="#progress"
+      note={exam ? `Закреплено ${exam.confirmed} из ${exam.total} номеров ОГЭ` : undefined} />
+    <ProfileShortcut icon="practice" label={exam ? "История заданий" : "История тренировок"} href="#progress?view=journal" />
     <ProfileShortcut icon="exam" label="Пробники" href="#exam" />
   </div>;
 }

@@ -70,17 +70,27 @@ PRACTICE_TYPES = (
         "Дроби в разных формах записи",
         "F006-MIXED-MINUS-DECIMAL F010-MIXED-NOTATION",
     ),
-    _type("oge07_topic_rationals", "interval", "Дробь, принадлежащая промежутку", "C04"),
+    _type(
+        "oge07_topic_rationals",
+        "interval",
+        "Рациональное число и числовой промежуток",
+        "C01 C04",
+    ),
     _type(
         "oge07_topic_rationals",
         "point_value",
         "Число и точка на координатной прямой",
-        "C01 N02 N03 N05",
+        "N02 N03 N05",
     ),
-    _type("oge07_topic_rationals", "rational_order", "Сравнение рациональных чисел", "C06"),
-    _type("oge07_topic_roots", "root_bounds", "Границы для квадратного корня", "C02"),
+    _type("oge07_topic_rationals", "rational_order", "Между какими целыми лежит дробь", "C06"),
     _type(
-        "oge07_topic_roots", "root_point", "Корень и точка на координатной прямой", "C03 N01 N04"
+        "oge07_topic_roots",
+        "root_bounds",
+        "Квадратные корни в промежутках",
+        "C02 C03",
+    ),
+    _type(
+        "oge07_topic_roots", "root_point", "Корень и точка на координатной прямой", "N01 N04"
     ),
     _type("oge08_topic_powers", "same_base", "Произведение и частное степеней", "R01 R03"),
     _type("oge08_topic_powers", "power_of_power", "Степень степени", "R02"),
@@ -131,8 +141,8 @@ PRACTICE_TYPES = (
     _type(
         "oge09_topic_quadratic_equations",
         "quadratic_product",
-        "Уравнение в виде произведения",
-        "K5",
+        "Нулевое произведение и общий множитель",
+        "K5 K1",
     ),
     _type(
         "oge09_topic_quadratic_equations",
@@ -256,7 +266,7 @@ PRACTICE_TYPES = (
     _type(
         "oge14_topic_arithmetic_progression",
         "arith_term",
-        "Член арифметической прогрессии",
+        "Член арифметической прогрессии и постоянный прирост",
         "A01 A02 A05 A11",
     ),
     _type(
@@ -331,11 +341,11 @@ PRACTICE_TYPES = (
         "D05",
     ),
     _type("oge16_topic_circumcircle", "rectangle", "Прямоугольник и диаметр", "D06"),
-    _type("oge17_topic_parallelograms", "angles", "Углы параллелограмма", "P06 P02"),
+    _type("oge17_topic_parallelograms", "angles", "Углы параллелограмма", "P06 P02 P04"),
     _type("oge17_topic_parallelograms", "diagonals", "Пересечение диагоналей", "P07"),
     _type("oge17_topic_parallelograms", "base_height", "Основание, высота и площадь", "P01 P05"),
     _type("oge17_topic_parallelograms", "parts", "Площади частей параллелограмма", "P03"),
-    _type("oge17_topic_rhombi", "rhombus_angles", "Углы ромба и их биссектрисы", "R02 R03"),
+    _type("oge17_topic_rhombi", "rhombus_angles", "Углы ромба и их биссектрисы", "R02 R03 R05 R06"),
     _type("oge17_topic_rhombi", "rhombus_height", "Высота ромба", "R04"),
     _type("oge17_topic_rectangles", "angle_diagonals", "Углы между диагоналями и сторонами", "E01"),
     _type(
@@ -354,11 +364,17 @@ PRACTICE_TYPES = (
     _type(
         "oge17_topic_trapezoids",
         "trapezoid_diagonal",
-        "Диагональ равнобедренной трапеции",
-        "T01",
+        "Угол трапеции по диагонали",
+        "T01 T09 T10",
     ),
     _type("oge17_topic_trapezoids", "midline", "Средняя линия и основания", "T04 T05"),
     _type("oge17_topic_trapezoids", "area", "Площадь трапеции", "T06"),
+    _type(
+        "oge17_topic_trapezoids",
+        "trapezoid_45",
+        "Основания и высота при угле 45°",
+        "T03",
+    ),
     _type("oge18_topic_distances", "distance", "Расстояние между точками", "D05"),
     _type("oge18_topic_distances", "point_line", "Расстояние от точки до прямой", "D06"),
     _type("oge18_topic_elements", "leg", "Катеты прямоугольного треугольника", "L02"),

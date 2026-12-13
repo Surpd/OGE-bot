@@ -13,6 +13,9 @@
   "families": {
     "OGE07-C01": {
       "enabled": true,
+      "generator_versions": [
+        "0.4.0"
+      ],
       "seeds_checked": 300,
       "unique_fingerprints": 282,
       "oracle_failures": [],
@@ -20,6 +23,9 @@
     },
     "OGE07-C02": {
       "enabled": true,
+      "generator_versions": [
+        "0.4.0"
+      ],
       "seeds_checked": 300,
       "unique_fingerprints": 297,
       "oracle_failures": [],
@@ -27,6 +33,9 @@
     },
     "OGE07-C03": {
       "enabled": true,
+      "generator_versions": [
+        "0.4.0"
+      ],
       "seeds_checked": 300,
       "unique_fingerprints": 273,
       "oracle_failures": [],
@@ -34,6 +43,9 @@
     },
     "OGE07-C04": {
       "enabled": true,
+      "generator_versions": [
+        "0.4.0"
+      ],
       "seeds_checked": 300,
       "unique_fingerprints": 216,
       "oracle_failures": [],
@@ -41,6 +53,9 @@
     },
     "OGE07-C05": {
       "enabled": false,
+      "generator_versions": [
+        "0.4.0"
+      ],
       "seeds_checked": 300,
       "unique_fingerprints": 297,
       "oracle_failures": [],
@@ -48,6 +63,9 @@
     },
     "OGE07-C06": {
       "enabled": true,
+      "generator_versions": [
+        "0.4.0"
+      ],
       "seeds_checked": 300,
       "unique_fingerprints": 264,
       "oracle_failures": [],
@@ -55,13 +73,19 @@
     },
     "OGE07-N01": {
       "enabled": true,
+      "generator_versions": [
+        "1.7.0"
+      ],
       "seeds_checked": 300,
-      "unique_fingerprints": 289,
+      "unique_fingerprints": 291,
       "oracle_failures": [],
       "passed": true
     },
     "OGE07-N02": {
       "enabled": false,
+      "generator_versions": [
+        "1.2.0"
+      ],
       "seeds_checked": 300,
       "unique_fingerprints": 277,
       "oracle_failures": [],
@@ -69,6 +93,9 @@
     },
     "OGE07-N03": {
       "enabled": false,
+      "generator_versions": [
+        "1.2.0"
+      ],
       "seeds_checked": 300,
       "unique_fingerprints": 296,
       "oracle_failures": [],
@@ -76,6 +103,9 @@
     },
     "OGE07-N04": {
       "enabled": true,
+      "generator_versions": [
+        "1.6.0"
+      ],
       "seeds_checked": 300,
       "unique_fingerprints": 288,
       "oracle_failures": [],
@@ -83,6 +113,9 @@
     },
     "OGE07-N05": {
       "enabled": false,
+      "generator_versions": [
+        "1.2.0"
+      ],
       "seeds_checked": 300,
       "unique_fingerprints": 283,
       "oracle_failures": [],

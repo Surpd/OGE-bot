@@ -9,16 +9,24 @@ from app.math.scenario_engine import (
     PracticeMode,
     PracticeRequest,
     ScenarioDraft,
+    ScenarioSnapshot,
+    ScenarioUnavailable,
     build_practice_plan,
     restore_asset_bytes,
 )
+from app.math.scenarios.mobile_photos import scenario_photos_for_question, tariff_chart
+from app.math.scenarios.recent_questions import fresh_family_plan, question_signature
 from app.math.scenarios.stories.TARIFF import (
     BILL_FAMILY,
+    COUNT_MINUTES_FAMILY,
+    GB_MONTHS_FAMILY,
+    GENERATOR_VERSION,
     IMPLEMENTED_FAMILIES,
     MINIMUM_FAMILY,
     MINUTES_FAMILY,
     PERCENT_FAMILY,
     SET_A,
+    SINGLE_GENERATOR_VERSION,
     TariffAnswerPolicy,
     _ceil_packages,
     _isp_costs_cents,
@@ -303,3 +311,139 @@ def test_oracle_rejects_changed_data_limit_when_bill_answer_is_unchanged(adapter
     question = adapter.question_builder.build_question(scenario, 2)
     with pytest.raises(ValueError, match="bill|answer|tariff"):
         adapter.independent_oracle.validate_question(mutated_scenario, question, rendered)
+
+
+@pytest.fixture
+def single_adapter():
+    return build_adapter(
+        enabled_families=frozenset((*IMPLEMENTED_FAMILIES, GB_MONTHS_FAMILY, COUNT_MINUTES_FAMILY))
+    )
+
+
+@pytest.mark.parametrize(("position", "family", "source_id"), (
+    (1, GB_MONTHS_FAMILY, "406563"),
+    (3, COUNT_MINUTES_FAMILY, "408888"),
+))
+def test_typed_single_uses_versioned_source_and_preserves_full_bundle(
+    adapter, single_adapter, position, family, source_id,
+) -> None:
+    request = PracticeRequest(PracticeMode.SINGLE, 42, "TARIFF", position, family)
+    with pytest.raises(ScenarioUnavailable, match="not enabled"):
+        build_practice_plan(request, _registry(adapter))
+    plan = build_practice_plan(request, _registry(single_adapter))
+    assert plan == build_practice_plan(request, _registry(single_adapter))
+    assert plan.selected_positions == (position,)
+    assert plan.snapshot.generator_version == SINGLE_GENERATOR_VERSION
+    assert "домашнего интернета" not in plan.snapshot.shared_context
+    assert plan.snapshot.provenance[-1].endswith(f"id={source_id}")
+    question = plan.snapshot.questions[position - 1]
+    assert question.family_id == family
+    assert question.math_model["source_ids"] == (source_id,)
+
+    restored = ScenarioSnapshot.from_snapshot(plan.snapshot.to_snapshot())
+    assert restored == plan.snapshot
+    assert scenario_photos_for_question(restored, position) == (tariff_chart(restored.context),)
+    signature = question_signature(restored, question)
+    fresh = fresh_family_plan(request, _registry(single_adapter), [signature]).snapshot
+    assert fresh.questions[position - 1].family_id == family
+    assert question_signature(fresh, fresh.questions[position - 1]) != signature
+    for asset in restored.assets:
+        assert restore_asset_bytes(single_adapter.renderer, restored, asset)
+    key = question.answer_policy_id, question.answer_policy_version
+    policy = single_adapter.answer_policies[key]
+    assert policy.accepts(f" {question.canonical_answer} ", question.canonical_answer)
+    assert not policy.accepts(f"{question.canonical_answer},0", question.canonical_answer)
+
+    full_request = PracticeRequest(PracticeMode.FULL, 42, "TARIFF")
+    baseline = build_practice_plan(full_request, _registry(adapter)).snapshot
+    assert baseline.generator_version == GENERATOR_VERSION
+    assert build_practice_plan(full_request, _registry(single_adapter)).snapshot == baseline
+    untyped = PracticeRequest(PracticeMode.SINGLE, 42, "TARIFF", position)
+    assert build_practice_plan(untyped, _registry(single_adapter)).snapshot == baseline
+
+
+def test_visible_gb_targets_order_and_unit_are_required(single_adapter) -> None:
+    scenario = single_adapter.generator.generate_scenario_for_family(56, 1, GB_MONTHS_FAMILY)
+    question = single_adapter.question_builder.build_question_for_family(
+        scenario, 1, GB_MONTHS_FAMILY,
+    )
+    rendered = single_adapter.renderer.render_scenario(scenario)
+    assert any("," in label for label in question.math_model["answer_grid"]["columns"])
+    with pytest.raises(ValueError, match="four input values in GB"):
+        single_adapter.independent_oracle.validate_question(
+            scenario, replace(question, condition=question.condition.replace("ГБ", "мин", 1)),
+            rendered,
+        )
+
+    model = question.math_model
+    grid = model["answer_grid"]
+    with pytest.raises(ValueError, match="answer table or model"):
+        single_adapter.independent_oracle.validate_question(
+            scenario,
+            replace(question, math_model={**model, "answer_grid": {
+                **grid, "columns": tuple(reversed(grid["columns"])),
+            }}),
+            rendered,
+        )
+
+    first, second, *_ = question.math_model["targets_gb_quarters"]
+    values = tuple(first if value == second else value for value in scenario.context["gb_quarters"])
+    ambiguous = replace(scenario, context={**scenario.context, "gb_quarters": values})
+    with pytest.raises(ValueError, match="exactly one month"):
+        single_adapter.independent_oracle.validate_question(
+            ambiguous, question, single_adapter.renderer.render_scenario(ambiguous),
+        )
+
+
+def test_tariff_limit_counts_equal_usage_and_uses_visible_limit(single_adapter) -> None:
+    scenario = single_adapter.generator.generate_scenario_for_family(96, 3, COUNT_MINUTES_FAMILY)
+    question = single_adapter.question_builder.build_question_for_family(
+        scenario, 3, COUNT_MINUTES_FAMILY,
+    )
+    rendered = single_adapter.renderer.render_scenario(scenario)
+    limit = scenario.context["tariff"]["included_minutes"]
+    minutes = scenario.context["minutes"]
+    assert sum(value == limit for value in minutes) == 1
+    assert int(question.canonical_answer) == sum(value < limit for value in minutes) + 1
+
+    with pytest.raises(ValueError, match="count differs"):
+        single_adapter.independent_oracle.validate_question(
+            scenario, replace(question, canonical_answer=str(int(question.canonical_answer) - 1)),
+            rendered,
+        )
+    with pytest.raises(ValueError, match="Visible minute limit differs"):
+        single_adapter.independent_oracle.validate_question(
+            scenario, question, replace(rendered, shared_context=rendered.shared_context.replace(
+                f"включено {limit} минут", f"включено {limit + 25} минут",
+            )),
+        )
+
+
+@pytest.mark.mass
+@pytest.mark.parametrize(("position", "family"), ((1, GB_MONTHS_FAMILY), (3, COUNT_MINUTES_FAMILY)))
+def test_tariff_single_candidate_acceptance(single_adapter, position, family) -> None:
+    registry = _registry(single_adapter)
+    fingerprints = set()
+    answers = set()
+    for seed in range(300):
+        snapshot = build_practice_plan(
+            PracticeRequest(PracticeMode.SINGLE, seed, "TARIFF", position, family), registry,
+        ).snapshot
+        question = snapshot.questions[position - 1]
+        answers.add(question.canonical_answer)
+        if family == GB_MONTHS_FAMILY:
+            gb = snapshot.context["gb_quarters"]
+            identity = tuple(
+                (target, gb.index(target))
+                for target in question.math_model["targets_gb_quarters"]
+            )
+        else:
+            limit = snapshot.context["tariff"]["included_minutes"]
+            # Keep only each month's relation to the limit. Graph detail and
+            # tariff prices cannot inflate diversity for this construction.
+            identity = tuple(
+                (value > limit) - (value < limit) for value in snapshot.context["minutes"]
+            )
+        fingerprints.add(identity)
+    assert len(fingerprints) >= 200
+    assert len(answers) >= (200 if family == GB_MONTHS_FAMILY else 5)

@@ -44,7 +44,14 @@ def story_samples():
             scene = build_practice_plan(
                 PracticeRequest(PracticeMode.FULL, seed, story), public_registry()
             ).snapshot
-            for question in scene.questions:
+            questions = [(scene, q) for q in scene.questions]
+            if story == "TARIFF":
+                single = build_practice_plan(
+                    PracticeRequest(PracticeMode.SINGLE, seed, story, 1, "TARIFF-F02-MONTHS-GB"),
+                    public_registry(),
+                ).snapshot
+                questions.append((single, single.questions[0]))
+            for scene, question in questions:
                 row = counts[question.family_id]
                 if row["variants"] < 32:
                     row["variants"] += 1

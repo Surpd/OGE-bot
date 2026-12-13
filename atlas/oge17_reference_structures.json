@@ -3,8 +3,9 @@
     "exam_number": 17,
     "candidate_families": 27,
     "catalog_prototypes": 45,
-    "implemented": 19,
-    "public_enabled": 19,
+    "implemented": 25,
+    "implemented_but_disabled": 0,
+    "public_enabled": 25,
     "source_originals_checked": 18,
     "research_ref": "origin/docs/geometry-15-19-codex-handoff",
     "base_main": "3ed8740",
@@ -1619,26 +1620,6 @@
       "reason": "Подтверждена постановка с двумя длинами; действующая политика №17 принимает одно число."
     },
     {
-      "family_id": "OGE17-R05",
-      "name": "Ромб: перпендикуляр из пересечения диагоналей",
-      "source_ids": [
-        "472355"
-      ],
-      "status": "research_only",
-      "gate": "HOLD",
-      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
-    },
-    {
-      "family_id": "OGE17-R06",
-      "name": "Ромб: угол высоты с большей диагональю",
-      "source_ids": [
-        "472365"
-      ],
-      "status": "research_only",
-      "gate": "HOLD",
-      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
-    },
-    {
       "family_id": "OGE17-R07",
       "name": "Ромб: сторона и меньшая диагональ",
       "source_ids": [
@@ -1647,47 +1628,6 @@
       "status": "covered_by_variant",
       "gate": "SCOPED",
       "reason": "Форма по меньшей диагонали входит в R03, версия oge17-quadrilaterals-3."
-    },
-    {
-      "family_id": "OGE17-P04",
-      "name": "Биссектриса и параллельные стороны",
-      "source_ids": [
-        "340156"
-      ],
-      "status": "research_only",
-      "gate": "HOLD",
-      "reason": "Outside this PR; original diagram, parameterization and oracle not individually accepted"
-    },
-    {
-      "family_id": "OGE17-T03",
-      "name": "Основания и высота через угол 45°",
-      "source_ids": [
-        "323796",
-        "463031"
-      ],
-      "status": "research_only",
-      "gate": "HOLD",
-      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
-    },
-    {
-      "family_id": "OGE17-T09",
-      "name": "Диагональ-биссектриса, углы",
-      "source_ids": [
-        "472260"
-      ],
-      "status": "research_only",
-      "gate": "HOLD",
-      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
-    },
-    {
-      "family_id": "OGE17-T10",
-      "name": "Угол диагонали с меньшим основанием",
-      "source_ids": [
-        "472266"
-      ],
-      "status": "research_only",
-      "gate": "HOLD",
-      "reason": "Актуальный тип №17 подтверждается, но ему нужен отдельный построитель и оракул. Из текущей выдачи исключён."
     }
   ],
   "scoped_families": [
@@ -1746,6 +1686,113 @@
       "model": "Сложить данные углы, используя параллельность оснований. При необходимости вычесть из 180°.",
       "oracle": "Оракул измеряет углы между рёбрами и диагональю и проверяет равнобедренность по боковым сторонам.",
       "answer_format": "Одно положительное число, не более одного знака после запятой."
+    },
+    {
+      "family_id": "OGE17-R05",
+      "name": "Ромб: перпендикуляр из пересечения диагоналей",
+      "source_ids": [
+        "472355"
+      ],
+      "status": "enabled_scoped",
+      "generator_version": "oge17-quadrilaterals-trial-1",
+      "gate": "practice",
+      "reason": "Проверены рисунки и обе формы выдачи. Для конечных серий действует повторная диагностика после полного круга.",
+      "sources": [
+        {
+          "task_id": "472355",
+          "url": "https://math-oge.sdamgia.ru/problem?id=472355"
+        }
+      ]
+    },
+    {
+      "family_id": "OGE17-R06",
+      "name": "Ромб: угол высоты с большей диагональю",
+      "source_ids": [
+        "472365"
+      ],
+      "status": "enabled_scoped",
+      "generator_version": "oge17-quadrilaterals-trial-1",
+      "gate": "practice",
+      "reason": "Проверены рисунки и обе формы выдачи. Для конечных серий действует повторная диагностика после полного круга.",
+      "sources": [
+        {
+          "task_id": "472365",
+          "url": "https://math-oge.sdamgia.ru/problem?id=472365"
+        }
+      ]
+    },
+    {
+      "family_id": "OGE17-P04",
+      "name": "Биссектриса и параллельные стороны",
+      "source_ids": [
+        "340156"
+      ],
+      "status": "enabled_scoped",
+      "generator_version": "oge17-quadrilaterals-trial-1",
+      "gate": "practice",
+      "reason": "Проверены рисунки и обе формы выдачи. Для конечных серий действует повторная диагностика после полного круга.",
+      "sources": [
+        {
+          "task_id": "340156",
+          "url": "https://math-oge.sdamgia.ru/problem?id=340156"
+        }
+      ]
+    },
+    {
+      "family_id": "OGE17-T03",
+      "name": "Основания и высота через угол 45°",
+      "source_ids": [
+        "323796",
+        "463031"
+      ],
+      "status": "enabled_scoped",
+      "generator_version": "oge17-quadrilaterals-trial-1",
+      "gate": "practice",
+      "reason": "Проверены рисунки и обе формы выдачи. Для конечных серий действует повторная диагностика после полного круга.",
+      "sources": [
+        {
+          "task_id": "323796",
+          "url": "https://math-oge.sdamgia.ru/problem?id=323796"
+        },
+        {
+          "task_id": "463031",
+          "url": "https://math-oge.sdamgia.ru/problem?id=463031"
+        }
+      ]
+    },
+    {
+      "family_id": "OGE17-T09",
+      "name": "Диагональ-биссектриса, углы",
+      "source_ids": [
+        "472260"
+      ],
+      "status": "enabled_scoped",
+      "generator_version": "oge17-quadrilaterals-trial-1",
+      "gate": "practice",
+      "reason": "Проверены рисунки и обе формы выдачи. Для конечных серий действует повторная диагностика после полного круга.",
+      "sources": [
+        {
+          "task_id": "472260",
+          "url": "https://math-oge.sdamgia.ru/problem?id=472260"
+        }
+      ]
+    },
+    {
+      "family_id": "OGE17-T10",
+      "name": "Угол диагонали с меньшим основанием",
+      "source_ids": [
+        "472266"
+      ],
+      "status": "enabled_scoped",
+      "generator_version": "oge17-quadrilaterals-trial-1",
+      "gate": "practice",
+      "reason": "Проверены рисунки и обе формы выдачи. Для конечных серий действует повторная диагностика после полного круга.",
+      "sources": [
+        {
+          "task_id": "472266",
+          "url": "https://math-oge.sdamgia.ru/problem?id=472266"
+        }
+      ]
     }
   ],
   "scoped_variants": {

@@ -20,6 +20,9 @@ def main() -> None:
     parser.add_argument("--database-url", default=os.environ.get("MINI_APP_REVIEW_DATABASE_URL"),
                         help="Disposable loopback PostgreSQL URL (or MINI_APP_REVIEW_DATABASE_URL)")
     parser.add_argument("--port", type=int, default=8019)
+    parser.add_argument(
+        "--exam-progress", action="store_true", help="Enable the exam-type progress pilot",
+    )
     parser.add_argument("--dist", type=Path, default=ROOT / "mini-app" / "dist")
     args = parser.parse_args()
     if not args.database_url:
@@ -40,6 +43,8 @@ def main() -> None:
         openai_api_key=None, oge_grading_enabled=False, oge_part2_enabled=True,
         mini_app_enabled=True, mini_app_local_token=SecretStr("oge-mini-local-qa"),
     )
+    if args.exam_progress:
+        settings.oge_exam_progress_enabled = True
     override = test_settings.set(settings)
     try:
         api = create_app()

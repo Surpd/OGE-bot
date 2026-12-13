@@ -17,7 +17,10 @@ from fastapi import HTTPException
 
 from app.adaptive.content_types import TYPES_BY_FAMILY
 from app.adaptive.engine import CURRENT
-from app.adaptive.mixed_rotation import preview_plan
+from app.adaptive.exam_progress import ExamProgress, load_progress, type_key, type_title
+from app.adaptive.finite_review import mark_review, review_label
+from app.adaptive.gap_practice import MONTHS
+from app.adaptive.mixed_rotation import order_mixed_families, preview_plan, reserve_number
 from app.adaptive.planner import PlanResult, plan_scoped, recent_families
 from app.adaptive.practice import (
     confirmed_versions,
@@ -153,6 +156,7 @@ async def read_item(conn: asyncpg.Connection, session: asyncpg.Record) -> asyncp
 
 async def present(
     conn: asyncpg.Connection, row: asyncpg.Record, *, prefix: str,
+    exam: ExamProgress | None = None,
 ) -> dict[str, Any]:
     state = json.loads(row["state"])
     status = state.get("status", "active")
@@ -163,6 +167,22 @@ async def present(
     else:
         ordinary = await read_item(conn, row)
         item = present_item(row, state, ordinary, prefix=prefix) if ordinary else None
+        if item and get_settings().oge_exam_progress_enabled and mode not in SCORED_MODES:
+            reasons = state.get("personal_reasons", [])
+            if state["position"] < len(reasons):
+                proposed = reasons[state["position"]]
+                if proposed["family"] == item["family_id"] and not item.get("exam_reason"):
+                    item["exam_reason"] = proposed["reason"]
+            if status == "active" and (item["attempts"] or item["outcome"] != "issued"):
+                if exam is None:
+                    owner = row["user_id"]
+                    await project(conn, owner)
+                    exam = await load_progress(
+                        conn, owner, practice_catalog(catalog()),
+                        await conn.fetchval("SELECT clock_timestamp()"),
+                    )
+                if details := exam.outcomes({str(item["id"])}):
+                    item["exam_outcome"] = details[0]
     result = state.get("result")
     if result is not None and mode != "written":
         result.update(await session_game(conn, row, mode))
@@ -198,7 +218,9 @@ async def session_game(
            SELECT CASE WHEN NOT $3 THEN ARRAY['mode'] ELSE array_remove(ARRAY[
                     CASE WHEN EXISTS(SELECT FROM credit WHERE credited_source=source
                            AND source_type='ordinary' AND points=0) THEN 'daily_limit' END,
-                    CASE WHEN EXISTS(SELECT FROM credit WHERE
+                    CASE WHEN EXISTS(SELECT FROM issued_problems p WHERE p.session_id=$2
+                           AND p.user_id=$1 AND p.snapshot ? '_finite_review')
+                           OR EXISTS(SELECT FROM credit WHERE
                            (source_type,credited_source)<>('ordinary',source))
                          THEN 'repeat' END,
                     CASE WHEN NOT EXISTS(SELECT FROM problems WHERE outcome='solved')
@@ -289,13 +311,18 @@ def present_item(
         "Введите ответ." if number not in {7, 11, 13, 19}
         else answer_instruction(number, snapshot)
     )
+    exam_mode = get_settings().oge_exam_progress_enabled
+    family = item["family_id"]
+    review = review_label(snapshot, exam_mode) if mode != "mistakes" else ""
     return {
-        "id": item_id, "number": number, "family_id": item["family_id"],
-        "title": title(adaptive_skill_id(item["family_id"])),
+        **({"exam_reason": review} if review else {}),
+        "id": item_id, "number": number, "family_id": family,
+        "title": type_title(family) if exam_mode else title(adaptive_skill_id(family)),
         "prompt": prompt_text(number, snapshot), **presentation,
         "context": state.get("context", ""), "materials": materials,
         "instruction": instruction, **input_spec(number, snapshot), "attempts": attempts,
-        "milestone": item["milestone"], "previous_independent": item["previous_independent"],
+        "milestone": None if exam_mode else item["milestone"],
+        "previous_independent": item["previous_independent"],
         "hints_used": hint_count, "has_hint": not scored and hint_count < len(hints),
         "hint": hint, "display_hint": math_text(hint, snapshot) if hint else None,
         "outcome": outcome, "draft": state.get("draft", ""),
@@ -312,6 +339,7 @@ async def build_plan(
     seed = secrets.randbits(63)
     count = data["count"] or 5
     scope: dict[str, Any] = {}
+    exam = None
     if mode == "challenge":
         now = await conn.fetchval("SELECT clock_timestamp()")
         day, *_ = periods(now)
@@ -374,7 +402,8 @@ async def build_plan(
         now = await conn.fetchval("SELECT clock_timestamp()")
         selection = plan_scoped(
             await history(conn, owner), eligible, size=count, seed=seed, as_of=now,
-            recent_families=await recent_families(conn, owner),
+            recent_families=await recent_families(conn, owner, eligible),
+            balance_types=bool(types or topics),
         )
         selected = list(selection.slots)
         scope["selection_reasons"] = [
@@ -386,19 +415,48 @@ async def build_plan(
         if versions := practice_versions(eligible):
             scope["practice_versions"] = versions
     elif mode == "mixed":
-        rotation = {"seed": str(seed)}
-        selected = preview_plan({f: available[f] for f in eligible}, rotation, count)
+        numbers = sorted(set(eligible.values()))
+        previous = await conn.fetchval(
+            """SELECT s.state->'mixed_rotation' FROM issued_problems p
+               JOIN sessions s ON s.id=p.session_id AND s.user_id=p.user_id
+               WHERE p.user_id=$1 AND s.mode='mini_app' AND s.state->>'mode'='mixed'
+                 AND s.state->'mixed_numbers'=$2::jsonb
+               ORDER BY p.issued_at DESC,p.id DESC LIMIT 1""", owner, json.dumps(numbers),
+        )
+        rotation = json.loads(previous) if previous else {"seed": str(seed)}
+        selected = preview_plan(eligible, rotation, count)
+        scope.update(mixed_rotation=rotation, mixed_batch=[], mixed_numbers=numbers)
     elif mode in {"number", "custom"} and requested:
+        # A single mathematical choice can contain both tariff scales. Rotate even for
+        # subsequent one-question sessions, without changing explicitly chosen families.
+        if set(MONTHS.family_ids) <= set(requested):
+            recent = await recent_families(
+                conn, owner, dict.fromkeys(MONTHS.family_ids, 1), limit=1,
+            )
+            if recent:
+                requested = list(requested)
+                first, second = sorted(requested.index(f) for f in MONTHS.family_ids)
+                if recent[0] == requested[first]:
+                    requested[first], requested[second] = requested[second], requested[first]
         selected = [requested[i % len(requested)] for i in range(count)]
     else:
         values = await history(conn, owner)
         excluded = list(set(available) - set(eligible))
         if mode == "personal":
             now = await conn.fetchval("SELECT clock_timestamp()")
-            selection = personal_plan(
-                learner, owner, values, insights, now, number=number, size=count,
-                excluded=excluded, available=eligible,
-            )
+            if get_settings().oge_exam_progress_enabled:
+                exam = await load_progress(conn, owner, available, now)
+                selection = exam.plan(eligible, count, f"{owner}:{periods(now)[0]}")
+                scope[VARIANT_ROTATION] = ROTATION_VERSION
+                scope["exam_plan"] = True
+                scope["personal_reasons"] = [
+                    {"family": part.family, "reason": part.reason} for part in selection.reasons
+                ]
+            else:
+                selection = personal_plan(
+                    learner, owner, values, insights, now, number=number, size=count,
+                    excluded=excluded, available=eligible,
+                )
         else:
             selection = _select(
                 mode, learner, values, insights, number=number, size=count, seed=str(seed),
@@ -412,9 +470,18 @@ async def build_plan(
     for family in selected:
         backups = [f for f in eligible if f != family and available[f] == available[family]]
         rng.shuffle(backups)
+        if scope.get("exam_plan"):
+            backups.sort(key=lambda f: type_key(f) != type_key(family))
         if scoped:
             backups = [f for f in backups if adaptive_skill_id(f) == adaptive_skill_id(family)]
-        plan.append([family] if requested and not scoped else [family, *backups])
+        exact = requested and not scoped and mode != "mixed"
+        plan.append([family] if exact else [family, *backups])
+    if ("OGE17-T03" in selected and mode != "mixed" and get_settings().oge_exam_progress_enabled):
+        if exam is None:
+            now = await conn.fetchval("SELECT clock_timestamp()")
+            exam = await load_progress(conn, owner, available, now)
+        if direction := exam.projection_source():
+            scope["projection_source"] = direction
     return plan, scope
 
 
@@ -514,11 +581,22 @@ async def issue(
 ) -> None:
     owner = session["user_id"]
     candidates = state["plan"][state["position"]]
+    next_rotation = None
+    if "mixed_rotation" in state:
+        mixed_number, next_rotation = reserve_number(
+            state["mixed_rotation"], set(state["mixed_numbers"]), state["mixed_batch"],
+        )
+        candidates = await order_mixed_families(
+            conn, owner, mixed_number, candidates,
+            f"{session['id']}:{state['position']}",
+        )
+    else:
+        candidates = candidates[:8]
     snapshot = None
     number = 0
     context = ""
     photos: tuple[bytes, ...] = ()
-    for family in candidates[:8]:
+    for family in candidates:
         try:
             if family == "challenge":
                 snapshot, photos = await daily_problem(
@@ -561,6 +639,11 @@ async def issue(
                 )
                 seen = [record["variant"] for record in recent]
                 kwargs = {"generator_version": version} if version else {}
+                if (family == "OGE17-T03" and state.get("projection_source")
+                        and (state["mode"] == "personal" or not any(
+                            slot[0] == family for slot in state["plan"][:state["position"]]
+                        ))):
+                    kwargs["projection_source"] = state["projection_source"]
                 if uses_variant_rotation(state, family):
                     variants = await recent_content(conn, owner, family)
                     snapshot = await asyncio.to_thread(
@@ -575,6 +658,8 @@ async def issue(
                         snapshot = await asyncio.to_thread(
                             ordinary_question, family, reuse, **kwargs,
                         )
+                        if snapshot:
+                            await mark_review(conn, owner, snapshot)
             if snapshot:
                 serialized = json.dumps(snapshot, ensure_ascii=False)
                 canonical = snapshot.get("correct_answer")
@@ -602,6 +687,9 @@ async def issue(
     )
     for key in ("draft", "draft_revision"):
         state.pop(key, None)
+    if next_rotation is not None:
+        state["mixed_rotation"] = next_rotation
+        state["mixed_batch"].append(number)
     state.update(
         number=number, material_count=len(photos), context=context,
         story=snapshot.get("story_code"),
@@ -657,7 +745,23 @@ async def finalize(
         row["id"],
     )
     state["result"] = dict(total)
-    state["result"]["learning_details"] = await session_learning(conn, row)
+    if get_settings().oge_exam_progress_enabled:
+        now = await conn.fetchval("SELECT clock_timestamp()")
+        exam = await load_progress(conn, owner, practice_catalog(catalog()), now)
+        tasks = await conn.fetch(
+            "SELECT id::text AS task FROM issued_problems WHERE user_id=$1 AND session_id=$2",
+            owner, row["id"],
+        )
+        task_ids = {item["task"] for item in tasks}
+        outcomes = exam.outcomes(task_ids, unfinished=state.get("unfinished_task"))
+        if any(o["reason"] == "recheck" for o in outcomes):
+            state["result"]["independent"] = sum(o["credited"] for o in outcomes)
+        state["result"].update(
+            exam_changes=exam.changes(task_ids), exam_outcomes=outcomes,
+            exam_next=exam.continuation(outcomes),
+        )
+    else:
+        state["result"]["learning_details"] = await session_learning(conn, row)
     state.pop("baseline", None)
     state["status"] = "abandoned" if abandoned else "completed"
     if state["mode"] == "exam" and not abandoned:
@@ -682,6 +786,8 @@ async def apply_action(
     )
     if action == "abandon":
         if active:
+            if mode not in SCORED_MODES and get_settings().oge_exam_progress_enabled:
+                state["unfinished_task"] = str(problem)
             await conn.execute("UPDATE issued_problems SET outcome='skipped' WHERE id=$1", problem)
         await finalize(conn, row, state, abandoned=True)
     elif action == "next":

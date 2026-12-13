@@ -1,0 +1,687 @@
+[
+  {
+    "name": "final-dispatch",
+    "title": "final-dispatch",
+    "path": "captures/final-dispatch.png",
+    "kind": "aiogram → editMessageMedia → локальный транспорт",
+    "method": "editMessageMedia",
+    "sha256": "79b11d148494e29dcc3cc8886ff624f4a4f2819f0f303682e298b4ab0753b40f",
+    "caption": "",
+    "keyboard": [
+      [
+        "Сумма и разность десятичных дробей"
+      ],
+      [
+        "По заданиям"
+      ],
+      [
+        "К тренировкам"
+      ],
+      [
+        "Мой прогресс",
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:g:6:0:-32:5:0"
+      ],
+      [
+        "train:r:bc5e9371996a4b32a4d9496fea940d59:0:5:0"
+      ],
+      [
+        "train:hub"
+      ],
+      [
+        "train:progress",
+        "nav:main"
+      ]
+    ]
+  },
+  {
+    "name": "checkpoint-dispatch",
+    "title": "checkpoint-dispatch",
+    "path": "captures/checkpoint-dispatch.png",
+    "kind": "aiogram → sendPhoto → локальный транспорт",
+    "method": "sendPhoto",
+    "sha256": "bfecc247ef2489b7aec62f45bf414e062146244e5c5fff87fad7ead132213606",
+    "caption": "Хочешь продолжить?",
+    "keyboard": [
+      [
+        "Ещё 5 заданий →",
+        "Завершить"
+      ],
+      [
+        "Сумма и разность десятичных дробей"
+      ],
+      [
+        "По заданиям",
+        "Мой прогресс"
+      ],
+      [
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "ad:continue:07cc5b0a-65c0-485e-8287-025bdf78810f",
+        "ad:finish:07cc5b0a-65c0-485e-8287-025bdf78810f"
+      ],
+      [
+        "train:g:6:0:-32:5:0"
+      ],
+      [
+        "train:r:bc5e9371996a4b32a4d9496fea940d59:0:5:0",
+        "train:progress"
+      ],
+      [
+        "ad:menu:07cc5b0a-65c0-485e-8287-025bdf78810f"
+      ]
+    ]
+  },
+  {
+    "name": "written-progress",
+    "title": "written-progress",
+    "path": "captures/written-progress.png",
+    "kind": "aiogram → sendPhoto → локальный транспорт",
+    "method": "sendPhoto",
+    "sha256": "c19a2574283128283135d6ef4dd6ee8e56e10678f354a4289ca6c2a3da978389",
+    "caption": "",
+    "keyboard": [
+      [
+        "История письменных работ"
+      ],
+      [
+        "Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:works:0"
+      ],
+      [
+        "progress:summary"
+      ]
+    ]
+  },
+  {
+    "name": "written-catalogue",
+    "title": "written-catalogue",
+    "path": "captures/written-catalogue.png",
+    "kind": "aiogram → sendPhoto → локальный транспорт",
+    "method": "sendPhoto",
+    "sha256": "601e604a620a17287575c96030aea016993ee42ae669e64cfcdffc69c9ca06ad",
+    "caption": "",
+    "keyboard": [
+      [
+        "Новая случайная"
+      ],
+      [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      [
+        "→"
+      ],
+      [
+        "Как отправить решение",
+        "К номерам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "p2:open:20"
+      ],
+      [
+        "p2:open:20:OGE20-system-substitution",
+        "p2:open:20:OGE20-rational-substitution",
+        "p2:open:20:OGE20-rational-clear",
+        "p2:open:20:OGE20-poly-substitution",
+        "p2:open:20:OGE20-system-elimination"
+      ],
+      [
+        "p2:menu:20:1"
+      ],
+      [
+        "p2:intro:20",
+        "nav:numbers"
+      ]
+    ]
+  },
+  {
+    "name": "history",
+    "title": "history",
+    "path": "captures/history.png",
+    "kind": "aiogram → sendPhoto → локальный транспорт",
+    "method": "sendPhoto",
+    "sha256": "533bb03bd7471272c8c65827e3f3ee24293e168bcfbaa7460975ed4c60e0f16e",
+    "caption": "",
+    "keyboard": [
+      [
+        "✓ Все задания",
+        "С ошибками"
+      ],
+      [
+        "Номер · Все номера"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:history:0",
+        "progress:errors:0"
+      ],
+      [
+        "progress:filter:h0"
+      ],
+      [
+        "progress:summary"
+      ]
+    ]
+  },
+  {
+    "name": "progress-overview-empty",
+    "title": "progress-overview-empty",
+    "path": "captures/progress-overview-empty.png",
+    "kind": "aiogram → editMessageMedia → локальный транспорт",
+    "method": "editMessageMedia",
+    "sha256": "d0ad7d8f3ee779e2b713a1f22bd8dbf8a40f84c1d29d1686c030efa05d8d3d61",
+    "caption": "",
+    "keyboard": [
+      [
+        "Подробнее по номерам"
+      ],
+      [
+        "История и ошибки"
+      ],
+      [
+        "Письменные работы"
+      ],
+      [
+        "Как работает закрепление"
+      ],
+      [
+        "Степени со значением переменной"
+      ],
+      [
+        "↩ В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "progress:details"
+      ],
+      [
+        "progress:history:0"
+      ],
+      [
+        "progress:works:0"
+      ],
+      [
+        "progress:exam-rule"
+      ],
+      [
+        "train:g:8:0:-4:5:0"
+      ],
+      [
+        "nav:main"
+      ]
+    ]
+  },
+  {
+    "name": "story-resume-choice",
+    "title": "story-resume-choice",
+    "path": "captures/story-resume-choice.png",
+    "kind": "aiogram → sendPhoto → локальный транспорт",
+    "method": "sendPhoto",
+    "sha256": "8996a436cbdd62858d61e36da578ca9f2f8746c7da8049786b44d792c120e263",
+    "caption": "",
+    "keyboard": [
+      [
+        "▶ Продолжить · пятёрку · №1"
+      ],
+      [
+        "🆕 Новая пятёрка"
+      ],
+      [
+        "↩ К сюжетам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "oge15:resume:7b3a19e8-4ba4-4a1f-a729-1b6d2a315ca0"
+      ],
+      [
+        "oge15:restart:7b3a19e8-4ba4-4a1f-a729-1b6d2a315ca0"
+      ],
+      [
+        "oge15:home"
+      ]
+    ]
+  },
+  {
+    "name": "story-linked",
+    "title": "story-linked",
+    "path": "captures/story-linked.png",
+    "kind": "aiogram → editMessageMedia → локальный транспорт",
+    "method": "editMessageMedia",
+    "sha256": "584ac75fa3483ad7fbff46e5e779b71f59b9620605a6582a962b836d9dc7294e",
+    "caption": "",
+    "keyboard": [
+      [
+        "Шины"
+      ],
+      [
+        "Бумага"
+      ],
+      [
+        "Печи"
+      ],
+      [
+        "Тарифы"
+      ],
+      [
+        "Участки"
+      ],
+      [
+        "Квартиры"
+      ],
+      [
+        "🎲 Случайный сюжет"
+      ],
+      [
+        "📂 Незавершённые тренировки"
+      ],
+      [
+        "↩ К тренировкам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "oge15:linked:TYRES"
+      ],
+      [
+        "oge15:linked:PAPER"
+      ],
+      [
+        "oge15:linked:STOVE"
+      ],
+      [
+        "oge15:linked:TARIFF"
+      ],
+      [
+        "oge15:linked:GARDEN"
+      ],
+      [
+        "oge15:linked:FLAT"
+      ],
+      [
+        "oge15:linked:RANDOM"
+      ],
+      [
+        "oge15:unfinished"
+      ],
+      [
+        "train:areas"
+      ]
+    ]
+  },
+  {
+    "name": "picker-plain",
+    "title": "picker-plain",
+    "path": "captures/picker-plain.png",
+    "kind": "aiogram → sendPhoto → локальный транспорт",
+    "method": "sendPhoto",
+    "sha256": "7826c35bceed83573c7c58faa65bed265a4542119d7e72ba0e8afe1c7aefa84a",
+    "caption": "",
+    "keyboard": [
+      [
+        "Весь №18"
+      ],
+      [
+        "Площади фигур · ещё не проверено · закреплено типов 0 из 5"
+      ],
+      [
+        "Элементы фигур · ещё не проверено · закреплено типов 0 из 5"
+      ],
+      [
+        "Длины и расстояния · ещё не проверено · закреплено типов 0 из 2"
+      ],
+      [
+        "Выбрать несколько тем"
+      ],
+      [
+        "↩ Назад"
+      ]
+    ],
+    "callback_data": [
+      [
+        "train:number:18"
+      ],
+      [
+        "train:c:18:2:0:0"
+      ],
+      [
+        "train:c:18:4:0:0"
+      ],
+      [
+        "train:c:18:8:0:0"
+      ],
+      [
+        "train:u:18:0"
+      ],
+      [
+        "train:areas"
+      ]
+    ]
+  },
+  {
+    "name": "adaptive-number-picker",
+    "title": "adaptive-number-picker",
+    "path": "captures/adaptive-number-picker.png",
+    "kind": "aiogram → sendPhoto → локальный транспорт",
+    "method": "sendPhoto",
+    "sha256": "8b577aca2f726e9f556902dfdfaefd7cf6685ae629e139bbc537699e5800c6ab",
+    "caption": "",
+    "keyboard": [
+      [
+        "№1–5 · Связанный сюжет"
+      ],
+      [
+        "№1",
+        "№2",
+        "№3",
+        "№4",
+        "№5"
+      ],
+      [
+        "№6",
+        "№7",
+        "№8",
+        "№9",
+        "№10"
+      ],
+      [
+        "№11",
+        "№12",
+        "№13",
+        "№14"
+      ],
+      [
+        "№15",
+        "№16",
+        "№17",
+        "№18",
+        "№19"
+      ],
+      [
+        "Вторая часть · №20–25"
+      ],
+      [
+        "↩ К тренировкам"
+      ]
+    ],
+    "callback_data": [
+      [
+        "nav:linked"
+      ],
+      [
+        "train:area:1",
+        "train:area:2",
+        "train:area:3",
+        "train:area:4",
+        "train:area:5"
+      ],
+      [
+        "train:area:6",
+        "train:area:7",
+        "train:area:8",
+        "train:area:9",
+        "train:area:10"
+      ],
+      [
+        "train:area:11",
+        "train:area:12",
+        "train:area:13",
+        "train:area:14"
+      ],
+      [
+        "train:area:15",
+        "train:area:16",
+        "train:area:17",
+        "train:area:18",
+        "train:area:19"
+      ],
+      [
+        "train:areas:1"
+      ],
+      [
+        "nav:trainings"
+      ]
+    ]
+  },
+  {
+    "name": "settings",
+    "title": "settings",
+    "path": "captures/settings.png",
+    "kind": "aiogram → editMessageMedia → локальный транспорт",
+    "method": "editMessageMedia",
+    "sha256": "918b513c5d7890ddfdb95ec946de31964db6456b921bb125f92378edac585780",
+    "caption": "",
+    "keyboard": [
+      [
+        "Обычное оформление",
+        "Картинкой"
+      ],
+      [
+        "Выключить персональную тренировку"
+      ],
+      [
+        "В меню"
+      ]
+    ],
+    "callback_data": [
+      [
+        "nav:math:auto",
+        "nav:math:png"
+      ],
+      [
+        "nav:personal:off"
+      ],
+      [
+        "nav:main"
+      ]
+    ]
+  },
+  {
+    "name": "welcome",
+    "title": "welcome",
+    "path": "captures/welcome.png",
+    "kind": "aiogram → sendPhoto → локальный транспорт",
+    "method": "sendPhoto",
+    "sha256": "f5db7108eddb4c5f2f4e0b4f21b752d434d436b685d4245091fcf905a406b745",
+    "caption": "",
+    "keyboard": [
+      [
+        "🎯 Тренировки"
+      ],
+      [
+        "📊 Мой прогресс"
+      ],
+      [
+        "⚙️ Настройки"
+      ],
+      [
+        "Открыть bop Math"
+      ]
+    ],
+    "callback_data": [
+      [
+        "nav:trainings"
+      ],
+      [
+        "nav:progress"
+      ],
+      [
+        "nav:display"
+      ],
+      [
+        ""
+      ]
+    ]
+  },
+  {
+    "name": "progress-current",
+    "title": "Закрепление номеров и следующий шаг",
+    "path": "rendered\\progress-current.png",
+    "kind": "Штатный рендерер; синтетическое состояние",
+    "keyboard": []
+  },
+  {
+    "name": "number-6",
+    "title": "№6 · типы и состояние",
+    "path": "rendered\\number-6.png",
+    "kind": "Штатный рендерер; синтетическое состояние",
+    "keyboard": [
+      [
+        "Тренировать №6"
+      ],
+      [
+        "Тренировать тип 1"
+      ],
+      [
+        "История и ошибки №6"
+      ],
+      [
+        "↩ К номерам"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ]
+  },
+  {
+    "name": "number-9",
+    "title": "№9 · типы и состояние",
+    "path": "rendered\\number-9.png",
+    "kind": "Штатный рендерер; синтетическое состояние",
+    "keyboard": [
+      [
+        "Тренировать №9"
+      ],
+      [
+        "Тренировать тип 1",
+        "Тренировать тип 2"
+      ],
+      [
+        "Тренировать тип 3",
+        "Тренировать тип 4"
+      ],
+      [
+        "Тренировать тип 5"
+      ],
+      [
+        "История и ошибки №9"
+      ],
+      [
+        "↩ К номерам"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ]
+  },
+  {
+    "name": "number-16",
+    "title": "№16 · типы и состояние",
+    "path": "rendered\\number-16.png",
+    "kind": "Штатный рендерер; синтетическое состояние",
+    "keyboard": [
+      [
+        "Тренировать №16"
+      ],
+      [
+        "Тренировать тип 1",
+        "Тренировать тип 2"
+      ],
+      [
+        "Тренировать тип 3",
+        "Тренировать тип 4"
+      ],
+      [
+        "↩ К №16"
+      ],
+      [
+        "📊 Мой прогресс"
+      ]
+    ]
+  },
+  {
+    "name": "result-perfect",
+    "title": "Всё верно и засчитано",
+    "path": "rendered\\result-perfect.png",
+    "kind": "Штатный рендерер; синтетическое состояние",
+    "keyboard": []
+  },
+  {
+    "name": "result-helped",
+    "title": "Верно после помощи и пропуск",
+    "path": "rendered\\result-helped.png",
+    "kind": "Штатный рендерер; синтетическое состояние",
+    "keyboard": []
+  },
+  {
+    "name": "result-familiar",
+    "title": "Знакомые условия без нового зачёта",
+    "path": "rendered\\result-familiar.png",
+    "kind": "Штатный рендерер; синтетическое состояние",
+    "keyboard": []
+  },
+  {
+    "name": "task-6-0",
+    "title": "№6 · условие / рисунок",
+    "path": "rendered\\task-6-0.png",
+    "kind": "Реальный sendPhoto; локальный транспорт",
+    "caption": ""
+  },
+  {
+    "name": "task-7-0",
+    "title": "№7 · условие / рисунок",
+    "path": "rendered\\task-7-0.png",
+    "kind": "Реальный sendPhoto; локальный транспорт",
+    "caption": ""
+  },
+  {
+    "name": "task-11-0",
+    "title": "№11 · условие / рисунок",
+    "path": "rendered\\task-11-0.png",
+    "kind": "Реальный sendPhoto; локальный транспорт",
+    "caption": "Данные задачи №11"
+  },
+  {
+    "name": "task-11-1",
+    "title": "№11 · условие / рисунок",
+    "path": "rendered\\task-11-1.png",
+    "kind": "Реальный sendPhoto; локальный транспорт",
+    "caption": ""
+  },
+  {
+    "name": "task-15-0",
+    "title": "№15 · условие / рисунок",
+    "path": "rendered\\task-15-0.png",
+    "kind": "Реальный sendPhoto; локальный транспорт",
+    "caption": ""
+  },
+  {
+    "name": "task-18-0",
+    "title": "№18 · условие / рисунок",
+    "path": "rendered\\task-18-0.png",
+    "kind": "Реальный sendPhoto; локальный транспорт",
+    "caption": ""
+  }
+]

@@ -16,6 +16,8 @@ from uuid import NAMESPACE_URL, uuid5
 from app.math.inequalities import (
     EXAM_BANK_REFERENCES,
     EXAM_BANK_VERSION,
+    EXAM_DIFFERENCE_HINT_REFERENCES,
+    EXAM_DIFFERENCE_HINT_VERSION,
     EXAM_PRACTICE_REFERENCES,
     EXAM_VERSIONS,
     LINEAR_VARIATION_REFERENCES,
@@ -777,19 +779,33 @@ def _steps(
     )
 
 
-def _hints(family: str, structure: str) -> tuple[str, ...]:
+def _hints(
+    family: str, structure: str, generator_version: str,
+) -> tuple[str, ...]:
     if family == REVERSE:
         return (
             "Считайте с рисунка границы и определите, входят ли они в множество.",
             "Проверьте знак трёхчлена на закрашенных промежутках.",
         )
     if family.startswith("OGE13-Q"):
-        entry = {
+        if (
+            generator_version == EXAM_DIFFERENCE_HINT_VERSION
+            and structure == "exam_difference_of_squares"
+        ):
+            return (
+                "Разложите разность квадратов на множители и определите знаки на промежутках.",
+                "Используйте направление ветвей и проверьте, включает ли знак равенство.",
+            )
+        # Keep snapshots generated under 0.3.0/0.4.0 byte-for-byte auditable.
+        structures = {
             "common_factor": "Вынесите общий множитель x и приравняйте множители к нулю.",
             "difference_of_squares": "Перенесите число влево и разложите разность квадратов.",
             "linear_factors": "Приравняйте каждый линейный множитель к нулю.",
             "move_terms": "Перенесите всё влево и вычислите дискриминант.",
-        }.get(structure, "Вычислите дискриминант, чтобы определить число корней.")
+        }
+        entry = structures.get(
+            structure, "Вычислите дискриминант, чтобы определить число корней."
+        )
         return (entry, "Используйте направление ветвей и проверьте, включает ли знак равенство.")
     entry = (
         "Раскройте скобки и соберите слагаемые с x в одной части. "
@@ -834,8 +850,13 @@ def generate_practice(
     exam = generator_version in EXAM_VERSIONS
     bank = generator_version == EXAM_BANK_VERSION
     linear = generator_version == LINEAR_VARIATION_VERSION
-    references = (LINEAR_VARIATION_REFERENCES if linear else
-                  EXAM_BANK_REFERENCES if bank else EXAM_PRACTICE_REFERENCES)
+    references = (
+        LINEAR_VARIATION_REFERENCES if linear else
+        EXAM_BANK_REFERENCES if bank else
+        EXAM_DIFFERENCE_HINT_REFERENCES
+        if generator_version == EXAM_DIFFERENCE_HINT_VERSION else
+        EXAM_PRACTICE_REFERENCES
+    )
     if exam and family_id not in references:
         raise ValueError(f"Unsupported OGE13 exam practice family: {family_id}")
     rng = random.Random(f"oge13:{family_id}:{seed}:{generator_version}")
@@ -927,7 +948,7 @@ def generate_practice(
         POLICY.version,
         "Independent visible polynomial parsing and exact sign-cell evaluation.",
         flags,
-        _hints(family_id, structure),
+        _hints(family_id, structure, generator_version),
         _steps(condition, structure, solution, correct_choice, exam=exam),
         _fingerprint(family_id, condition, solution),
     )
@@ -946,10 +967,15 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
     exam = version in EXAM_VERSIONS
     bank = version == EXAM_BANK_VERSION
     linear = version == LINEAR_VARIATION_VERSION
-    references = (LINEAR_VARIATION_REFERENCES if linear else
-                  EXAM_BANK_REFERENCES if bank else EXAM_PRACTICE_REFERENCES)
+    references = (
+        LINEAR_VARIATION_REFERENCES if linear else
+        EXAM_BANK_REFERENCES if bank else
+        EXAM_DIFFERENCE_HINT_REFERENCES
+        if version == EXAM_DIFFERENCE_HINT_VERSION else
+        EXAM_PRACTICE_REFERENCES
+    )
     if (
-        family not in (EXAM_BANK_REFERENCES if bank else PRACTICE_FAMILIES)
+        family not in (EXAM_BANK_REFERENCES if bank else references if exam else PRACTICE_FAMILIES)
         or not isinstance(family, str)
         or not isinstance(condition, str)
     ):
@@ -1029,7 +1055,7 @@ def audit_practice_snapshot(snapshot: Mapping[str, object]) -> tuple[IntervalSet
             for i, option in enumerate(options, 1)
         ]
         or snapshot.get("solution") != list(steps)
-        or snapshot.get("hints") != list(_hints(family, structure))
+        or snapshot.get("hints") != list(_hints(family, structure, cast(str, version)))
         or snapshot.get("fingerprint") != _fingerprint(family, condition, solution)
     ):
         raise ValueError("Practice snapshot rendering or explanations were changed")

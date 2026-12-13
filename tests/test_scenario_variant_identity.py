@@ -96,6 +96,7 @@ OPERAND_PATHS = {
     "STOVE-F11-CONDITIONAL-TWO-DISCOUNTS": ("delivery_rub",),
     "STOVE-F12-ARCH-RADIUS": ("arc_width_cm",),
     "TARIFF-F01-MONTHS-MINUTES": ("model", "targets_minutes", 0),
+    "TARIFF-F02-MONTHS-GB": ("model", "targets_gb_quarters", 0),
     "TARIFF-F04-MONTHLY-BILL": ("tariff", "extra_minute_cents"),
     "TARIFF-F05-EXTREMUM": ("minutes", 0),
     "TARIFF-F09-PERCENT-FEE": ("tariff", "fee_after_increase_cents"),

@@ -1,0 +1,75 @@
+[
+  {
+    "result": {
+      "correct": 1,
+      "total": 1,
+      "independent": 1,
+      "xp": 10,
+      "award_ids": [
+        "independent-1",
+        "weekly:2026-12-14:active_one",
+        "runs-1"
+      ],
+      "next": {
+        "next": "Осталось проверить · Переменная с одной стороны",
+        "focus": [
+          "OGE09-L1"
+        ],
+        "title": "Линейное уравнение без раскрытия скобок",
+        "number": 9,
+        "type_id": "oge09_type_linear"
+      },
+      "outcomes": [
+        {
+          "number": 9,
+          "title": "Линейное уравнение без раскрытия скобок",
+          "credited": true,
+          "reason": "correct"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "family": "OGE09-L5",
+        "number": 9,
+        "prompt": "Решите уравнение: 7 - x/2 = x/6",
+        "answer": "10,5"
+      }
+    ]
+  },
+  {
+    "result": {
+      "correct": 1,
+      "total": 1,
+      "independent": 1,
+      "xp": 10,
+      "award_ids": [],
+      "next": {
+        "next": "Осталось проверить · Одни скобки",
+        "focus": [
+          "OGE09-L3",
+          "OGE09-L4A"
+        ],
+        "title": "Линейное уравнение со скобками",
+        "number": 9,
+        "type_id": "oge09_type_linear_brackets"
+      },
+      "outcomes": [
+        {
+          "number": 9,
+          "title": "Линейное уравнение со скобками",
+          "credited": true,
+          "reason": "correct"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "family": "OGE09-L6",
+        "number": 9,
+        "prompt": "Решите уравнение: (x - 2)/9 + 1 = x/2",
+        "answer": "2"
+      }
+    ]
+  }
+]

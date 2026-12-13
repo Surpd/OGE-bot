@@ -30,8 +30,20 @@ def client(monkeypatch: pytest.MonkeyPatch):
     get_settings.cache_clear()
 
 
-def test_health(client) -> None:
-    response = client[0].get("/health")
+@pytest.mark.parametrize("enabled", [False, True])
+def test_health(monkeypatch: pytest.MonkeyPatch, enabled: bool) -> None:
+    monkeypatch.setenv("OGE_EXAM_PROGRESS_ENABLED", str(enabled))
+    get_settings.cache_clear()
+    try:
+        app = create_app(
+            repository=MemoryRepository(), bot=Bot(token="123456:TEST_TOKEN"),
+            run_schema_migrations=False,
+        )
+        with TestClient(app) as client:
+            response = client.get("/health")
+        assert response.headers["X-Bop-Exam-Progress"] == str(int(enabled))
+    finally:
+        get_settings.cache_clear()
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 

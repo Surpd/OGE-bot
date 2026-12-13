@@ -93,6 +93,7 @@ PUBLIC_FAMILIES = {
     "TARIFF": frozenset(
         {
             "TARIFF-F01-MONTHS-MINUTES",
+            "TARIFF-F02-MONTHS-GB",
             "TARIFF-F04-MONTHLY-BILL",
             "TARIFF-F05-EXTREMUM",
             "TARIFF-F09-PERCENT-FEE",
@@ -782,8 +783,10 @@ def _valid_answer_format(
         return bool(re.fullmatch(r"[1-4]{4}", value)) and len(set(value)) == 4
     if policy_id == "digit_sequence_exact_3":
         return bool(re.fullmatch(r"[1-3]{3}", value))
-    if policy_id.endswith("months-minutes"):
+    if policy_id.endswith(("months-minutes", "months-gb")):
         return bool(re.fullmatch(r"\d{4,8}", value))
+    if policy_id.endswith("count-one-limit"):
+        return bool(re.fullmatch(r"\d{1,2}", value))
     if policy_id in {"paper.ratio_tenths", "paper.diagonal_ratio_tenths"}:
         pattern = r"\d+[.,]\d{1,2}" if policy_version == "2" else r"\d+[.,]\d"
         return bool(re.fullmatch(pattern, value))

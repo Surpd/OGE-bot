@@ -42,6 +42,8 @@
 }
 .pp-topic-choice:focus-visible { outline-offset:-3px; }
 .pp-topic-choice strong, .pp-family strong { overflow-wrap:anywhere; }
+.pp-topic-name { display:grid; gap:3px; }
+.pp-topic-name small { color:var(--muted); font-size:.75rem; }
 .pp-topic-mark, .pp-family-mark {
   display:grid;
   place-items:center;

@@ -124,7 +124,8 @@ async def item(conn: asyncpg.Connection, owner: UUID, source: str, task: str) ->
                    p.generator_version,
                    EXISTS(SELECT FROM adaptive_slots a WHERE a.problem=p.id) personal,
                    s.mode='mini_app' AS mini_app,
-                   CASE WHEN s.mode='mini_app' THEN s.state->>'mode'
+                   CASE WHEN p.snapshot ? '_finite_review' THEN 'mistakes'
+                        WHEN s.mode='mini_app' THEN s.state->>'mode'
                         WHEN EXISTS(SELECT FROM adaptive_slots a
                                     WHERE a.problem=p.id AND a.selection='repeat')
                         THEN 'mistakes' END AS game_mode

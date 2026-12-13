@@ -761,7 +761,7 @@ def _v3_heading(canvas: _Canvas, card: VisualCard, composition: str) -> int:
 
 def _outcome_groups(result: VisualBreakdown) -> tuple[tuple[int, str, str], ...]:
     groups = (
-        (result.independent, "Самостоятельно", "good"),
+        (result.independent, result.independent_label, "good"),
         (result.assisted, "Другие верные", "other_correct"),
         (result.unsolved, "Не решено", "bad"),
         (result.skipped, "Пропущено", "skipped_segment"),
@@ -910,8 +910,10 @@ def _result_practice(canvas: _Canvas, y: int, skills: tuple[VisualPractice, ...]
     canvas.text(_PAD, y + 9, "Изменения по типам", 18, bold=True, fill="graphite")
     y += 37
     for skill in skills[:3]:
-        if not (1 <= skill.target <= 16 and 0 <= skill.count <= skill.target
-                and skill.confirmed == (skill.count == skill.target)):
+        if not (1 <= skill.target <= 16 and 0 <= skill.count <= skill.target and (
+            skill.confirmed == (skill.count == skill.target)
+            or skill.status_override and not skill.confirmed
+        )):
             raise CardLayoutError("Visual card practice count conflicts with its target or status")
         marker_width = 6 * skill.target + 5 if canvas.v3 else 0
         label = canvas.wrap(skill.label, _CONTENT - 56 - marker_width, 15, True)
