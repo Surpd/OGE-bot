@@ -1,3 +1,5 @@
+import { CoachFeedback } from "./bop-live/Coach";
+import { outcome } from "./bop-live/voice";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
@@ -22,7 +24,6 @@ import { LocalDrawing, LocalSolution, LocalStory, storyNames } from "./local-mat
 import { byId, canonical, checkAnswer } from "../session-model";
 import type { SessionData, SessionEntry } from "../session-model";
 import type { Question } from "../questions";
-import { BopBeat } from "./BopBeat";
 
 type SolveProps = {
   session: SessionData;
@@ -307,7 +308,6 @@ function ActiveQuestion({
     null,
   );
   const [message, setMessage] = useState("");
-  const [openedHint, setOpenedHint] = useState(false);
   const finishing = useRef(false);
   const mainAction = useRef<HTMLButtonElement>(null);
   const taskHeading = useRef<HTMLHeadingElement>(null);
@@ -421,7 +421,6 @@ function ActiveQuestion({
     } else {
       mainAction.current?.focus({ preventScroll: true });
     }
-    setOpenedHint(false);
     onChange(
       update({
         attempts,
@@ -450,6 +449,23 @@ function ActiveQuestion({
     }
   }
 
+  const coach = !exam && !written;
+  const sceneId = session.startedAt + ":" + question.id;
+  const retry = coach && canAnswer && entry.attempts === 1;
+  const offerHelp = retry && !entry.hinted && !message;
+  const hintButton = (
+    <button
+      className="ln-text-button"
+      type="button"
+      disabled={entry.hinted}
+      onClick={() => {
+        onChange(update({ hinted: true }));
+      }}
+    >
+      <Lightbulb size={17} /> Подсказка
+    </button>
+  );
+  const following = nextUnfinished >= 0 ? byId.get(session.ids[nextUnfinished]) : undefined;
   return (
     <section className="ln-screen ln-solve">
       <h2 className="ln-visually-hidden" tabIndex={-1} ref={taskHeading}>Задание №{question.no} · {question.type}</h2>
@@ -545,7 +561,18 @@ function ActiveQuestion({
           />
         </div>
       )}
-      {!exam && entry.hinted && (
+      {offerHelp && (
+        <CoachFeedback number={question.no} identity={sceneId} cue="difficulty" action={hintButton}>
+          Пока неверно. Осталась одна попытка.
+        </CoachFeedback>
+      )}
+      {coach && entry.hinted && !terminal && (
+        <CoachFeedback number={question.no} identity={sceneId} cue="hint"
+          detail={<>{retry && <b>Подсказка. </b>}<MathText text={question.hint} /></>}>
+          <Lightbulb size={17} /> {retry ? "Неверно · Ещё 1 попытка" : "Подсказка"}
+        </CoachFeedback>
+      )}
+      {written && !exam && entry.hinted && (
         <div className="ln-solve-reaction">
           <div className="ln-note ln-hint">
             <strong>
@@ -555,14 +582,16 @@ function ActiveQuestion({
               <MathText text={question.hint} />
             </p>
           </div>
-          {canAnswer && (entry.attempts === 0 || openedHint) && (
-            <div className="ln-solve-pose">
-              <BopBeat event="hint" />
-            </div>
-          )}
         </div>
       )}
-      {(entry.outcome === "solved" || entry.outcome === "failed") && (
+      {coach && (entry.outcome === "solved" || entry.outcome === "failed") && (
+        <CoachFeedback number={question.no} identity={sceneId} cue={outcome(entry.correct, entry.attempts, entry.hinted)}
+          detail={entry.correct && following ? "Дальше · №" + following.no + " " + following.type : undefined}>
+          {entry.correct ? <><Check size={18} /><span>{entry.hinted ? "Верно с подсказкой." : "Верно!"} Ответ <MathText text={question.answer} />.</span></>
+            : <><TriangleAlert size={18} /> Две попытки использованы.</>}
+        </CoachFeedback>
+      )}
+      {!coach && (entry.outcome === "solved" || entry.outcome === "failed") && (
         <div className="ln-solve-reaction">
           {entry.outcome === "solved" ? (
             <div className="ln-verdict ln-correct" role="status">
@@ -577,17 +606,6 @@ function ActiveQuestion({
               Две попытки использованы.
             </div>
           )}
-          <div className="ln-solve-pose">
-            <BopBeat
-              event={
-                entry.outcome === "failed"
-                  ? "review"
-                  : entry.attempts === 2
-                    ? "repair"
-                    : "correct"
-              }
-            />
-          </div>
         </div>
       )}
       {openWorked && <LocalSolution question={question} />}
@@ -670,18 +688,6 @@ function ActiveQuestion({
                 <Check size={15} /> Ответ сохранён
               </p>
             )}
-          {!message && !exam && !written && entry.attempts === 1 && (
-            <div className="ln-solve-reaction">
-              <p className="ln-feedback" role="status">
-                Пока неверно. Осталась одна попытка.
-              </p>
-              {!openedHint && (
-                <div className="ln-solve-pose">
-                  <BopBeat event="difficulty" />
-                </div>
-              )}
-            </div>
-          )}
           {exam && entry.answer && (
             <button
               className="ln-text-button ln-clear-answer"
@@ -700,17 +706,7 @@ function ActiveQuestion({
 
       {!exam && canAnswer && (
         <div className="ln-help-actions">
-          <button
-            className="ln-text-button"
-            type="button"
-            disabled={entry.hinted}
-            onClick={() => {
-              setOpenedHint(true);
-              onChange(update({ hinted: true }));
-            }}
-          >
-            <Lightbulb size={17} /> Подсказка
-          </button>
+          {!offerHelp && !(coach && entry.hinted) && hintButton}
           <button
             className="ln-text-button"
             type="button"

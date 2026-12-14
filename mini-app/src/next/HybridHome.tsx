@@ -1,3 +1,4 @@
+import { Coach } from "./bop-live/Coach";
 import { progressHash } from "./practice-model";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { animate as tween, motion as Motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
@@ -130,32 +131,32 @@ function Bar({ meter, label, animate, segmented }: {
   );
 }
 
-const trainingPose: Record<Training["state"], string> = {
-  new: "point", ready: "point", resume: "notebook", complete: "approve", updated: "notebook", unavailable: "support",
-};
-export function TrainingTile({ training, onStart, onComposition, motion }: {
+export function TrainingTile({ training, onStart, onComposition, motion, returning = false }: {
+  returning?: boolean;
   training: Training; onStart: () => void; onComposition: () => void; motion?: boolean;
 }) {
   const animate = useAnimate(motion);
   const resume = training.state === "resume";
   const unavailable = training.state === "unavailable";
+  const task = training.plan.find(item => item.status === "current") ?? training.plan.find(item => item.status !== "done");
+  const cue = resume ? "resume" : training.state === "complete" ? "complete"
+    : training.state === "updated" || unavailable ? "plan" : returning ? "return" : "welcome";
   return (
     <section className="hybrid-training" data-state={training.state}>
-      <div className="hybrid-training-copy">
+      <Coach location="home" identity={training.state + "-" + (training.position ?? 0)} cue={cue} moving={animate && !unavailable}>
         <h2>{training.title ?? (resume ? "Начатая тренировка" : "Персональная тренировка")}</h2>
         <p>{unavailable ? "Подборка недоступна" : resume && training.position && training.count
           ? `${training.number ? `№${training.number} · ` : ""}Задание ${training.position} из ${training.count}`
           : training.state === "complete" ? training.count ? `Ещё ${itemCount(training.count)}` : "Тренировка завершена"
           : training.state === "updated" && training.count ? `Новая подборка · ${itemCount(training.count)}`
           : training.count ? itemCount(training.count) : "Подборка готова"}</p>
+        {task && !training.reason && !unavailable && !training.title && (
+          <p className="bop-topic">{resume ? "Сейчас" : "Старт"} · №{task.number} {task.title}</p>
+        )}
         {training.reason && !resume && !unavailable && <p>{training.reason}</p>}
-      </div>
-      <Motion.img key={trainingPose[training.state]} className="hybrid-bop"
-        src={`./club/poses/${trainingPose[training.state]}.webp`} alt="" draggable={false} width="220" height="220" fetchPriority="high"
-        initial={animate && training.state === "complete" ? { clipPath: "inset(0 0 12% 0)" } : false}
-        animate={{ clipPath: "inset(0 0 0% 0)" }}
-        transition={{ duration: animate ? 0.26 : 0 }}
-      />
+      </Coach>
+      {!unavailable && <button className="bop-open-plan" type="button" onClick={onComposition}
+        aria-label="Посмотреть план с Бопом" aria-haspopup="dialog" />}
       <div className="hybrid-training-actions">
         <Motion.button type="button" className="hybrid-primary"
           disabled={unavailable || training.busy} whileTap={animate ? { y: 1, scale: 0.98 } : undefined}
@@ -348,7 +349,8 @@ export function TrainingComposition({ training, open, onOpenChange, onStart }: {
   );
 }
 
-export default function HybridHome({ data, go, onPersonal, onGoal, motion = true }: {
+export default function HybridHome({ data, go, onPersonal, onGoal, motion = true, returning = false }: {
+  returning?: boolean;
   data: HybridHomeData; go: (screen: NextScreen) => void; onPersonal: () => void; onGoal?: (goal: number) => Promise<void>; motion?: boolean;
 }) {
   const [editingGoal, setEditingGoal] = useState(false);
@@ -363,7 +365,7 @@ export default function HybridHome({ data, go, onPersonal, onGoal, motion = true
           <time dateTime={data.day}>{displayDate(data.day, dayFormat)}</time>
         </header>
         <div className="hybrid-row-top">
-          <TrainingTile training={data.training} onStart={start} onComposition={() => setComposition(true)} motion={motion} />
+          <TrainingTile returning={returning} training={data.training} onStart={start} onComposition={() => setComposition(true)} motion={motion} />
         </div>
       </div>
       <GoalTile goal={data.goal} showUnit={data.progress?.examNumbers} motion={motion} onEdit={onGoal ? () => setEditingGoal(true) : undefined} />

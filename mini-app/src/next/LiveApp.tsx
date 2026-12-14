@@ -1,3 +1,4 @@
+import { useReturning } from "./bop-live/useReturning";
 import {
   lazy,
   Suspense,
@@ -126,6 +127,7 @@ export default function LiveApp() {
     device = useDevice();
   const [data, setData] = useState<Bootstrap | null>(null),
     [session, setSession] = useState<ServerSolveSession | null>(null);
+  const returning = useReturning(!!data);
   const [resultId, setResultId] = useState(requestedResultId);
   const [archived, setArchived] = useState<ServerSolveSession | null>(null);
   const [resultError, setResultError] = useState<string>();
@@ -476,6 +478,7 @@ export default function LiveApp() {
             <Suspense fallback={<TrainingStatus title="Открываем раздел…" />}>
               {hybridHome && (
                 <HybridHome
+                  returning={returning}
                   data={liveHybridData(data, session, device.prefs.count, busy, [], recommendationChanged)}
                   go={jump}
                   onPersonal={personal}
@@ -512,7 +515,7 @@ export default function LiveApp() {
                           event={
                             active
                               ? "resume"
-                              : progress.history.length
+                              : returning
                                 ? "return"
                                 : "welcome"
                           }

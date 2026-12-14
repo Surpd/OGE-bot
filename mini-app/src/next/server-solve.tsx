@@ -3,7 +3,8 @@ import type { FormEvent, ReactNode, RefObject } from "react";
 import { Tabs } from "@base-ui/react/tabs";
 import { MathText } from "../MathText";
 import { MatchingAnswer, NumberAnswer, answerReady } from "./answer-input";
-import { BopBeat, type BopEvent } from "./BopBeat";
+import { Coach, CoachFeedback } from "./bop-live/Coach";
+import { outcome, summary, type Cue } from "./bop-live/voice";
 import { examExpansionNote, examMissingNote, examOutcomeLabel, examTypeEvidence, examTypeLabel, examTypeNext, type ExamChange, type ExamFocus, type ExamOutcome, type ExamProgress, type ExamType } from "./exam-progress";
 import { progressHash } from "./practice-model";
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Lightbulb, SkipForward } from "./icons";
@@ -384,6 +385,15 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
     return () => { backHandler.current = null; };
   });
 
+  const coach = !scored && !written;
+  const retry = coach && !terminal && item.attempts === 1;
+  const offerHelp = retry && !item.hint && (item.has_hint ?? true);
+  const sceneId = session.id + ":" + item.id;
+  const hintButton = <button type="button" className="ln-text-button"
+    disabled={Boolean(pending) || !(item.has_hint ?? !item.hint)} onClick={() => void send("hint")}>
+    <Lightbulb size={17} /> Подсказка
+  </button>;
+
   return (
     <section className="ln-screen ln-solve ln-server-solve" data-number={item.number}>
       <div className="ln-solve-nav">
@@ -424,34 +434,33 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
         loadMaterial={loadMaterial}
         storageKey={session.story ? `bop-material:${session.id}:${session.story.id}` : undefined}
       />}
-      {item.hint && <div className="ln-note ln-hint"><strong>Подсказка</strong><p><MathText text={item.display_hint ?? item.hint} /></p></div>}
-      {!scored && item.attempts === 1 && !terminal && !written && (
-        <div className="ln-solve-reaction">
-          <div role="status">
-            <p className="ln-feedback">Пока неверно. Осталась одна попытка.</p>
-            {item.exam_outcome && <p className="ln-exam-task-reason">{item.exam_outcome.text}</p>}
-          </div>
-          <div className="ln-solve-pose"><BopBeat event="difficulty" sequence={session.position} /></div>
-        </div>
+      {coach && !terminal && item.hint && (
+        <CoachFeedback number={item.number} identity={sceneId + ":" + item.hints_used} cue="hint"
+          detail={<>{retry && <b>Подсказка. </b>}<MathText text={item.display_hint ?? item.hint} /></>}>
+          <Lightbulb size={17} /> {retry ? "Неверно · Ещё 1 попытка" : "Подсказка"}
+        </CoachFeedback>
       )}
-      {terminal && (
+      {!coach && item.hint && <div className="ln-note ln-hint"><strong>Подсказка</strong><p><MathText text={item.display_hint ?? item.hint} /></p></div>}
+      {retry && !item.hint && (
+        <CoachFeedback number={item.number} identity={sceneId} cue="difficulty" action={offerHelp && hintButton}>
+          Пока неверно. Осталась одна попытка.
+        </CoachFeedback>
+      )}
+      {coach && terminal && (item.outcome === "solved" || item.outcome === "failed") ? (
+        <CoachFeedback number={item.number} identity={sceneId}
+          cue={item.exam_outcome ? examBeat(item.exam_outcome) : outcome(item.outcome === "solved", item.attempts, item.hints_used > 0)}
+          detail={!examProgress && !item.exam_outcome && item.milestone === "gap_closed" ? "Пробел закрыт"
+            : !examProgress && !item.exam_outcome && item.milestone === "skill_confirmed" ? "Навык закреплён" : undefined}>
+          {item.outcome === "solved" ? <><Check size={18} /> {item.hints_used && !item.exam_outcome ? "Верно с подсказкой" : "Верно"}</> : "Попытки закончились"}
+        </CoachFeedback>
+      ) : terminal && (
         <div className="ln-solve-reaction">
           <p className={item.outcome === "failed" ? "ln-verdict ln-wrong" : "ln-verdict ln-correct"} role="status">
             {item.outcome === "submitted" ? "Ответ сохранён" : item.outcome === "solved" ? "Верно" : item.outcome === "failed" ? "Попытки закончились" : item.outcome === "solution_viewed" ? "Открыт разбор" : "Пропущено"}
           </p>
-          {!scored && item.outcome !== "skipped" && (item.exam_outcome || item.outcome !== "solved" || item.milestone
-            || item.hints_used > 0 || item.attempts > 1 || session.position % 3 !== 0) && (
-            <div className="ln-solve-pose"><BopBeat sequence={session.position} event={
-              item.exam_outcome ? examBeat(item.exam_outcome)
-              : item.outcome !== "solved" ? "review"
-              : !examProgress && item.milestone === "gap_closed" ? "recovery"
-              : !examProgress && item.milestone === "skill_confirmed" ? "mastery"
-              : item.hints_used > 0 ? "assisted" : item.attempts > 1 ? "repair"
-              : item.previous_independent ? "streak" : "correct"} /></div>
-          )}
         </div>
       )}
-      {terminal && item.exam_outcome && <p className="ln-exam-task-reason">{item.exam_outcome.text}</p>}
+      {(terminal || retry) && item.exam_outcome && <p className="ln-exam-task-reason">{item.exam_outcome.text}</p>}
       {item.feedback?.answer && !revealCorrect && <p className="ln-note">Ответ <MathText text={item.feedback.display_answer ?? item.feedback.answer} /></p>}
       {hasGrade && (
         <div className="ln-note ln-written-grade" role="status">
@@ -541,7 +550,7 @@ function ServerQuestion({ session, item, onAction, loadMaterial, refresh, exit, 
       {draftError && <p className="ln-feedback" role="status">Черновик пока не сохранился.</p>}
       {!terminal && !waitingForGrade && (
         <div className="ln-help-actions">
-          {!scored && <button type="button" className="ln-text-button" disabled={Boolean(pending) || !(item.has_hint ?? !item.hint)} onClick={() => void send("hint")}><Lightbulb size={17} /> Подсказка</button>}
+          {!scored && !offerHelp && hintButton}
           {!scored && <button type="button" className="ln-text-button" disabled={Boolean(pending)} aria-expanded={confirmSolution} onClick={() => setConfirmSolution(!confirmSolution)}><BookOpen size={17} /> Разбор</button>}
           <button type="button" className="ln-text-button" disabled={Boolean(pending)} onClick={() => void send("skip")}><SkipForward size={17} /> Пропустить</button>
         </div>
@@ -652,12 +661,11 @@ function SkillProgress({ skill }: { skill: SkillResult }) {
   );
 }
 
-function examBeat(outcome: ExamOutcome): BopEvent {
+function examBeat(outcome: ExamOutcome): Cue {
   if (!outcome.solved) return "review";
   if (outcome.reason === "corrected") return "repair";
   if (outcome.reason === "helped") return "assisted";
-  if (outcome.reason === "review" || outcome.reason === "recheck") return "recovery";
-  return outcome.credited ? "correct" : "finish";
+  return outcome.credited ? "correct" : "repeat";
 }
 
 function ExamResultWork({ outcomes, changes, next, nextState, onNext, busy }: {
@@ -766,7 +774,8 @@ export function ServerSolve(props: ServerSolveProps) {
     reviews > 0 && `Повторено после перерыва — ${reviews}`,
   ].filter(Boolean);
   const legacyChanges = evidence.length ? [] : changes.filter((change) => change.before !== change.after);
-  const strong = result && result.total > 0 && result.total === result.independent && (!examOutcomes || examOutcomes.every(({ credited }) => credited));
+  const showCoach = session.status === "completed" && !scoredResult && session.mode !== "challenge";
+  const nonCredited = examOutcomes?.some(row => !row.credited);
   const [firstAward, ...otherAwards] = awardActions;
   return (
     <section className="ln-screen ln-result ln-server-result">
@@ -775,7 +784,16 @@ export function ServerSolve(props: ServerSolveProps) {
       </header>
       {result && (
         <>
-          <div className="ln-result-hero">
+          {showCoach && result.total > 0 ? (
+            <div className="ln-result-pose bop-summary">
+              <Coach identity={session.id} location="result"
+                cue={nonCredited && result.correct === result.total ? "allCorrect"
+                  : summary(result.total, result.independent, result.correct, examOutcomes?.some(row => row.reason === "wrong"))}>
+                <div className="ln-result-score">{result.correct}<span> из {result.total}</span></div>
+                <p>Верных ответов</p>
+              </Coach>
+            </div>
+          ) : <div className="ln-result-hero">
             <div>
               {hasWrittenResult && score == null ? (
                 <p>Работа завершена без оценки.</p>
@@ -788,8 +806,7 @@ export function ServerSolve(props: ServerSolveProps) {
                 </>
               )}
             </div>
-            <div className="ln-result-pose"><BopBeat sequence={parseInt(session.id.slice(-4), 16) || 0} event={masteryCount > 0 ? "mastery" : strong ? "strong" : "finish"} /></div>
-          </div>
+          </div>}
           {!hasWrittenResult && (
             <div className="ln-result-stats ln-server-result-stats">
               <div><strong>{result.independent}</strong><small>{examOutcomes ? "С первой попытки без подсказки" : "Самостоятельно"}</small></div>
