@@ -86,7 +86,12 @@ test("в одной тренировке за три верных ответа �
   const poses = new Set<string | null>();
   for (const answer of ["10,5", "18,87", "3"]) {
     if (poses.size) await page.getByRole("button", { name: "Следующее задание" }).click();
-    await page.getByRole("textbox", { name: "Ответ" }).fill(answer);
+    // The solver focuses the new task heading on mount. Let that finish before typing.
+    await expect(page.getByRole("heading", { name: /^Задание №6 ·/ })).toBeFocused();
+    const field = page.getByRole("textbox", { name: "Ответ" });
+    await field.click();
+    await field.fill(answer);
+    await expect(field).toHaveValue(answer);
     await page.getByRole("button", { name: "Проверить" }).click();
     const actor = page.locator('[data-bop-event="correct"] .live-bop');
     await expect(actor.locator("canvas")).toBeVisible();
