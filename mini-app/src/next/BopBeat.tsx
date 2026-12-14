@@ -1,3 +1,4 @@
+import { LiveBop } from "./bop-live/LiveBop";
 import { useContext, useEffect, useRef, useState } from "react";
 import {
   MotionConfigContext,
@@ -74,7 +75,9 @@ function PoseSequence({ event, still, sequence }: { event: BopEvent; still: bool
   const visible = useInView(scene, { once: true, amount: 0.2 });
   const target = useRef<HTMLImageElement>(null);
   const [settled, setSettled] = useState(false);
-  const cut = lead && moving;
+  const awardPose = event === "promotion" ? "promote" : event === "award" ? "trophy"
+    : event === "mastery" ? "mastery" : undefined;
+  const cut = !awardPose && lead && moving;
   useEffect(() => {
     if (!cut || !visible) return;
     let alive = true;
@@ -105,16 +108,19 @@ function PoseSequence({ event, still, sequence }: { event: BopEvent; still: bool
       data-voice={id}
     >
       <div className="bop-poses" aria-hidden="true">
+        {awardPose && <LiveBop pose={awardPose} moving={moving} />}
         {cut && !settled && (
           <img className="bop-lead" src={"./bop/" + lead + ".webp"} alt="" />
         )}
-        <img
-          ref={target}
-          className="bop-hold"
-          src={"./bop/" + pose + ".webp"}
-          alt=""
-          style={{ visibility: final ? "visible" : "hidden" }}
-        />
+        {!awardPose && (
+          <img
+            ref={target}
+            className="bop-hold"
+            src={"./bop/" + pose + ".webp"}
+            alt=""
+            style={{ visibility: final ? "visible" : "hidden" }}
+          />
+        )}
       </div>
       {line && (
         <motion.span

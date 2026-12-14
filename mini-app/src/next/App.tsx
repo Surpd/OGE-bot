@@ -1,3 +1,4 @@
+import { useReturning } from "./bop-live/useReturning";
 import {
   lazy,
   Suspense,
@@ -115,14 +116,7 @@ export default function App() {
     [storageWarning, setStorageWarning] = useState(false);
   const device = useDevice();
   const homeSeen = useRef(false);
-  const [returning] = useState(() => {
-    try {
-      const previous = Number(localStorage.getItem("bop.next.lastVisit"));
-      return previous > 0 && Date.now() - previous >= 86_400_000;
-    } catch {
-      return false;
-    }
-  });
+  const returning = useReturning(!preview);
   const visited = useRef<NextScreen[]>([getRoute()]);
   const lastDay = useRef(localDay());
   const focus = useRef<HTMLDivElement>(null);
@@ -140,12 +134,6 @@ export default function App() {
     telegram.ready();
     if (hybrid.enabled && hybrid.theme) document.documentElement.dataset.theme = hybrid.theme;
     else if (art.direction) document.documentElement.dataset.theme = art.theme;
-    try {
-      if (!preview)
-        localStorage.setItem("bop.next.lastVisit", String(Date.now()));
-    } catch {
-      /* Visiting is optional when storage is unavailable. */
-    }
     const hash = () => {
       const s = getRoute();
       const trail = visited.current;
@@ -269,6 +257,7 @@ export default function App() {
             >
               {hybridHome && (
                 <HybridHome
+                  returning={returning}
                   data={offlineHybridData(state, device.prefs.count, new Date(), hybrid.fixture)}
                   go={go}
                   onPersonal={() => active

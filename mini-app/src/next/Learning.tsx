@@ -1,3 +1,5 @@
+import { Coach } from "./bop-live/Coach";
+import { summary } from "./bop-live/voice";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Accordion } from "@base-ui/react/accordion";
@@ -21,7 +23,6 @@ import { LocalDrawing, LocalSolution, LocalStory } from "./local-materials";
 import { bank, derive, recommended } from "../store";
 import type { AppState, RunItem } from "../store";
 import type { Launch, NextScreen } from "./model";
-import { BopBeat } from "./BopBeat";
 import { examMaximum } from "./exam-score";
 import { projectPreview } from "./practice-model";
 import ExamEntry from "./ExamEntry";
@@ -458,11 +459,6 @@ export function Result({
       : recommended(state, 5);
   const shortCorrect = short.filter(({ correct }) => correct).length;
   const supported = shortCorrect - independentItems.length;
-  const strong =
-    !demo &&
-    written.length === 0 &&
-    short.length > 0 &&
-    independentItems.length === short.length;
   const skillsBefore = projectPreview({ ...state, history }).families;
   const skillsAfter = projectPreview(state).families;
   const skillChanges = new Map<string, {
@@ -486,8 +482,31 @@ export function Result({
       });
     }
   }
-  const mastery = [...skillChanges.values()].some(({ after, target }) => after === target);
-  const resultEvent = strong ? "strong" : mastery ? "mastery" : "finish";
+  const coach = !exam && !demo && !written.length && short.length > 0;
+  const topic = review[0] && bank.get(review[0].id);
+  const nextStep = retryIds.length > 0 && (
+    <div className="ln-result-next">
+      <div className="ln-section-head">
+        <h2>Следующий шаг</h2>
+        <span>{taskCount(retryIds.length)}</span>
+      </div>
+      <button
+        className="ln-primary"
+        type="button"
+        onClick={() =>
+          launch(
+            "practice",
+            retryIds,
+            reviewIds.length ? "Работа над ошибками" : "Закрепление",
+          )
+        }
+      >
+        {coach && reviewIds.length > 0 && shortCorrect === short.length ? "Решить ещё раз"
+          : reviewIds.length ? "Разобрать ошибки" : "Продолжить практику"}{" "}
+        <ArrowRight size={19} aria-hidden="true" />
+      </button>
+    </div>
+  );
   const relevantExam = exam
     ? history.find(
         (past) =>
@@ -517,7 +536,17 @@ export function Result({
           {run.title}
         </p>
       </header>
-      <div className="ln-result-hero">
+      {coach ? (
+        <div className="ln-result-pose bop-summary">
+          <Coach identity={run.id} cue={summary(short.length, independentItems.length, shortCorrect, short.some(i => !i.correct && i.attempts > 0))} location="result">
+            <div className="ln-result-score">{shortCorrect}<span> из {short.length}</span></div>
+            <p>Верных ответов</p>
+            {supported > 0 && <p>Сразу без подсказки — {independentItems.length}</p>}
+            {topic && <p className="bop-review">Повторить · №{topic.no} {topic.type}</p>}
+          </Coach>
+          {nextStep}
+        </div>
+      ) : <div className="ln-result-hero">
         <div>
           {exam ? (
             <>
@@ -547,10 +576,7 @@ export function Result({
             </>
           )}
         </div>
-        <div className="ln-result-pose">
-          <BopBeat event={resultEvent} />
-        </div>
-      </div>
+      </div>}
       <div className="ln-result-stats">
         <div>
           <strong>
@@ -651,28 +677,7 @@ export function Result({
           </p>
         </div>
       )}
-      {retryIds.length > 0 && (
-        <div className="ln-result-next">
-          <div className="ln-section-head">
-            <h2>Следующий шаг</h2>
-            <span>{taskCount(retryIds.length)}</span>
-          </div>
-          <button
-            className="ln-primary"
-            type="button"
-            onClick={() =>
-              launch(
-                "practice",
-                retryIds,
-                reviewIds.length ? "Работа над ошибками" : "Закрепление",
-              )
-            }
-          >
-            {reviewIds.length ? "Разобрать ошибки" : "Продолжить практику"}{" "}
-            <ArrowRight size={19} aria-hidden="true" />
-          </button>
-        </div>
-      )}
+      {!coach && nextStep}
       <div className="ln-section-head">
         <h2>Разбор по заданиям</h2>
       </div>
