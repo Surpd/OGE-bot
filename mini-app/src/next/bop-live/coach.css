@@ -1,0 +1,247 @@
+.bop-bubble {
+  --speech-paper: #fff3da;
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  gap: .28rem;
+  padding: .68rem .82rem;
+  background: var(--speech-paper);
+  color: #281911;
+  text-shadow: none;
+  border-radius: 17px;
+  box-shadow: 0 3px 0 #e7ae6d, 0 7px 16px #16090624;
+  transform-origin: 95% 65%;
+}
+.bop-bubble::after {
+  content: "";
+  position: absolute;
+  top: 52%;
+  right: -10px;
+  width: 15px;
+  height: 14px;
+  background: var(--speech-paper);
+  clip-path: polygon(0 0, 100% 80%, 0 100%);
+}
+.bop-bubble strong {
+  font: 820 clamp(1rem, 4.4vw, 1.26rem)/1.12 Onest,sans-serif;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bop-bubble[data-moving=true] { animation: bop-say .32s cubic-bezier(.2,.8,.25,1) both }
+}
+@keyframes bop-say {
+  from { opacity: 0; transform: translate(4px, 3px) scale(.93) }
+  76% { transform: scale(1.015) }
+  to { opacity: 1; transform: none }
+}
+
+.bop-scene {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  color: #fff9ef;
+  text-align: left;
+  --coach-accent: #ffad63;
+}
+.bop-scene .bop-copy {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bop-scene .bop-bubble { margin: 0 0 .76rem }
+.bop-scene .live-bop {
+  position: absolute;
+  z-index: 0;
+  inset: auto -2% 0 auto;
+  width: 45%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 5px #0e090946);
+}
+
+/* The illustrated half opens the real training plan, including on resume. */
+.hybrid-training:has(.bop-home) {
+  grid-template-rows: minmax(9.4rem, auto) auto;
+  padding: 0;
+  overflow: hidden;
+}
+.hybrid-training .bop-home {
+  grid-area: 1 / 1 / 3 / -1;
+  min-height: 13.4rem;
+  padding: 1rem .95rem 4.65rem;
+  grid-template-columns: 50% 50%;
+}
+.hybrid-training .bop-home .hybrid-bop.live-bop {
+  grid-area: auto;
+  inset: auto 0 2.85rem auto;
+  width: 50%;
+  height: calc(100% - 3.1rem);
+}
+.bop-home .hybrid-bop.live-bop > :is(img, canvas) { object-position: center bottom }
+.bop-home .bop-bubble strong { font-size: clamp(1.04rem, 5cqi, 1.38rem) }
+.hybrid-training .bop-copy h2 {
+  font-size: .86rem;
+  line-height: 1.22;
+  color: #ffb978;
+  font-weight: 720;
+  margin: 0;
+}
+.hybrid-training .bop-copy h2:first-child {
+  font-size: clamp(1.18rem, 6cqi, 1.76rem);
+  color: inherit;
+  margin-bottom: .42rem;
+}
+.hybrid-training .bop-copy p {
+  display: block;
+  font: 550 .84rem/1.3 Onest, sans-serif;
+  margin: .25rem 0 0;
+}
+.bop-open-plan {
+  position: absolute;
+  inset: 0 0 4.1rem 50%;
+  z-index: 2;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  outline-offset: -5px;
+}
+.hybrid-training:has(.bop-home) .hybrid-training-actions {
+  align-self: end;
+  margin: 0 .76rem .84rem;
+  z-index: 3;
+}
+
+/* Feedback and the action it unlocks share a single scene. */
+.ln-solve .ln-solve-pose.bop-response {
+  width: 100%;
+  max-width: none;
+  margin: .7rem 0;
+}
+.bop-feedback {
+  --coach-glow: #5b3327;
+  min-height: 7.7rem;
+  padding: .85rem 36% .85rem .95rem;
+  border-radius: 15px;
+  background: radial-gradient(ellipse at 100% 100%, var(--coach-glow), transparent 68%), #252121;
+  box-shadow: inset 0 0 0 1px #ffffff18;
+}
+.bop-feedback:is([data-bop-event=correct], [data-bop-event=repair], [data-bop-event=assisted]) {
+  --coach-glow: #195447;
+  --coach-accent: #9af0c5;
+}
+.bop-scene.bop-feedback .live-bop {
+  width: 41%;
+  right: -3%;
+  height: min(112%, 178px);
+  bottom: -16%;
+}
+.bop-scene.bop-feedback .live-bop:is([data-pose=support], [data-pose=notebook], [data-pose=map]) {
+  width: 37%;
+  height: min(100%, 148px);
+  right: 0;
+  bottom: -2%;
+}
+.bop-scene.bop-feedback .live-bop:is([data-pose=wait], [data-pose=lean], [data-pose=drawing], [data-pose=mastery]) {
+  right: -1%;
+  width: 38%;
+}
+.bop-feedback .bop-bubble { margin-left: auto }
+.bop-feedback .bop-copy:has(.bop-bubble) { padding-right: .38rem }
+.bop-scene.bop-feedback:has(.bop-bubble) .live-bop[data-pose=support] {
+  width: 43%;
+  height: min(100%, 186px);
+  right: -3%;
+}
+.bop-feedback .bop-status {
+  background: transparent;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  color: var(--coach-accent);
+  font-weight: 720;
+  font-size: .96rem;
+  line-height: 1.3;
+}
+.bop-feedback .bop-detail, .ln-result .bop-review {
+  margin-top: .42rem;
+  color: #f9ecdc;
+  font-size: .89rem;
+  line-height: 1.38;
+}
+.bop-feedback .bop-detail { overflow-x: auto }
+.ln-solve .bop-feedback .ln-text-button {
+  margin-top: .54rem;
+  padding: .5rem .85rem;
+  background: #ffe3c3;
+  color: #492612;
+  border-radius: 10px;
+  min-height: 44px;
+}
+
+/* The score and the actual next practice action stay in the same scene. */
+.ln-result .bop-summary {
+  border-radius: 17px;
+  overflow: hidden;
+  background: #272321;
+  color: #fff7ed;
+  border: 1px solid #675143;
+}
+.bop-summary .bop-result {
+  min-height: 11rem;
+  padding: 1rem 44% 1rem 1rem;
+  background: linear-gradient(90deg, #252120 8%, #211e1ba8 55%, transparent),
+    url("/club/home-final/hero.webp") 70% center / cover;
+}
+.bop-result .bop-actor.live-bop {
+  width: 51%;
+  height: min(100%, 248px);
+  right: -2%;
+}
+.bop-result .bop-actor[data-pose=think] {
+  width: 61%;
+  right: -9%;
+  bottom: -9%;
+  height: 110%;
+}
+.bop-result .bop-bubble strong { font-size: 1.02rem }
+.ln-result .bop-scene .ln-result-score { margin-block: .45rem .1rem; line-height: 1 }
+.ln-result .bop-summary p { color: #fff2df; font-size: .88rem; line-height: 1.35 }
+.ln-result .bop-summary .ln-result-next {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: .7rem .9rem .9rem;
+  border: 0;
+  border-top: 1px solid #52453e;
+  background: transparent;
+  border-radius: 0;
+}
+.ln-result .bop-summary .ln-section-head { margin: 0 0 .55rem; color: #fff2df }
+.ln-result .bop-summary .ln-section-head span { color: #f1d0af }
+@media (min-width: 620px) {
+  .bop-feedback { padding-right: 11rem }
+  .bop-feedback .live-bop.bop-actor { max-width: 12rem; right: 0 }
+}
+@media (max-height: 680px) {
+  .hybrid-training:has(.bop-home) { grid-template-rows: minmax(8rem, auto) auto }
+  .hybrid-training .bop-home { min-height: 12.2rem; padding-block: .7rem 4.25rem }
+  .bop-feedback { min-height: 6.35rem; padding-block: .64rem }
+}
+
+
+@media (max-height: 680px) {
+  .hybrid-training .bop-home .bop-topic { display: none }
+  .ln-server-result .bop-summary .bop-result { min-height: 6rem; padding-block: .4rem }
+  .ln-server-result .bop-bubble { margin-bottom: .35rem; padding-block: .38rem }
+  .ln-server-result .bop-result .ln-result-score { font-size: 2rem; margin-block: 0 }
+}

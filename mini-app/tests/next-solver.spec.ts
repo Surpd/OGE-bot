@@ -746,3 +746,30 @@ test("итог обновляет запоздалый XP и сохраняет 
   await page.getByRole("button", { name: "Профиль", exact: true }).click();
   await expect(page.getByRole("button", { name: /Награды за прошлые занятия восстановлены/ })).toBeVisible();
 });
+
+
+
+test("в серверной тренировке Боп отличает исправление от подсказки и учитывает отключение движения", async ({ page }) => {
+  const item: NonNullable<ServerSolveSession["item"]> = {
+    id: "retry", number: 9, family_id: "fixture-equation", title: "Уравнение",
+    prompt: "Решите уравнение x + 1 = 6.", instruction: "Введите число.",
+    input: "numeric", allow_minus: true, allow_decimal: true, materials: [],
+    outcome: "issued", attempts: 1, hints_used: 0, draft: "", draft_revision: 10,
+  };
+  const session: ServerSolveSession = {
+    id: "retry-session", mode: "number", status: "active", position: 1, count: 1, item,
+  };
+  await page.route("**/api/mini-app/v1/sessions/*/draft", route => route.fulfill({ json: {} }));
+  await page.route("**/api/mini-app/v1/sessions/*/answer", route => route.fulfill({
+    json: { ...session, item: { ...item, attempts: 2, outcome: "solved", feedback: { correct: true } } },
+  }));
+  await openLive(page, liveBootstrap(session));
+  const scene = page.locator(".bop-feedback");
+  await expect(scene).toHaveAttribute("data-bop-event", "difficulty");
+  await expect(scene.locator("canvas")).toBeHidden();
+  await expect(scene.locator(".live-bop img")).toBeVisible();
+  await page.getByRole("textbox", { name: "Ответ" }).fill("5");
+  await page.getByRole("button", { name: "Проверить" }).click();
+  await expect(scene).toHaveAttribute("data-bop-event", "repair");
+  await expect(scene).toHaveAttribute("data-voice", /BOP-(14[678]|171)/);
+});

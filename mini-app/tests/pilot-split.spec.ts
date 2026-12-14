@@ -176,7 +176,9 @@ for (const theme of ["light", "dark"]) {
       expect(sent.referer).toBeUndefined();
       if (path === root + "/bootstrap") {
         startup += 1;
-        await route.fulfill(startup === 1 ? { status: 503, headers } : { json: snapshot(session), headers });
+        const boot = snapshot(session);
+        boot.preferences.motion = theme === "dark";
+        await route.fulfill(startup === 1 ? { status: 503, headers } : { json: boot, headers });
       } else if (path === materialPath) {
         await route.fulfill({ body: png, contentType: "image/png", headers });
       } else if (path === sessionPath + "/draft") {
@@ -210,6 +212,16 @@ for (const theme of ["light", "dark"]) {
     await expect(field).toHaveValue("5");
     await page.getByRole("button", { name: "Проверить" }).click();
     await expect(page.getByRole("button", { name: "К результату" })).toBeVisible();
+    const response = page.locator('.bop-feedback[data-bop-event="correct"]');
+    await expect(response.locator(".bop-bubble")).toBeVisible();
+    const actor = response.locator('[data-pose="drawing"]');
+    if (theme === "dark") {
+      await expect(actor.locator("canvas")).toBeVisible();
+    } else {
+      await expect(actor.locator("img")).toBeVisible();
+      await expect(actor.locator("canvas")).toBeHidden();
+    }
+    await expect(page.locator("audio, .bop-listen")).toHaveCount(0);
     expect(forbidden).toEqual([]);
   });
 }
